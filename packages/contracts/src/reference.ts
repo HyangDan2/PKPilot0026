@@ -27,7 +27,17 @@ export interface ObjectReferenceParts {
   locator: ObjectLocator;
 }
 
-/** 참조 해석 결과 — 삭제·이동 뒤에도 호출자가 현재 상태를 판단할 수 있게 한다. */
+/**
+ * 참조 해석 결과 — 삭제·이동 뒤에도 호출자가 현재 상태를 판단할 수 있게 한다.
+ *
+ * WO-0003A A307: `status`가 수명주기를 말한다.
+ *  - `valid`       : 같은 객체가 같은 주소에 있다.
+ *  - `moved`       : 객체는 살아 있지만 주소가 바뀌었다(문단 삽입/삭제, 슬라이드 이동).
+ *                    `canonicalRef`가 지금 유효한 참조다.
+ *  - `invalidated` : 객체가 사라졌거나 하나로 특정할 수 없다. `reason` 참고.
+ */
+export type ReferenceStatus = 'valid' | 'moved' | 'invalidated';
+
 export interface ResolvedObjectReference {
   found: boolean;
   ref: string;
@@ -37,6 +47,22 @@ export interface ResolvedObjectReference {
   slideIndex: number | null;
   shapeId: string | null;
   text: string | null;
+  /** 수명주기 판정 — `resolveReference`는 `found`만 채우고, `ref.check`가 채운다. */
+  status?: ReferenceStatus;
+  /** `moved`/`invalidated`의 사유(예: `index-shifted`, `ambiguous`, `not-found`). */
+  reason?: string;
+  /** 지금 유효한 참조(가장 안정적인 주소로 재발급). */
+  canonicalRef?: string;
+  /** 판정 시점의 문서 리비전. */
+  revision?: string;
+}
+
+/** `ref.check`/`ref.refresh`의 반환 — 호출자가 그대로 저장·표시할 수 있는 형태. */
+export interface ObjectReferenceCheck extends ResolvedObjectReference {
+  status: ReferenceStatus;
+  /** `true`면 호출자가 `canonicalRef`로 갱신해 저장해야 한다. */
+  outdated: boolean;
+  previousRef: string;
 }
 
 function encodeValue(value: string | number | boolean): string {

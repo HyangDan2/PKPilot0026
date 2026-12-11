@@ -29,6 +29,21 @@ export const PPTX_NOTES_SET_TEXT_SCHEMA_ID = 'pptx.notes.setText/input@1';
 export const PPTX_NOTES_INSPECT_SCHEMA_ID = 'pptx.notes.inspect/input@1';
 export const PPTX_IMAGE_SET_ALT_TEXT_SCHEMA_ID = 'pptx.image.setAltText/input@1';
 export const PPTX_IMAGE_REPLACE_SCHEMA_ID = 'pptx.image.replace/input@1';
+export const PPTX_LAYOUT_INSPECT_SCHEMA_ID = 'pptx.layout.inspect/input@1';
+export const PPTX_CHART_INSPECT_SCHEMA_ID = 'pptx.chart.inspect/input@1';
+export const PPTX_CHART_SET_SERIES_SCHEMA_ID = 'pptx.chart.setSeries/input@1';
+export const PPTX_CHART_SET_TITLE_SCHEMA_ID = 'pptx.chart.setTitle/input@1';
+export const PPTX_CROSS_RUN_REPLACE_SCHEMA_ID = 'pptx.text.replaceCrossRun/input@1';
+export const PPTX_TEMPLATE_INSPECT_SCHEMA_ID = 'pptx.template.inspect/input@1';
+export const PPTX_TEMPLATE_FILL_SCHEMA_ID = 'pptx.template.fill/input@1';
+export const PPTX_BATCH_EXECUTE_SCHEMA_ID = 'pptx.batch.execute/input@1';
+export const PPTX_TRANSACTION_APPLY_SCHEMA_ID = 'pptx.transaction.apply/input@1';
+export const PPTX_TRANSACTION_ID_SCHEMA_ID = 'pptx.transaction.commit/input@1';
+export const PPTX_TRANSACTION_STATUS_SCHEMA_ID = 'pptx.transaction.status/input@1';
+export const PPTX_EMPTY_SCHEMA_ID = 'pptx.history.state/input@1';
+export const PPTX_REF_CHECK_SCHEMA_ID = 'pptx.ref.check/input@1';
+export const PPTX_CAPABILITY_INVENTORY_SCHEMA_ID = 'pptx.capability.inventory/input@1';
+
 export const PPTX_TEXT_SET_OUTPUT_SCHEMA_ID = 'pptx.text.set/output@1';
 export const PPTX_TEXT_SET_BATCH_OUTPUT_SCHEMA_ID = 'pptx.text.setBatch/output@1';
 export const PPTX_TEXT_FIND_OUTPUT_SCHEMA_ID = 'pptx.text.find/output@1';
@@ -144,6 +159,8 @@ export const SLIDE_ADD_INPUT_SCHEMA: JsonSchema = {
     layoutPartName: { type: 'string', pattern: '^ppt/slideLayouts/[^/]+\\.xml$' },
     layoutIndex: { type: 'integer', minimum: 1 },
     title: { type: 'string', maxLength: 32767 },
+    materializePlaceholders: { type: 'boolean' },
+    includeUtilityPlaceholders: { type: 'boolean' },
   },
 };
 
@@ -347,6 +364,190 @@ export const SLIDE_INSPECT_OUTPUT_SCHEMA: JsonSchema = {
   },
 };
 
+const WHITESPACE = { type: 'string', maxLength: 8 } as const;
+
+/** A301 — 레이아웃·마스터·테마 구조 조회. */
+export const LAYOUT_INSPECT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxLayoutInspectRequest',
+  additionalProperties: false,
+  properties: {
+    slideIndex: SLIDE_INDEX,
+    includePlaceholders: { type: 'boolean' },
+  },
+};
+
+const CHART_TARGET_PROPERTIES: Record<string, JsonSchema> = {
+  slideIndex: SLIDE_INDEX,
+  shapeId: { type: 'string' },
+  ref: { type: 'string' },
+};
+
+/** A302 — 차트 조회. */
+export const CHART_INSPECT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxChartInspectRequest',
+  additionalProperties: false,
+  properties: {
+    slideIndex: SLIDE_INDEX,
+    shapeId: { type: 'string' },
+    ref: { type: 'string' },
+  },
+};
+
+/** A302 — 시리즈 캐시 편집. */
+export const CHART_SET_SERIES_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxChartSetSeriesRequest',
+  additionalProperties: false,
+  required: ['slideIndex', 'seriesIndex'],
+  properties: {
+    ...CHART_TARGET_PROPERTIES,
+    seriesIndex: { type: 'integer', minimum: 0, maximum: 1000 },
+    name: { type: 'string', maxLength: 255 },
+    categories: { type: 'array', maxItems: 10000, items: { type: 'string', maxLength: 255 } },
+    values: {
+      type: 'array',
+      maxItems: 10000,
+      items: { oneOf: [{ type: 'number' }, { type: 'string', maxLength: 64 }] },
+    },
+    valueFormat: { type: 'string', maxLength: 64 },
+  },
+};
+
+/** A302 — 차트 제목. */
+export const CHART_SET_TITLE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxChartSetTitleRequest',
+  additionalProperties: false,
+  required: ['slideIndex', 'title'],
+  properties: {
+    ...CHART_TARGET_PROPERTIES,
+    title: { type: 'string', maxLength: 512 },
+  },
+};
+
+/** A304 — 문단 안 여러 런에 걸친 치환. */
+export const CROSS_RUN_REPLACE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxCrossRunReplaceRequest',
+  additionalProperties: false,
+  required: ['find', 'replace'],
+  properties: {
+    find: { type: 'string', minLength: 1, maxLength: 32767 },
+    replace: { type: 'string', maxLength: 32767 },
+    slideIndex: SLIDE_INDEX,
+    shapeId: { type: 'string' },
+    caseSensitive: { type: 'boolean' },
+    maxReplacements: { type: 'integer', minimum: 1, maximum: 100000 },
+  },
+};
+
+export const TEMPLATE_INSPECT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxTemplateInspectRequest',
+  additionalProperties: false,
+  properties: {
+    slideIndex: SLIDE_INDEX,
+    open: WHITESPACE,
+    close: WHITESPACE,
+  },
+};
+
+/** A304 — `{{key}}` 템플릿 치환. */
+export const TEMPLATE_FILL_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxTemplateFillRequest',
+  additionalProperties: false,
+  required: ['values'],
+  properties: {
+    values: { type: 'object' },
+    slideIndex: SLIDE_INDEX,
+    open: WHITESPACE,
+    close: WHITESPACE,
+    missing: { type: 'string', enum: ['keep', 'empty', 'fail'] },
+  },
+};
+
+const BATCH_OPERATION_SCHEMA: JsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['operationId', 'functionId', 'request'],
+  properties: {
+    operationId: { type: 'string', minLength: 1, maxLength: 128 },
+    functionId: { type: 'string', minLength: 3, maxLength: 128 },
+    request: { type: 'object' },
+    expectedRevision: { type: 'string' },
+  },
+};
+
+/** A305 — 배치 실행. */
+export const BATCH_EXECUTE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxBatchExecuteRequest',
+  additionalProperties: false,
+  required: ['operations'],
+  properties: {
+    batchId: { type: 'string', minLength: 1, maxLength: 128 },
+    operations: { type: 'array', minItems: 1, maxItems: 1000, items: BATCH_OPERATION_SCHEMA },
+    atomicity: { type: 'string', enum: ['all-or-nothing', 'best-effort'] },
+    conflictScope: { type: 'string', enum: ['object', 'part'] },
+  },
+};
+
+/** A306 — 트랜잭션. */
+export const TRANSACTION_APPLY_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxTransactionApplyRequest',
+  additionalProperties: false,
+  required: ['transactionId', 'functionId', 'request'],
+  properties: {
+    transactionId: { type: 'string', minLength: 1, maxLength: 128 },
+    operationId: { type: 'string', minLength: 1, maxLength: 128 },
+    functionId: { type: 'string', minLength: 3, maxLength: 128 },
+    request: { type: 'object' },
+    expectedRevision: { type: 'string' },
+  },
+};
+
+export const TRANSACTION_ID_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxTransactionIdRequest',
+  additionalProperties: false,
+  required: ['transactionId'],
+  properties: { transactionId: { type: 'string', minLength: 1, maxLength: 128 } },
+};
+
+export const TRANSACTION_STATUS_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxTransactionStatusRequest',
+  additionalProperties: false,
+  properties: { transactionId: { type: 'string', minLength: 1, maxLength: 128 } },
+};
+
+export const EMPTY_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxEmptyRequest',
+  additionalProperties: false,
+  properties: {},
+};
+
+/** A307 — 참조 수명주기. */
+export const REF_CHECK_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxRefCheckRequest',
+  additionalProperties: false,
+  required: ['ref'],
+  properties: { ref: { type: 'string', minLength: 8, maxLength: 4096 } },
+};
+
+export const CAPABILITY_INVENTORY_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxCapabilityInventoryRequest',
+  additionalProperties: false,
+  properties: {},
+};
+
 const ERROR_CODES = [
   'INVALID_PACKAGE',
   'INVALID_REQUEST',
@@ -367,6 +568,14 @@ const EDIT_EVIDENCE = [
   'packages/pptx/test/structure.test.ts',
   'packages/pptx/test/object-control.test.ts',
 ];
+
+const ADVANCED_EVIDENCE = ['packages/pptx/test/advanced.test.ts'];
+
+const TRANSACTION_EVIDENCE = ['tests/core/transaction.test.ts', 'tests/core/gate-a3.test.ts'];
+
+function output(schemaId: string): string {
+  return schemaId.replace('/input@1', '/output@1');
+}
 
 function entry(
   functionId: string,
@@ -550,6 +759,160 @@ export const PPTX_FUNCTIONS: FunctionRegistryEntry[] = [
     PPTX_IMAGE_REPLACE_SCHEMA_ID,
     PPTX_IMAGE_REPLACE_SCHEMA_ID.replace('/input@1', '/output@1'),
     EDIT_EVIDENCE,
+  ),
+  entry(
+    'pptx.layout.inspect',
+    '레이아웃·마스터·테마 조회',
+    'Inspect layouts, masters and themes',
+    PPTX_LAYOUT_INSPECT_SCHEMA_ID,
+    output(PPTX_LAYOUT_INSPECT_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'pptx.chart.inspect',
+    '차트 조회',
+    'Inspect charts',
+    PPTX_CHART_INSPECT_SCHEMA_ID,
+    output(PPTX_CHART_INSPECT_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'pptx.chart.setSeries',
+    '차트 시리즈 설정',
+    'Set chart series data',
+    PPTX_CHART_SET_SERIES_SCHEMA_ID,
+    output(PPTX_CHART_SET_SERIES_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+    { preservation: 'part-preserving' },
+  ),
+  entry(
+    'pptx.chart.setTitle',
+    '차트 제목 설정',
+    'Set chart title',
+    PPTX_CHART_SET_TITLE_SCHEMA_ID,
+    output(PPTX_CHART_SET_TITLE_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+    { preservation: 'part-preserving' },
+  ),
+  entry(
+    'pptx.text.replaceCrossRun',
+    '런 경계 텍스트 치환',
+    'Replace text across runs',
+    PPTX_CROSS_RUN_REPLACE_SCHEMA_ID,
+    output(PPTX_CROSS_RUN_REPLACE_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'pptx.template.inspect',
+    '템플릿 토큰 조회',
+    'Inspect template tokens',
+    PPTX_TEMPLATE_INSPECT_SCHEMA_ID,
+    output(PPTX_TEMPLATE_INSPECT_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'pptx.template.fill',
+    '템플릿 토큰 치환',
+    'Fill template tokens',
+    PPTX_TEMPLATE_FILL_SCHEMA_ID,
+    output(PPTX_TEMPLATE_FILL_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'pptx.batch.execute',
+    '배치 실행',
+    'Execute a batch',
+    PPTX_BATCH_EXECUTE_SCHEMA_ID,
+    output(PPTX_BATCH_EXECUTE_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'pptx.transaction.begin',
+    '트랜잭션 시작',
+    'Begin transaction',
+    PPTX_EMPTY_SCHEMA_ID,
+    output(PPTX_EMPTY_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'pptx.transaction.apply',
+    '트랜잭션 적용',
+    'Apply within transaction',
+    PPTX_TRANSACTION_APPLY_SCHEMA_ID,
+    output(PPTX_TRANSACTION_APPLY_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'pptx.transaction.commit',
+    '트랜잭션 커밋',
+    'Commit transaction',
+    PPTX_TRANSACTION_ID_SCHEMA_ID,
+    output(PPTX_TRANSACTION_ID_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'pptx.transaction.abort',
+    '트랜잭션 중단',
+    'Abort transaction',
+    PPTX_TRANSACTION_ID_SCHEMA_ID,
+    output(PPTX_TRANSACTION_ID_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'pptx.transaction.status',
+    '트랜잭션 상태',
+    'Transaction status',
+    PPTX_TRANSACTION_STATUS_SCHEMA_ID,
+    output(PPTX_TRANSACTION_STATUS_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'pptx.history.undo',
+    '되돌리기',
+    'Undo',
+    PPTX_EMPTY_SCHEMA_ID,
+    output(PPTX_EMPTY_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'pptx.history.redo',
+    '다시하기',
+    'Redo',
+    PPTX_EMPTY_SCHEMA_ID,
+    output(PPTX_EMPTY_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'pptx.history.state',
+    '히스토리 상태',
+    'History state',
+    PPTX_EMPTY_SCHEMA_ID,
+    output(PPTX_EMPTY_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'pptx.ref.check',
+    '참조 수명주기 확인',
+    'Check object reference',
+    PPTX_REF_CHECK_SCHEMA_ID,
+    output(PPTX_REF_CHECK_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'pptx.ref.refresh',
+    '참조 갱신',
+    'Refresh object reference',
+    PPTX_REF_CHECK_SCHEMA_ID,
+    output(PPTX_REF_CHECK_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'pptx.capability.inventory',
+    'Capability 인벤토리',
+    'Capability inventory',
+    PPTX_CAPABILITY_INVENTORY_SCHEMA_ID,
+    output(PPTX_CAPABILITY_INVENTORY_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
   ),
   {
     identity: {

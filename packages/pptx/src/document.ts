@@ -18,6 +18,7 @@ import {
   DEFAULT_EXECUTION_LIMITS,
   objectRef,
   parseObjectRef,
+  type BatchResult,
   type DocumentIdentity,
   type DocumentInventory,
   type DocumentRevision,
@@ -25,23 +26,33 @@ import {
   type ExecutionContext,
   type ExecutionLimits,
   type ExecutionResult,
+  type HistoryState,
   type ObjectLocator,
+  type ObjectReferenceCheck,
   type ObjectSummary,
   type OfficeCommand,
   type OperationError,
   type ResolvedObjectReference,
+  type TransactionCommitResult,
+  type TransactionStatus,
+  type UndoRedoResult,
   type UnsupportedFeatureReport,
 } from '@pkpilot0026/contracts';
 import {
   DocumentKernel,
+  ReferenceLedger,
+  TransactionManager,
+  checkReference,
   digestParts,
   diffPartDigests,
+  executeKernelBatch,
   failResult,
   identityFor,
   metaFor,
   operationError,
   revisionOf,
   unsupportedFeature,
+  type KernelBatchEntry,
   type KernelOperation,
 } from '@pkpilot0026/core';
 import {
@@ -52,14 +63,21 @@ import {
   assertImageMatchesContentType,
   decodeBase64,
   deleteTableRow,
+  fillTemplate,
   findElement,
   insertTableRow,
   moveSlideId,
   notesBodyShape,
+  readChart,
+  readLayout,
   readSlideIdList,
+  replaceAcrossRuns,
   resolveTarget,
   scanPptxRuns,
   scanPptxShapes,
+  scanTemplateTokens,
+  setChartSeries,
+  setChartTitle,
   setShapeAltText,
   setShapeGeometry,
   setShapeText,
@@ -67,7 +85,9 @@ import {
   tableCellRange,
   tableRowRanges,
   tableText,
+  type ChartSeriesView,
   type ElementRange,
+  type LayoutView,
   type PackageValidation,
   type ShapeGeometry,
   type ShapeRecord,
@@ -76,9 +96,25 @@ import {
 } from '@pkpilot0026/opc';
 
 import { PPTX_PRESENTATION_PART, PPTX_FUNCTION_VERSION } from './constants.js';
+import { PPTX_CAPABILITY, PPTX_UNSUPPORTED } from './capability.js';
+import { PPTX_FUNCTIONS } from './schemas.js';
 import { toShapeView, type PptxShapeView } from './inventory.js';
 import {
   FIND_TEXT_INPUT_SCHEMA,
+  LAYOUT_INSPECT_INPUT_SCHEMA,
+  CHART_INSPECT_INPUT_SCHEMA,
+  CHART_SET_SERIES_INPUT_SCHEMA,
+  CHART_SET_TITLE_INPUT_SCHEMA,
+  CROSS_RUN_REPLACE_INPUT_SCHEMA,
+  TEMPLATE_INSPECT_INPUT_SCHEMA,
+  TEMPLATE_FILL_INPUT_SCHEMA,
+  BATCH_EXECUTE_INPUT_SCHEMA,
+  TRANSACTION_APPLY_INPUT_SCHEMA,
+  TRANSACTION_ID_INPUT_SCHEMA,
+  TRANSACTION_STATUS_INPUT_SCHEMA,
+  EMPTY_INPUT_SCHEMA,
+  REF_CHECK_INPUT_SCHEMA,
+  CAPABILITY_INVENTORY_INPUT_SCHEMA,
   IMAGE_REPLACE_INPUT_SCHEMA,
   IMAGE_SET_ALT_TEXT_INPUT_SCHEMA,
   NOTES_INSPECT_INPUT_SCHEMA,
@@ -111,6 +147,20 @@ import {
 
 export { PPTX_PRESENTATION_PART };
 const FUNCTION_VERSION = PPTX_FUNCTION_VERSION;
+
+/**
+ * Undo 단위를 스스로 관리하는 함수 — 커널이 개별 Undo 지점을 만들면 안 된다.
+ * 트랜잭션은 커밋에서, 배치는 실행 끝에서, Undo/Redo는 스택 자체가 단위다.
+ */
+const NO_SELF_HISTORY = new Set([
+  'pptx.transaction.begin',
+  'pptx.transaction.apply',
+  'pptx.transaction.commit',
+  'pptx.transaction.abort',
+  'pptx.batch.execute',
+  'pptx.history.undo',
+  'pptx.history.redo',
+]);
 
 export interface SlideRef {
   /** `p:sldIdLst` 기준 1부터 시작하는 위치. */
@@ -248,6 +298,8 @@ export interface AddSlideRequest {
   layoutPartName?: string;
   layoutIndex?: number;
   title?: string;
+  materializePlaceholders?: boolean;
+  includeUtilityPlaceholders?: boolean;
 }
 
 export interface AddSlideValue {
@@ -256,6 +308,8 @@ export interface AddSlideValue {
   slideId: number;
   layoutPartName: string | null;
   notesPartName: string | null;
+  /** A301 — materialize된 placeholder(요청하지 않았으면 없음). */
+  placeholders?: Array<{ type: string; shapeId: string; name: string | null; hasTitleText: boolean }>;
 }
 
 export interface DuplicateSlideRequest {
@@ -409,6 +463,184 @@ export interface PptxOpenOptions {
   validatePackage?: boolean;
 }
 
+/* ------------------------------------------------------------------------- */
+/* WO-0003A — 레이아웃 · 차트 · 템플릿 · 배치 · 트랜잭션                        */
+/* ------------------------------------------------------------------------- */
+
+export interface LayoutInspectRequest {
+  /** 특정 슬라이드가 쓰는 레이아웃만 볼 때. */
+  slideIndex?: number;
+  /** 레이아웃 placeholder 상세 포함(기본 true). */
+  includePlaceholders?: boolean;
+}
+
+export interface LayoutInspectValue {
+  masters: Array<{
+    masterIndex: number;
+    partName: string;
+    themePartName: string | null;
+    layoutCount: number;
+  }>;
+  layouts: Array<LayoutView & { layoutIndex: number; masterPartName: string }>;
+  /** 슬라이드별 사용 레이아웃. */
+  usedBy: Array<{ slideIndex: number; partName: string; layoutPartName: string | null }>;
+  themes: Array<{ partName: string; masterPartName: string }>;
+}
+
+export interface ChartTargetRequest {
+  slideIndex: number;
+  shapeId?: string;
+  ref?: string;
+}
+
+export interface ChartInspectRequest extends Partial<ChartTargetRequest> {}
+
+export interface ChartEntryView {
+  slideIndex: number;
+  partName: string;
+  shapeId: string;
+  ref: string;
+  chartPartName: string;
+  chartType: string | null;
+  title: string | null;
+  hasLegend: boolean;
+  externalDataRelId: string | null;
+  embeddedWorkbookPart: string | null;
+  series: ChartSeriesView[];
+}
+
+export interface ChartInspectValue {
+  charts: ChartEntryView[];
+}
+
+export interface ChartSetSeriesRequest extends ChartTargetRequest {
+  seriesIndex: number;
+  name?: string | null;
+  categories?: string[];
+  values?: Array<number | string>;
+  valueFormat?: string;
+}
+
+export interface ChartSetSeriesValue {
+  slideIndex: number;
+  shapeId: string;
+  chartPartName: string;
+  seriesIndex: number;
+  before: ChartSeriesView | null;
+  after: ChartSeriesView | null;
+  /** 임베디드 워크북을 함께 쓰지 않았으므로 true — `meta.unsupported`로 보고된다. */
+  embeddedWorkbookStale: boolean;
+}
+
+export interface ChartSetTitleRequest extends ChartTargetRequest {
+  /** `null`이면 제목 제거. */
+  title: string | null;
+}
+
+export interface ChartSetTitleValue {
+  slideIndex: number;
+  shapeId: string;
+  chartPartName: string;
+  before: string | null;
+  after: string | null;
+}
+
+export interface CrossRunReplaceRequest {
+  find: string;
+  replace: string;
+  slideIndex?: number;
+  shapeId?: string;
+  caseSensitive?: boolean;
+  maxReplacements?: number;
+}
+
+export interface CrossRunReplaceValue {
+  replacements: Array<{
+    slideIndex: number;
+    partName: string;
+    shapeId: string;
+    paragraphIndex: number;
+    runIndex: number;
+    offset: number;
+    before: string;
+    after: string;
+    runSpan: number;
+  }>;
+  partsChanged: string[];
+}
+
+export interface TemplateFillRequest {
+  values: Record<string, string | number | boolean | null>;
+  slideIndex?: number;
+  open?: string;
+  close?: string;
+  missing?: 'keep' | 'empty' | 'fail';
+}
+
+export interface TemplateInspectRequest {
+  slideIndex?: number;
+  open?: string;
+  close?: string;
+}
+
+export interface TemplateInspectValue {
+  tokens: Array<{ key: string; count: number; locations: Array<Record<string, unknown>> }>;
+  parts: string[];
+}
+
+export interface TemplateFillValue {
+  filled: Array<{ key: string; value: string; count: number }>;
+  missing: string[];
+  partsChanged: string[];
+}
+
+export interface BatchOperationRequest {
+  operationId: string;
+  functionId: string;
+  request: unknown;
+  expectedRevision?: string;
+}
+
+export interface BatchExecuteRequest {
+  batchId?: string;
+  operations: BatchOperationRequest[];
+  atomicity?: 'all-or-nothing' | 'best-effort';
+  conflictScope?: 'object' | 'part';
+}
+
+export interface TransactionApplyRequest {
+  transactionId: string;
+  operationId?: string;
+  functionId: string;
+  request: unknown;
+  expectedRevision?: string;
+}
+
+export interface TransactionApplyValue {
+  transactionId: string;
+  operationId: string;
+  functionId: string;
+  result: unknown;
+  changedParts: string[];
+  revision: string;
+}
+
+export interface TransactionIdRequest {
+  transactionId: string;
+}
+
+export interface CapabilityInventoryValue {
+  contractVersion: string;
+  format: 'pptx';
+  functions: Array<{ functionId: string; displayName: { en: string; ko: string }; preservation: string }>;
+  capability: Record<string, unknown>;
+  unsupported: { policy: string; known: string[] };
+  transaction: boolean;
+  batch: boolean;
+  undoRedo: boolean;
+  references: 'canonical' | 'lifecycle';
+}
+
 
 function batchConflict(error: OperationError, operationIndex: number): PackageError {
   const code = error.code === 'INVALID_REQUEST' ? 'INVALID_REQUEST' : 'BATCH_CONFLICT';
@@ -438,6 +670,10 @@ export class PptxDocument implements DocumentSession {
   private readonly store: PackagePartStore;
   private readonly kernel: DocumentKernel;
   private readonly operations: Map<string, KernelOperation<unknown, unknown>>;
+  private readonly references = new ReferenceLedger();
+  private readonly transactions: TransactionManager;
+  /** 차트 캐시를 바꿨지만 임베디드 워크북은 그대로인 파트 — 미지원 보고용. */
+  private readonly staleChartParts = new Set<string>();
 
   private constructor(pkg: OoxmlPackage, bytes: Uint8Array, identity: DocumentIdentity, limits: ExecutionLimits) {
     this.pkg = pkg;
@@ -456,6 +692,7 @@ export class PptxDocument implements DocumentSession {
       unsupported: () => this.unsupportedFeatures(),
     });
     this.identity = this.kernel.identity;
+    this.transactions = new TransactionManager(this.kernel);
     this.operations = this.buildOperations();
   }
 
@@ -760,7 +997,9 @@ export class PptxDocument implements DocumentSession {
     if (!operation) {
       throw new Error(`등록되지 않은 함수 ${functionId}`);
     }
-    return this.kernel.execute(operation as KernelOperation<Req, Res>, request);
+    // 트랜잭션·배치·Undo/Redo는 자체적으로 Undo 단위를 관리한다(A306).
+    const recordHistory = !NO_SELF_HISTORY.has(functionId);
+    return this.kernel.execute(operation as KernelOperation<Req, Res>, request, { recordHistory });
   }
 
   /* ---------------------------------------------------------------- */
@@ -1004,6 +1243,12 @@ export class PptxDocument implements DocumentSession {
         ...(request.layoutPartName !== undefined ? { layoutPartName: request.layoutPartName } : {}),
         ...(request.layoutIndex !== undefined ? { layoutIndex: request.layoutIndex } : {}),
         ...(request.title !== undefined ? { title: request.title } : {}),
+        ...(request.materializePlaceholders !== undefined
+          ? { materializePlaceholders: request.materializePlaceholders }
+          : {}),
+        ...(request.includeUtilityPlaceholders !== undefined
+          ? { includeUtilityPlaceholders: request.includeUtilityPlaceholders }
+          : {}),
       });
     } catch (error) {
       throw new PackageError('INVALID_REQUEST', error instanceof Error ? error.message : String(error));
@@ -1015,6 +1260,7 @@ export class PptxDocument implements DocumentSession {
       slideId: result.slideId,
       layoutPartName: result.layoutPartName,
       notesPartName: result.notesPartName,
+      ...(result.placeholders.length > 0 ? { placeholders: result.placeholders } : {}),
     };
   }
 
@@ -1400,6 +1646,487 @@ export class PptxDocument implements DocumentSession {
   }
 
   /* ---------------------------------------------------------------- */
+  /* A301 — 레이아웃 / 마스터 / 테마                                    */
+  /* ---------------------------------------------------------------- */
+
+  private masterParts(): string[] {
+    return this.pkg.relatedTargets(PPTX_PRESENTATION_PART, 'slideMaster');
+  }
+
+  private themeOfMaster(masterPart: string): string | null {
+    return this.pkg.relatedTargets(masterPart, 'theme')[0] ?? null;
+  }
+
+  private allLayouts(): Array<{ layoutIndex: number; partName: string; masterPartName: string }> {
+    const out: Array<{ layoutIndex: number; partName: string; masterPartName: string }> = [];
+    for (const master of this.masterParts()) {
+      for (const layout of this.pkg.relatedTargets(master, 'slideLayout')) {
+        if (!this.pkg.has(layout)) continue;
+        out.push({ layoutIndex: out.length + 1, partName: layout, masterPartName: master });
+      }
+    }
+    return out;
+  }
+
+  private layoutOfSlide(slidePart: string): string | null {
+    const rel = this.pkg.relationshipsOf(slidePart).find((entry) => entry.type.endsWith('/slideLayout'));
+    return rel ? resolveTarget(slidePart, rel) : null;
+  }
+
+  /** 마스터·레이아웃·테마와 placeholder 구조. 읽기 전용이며 파트를 쓰지 않는다. */
+  layoutInspect(request: LayoutInspectRequest = {}): LayoutInspectValue {
+    const layouts = this.allLayouts();
+    const masters = this.masterParts().map((partName, index) => ({
+      masterIndex: index + 1,
+      partName,
+      themePartName: this.themeOfMaster(partName),
+      layoutCount: layouts.filter((layout) => layout.masterPartName === partName).length,
+    }));
+    const usedBy = this.slides().map((slide) => ({
+      slideIndex: slide.position,
+      partName: slide.partName,
+      layoutPartName: this.layoutOfSlide(slide.partName),
+    }));
+    const slideFilter = request.slideIndex;
+    const relevantLayouts =
+      slideFilter === undefined
+        ? layouts
+        : layouts.filter((layout) => usedBy.some((entry) => entry.slideIndex === slideFilter && entry.layoutPartName === layout.partName));
+    const includePlaceholders = request.includePlaceholders ?? true;
+    return {
+      masters,
+      layouts: relevantLayouts.map((layout) => {
+        const view = readLayout(this.pkg.xml(layout.partName), layout.partName);
+        return {
+          ...view,
+          layoutIndex: layout.layoutIndex,
+          masterPartName: layout.masterPartName,
+          ...(includePlaceholders ? {} : { placeholders: [] }),
+        };
+      }),
+      usedBy,
+      themes: masters
+        .filter((master) => master.themePartName !== null)
+        .map((master) => ({ partName: master.themePartName!, masterPartName: master.partName })),
+    };
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* A302 — 차트                                                        */
+  /* ---------------------------------------------------------------- */
+
+  private chartFrames(slideIndex: number): Array<{ shapeId: string; record: ShapeRecord; chartPartName: string; relId: string }> {
+    const slide = this.slideAt(slideIndex);
+    const xml = this.pkg.xml(slide.partName);
+    const out: Array<{ shapeId: string; record: ShapeRecord; chartPartName: string; relId: string }> = [];
+    for (const record of scanPptxShapes(xml, slide.partName)) {
+      if (record.elementKind !== 'graphicFrame') continue;
+      const raw = xml.slice(record.start, record.end);
+      const relId = /<c:chart\b[^>]*\br:id="([^"]+)"/.exec(raw)?.[1];
+      if (!relId) continue;
+      const rel = this.pkg.relationshipsOf(slide.partName).find((candidate) => candidate.id === relId);
+      const target = rel ? resolveTarget(slide.partName, rel) : null;
+      if (!target || !target.startsWith('ppt/charts/') || !this.pkg.has(target)) continue;
+      out.push({ shapeId: record.shapeId ?? '', record, chartPartName: target, relId });
+    }
+    return out;
+  }
+
+  private chartFrame(request: ChartTargetRequest): { slideIndex: number; shapeId: string; chartPartName: string } {
+    const target = this.shapeTarget(request);
+    const frames = this.chartFrames(target.slideIndex);
+    const frame = frames.find((entry) => entry.shapeId === target.record.shapeId);
+    if (!frame) {
+      throw new PackageError('TARGET_NOT_FOUND', `shapeId=${target.record.shapeId ?? ''}는 차트가 아니다`, {
+        partName: target.partName,
+        details: { slideIndex: target.slideIndex, shapeId: target.record.shapeId ?? '' },
+      });
+    }
+    return { slideIndex: target.slideIndex, shapeId: frame.shapeId, chartPartName: frame.chartPartName };
+  }
+
+  private chartEntry(slideIndex: number, frame: { shapeId: string; chartPartName: string }): ChartEntryView {
+    const slide = this.slideAt(slideIndex);
+    const view = readChart(this.pkg.xml(frame.chartPartName));
+    const rel = view.externalDataRelId
+      ? this.pkg.relationshipsOf(frame.chartPartName).find((candidate) => candidate.id === view.externalDataRelId)
+      : undefined;
+    const workbook = rel ? resolveTarget(frame.chartPartName, rel) : null;
+    return {
+      slideIndex,
+      partName: slide.partName,
+      shapeId: frame.shapeId,
+      ref: objectRef('pptx', {
+        partName: slide.partName,
+        kind: 'chart',
+        locator: { slideIndex, shapeId: frame.shapeId },
+      }),
+      chartPartName: frame.chartPartName,
+      chartType: view.chartTypeName,
+      title: view.title,
+      hasLegend: view.hasLegend,
+      externalDataRelId: view.externalDataRelId,
+      embeddedWorkbookPart: workbook !== null && this.pkg.has(workbook) ? workbook : null,
+      series: view.series,
+    };
+  }
+
+  chartInspect(request: ChartInspectRequest = {}): ChartInspectValue {
+    const slides = request.slideIndex !== undefined ? [this.slideAt(request.slideIndex)] : this.slides();
+    const charts: ChartEntryView[] = [];
+    for (const slide of slides) {
+      for (const frame of this.chartFrames(slide.position)) {
+        if (request.shapeId !== undefined && frame.shapeId !== request.shapeId) continue;
+        charts.push(this.chartEntry(slide.position, frame));
+      }
+    }
+    return { charts };
+  }
+
+  applyChartSetSeries(request: ChartSetSeriesRequest): ChartSetSeriesValue {
+    const frame = this.chartFrame(request);
+    const beforeXml = this.pkg.xml(frame.chartPartName);
+    const result = setChartSeries(beforeXml, request.seriesIndex, {
+      ...(request.name !== undefined ? { name: request.name } : {}),
+      ...(request.categories !== undefined ? { categories: request.categories } : {}),
+      ...(request.values !== undefined ? { values: request.values } : {}),
+      ...(request.valueFormat !== undefined ? { valueFormat: request.valueFormat } : {}),
+    });
+    if (result.changed) {
+      this.pkg.setXml(frame.chartPartName, result.xml);
+      this.staleChartParts.add(frame.chartPartName);
+    }
+    const after = readChart(this.pkg.xml(frame.chartPartName)).series[request.seriesIndex] ?? null;
+    return {
+      slideIndex: frame.slideIndex,
+      shapeId: frame.shapeId,
+      chartPartName: frame.chartPartName,
+      seriesIndex: request.seriesIndex,
+      before: result.previous,
+      after,
+      embeddedWorkbookStale: result.changed,
+    };
+  }
+
+  applyChartSetTitle(request: ChartSetTitleRequest): ChartSetTitleValue {
+    const frame = this.chartFrame(request);
+    const beforeXml = this.pkg.xml(frame.chartPartName);
+    const result = setChartTitle(beforeXml, request.title);
+    if (result.changed) this.pkg.setXml(frame.chartPartName, result.xml);
+    return {
+      slideIndex: frame.slideIndex,
+      shapeId: frame.shapeId,
+      chartPartName: frame.chartPartName,
+      before: result.before,
+      after: result.changed ? request.title : result.before,
+    };
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* A304 — Cross-run 텍스트 · 템플릿                                  */
+  /* ---------------------------------------------------------------- */
+
+  applyCrossRunReplace(request: CrossRunReplaceRequest): CrossRunReplaceValue {
+    const slides = request.slideIndex !== undefined ? [this.slideAt(request.slideIndex)] : this.slides();
+    const replacements: CrossRunReplaceValue['replacements'] = [];
+    const partsBefore = digestParts(this.pkg.parts);
+    for (const slide of slides) {
+      const xml = this.pkg.xml(slide.partName);
+      const runs = scanPptxRuns(xml, slide.partName).filter(
+        (run) => request.shapeId === undefined || run.shapeId === request.shapeId,
+      );
+      const result = replaceAcrossRuns(xml, runs, request.find, request.replace, {
+        ...(request.caseSensitive !== undefined ? { caseSensitive: request.caseSensitive } : {}),
+        ...(request.maxReplacements !== undefined ? { maxReplacements: request.maxReplacements } : {}),
+      });
+      if (result.xml !== xml) this.pkg.setXml(slide.partName, result.xml);
+      for (const entry of result.replacements) {
+        replacements.push({ ...entry, shapeId: entry.shapeId ?? '', slideIndex: slide.position });
+      }
+    }
+    const diff = diffPartDigests(partsBefore, digestParts(this.pkg.parts));
+    return {
+      replacements,
+      partsChanged: [...diff.added, ...diff.removed, ...diff.changed].sort(),
+    };
+  }
+
+  templateInspect(request: TemplateInspectRequest = {}): TemplateInspectValue {
+    const slides = request.slideIndex !== undefined ? [this.slideAt(request.slideIndex)] : this.slides();
+    const byKey = new Map<string, { key: string; count: number; locations: Array<Record<string, unknown>> }>();
+    const parts: string[] = [];
+    for (const slide of slides) {
+      parts.push(slide.partName);
+      const runs = scanPptxRuns(this.pkg.xml(slide.partName), slide.partName);
+      for (const token of scanTemplateTokens(runs, {
+        ...(request.open !== undefined ? { open: request.open } : {}),
+        ...(request.close !== undefined ? { close: request.close } : {}),
+      })) {
+        const entry = byKey.get(token.key) ?? { key: token.key, count: 0, locations: [] };
+        entry.count += token.count;
+        for (const location of token.locations) {
+          entry.locations.push({ slideIndex: slide.position, ...location });
+        }
+        byKey.set(token.key, entry);
+      }
+    }
+    return { tokens: [...byKey.values()].sort((a, b) => (a.key < b.key ? -1 : 1)), parts };
+  }
+
+  applyTemplateFill(request: TemplateFillRequest): TemplateFillValue {
+    const slides = request.slideIndex !== undefined ? [this.slideAt(request.slideIndex)] : this.slides();
+    const filled: TemplateFillValue['filled'] = [];
+    const missing = new Set<string>();
+    const partsBefore = digestParts(this.pkg.parts);
+    for (const slide of slides) {
+      const xml = this.pkg.xml(slide.partName);
+      const runs = scanPptxRuns(xml, slide.partName);
+      const result = fillTemplate(xml, runs, request.values, {
+        ...(request.open !== undefined ? { open: request.open } : {}),
+        ...(request.close !== undefined ? { close: request.close } : {}),
+        ...(request.missing !== undefined ? { missing: request.missing } : {}),
+      });
+      if (result.xml !== xml) this.pkg.setXml(slide.partName, result.xml);
+      filled.push(...result.filled);
+      for (const key of result.missing) missing.add(key);
+    }
+    const diff = diffPartDigests(partsBefore, digestParts(this.pkg.parts));
+    return {
+      filled,
+      missing: [...missing].sort(),
+      partsChanged: [...diff.added, ...diff.removed, ...diff.changed].sort(),
+    };
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* A305 — 배치                                                        */
+  /* ---------------------------------------------------------------- */
+
+  chartSetSeries(request: ChartSetSeriesRequest): ExecutionResult<ChartSetSeriesValue> {
+    return this.run('pptx.chart.setSeries', request);
+  }
+
+  chartSetTitle(request: ChartSetTitleRequest): ExecutionResult<ChartSetTitleValue> {
+    return this.run('pptx.chart.setTitle', request);
+  }
+
+  crossRunReplace(request: CrossRunReplaceRequest): ExecutionResult<CrossRunReplaceValue> {
+    return this.run('pptx.text.replaceCrossRun', request);
+  }
+
+  templateFill(request: TemplateFillRequest): ExecutionResult<TemplateFillValue> {
+    return this.run('pptx.template.fill', request);
+  }
+
+  batchExecute(request: BatchExecuteRequest): ExecutionResult<BatchResult<unknown>> {
+    return this.run('pptx.batch.execute', request);
+  }
+
+  private batchKeys(entry: KernelBatchEntry, scope: 'object' | 'part'): string[] {
+    const request = (entry.request ?? {}) as Record<string, unknown>;
+    const slideIndex = typeof request['slideIndex'] === 'number' ? request['slideIndex'] : undefined;
+    let part: string | null = null;
+    if (entry.functionId.startsWith('pptx.slide.')) part = PPTX_PRESENTATION_PART;
+    else if (entry.functionId.startsWith('pptx.chart.')) {
+      try {
+        part = this.chartFrame(request as unknown as ChartTargetRequest).chartPartName;
+      } catch {
+        part = null;
+      }
+    } else if (entry.functionId.startsWith('pptx.notes.')) {
+      part = slideIndex !== undefined ? this.slideAt(slideIndex).notesPartName : null;
+    } else if (slideIndex !== undefined) {
+      part = this.slideAt(slideIndex).partName;
+    }
+    const keys: string[] = [];
+    if (scope === 'part') {
+      if (part) keys.push(`part:${part}`);
+      if (entry.functionId === 'pptx.slide.add' || entry.functionId === 'pptx.slide.duplicate') {
+        keys.push(`part:${PPTX_PRESENTATION_PART}`);
+      }
+      return keys;
+    }
+    if (slideIndex !== undefined) {
+      if (typeof request['shapeId'] === 'string') keys.push(`shape:${part ?? ''}:${request['shapeId']}`);
+      if (typeof request['ref'] === 'string') keys.push(`ref:${request['ref']}`);
+      keys.push(`slide:${slideIndex}`);
+      if (typeof request['paragraphIndex'] === 'number' && typeof request['runIndex'] === 'number') {
+        keys.push(`run:${part ?? ''}:${request['shapeId'] ?? '*'}:${request['paragraphIndex']}:${request['runIndex']}`);
+      }
+    }
+    if (entry.functionId === 'pptx.template.fill') keys.push('template:pptx');
+    return keys.length > 0 ? keys : [`op:${entry.operationId}`];
+  }
+
+  applyBatchExecute(request: BatchExecuteRequest): BatchResult<unknown> {
+    const atomicity = request.atomicity ?? 'all-or-nothing';
+    const conflictScope = request.conflictScope ?? 'object';
+    const entries: KernelBatchEntry[] = request.operations.map((operation, index) => {
+      const registered = this.operations.get(operation.functionId);
+      if (!registered) {
+        throw new PackageError('UNSUPPORTED_FEATURE', `${operation.functionId} 함수는 이 엔진 버전에 없다`, {
+          details: { operationIndex: index },
+        });
+      }
+      if (operation.functionId.startsWith('pptx.batch.') || operation.functionId.startsWith('pptx.transaction.')) {
+        throw new PackageError('INVALID_REQUEST', `배치 안에 ${operation.functionId}를 넣을 수 없다`, {
+          details: { operationIndex: index },
+        });
+      }
+      return {
+        operationId: operation.operationId,
+        functionId: operation.functionId,
+        operation: registered,
+        request: operation.request,
+        ...(operation.expectedRevision ? { expectedRevision: operation.expectedRevision } : {}),
+      };
+    });
+    const batchId = request.batchId ?? `batch:${this.revision.revision.slice(-12)}:${entries.length}`;
+    const outcome = executeKernelBatch(
+      this.kernel,
+      {
+        batchId,
+        atomicity,
+        conflictScope,
+        entries,
+        keysOf: (entry) => this.batchKeys(entry, conflictScope),
+      },
+      {
+        functionId: 'pptx.batch.execute',
+        functionVersion: FUNCTION_VERSION,
+        unsupported: () => this.unsupportedFeatures(),
+      },
+    );
+    return outcome.result;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* A306 — 트랜잭션 · Undo/Redo                                        */
+  /* ---------------------------------------------------------------- */
+
+  transactionBegin(): TransactionStatus {
+    return this.transactions.begin();
+  }
+
+  transactionApply(request: TransactionApplyRequest): TransactionApplyValue {
+    const operation = this.operations.get(request.functionId);
+    if (!operation) {
+      throw new PackageError('UNSUPPORTED_FEATURE', `${request.functionId} 함수는 이 엔진 버전에 없다`);
+    }
+    if (request.functionId.startsWith('pptx.transaction.') || request.functionId.startsWith('pptx.batch.')) {
+      throw new PackageError('INVALID_REQUEST', `트랜잭션 안에 ${request.functionId}를 넣을 수 없다`);
+    }
+    const operationId = request.operationId ?? `${request.functionId}#${Date.now()}`;
+    const result = this.transactions.apply(request.transactionId, operationId, operation, request.request, {
+      ...(request.expectedRevision ? { expectedRevision: request.expectedRevision } : {}),
+    });
+    if (!result.ok) {
+      throw Object.assign(new Error(result.error.message), {
+        code: result.error.code,
+        recoverable: result.error.recoverable,
+        ...(result.error.partName ? { partName: result.error.partName } : {}),
+        ...(result.error.object ? { object: result.error.object } : {}),
+        ...(result.error.details ? { details: result.error.details } : {}),
+      });
+    }
+    return {
+      transactionId: request.transactionId,
+      operationId,
+      functionId: request.functionId,
+      result: result.value,
+      changedParts: result.meta.changedParts,
+      revision: result.meta.revisionAfter,
+    };
+  }
+
+  transactionCommit(request: TransactionIdRequest): TransactionCommitResult {
+    return this.transactions.commit(request.transactionId);
+  }
+
+  transactionAbort(request: TransactionIdRequest): TransactionCommitResult {
+    return this.transactions.abort(request.transactionId);
+  }
+
+  transactionStatus(request: { transactionId?: string } = {}): TransactionStatus | { transactions: TransactionStatus[] } {
+    return request.transactionId !== undefined
+      ? this.transactions.status(request.transactionId)
+      : { transactions: this.transactions.list() };
+  }
+
+  undo(): UndoRedoResult {
+    return this.kernel.undo();
+  }
+
+  redo(): UndoRedoResult {
+    return this.kernel.redo();
+  }
+
+  historyState(): HistoryState {
+    return this.kernel.historyState();
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* A307 — 참조 수명주기                                               */
+  /* ---------------------------------------------------------------- */
+
+  private canonicalRef(resolved: ResolvedObjectReference): string | null {
+    if (!resolved.found) return null;
+    const parsed = parseObjectRef(resolved.ref);
+    const locator: Record<string, string | number | boolean> = { ...(parsed?.locator ?? {}) };
+    if (resolved.slideIndex !== null) locator['slideIndex'] = resolved.slideIndex;
+    if (resolved.shapeId !== null) locator['shapeId'] = resolved.shapeId;
+    return objectRef('pptx', {
+      partName: resolved.partName,
+      kind: resolved.kind as never,
+      locator,
+    });
+  }
+
+  referenceCheck(ref: string): ObjectReferenceCheck {
+    return checkReference({
+      ref,
+      revision: this.revision.revision,
+      resolve: (value) => this.resolveReference(value),
+      objects: () => this.inspect().objects,
+      canonicalRef: (resolved) => this.canonicalRef(resolved),
+      ledger: this.references,
+    });
+  }
+
+  referenceRefresh(ref: string): ObjectReferenceCheck & { changed: boolean } {
+    const check = this.referenceCheck(ref);
+    const next = check.canonicalRef ?? ref;
+    return { ...check, ref: next, changed: next !== ref, outdated: next !== ref };
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* A308 — Capability Inventory                                        */
+  /* ---------------------------------------------------------------- */
+
+  capabilityInventory(): CapabilityInventoryValue {
+    return {
+      contractVersion: '0.4.0',
+      format: 'pptx',
+      functions: PPTX_FUNCTIONS.map((entry) => ({
+        functionId: entry.identity.functionId,
+        displayName: entry.identity.displayName,
+        preservation: entry.preservation,
+      })),
+      capability: {
+        preservation: PPTX_CAPABILITY.preservation,
+        creates: PPTX_CAPABILITY.creates,
+        supports: PPTX_CAPABILITY.supports.map((entry) => entry.feature),
+        preserves: PPTX_CAPABILITY.preserves.map((entry) => entry.feature),
+      },
+      unsupported: { policy: PPTX_UNSUPPORTED.policy, known: PPTX_UNSUPPORTED.known },
+      transaction: true,
+      batch: true,
+      undoRedo: true,
+      references: 'lifecycle',
+    };
+  }
+
+  /* ---------------------------------------------------------------- */
   /* 내보내기·검증                                                     */
   /* ---------------------------------------------------------------- */
 
@@ -1521,7 +2248,77 @@ export class PptxDocument implements DocumentSession {
           }),
         });
       }
+      // A302 — 차트 시리즈도 주소를 갖는다(시리즈 편집·참조 수명주기).
+      for (const frame of this.chartFrames(slide.position)) {
+        const view = readChart(this.pkg.xml(frame.chartPartName));
+        objects.push({
+          object: {
+            partName: slide.partName,
+            kind: 'chart',
+            locator: { slideIndex: slide.position, shapeId: frame.shapeId },
+            ...(frame.shapeId ? { objectId: frame.shapeId } : {}),
+          },
+          ref: objectRef('pptx', {
+            partName: slide.partName,
+            kind: 'chart',
+            locator: { slideIndex: slide.position, shapeId: frame.shapeId },
+          }),
+          attributes: {
+            chartPartName: frame.chartPartName,
+            chartType: view.chartTypeName,
+            seriesCount: view.series.length,
+          },
+        });
+        for (const series of view.series) {
+          const locator = {
+            slideIndex: slide.position,
+            shapeId: frame.shapeId,
+            seriesIndex: series.seriesIndex,
+          };
+          objects.push({
+            object: { partName: slide.partName, kind: 'chartSeries', locator },
+            ...(series.name !== null ? { text: series.name } : {}),
+            ref: objectRef('pptx', { partName: slide.partName, kind: 'chartSeries', locator }),
+            attributes: { chartPartName: frame.chartPartName, valueFormula: series.valueFormula },
+          });
+        }
+      }
     }
+    // A301 — 마스터·레이아웃·테마(문서 수준 객체).
+    for (const master of this.masterParts()) {
+      const index = this.masterParts().indexOf(master) + 1;
+      objects.push({
+        object: { partName: master, kind: 'master', locator: { masterIndex: index } },
+        ref: objectRef('pptx', { partName: master, kind: 'master', locator: { masterIndex: index } }),
+        attributes: { themePartName: this.themeOfMaster(master) },
+      });
+    }
+    for (const layout of this.allLayouts()) {
+      const view = readLayout(this.pkg.xml(layout.partName), layout.partName);
+      objects.push({
+        object: { partName: layout.partName, kind: 'layout', locator: { layoutIndex: layout.layoutIndex } },
+        ref: objectRef('pptx', {
+          partName: layout.partName,
+          kind: 'layout',
+          locator: { layoutIndex: layout.layoutIndex },
+        }),
+        attributes: {
+          name: view.name,
+          type: view.type,
+          masterPartName: layout.masterPartName,
+          placeholders: view.placeholders.length,
+        },
+      });
+    }
+    for (const master of this.masterParts()) {
+      const theme = this.themeOfMaster(master);
+      if (!theme) continue;
+      objects.push({
+        object: { partName: theme, kind: 'theme', locator: {} },
+        ref: objectRef('pptx', { partName: theme, kind: 'theme', locator: {} }),
+      });
+    }
+    this.references.rememberAll(objects);
     return {
       identity: this.identity,
       revision: this.revision,
@@ -1539,7 +2336,16 @@ export class PptxDocument implements DocumentSession {
     const parts = [...this.pkg.parts.keys()];
     const has = (prefix: string) => parts.some((name) => name.startsWith(prefix));
     if (has('ppt/charts/')) {
-      reports.push(unsupportedFeature('chart.part', { detail: '차트 파트는 읽지 않고 그대로 보존된다(슬라이드 복제 시 공유)' }));
+      reports.push(unsupportedFeature('chart.part', { detail: '차트 파트는 대상 슬라이드의 관계로만 편집한다(다른 차트 파트 불변)' }));
+    }
+    for (const chartPart of this.staleChartParts) {
+      reports.push(
+        unsupportedFeature('chart.embeddedWorkbookSync', {
+          partName: chartPart,
+          action: 'ignored',
+          detail: '시리즈 캐시만 갱신했다 — 임베디드 워크북 데이터는 원본 그대로다',
+        }),
+      );
     }
     if (has('ppt/diagrams/')) {
       reports.push(unsupportedFeature('smartArt', { detail: 'SmartArt 다이어그램 파트는 보존된다' }));
@@ -1600,6 +2406,7 @@ export class PptxDocument implements DocumentSession {
     }
     return this.kernel.execute(operation as KernelOperation<unknown, Res>, command.request, {
       ...(command.expectedRevision ? { expectedRevision: command.expectedRevision } : {}),
+      recordHistory: !NO_SELF_HISTORY.has(command.functionId),
     });
   }
 
@@ -1706,6 +2513,53 @@ export class PptxDocument implements DocumentSession {
       operation('pptx.image.replace', IMAGE_REPLACE_INPUT_SCHEMA, (request) =>
         this.applyReplaceImage(request as ReplaceImageRequest),
       ),
+      operation('pptx.layout.inspect', LAYOUT_INSPECT_INPUT_SCHEMA, (request) =>
+        this.layoutInspect(request as LayoutInspectRequest),
+      ),
+      operation('pptx.chart.inspect', CHART_INSPECT_INPUT_SCHEMA, (request) =>
+        this.chartInspect(request as ChartInspectRequest),
+      ),
+      operation('pptx.chart.setSeries', CHART_SET_SERIES_INPUT_SCHEMA, (request) =>
+        this.applyChartSetSeries(request as ChartSetSeriesRequest),
+      ),
+      operation('pptx.chart.setTitle', CHART_SET_TITLE_INPUT_SCHEMA, (request) =>
+        this.applyChartSetTitle(request as ChartSetTitleRequest),
+      ),
+      operation('pptx.text.replaceCrossRun', CROSS_RUN_REPLACE_INPUT_SCHEMA, (request) =>
+        this.applyCrossRunReplace(request as CrossRunReplaceRequest),
+      ),
+      operation('pptx.template.inspect', TEMPLATE_INSPECT_INPUT_SCHEMA, (request) =>
+        this.templateInspect(request as TemplateInspectRequest),
+      ),
+      operation('pptx.template.fill', TEMPLATE_FILL_INPUT_SCHEMA, (request) =>
+        this.applyTemplateFill(request as TemplateFillRequest),
+      ),
+      operation('pptx.batch.execute', BATCH_EXECUTE_INPUT_SCHEMA, (request) =>
+        this.applyBatchExecute(request as BatchExecuteRequest),
+      ),
+      operation('pptx.transaction.begin', EMPTY_INPUT_SCHEMA, () => this.transactionBegin()),
+      operation('pptx.transaction.apply', TRANSACTION_APPLY_INPUT_SCHEMA, (request) =>
+        this.transactionApply(request as TransactionApplyRequest),
+      ),
+      operation('pptx.transaction.commit', TRANSACTION_ID_INPUT_SCHEMA, (request) =>
+        this.transactionCommit(request as TransactionIdRequest),
+      ),
+      operation('pptx.transaction.abort', TRANSACTION_ID_INPUT_SCHEMA, (request) =>
+        this.transactionAbort(request as TransactionIdRequest),
+      ),
+      operation('pptx.transaction.status', TRANSACTION_STATUS_INPUT_SCHEMA, (request) =>
+        this.transactionStatus(request as { transactionId?: string }),
+      ),
+      operation('pptx.history.undo', EMPTY_INPUT_SCHEMA, () => this.undo()),
+      operation('pptx.history.redo', EMPTY_INPUT_SCHEMA, () => this.redo()),
+      operation('pptx.history.state', EMPTY_INPUT_SCHEMA, () => this.historyState()),
+      operation('pptx.ref.check', REF_CHECK_INPUT_SCHEMA, (request) =>
+        this.referenceCheck((request as { ref: string }).ref),
+      ),
+      operation('pptx.ref.refresh', REF_CHECK_INPUT_SCHEMA, (request) =>
+        this.referenceRefresh((request as { ref: string }).ref),
+      ),
+      operation('pptx.capability.inventory', CAPABILITY_INVENTORY_INPUT_SCHEMA, () => this.capabilityInventory()),
     ];
     return new Map(operations.map((entry) => [entry.functionId, entry]));
   }

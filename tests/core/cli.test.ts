@@ -42,7 +42,7 @@ describe('hd2lab-office CLI', () => {
       functions: Array<{ identity: { functionId: string } }>;
     };
     const ids = parsed.functions.map((entry) => entry.identity.functionId);
-    expect(parsed.contractVersion).toBe('0.3.0');
+    expect(parsed.contractVersion).toBe('0.4.0');
     expect(ids).toEqual(
       expect.arrayContaining([
         'pptx.text.set',
@@ -221,6 +221,112 @@ describe('hd2lab-office CLI', () => {
     const parsed = JSON.parse(stdout) as { ok: boolean; error: { code: string } };
     expect(parsed.ok).toBe(false);
     expect(parsed.error.code).toBe('INVALID_PACKAGE');
+  });
+
+  it('capability가 함수·미지원 목록을 JSON으로 낸다', async () => {
+    const result = await runCli(['capability', 'fixtures/docx/complex-report.docx']);
+    expect(result.code).toBe(0);
+    const parsed = JSON.parse(result.stdout) as {
+      ok: boolean;
+      value: { format: string; transaction: boolean; functions: Array<{ functionId: string }> };
+    };
+    expect(parsed.ok).toBe(true);
+    expect(parsed.value.format).toBe('docx');
+    expect(parsed.value.transaction).toBe(true);
+    expect(parsed.value.functions.map((entry) => entry.functionId)).toContain('docx.batch.execute');
+  });
+
+  it('layout·chart가 레이아웃과 차트 시리즈를 낸다', async () => {
+    const layout = await runCli(['layout', 'fixtures/pptx/complex-deck.pptx']);
+    expect(layout.code).toBe(0);
+    const layoutValue = JSON.parse(layout.stdout) as {
+      value: { masters: unknown[]; layouts: Array<{ type: string | null }> };
+    };
+    expect(layoutValue.value.masters).toHaveLength(1);
+    expect(layoutValue.value.layouts.length).toBe(11);
+
+    const chart = await runCli(['chart', 'fixtures/pptx/complex-deck.pptx', '--slide', '4']);
+    expect(chart.code).toBe(0);
+    const chartValue = JSON.parse(chart.stdout) as {
+      value: { charts: Array<{ chartType: string; series: Array<{ values: string[] }> }> };
+    };
+    expect(chartValue.value.charts[0]!.chartType).toBe('barChart');
+    expect(chartValue.value.charts[0]!.series[0]!.values).toEqual(['182', '41', '96', '12']);
+  });
+
+  it('batch가 원자성 실패를 65로 보고하고 파일을 쓰지 않는다', async () => {
+    const dir = await tmpDir();
+    const requestFile = join(dir, 'batch.json');
+    await writeFile(
+      requestFile,
+      JSON.stringify({
+        operations: [
+          { operationId: 'ok', functionId: 'pptx.text.set', request: { slideIndex: 3, shapeId: '2', paragraphIndex: 0, runIndex: 0, text: 'CLI_BATCH' } },
+          { operationId: 'bad', functionId: 'pptx.slide.delete', request: { slideIndex: 99 } },
+        ],
+      }),
+    );
+    const out = join(dir, 'batch.pptx');
+    const result = await runCli(['batch', 'fixtures/pptx/complex-deck.pptx', '--request-file', requestFile, '--out', out]);
+    expect(result.code).toBe(65);
+    const parsed = JSON.parse(result.stdout) as { ok: boolean; committed: boolean; failed: number };
+    expect(parsed.ok).toBe(false);
+    expect(parsed.committed).toBe(false);
+    expect(parsed.failed).toBe(1);
+    await expect(readFile(out)).rejects.toThrow();
+  });
+
+  it('tx run이 트랜잭션을 커밋하고 파일로 남긴다', async () => {
+    const dir = await tmpDir();
+    const requestFile = join(dir, 'tx.json');
+    await writeFile(
+      requestFile,
+      JSON.stringify({
+        operations: [
+          { operationId: 'one', functionId: 'docx.paragraph.insert', request: { index: 1, text: 'CLI_TX_ONE' } },
+          { operationId: 'two', functionId: 'docx.paragraph.insert', request: { text: 'CLI_TX_TWO' } },
+        ],
+      }),
+    );
+    const out = join(dir, 'tx.docx');
+    const result = await runCli(['tx', 'fixtures/docx/complex-report.docx', 'run', '--request-file', requestFile, '--out', out]);
+    expect(result.code).toBe(0);
+    const parsed = JSON.parse(result.stdout) as { ok: boolean; committed: boolean; applied: Array<{ ok: boolean }> };
+    expect(parsed.committed).toBe(true);
+    expect(parsed.applied.every((entry) => entry.ok)).toBe(true);
+    const inspected = await runCli(['inspect', out]);
+    expect((JSON.parse(inspected.stdout) as { objects: { paragraph: number } }).objects.paragraph).toBe(13);
+  });
+
+  it('tx run 실패는 abort하고 파일을 쓰지 않는다', async () => {
+    const dir = await tmpDir();
+    const requestFile = join(dir, 'tx-bad.json');
+    await writeFile(
+      requestFile,
+      JSON.stringify({
+        operations: [
+          { operationId: 'one', functionId: 'pptx.text.set', request: { slideIndex: 3, shapeId: '2', paragraphIndex: 0, runIndex: 0, text: 'CLI_TX_ABORT' } },
+          { operationId: 'bad', functionId: 'pptx.slide.delete', request: { slideIndex: 99 } },
+        ],
+      }),
+    );
+    const out = join(dir, 'tx-bad.pptx');
+    const result = await runCli(['tx', 'fixtures/pptx/complex-deck.pptx', 'run', '--request-file', requestFile, '--out', out]);
+    expect(result.code).toBe(65);
+    const parsed = JSON.parse(result.stdout) as { committed: boolean; aborted: boolean };
+    expect(parsed.committed).toBe(false);
+    expect(parsed.aborted).toBe(true);
+    await expect(readFile(out)).rejects.toThrow();
+  });
+
+  it('check가 참조 수명주기를 판정한다', async () => {
+    const listed = await runCli(['refs', 'fixtures/pptx/complex-deck.pptx', '--kind', 'shape']);
+    const ref = (JSON.parse(listed.stdout) as { refs: Array<{ ref: string }> }).refs[0]!.ref;
+    const result = await runCli(['check', 'fixtures/pptx/complex-deck.pptx', ref]);
+    expect(result.code).toBe(0);
+    const parsed = JSON.parse(result.stdout) as { value: { status: string; found: boolean } };
+    expect(parsed.value.status).toBe('valid');
+    expect(parsed.value.found).toBe(true);
   });
 
   it('실패하는 exec는 65와 계약 오류 코드를 낸다', async () => {

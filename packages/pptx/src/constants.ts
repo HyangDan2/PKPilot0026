@@ -11,6 +11,7 @@ export const NOTES_MASTER_REL_TYPE = `${REL_NS}/notesMaster`;
 export const SLIDE_LAYOUT_REL_TYPE = `${REL_NS}/slideLayout`;
 export const SLIDE_MASTER_REL_TYPE = `${REL_NS}/slideMaster`;
 export const SLIDE_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.slide+xml';
+export const CHART_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.drawingml.chart+xml';
 export const NOTES_SLIDE_CONTENT_TYPE =
   'application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml';
 export const RELS_CONTENT_TYPE = 'application/vnd.openxmlformats-package.relationships+xml';

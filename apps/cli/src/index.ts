@@ -18,7 +18,7 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 
-import type { ResolvedObjectReference } from '@pkpilot0026/contracts';
+import { CONTRACT_VERSION, type ResolvedObjectReference } from '@pkpilot0026/contracts';
 import { PPTX_CAPABILITY, PPTX_FUNCTIONS, PptxDocument } from '@pkpilot0026/pptx';
 import { createPptx } from '@pkpilot0026/pptx/create';
 import { DOCX_CAPABILITY, DOCX_FUNCTIONS, DocxDocument } from '@pkpilot0026/docx';
@@ -42,6 +42,13 @@ const USAGE = `hd2lab-office — Office Standalone CLI
   exec <file> <functionId> [--request JSON | --request-file PATH] [--out FILE]
   refs <file> [--kind K]               Stable Object Reference 목록
   resolve <file> <ref>                 참조 해석(현재 문서 기준)
+  check <file> <ref>                   참조 수명주기 판정(valid/moved/invalidated)
+  capability <file>                    함수·Capability·미지원 인벤토리
+  layout <file.pptx> [--slide N]       마스터·레이아웃·테마·placeholder
+  chart <file.pptx> [--slide N]        차트·시리즈 캐시
+  template <file> inspect|fill         템플릿 토큰 조회/치환(--request JSON)
+  batch <file> --request-file PATH     배치 실행(원자성·충돌 검사)
+  tx <file> run --request-file PATH    트랜잭션 실행(begin→apply→commit/abort)
   create <out> [--format pptx|docx] [--title T]
 `;
 
@@ -152,7 +159,7 @@ export async function run(argv: string[]): Promise<number> {
 
   if (command === 'catalog') {
     print({
-      contractVersion: '0.3.0',
+      contractVersion: CONTRACT_VERSION,
       capabilities: { pptx: PPTX_CAPABILITY, docx: DOCX_CAPABILITY },
       functions: [...PPTX_FUNCTIONS, ...DOCX_FUNCTIONS],
     });
@@ -191,7 +198,24 @@ export async function run(argv: string[]): Promise<number> {
     return EXIT.ok;
   }
 
-  if (!['inspect', 'slides', 'find', 'replace', 'exec', 'refs', 'resolve'].includes(command)) {
+  if (
+    ![
+      'inspect',
+      'slides',
+      'find',
+      'replace',
+      'exec',
+      'refs',
+      'resolve',
+      'check',
+      'capability',
+      'layout',
+      'chart',
+      'template',
+      'batch',
+      'tx',
+    ].includes(command)
+  ) {
     process.stderr.write(`알 수 없는 명령: ${command}\n${USAGE}`);
     return EXIT.usage;
   }
@@ -304,6 +328,165 @@ export async function run(argv: string[]): Promise<number> {
     const resolved: ResolvedObjectReference = (session as PptxDocument).resolveReference(ref);
     print({ ok: resolved.found, value: resolved });
     return resolved.found ? EXIT.ok : EXIT.failure;
+  }
+
+  if (command === 'check') {
+    const ref = rest[1];
+    if (ref === undefined) {
+      process.stderr.write('check: 참조 문자열이 필요하다\n');
+      return EXIT.usage;
+    }
+    const checked = (session as PptxDocument).referenceCheck(ref);
+    print({ ok: checked.found, value: checked });
+    return checked.found ? EXIT.ok : EXIT.failure;
+  }
+
+  if (command === 'capability') {
+    const inventory = (session as PptxDocument).capabilityInventory();
+    print({ ok: true, value: inventory });
+    return EXIT.ok;
+  }
+
+  if (command === 'layout' || command === 'chart') {
+    if (format !== 'pptx') {
+      process.stderr.write(`${command}: PPTX 파일에만 쓸 수 있다\n`);
+      return EXIT.usage;
+    }
+    const slideIndex = numberFlag(flags, 'slide');
+    const value =
+      command === 'layout'
+        ? (session as PptxDocument).layoutInspect({ ...(slideIndex ? { slideIndex } : {}) })
+        : (session as PptxDocument).chartInspect({ ...(slideIndex ? { slideIndex } : {}) });
+    print({ ok: true, value });
+    return EXIT.ok;
+  }
+
+  if (command === 'template') {
+    const action = rest[1];
+    if (action !== 'inspect' && action !== 'fill') {
+      process.stderr.write('template: inspect 또는 fill이 필요하다\n');
+      return EXIT.usage;
+    }
+    let request: unknown;
+    try {
+      request = await parseRequest(flags, rest[2]);
+    } catch (error) {
+      process.stderr.write(`template: 요청 JSON을 읽을 수 없다: ${error instanceof Error ? error.message : String(error)}\n`);
+      return EXIT.usage;
+    }
+    if (action === 'inspect') {
+      const value = session.templateInspect(request as Record<string, never>);
+      print({ ok: true, value });
+      return EXIT.ok;
+    }
+    const result = session.templateFill(request as never) as
+      | { ok: true; value: unknown; meta: { changedParts: string[]; revisionAfter: string } }
+      | { ok: false; error: unknown };
+    if (!result.ok) {
+      print({ ok: false, error: result.error });
+      return EXIT.failure;
+    }
+    const out = flags['out'];
+    if (out) await writeFile(out, await session.export());
+    print({ ok: true, value: result.value, changedParts: result.meta.changedParts, revision: result.meta.revisionAfter, ...(out ? { out } : {}) });
+    return EXIT.ok;
+  }
+
+  if (command === 'batch') {
+    let request: unknown;
+    try {
+      request = await parseRequest(flags, rest[1]);
+    } catch (error) {
+      process.stderr.write(`batch: 요청 JSON을 읽을 수 없다: ${error instanceof Error ? error.message : String(error)}\n`);
+      return EXIT.usage;
+    }
+    const result = session.batchExecute(request as never) as
+      | { ok: true; value: { committed: boolean; changedParts: string[]; skipped?: string[]; results: Array<{ ok: boolean }> }; meta: { revisionAfter: string } }
+      | { ok: false; error: unknown };
+    if (!result.ok) {
+      print({ ok: false, error: result.error });
+      return EXIT.failure;
+    }
+    const out = flags['out'];
+    if (out && result.value.committed) await writeFile(out, await session.export());
+    print({
+      ok: result.value.committed,
+      committed: result.value.committed,
+      operations: result.value.results.length,
+      failed: result.value.results.filter((entry) => !entry.ok).length,
+      skipped: result.value.skipped ?? [],
+      changedParts: result.value.changedParts,
+      revision: result.meta.revisionAfter,
+      ...(out && result.value.committed ? { out } : {}),
+    });
+    return result.value.committed ? EXIT.ok : EXIT.failure;
+  }
+
+  if (command === 'tx') {
+    if (rest[1] !== 'run') {
+      process.stderr.write('tx: run만 지원한다(트랜잭션 상태는 프로세스 안에서만 유지된다)\n');
+      return EXIT.usage;
+    }
+    let plan: {
+      abortOnFailure?: boolean;
+      operations?: Array<{ operationId?: string; functionId: string; request?: unknown }>;
+    };
+    try {
+      plan = (await parseRequest(flags, rest[2])) as typeof plan;
+    } catch (error) {
+      process.stderr.write(`tx: 요청 JSON을 읽을 수 없다: ${error instanceof Error ? error.message : String(error)}\n`);
+      return EXIT.usage;
+    }
+    const operations = plan.operations ?? [];
+    if (operations.length === 0) {
+      process.stderr.write('tx: operations가 필요하다\n');
+      return EXIT.usage;
+    }
+    const begin = await session.execute({ functionId: format === 'pptx' ? 'pptx.transaction.begin' : 'docx.transaction.begin', request: {} });
+    if (!begin.ok) {
+      print({ ok: false, error: begin.error });
+      return EXIT.failure;
+    }
+    const transactionId = (begin.value as { transactionId: string }).transactionId;
+    const applied: Array<{ operationId: string; ok: boolean; error?: unknown }> = [];
+    for (const [index, operation] of operations.entries()) {
+      const result = await session.execute({
+        functionId: format === 'pptx' ? 'pptx.transaction.apply' : 'docx.transaction.apply',
+        request: {
+          transactionId,
+          operationId: operation.operationId ?? `op-${index + 1}`,
+          functionId: operation.functionId,
+          request: operation.request ?? {},
+        },
+      });
+      applied.push({
+        operationId: operation.operationId ?? `op-${index + 1}`,
+        ok: result.ok,
+        ...(result.ok ? {} : { error: result.error }),
+      });
+      if (!result.ok && (plan.abortOnFailure ?? true)) break;
+    }
+    const failed = applied.filter((entry) => !entry.ok).length;
+    if (failed > 0 && (plan.abortOnFailure ?? true)) {
+      await session.execute({
+        functionId: format === 'pptx' ? 'pptx.transaction.abort' : 'docx.transaction.abort',
+        request: { transactionId },
+      });
+      print({ ok: false, committed: false, aborted: true, transactionId, applied });
+      return EXIT.failure;
+    }
+    const commit = await session.execute({
+      functionId: format === 'pptx' ? 'pptx.transaction.commit' : 'docx.transaction.commit',
+      request: { transactionId },
+    });
+    if (!commit.ok) {
+      print({ ok: false, error: commit.error });
+      return EXIT.failure;
+    }
+    const out = flags['out'];
+    if (out) await writeFile(out, await session.export());
+    print({ ok: true, committed: true, transactionId, applied, commit: commit.value, ...(out ? { out } : {}) });
+    return EXIT.ok;
   }
 
   // exec — 계약 함수 하나를 headless로 실행한다.

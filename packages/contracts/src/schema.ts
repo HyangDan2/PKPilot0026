@@ -16,7 +16,11 @@ export type JsonSchemaType =
   | 'null';
 
 export interface JsonSchema {
-  type: JsonSchemaType;
+  /**
+   * 타입. `oneOf`만으로 타입을 표현하는 스키마는 생략할 수 있다(WO-0003A 추가).
+   * 생략하면 `oneOf`/`const`/`enum` 판정만 한다.
+   */
+  type?: JsonSchemaType;
   title?: string;
   description?: string;
   properties?: Record<string, JsonSchema>;

@@ -43,8 +43,14 @@ export const FORMAT_DESCRIPTORS: Readonly<Record<DocumentFormat, FormatDescripto
   },
 };
 
-/** 계약 전체의 의미 버전. 비호환 변경은 PO 판단 대상(WO 3.3). */
-export const CONTRACT_VERSION = '0.3.0' as const;
+/**
+ * 계약 전체의 의미 버전. 비호환 변경은 PO 판단 대상(WO 3.3).
+ *
+ * 0.4.0(WO-0003A): 전부 **추가**다 — `CommandResult`, Transaction/History 타입,
+ * `ObjectKind` 4종, 참조 수명주기 상태, 배치 요약, 적합성 검사 4건.
+ * 기존 함수 시그니처·입력 스키마는 변하지 않았다.
+ */
+export const CONTRACT_VERSION = '0.4.0' as const;
 
 /** 문자열이 R1.0 지원 포맷인지 좁힌다. */
 export function isDocumentFormat(value: string): value is DocumentFormat {

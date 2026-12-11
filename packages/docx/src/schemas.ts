@@ -22,6 +22,21 @@ export const DOCX_HEADER_FOOTER_INSPECT_SCHEMA_ID = 'docx.headerFooter.inspect/i
 export const DOCX_HEADER_FOOTER_SET_TEXT_SCHEMA_ID = 'docx.headerFooter.setText/input@1';
 export const DOCX_IMAGE_INSPECT_SCHEMA_ID = 'docx.image.inspect/input@1';
 export const DOCX_IMAGE_REPLACE_SCHEMA_ID = 'docx.image.replace/input@1';
+export const DOCX_HEADER_FOOTER_CREATE_SCHEMA_ID = 'docx.headerFooter.create/input@1';
+export const DOCX_HEADER_FOOTER_REMOVE_SCHEMA_ID = 'docx.headerFooter.remove/input@1';
+export const DOCX_SECTION_COLUMNS_SCHEMA_ID = 'docx.section.setColumns/input@1';
+export const DOCX_SECTION_PAGE_NUMBERING_SCHEMA_ID = 'docx.section.setPageNumbering/input@1';
+export const DOCX_TEMPLATE_INSPECT_SCHEMA_ID = 'docx.template.inspect/input@1';
+export const DOCX_TEMPLATE_FILL_SCHEMA_ID = 'docx.template.fill/input@1';
+export const DOCX_CROSS_RUN_REPLACE_SCHEMA_ID = 'docx.text.replaceCrossRun/input@1';
+export const DOCX_BATCH_EXECUTE_SCHEMA_ID = 'docx.batch.execute/input@1';
+export const DOCX_TRANSACTION_APPLY_SCHEMA_ID = 'docx.transaction.apply/input@1';
+export const DOCX_TRANSACTION_ID_SCHEMA_ID = 'docx.transaction.commit/input@1';
+export const DOCX_TRANSACTION_STATUS_SCHEMA_ID = 'docx.transaction.status/input@1';
+export const DOCX_EMPTY_SCHEMA_ID = 'docx.history.state/input@1';
+export const DOCX_REF_CHECK_SCHEMA_ID = 'docx.ref.check/input@1';
+export const DOCX_CAPABILITY_INVENTORY_SCHEMA_ID = 'docx.capability.inventory/input@1';
+
 export const DOCX_PARAGRAPH_SCHEMA_ID = 'docx.paragraph.set/input@1';
 export const DOCX_CREATE_SCHEMA_ID = 'docx.document.create/input@1';
 
@@ -215,6 +230,183 @@ export const DOCX_IMAGE_REPLACE_INPUT_SCHEMA: JsonSchema = {
   },
 };
 
+const SECTION_INDEX = { type: 'integer', minimum: 1 } as const;
+const HF_TYPE = { type: 'string', enum: ['default', 'first', 'even'] } as const;
+const WHITESPACE = { type: 'string', maxLength: 8 } as const;
+
+/** A303 — 머리글/바닥글 파트 생성. */
+export const DOCX_HEADER_FOOTER_CREATE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxHeaderFooterCreateRequest',
+  additionalProperties: false,
+  required: ['role'],
+  properties: {
+    role: { type: 'string', enum: ['header', 'footer'] },
+    type: HF_TYPE,
+    section: SECTION_INDEX,
+    text: { type: 'string', maxLength: 32767 },
+    paragraphs: { type: 'array', maxItems: 100, items: { type: 'string', maxLength: 32767 } },
+  },
+};
+
+export const DOCX_HEADER_FOOTER_REMOVE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxHeaderFooterRemoveRequest',
+  additionalProperties: false,
+  required: ['role'],
+  properties: {
+    role: { type: 'string', enum: ['header', 'footer'] },
+    type: HF_TYPE,
+    section: SECTION_INDEX,
+    deletePart: { type: 'boolean', description: '참조가 모두 사라진 파트를 삭제한다(기본 false = 보존)' },
+  },
+};
+
+/** A303 — 다단 설정. */
+export const DOCX_SECTION_COLUMNS_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxSectionColumnsRequest',
+  additionalProperties: false,
+  properties: {
+    sectionIndex: SECTION_INDEX,
+    count: { type: 'integer', minimum: 1, maximum: 45 },
+    space: { type: 'integer', minimum: 0, maximum: 31680 },
+    separator: { type: 'boolean' },
+    widths: { type: 'array', maxItems: 45, items: { type: 'integer', minimum: 1 } },
+  },
+};
+
+/** A303 — 페이지 번호 형식·시작. */
+export const DOCX_SECTION_PAGE_NUMBERING_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxSectionPageNumberingRequest',
+  additionalProperties: false,
+  properties: {
+    sectionIndex: SECTION_INDEX,
+    start: { type: 'integer', minimum: 0, maximum: 2147483647 },
+    format: { type: 'string', maxLength: 32 },
+    restart: { type: 'string', maxLength: 32 },
+  },
+};
+
+/** A304 — 템플릿 토큰 조회. */
+export const DOCX_TEMPLATE_INSPECT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxTemplateInspectRequest',
+  additionalProperties: false,
+  properties: {
+    partName: { type: 'string' },
+    open: WHITESPACE,
+    close: WHITESPACE,
+  },
+};
+
+/** A304 — 템플릿 토큰 치환. */
+export const DOCX_TEMPLATE_FILL_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxTemplateFillRequest',
+  additionalProperties: false,
+  required: ['values'],
+  properties: {
+    values: { type: 'object' },
+    partName: { type: 'string' },
+    open: WHITESPACE,
+    close: WHITESPACE,
+    missing: { type: 'string', enum: ['keep', 'empty', 'fail'] },
+  },
+};
+
+/** A304 — 문단 안 여러 런에 걸친 치환. */
+export const DOCX_CROSS_RUN_REPLACE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxCrossRunReplaceRequest',
+  additionalProperties: false,
+  required: ['find', 'replace'],
+  properties: {
+    find: { type: 'string', minLength: 1, maxLength: 32767 },
+    replace: { type: 'string', maxLength: 32767 },
+    partName: { type: 'string' },
+    caseSensitive: { type: 'boolean' },
+    maxReplacements: { type: 'integer', minimum: 1, maximum: 100000 },
+  },
+};
+
+const BATCH_OPERATION_SCHEMA: JsonSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['operationId', 'functionId', 'request'],
+  properties: {
+    operationId: { type: 'string', minLength: 1, maxLength: 128 },
+    functionId: { type: 'string', minLength: 3, maxLength: 128 },
+    request: { type: 'object' },
+    expectedRevision: { type: 'string' },
+  },
+};
+
+export const BATCH_EXECUTE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxBatchExecuteRequest',
+  additionalProperties: false,
+  required: ['operations'],
+  properties: {
+    batchId: { type: 'string', minLength: 1, maxLength: 128 },
+    operations: { type: 'array', minItems: 1, maxItems: 1000, items: BATCH_OPERATION_SCHEMA },
+    atomicity: { type: 'string', enum: ['all-or-nothing', 'best-effort'] },
+    conflictScope: { type: 'string', enum: ['object', 'part'] },
+  },
+};
+
+export const TRANSACTION_APPLY_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxTransactionApplyRequest',
+  additionalProperties: false,
+  required: ['transactionId', 'functionId', 'request'],
+  properties: {
+    transactionId: { type: 'string', minLength: 1, maxLength: 128 },
+    operationId: { type: 'string', minLength: 1, maxLength: 128 },
+    functionId: { type: 'string', minLength: 3, maxLength: 128 },
+    request: { type: 'object' },
+    expectedRevision: { type: 'string' },
+  },
+};
+
+export const TRANSACTION_ID_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxTransactionIdRequest',
+  additionalProperties: false,
+  required: ['transactionId'],
+  properties: { transactionId: { type: 'string', minLength: 1, maxLength: 128 } },
+};
+
+export const TRANSACTION_STATUS_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxTransactionStatusRequest',
+  additionalProperties: false,
+  properties: { transactionId: { type: 'string', minLength: 1, maxLength: 128 } },
+};
+
+export const EMPTY_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxEmptyRequest',
+  additionalProperties: false,
+  properties: {},
+};
+
+export const REF_CHECK_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxRefCheckRequest',
+  additionalProperties: false,
+  required: ['ref'],
+  properties: { ref: { type: 'string', minLength: 8, maxLength: 4096 } },
+};
+
+export const CAPABILITY_INVENTORY_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxCapabilityInventoryRequest',
+  additionalProperties: false,
+  properties: {},
+};
+
 const ERROR_CODES = [
   'INVALID_PACKAGE',
   'INVALID_REQUEST',
@@ -229,6 +421,10 @@ const ERROR_CODES = [
 ] as const;
 
 const EVIDENCE = ['packages/docx/test/structure.test.ts', 'packages/docx/test/object-control.test.ts'];
+
+const ADVANCED_EVIDENCE = ['packages/docx/test/advanced.test.ts'];
+
+const TRANSACTION_EVIDENCE = ['tests/core/transaction.test.ts', 'tests/core/gate-a3.test.ts'];
 
 function entry(
   functionId: string,
@@ -365,6 +561,158 @@ export const DOCX_FUNCTIONS: FunctionRegistryEntry[] = [
     DOCX_IMAGE_REPLACE_SCHEMA_ID,
     output(DOCX_IMAGE_REPLACE_SCHEMA_ID),
     EVIDENCE,
+  ),
+  entry(
+    'docx.headerFooter.create',
+    '머리글·바닥글 생성',
+    'Create header or footer',
+    DOCX_HEADER_FOOTER_CREATE_SCHEMA_ID,
+    output(DOCX_HEADER_FOOTER_CREATE_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'docx.headerFooter.remove',
+    '머리글·바닥글 참조 제거',
+    'Remove header or footer reference',
+    DOCX_HEADER_FOOTER_REMOVE_SCHEMA_ID,
+    output(DOCX_HEADER_FOOTER_REMOVE_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'docx.section.setColumns',
+    '섹션 다단 설정',
+    'Set section columns',
+    DOCX_SECTION_COLUMNS_SCHEMA_ID,
+    output(DOCX_SECTION_COLUMNS_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'docx.section.setPageNumbering',
+    '페이지 번호 설정',
+    'Set page numbering',
+    DOCX_SECTION_PAGE_NUMBERING_SCHEMA_ID,
+    output(DOCX_SECTION_PAGE_NUMBERING_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'docx.template.inspect',
+    '템플릿 토큰 조회',
+    'Inspect template tokens',
+    DOCX_TEMPLATE_INSPECT_SCHEMA_ID,
+    output(DOCX_TEMPLATE_INSPECT_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'docx.template.fill',
+    '템플릿 토큰 치환',
+    'Fill template tokens',
+    DOCX_TEMPLATE_FILL_SCHEMA_ID,
+    output(DOCX_TEMPLATE_FILL_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'docx.text.replaceCrossRun',
+    '런 경계 텍스트 치환',
+    'Replace text across runs',
+    DOCX_CROSS_RUN_REPLACE_SCHEMA_ID,
+    output(DOCX_CROSS_RUN_REPLACE_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'docx.batch.execute',
+    '배치 실행',
+    'Execute a batch',
+    DOCX_BATCH_EXECUTE_SCHEMA_ID,
+    output(DOCX_BATCH_EXECUTE_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'docx.transaction.begin',
+    '트랜잭션 시작',
+    'Begin transaction',
+    DOCX_EMPTY_SCHEMA_ID,
+    output(DOCX_EMPTY_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'docx.transaction.apply',
+    '트랜잭션 적용',
+    'Apply within transaction',
+    DOCX_TRANSACTION_APPLY_SCHEMA_ID,
+    output(DOCX_TRANSACTION_APPLY_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'docx.transaction.commit',
+    '트랜잭션 커밋',
+    'Commit transaction',
+    DOCX_TRANSACTION_ID_SCHEMA_ID,
+    output(DOCX_TRANSACTION_ID_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'docx.transaction.abort',
+    '트랜잭션 중단',
+    'Abort transaction',
+    DOCX_TRANSACTION_ID_SCHEMA_ID,
+    output(DOCX_TRANSACTION_ID_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'docx.transaction.status',
+    '트랜잭션 상태',
+    'Transaction status',
+    DOCX_TRANSACTION_STATUS_SCHEMA_ID,
+    output(DOCX_TRANSACTION_STATUS_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'docx.history.undo',
+    '되돌리기',
+    'Undo',
+    DOCX_EMPTY_SCHEMA_ID,
+    output(DOCX_EMPTY_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'docx.history.redo',
+    '다시하기',
+    'Redo',
+    DOCX_EMPTY_SCHEMA_ID,
+    output(DOCX_EMPTY_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'docx.history.state',
+    '히스토리 상태',
+    'History state',
+    DOCX_EMPTY_SCHEMA_ID,
+    output(DOCX_EMPTY_SCHEMA_ID),
+    TRANSACTION_EVIDENCE,
+  ),
+  entry(
+    'docx.ref.check',
+    '참조 수명주기 확인',
+    'Check object reference',
+    DOCX_REF_CHECK_SCHEMA_ID,
+    output(DOCX_REF_CHECK_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'docx.ref.refresh',
+    '참조 갱신',
+    'Refresh object reference',
+    DOCX_REF_CHECK_SCHEMA_ID,
+    output(DOCX_REF_CHECK_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
+  ),
+  entry(
+    'docx.capability.inventory',
+    'Capability 인벤토리',
+    'Capability inventory',
+    DOCX_CAPABILITY_INVENTORY_SCHEMA_ID,
+    output(DOCX_CAPABILITY_INVENTORY_SCHEMA_ID),
+    ADVANCED_EVIDENCE,
   ),
   {
     identity: {

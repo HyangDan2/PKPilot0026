@@ -15,6 +15,7 @@ import {
   DEFAULT_EXECUTION_LIMITS,
   objectRef,
   parseObjectRef,
+  type BatchResult,
   type DocumentIdentity,
   type DocumentInventory,
   type DocumentRevision,
@@ -22,30 +23,51 @@ import {
   type ExecutionContext,
   type ExecutionLimits,
   type ExecutionResult,
+  type HistoryState,
+  type ObjectReferenceCheck,
   type ObjectSummary,
   type OfficeCommand,
   type ResolvedObjectReference,
+  type TransactionCommitResult,
+  type TransactionStatus,
+  type UndoRedoResult,
   type UnsupportedFeatureReport,
 } from '@pkpilot0026/contracts';
 import {
   DocumentKernel,
+  ReferenceLedger,
+  TransactionManager,
+  checkReference,
+  digestParts,
+  diffPartDigests,
+  executeKernelBatch,
   identityFor,
   revisionOf,
   unsupportedFeature,
+  type KernelBatchEntry,
   type KernelOperation,
 } from '@pkpilot0026/core';
 import {
   OoxmlPackage,
   PackageError,
   PackagePartStore,
+  addSectionReference,
   applyTextEdits,
   assertImageMatchesContentType,
+  buildHeaderFooterXml,
   decodeBase64,
   docxDeleteTableRow,
   docxInsertTableRow,
   docxSetTableCellText,
   directChildren,
+  fillTemplate,
+  removeSectionReference,
   resolveTarget,
+  replaceAcrossRuns,
+  scanTemplateTokens,
+  setSectionColumns,
+  setSectionPageNumbering,
+  textBytes,
   scanDocxRuns,
   listParagraphs as listBodyParagraphs,
   listSections,
@@ -63,7 +85,21 @@ import {
 } from '@pkpilot0026/opc';
 
 import {
+  BATCH_EXECUTE_INPUT_SCHEMA,
+  CAPABILITY_INVENTORY_INPUT_SCHEMA,
+  DOCX_CROSS_RUN_REPLACE_INPUT_SCHEMA,
+  DOCX_HEADER_FOOTER_CREATE_INPUT_SCHEMA,
   DOCX_HEADER_FOOTER_INSPECT_INPUT_SCHEMA,
+  DOCX_HEADER_FOOTER_REMOVE_INPUT_SCHEMA,
+  DOCX_SECTION_COLUMNS_INPUT_SCHEMA,
+  DOCX_SECTION_PAGE_NUMBERING_INPUT_SCHEMA,
+  DOCX_TEMPLATE_FILL_INPUT_SCHEMA,
+  DOCX_TEMPLATE_INSPECT_INPUT_SCHEMA,
+  EMPTY_INPUT_SCHEMA,
+  REF_CHECK_INPUT_SCHEMA,
+  TRANSACTION_APPLY_INPUT_SCHEMA,
+  TRANSACTION_ID_INPUT_SCHEMA,
+  TRANSACTION_STATUS_INPUT_SCHEMA,
   DOCX_HEADER_FOOTER_SET_TEXT_INPUT_SCHEMA,
   DOCX_IMAGE_INSPECT_INPUT_SCHEMA,
   DOCX_IMAGE_REPLACE_INPUT_SCHEMA,
@@ -79,8 +115,30 @@ import {
   DOCX_TABLE_SET_CELL_TEXT_INPUT_SCHEMA,
 } from './schemas.js';
 
-export const DOCX_DOCUMENT_PART = 'word/document.xml' as const;
-const FUNCTION_VERSION = '1.1.0';
+import { DOCX_CAPABILITY, DOCX_UNSUPPORTED } from './capability.js';
+import {
+  DOCX_DOCUMENT_PART,
+  DOCX_FUNCTION_VERSION,
+  FOOTER_CONTENT_TYPE,
+  FOOTER_REL_TYPE,
+  HEADER_CONTENT_TYPE,
+  HEADER_REL_TYPE,
+} from './constants.js';
+import { DOCX_FUNCTIONS } from './schemas.js';
+
+export { DOCX_DOCUMENT_PART };
+const FUNCTION_VERSION = DOCX_FUNCTION_VERSION;
+
+/** Undo 단위를 스스로 관리하는 함수 — 커널이 개별 Undo 지점을 만들면 안 된다. */
+const NO_SELF_HISTORY = new Set([
+  'docx.transaction.begin',
+  'docx.transaction.apply',
+  'docx.transaction.commit',
+  'docx.transaction.abort',
+  'docx.batch.execute',
+  'docx.history.undo',
+  'docx.history.redo',
+]);
 
 export interface ParagraphAddress {
   kind: 'paragraph';
@@ -214,6 +272,152 @@ export interface DocxOpenOptions {
   validatePackage?: boolean;
 }
 
+/* ------------------------------------------------------------------------- */
+/* WO-0003A — 머리글/바닥글 · 페이지 레이아웃 · 템플릿 · 배치 · 트랜잭션       */
+/* ------------------------------------------------------------------------- */
+
+export interface HeaderFooterCreateRequest {
+  role: 'header' | 'footer';
+  type?: 'default' | 'first' | 'even';
+  section?: number;
+  text?: string;
+  paragraphs?: string[];
+}
+
+export interface HeaderFooterCreateValue {
+  partName: string;
+  role: 'header' | 'footer';
+  type: string;
+  section: number;
+  relId: string;
+  created: boolean;
+  /** 같은 참조가 이미 있어 새 파트를 만들지 않았는가. */
+  reused: boolean;
+}
+
+export interface HeaderFooterRemoveRequest {
+  role: 'header' | 'footer';
+  type?: 'default' | 'first' | 'even';
+  section?: number;
+  deletePart?: boolean;
+}
+
+export interface HeaderFooterRemoveValue {
+  removed: boolean;
+  partName: string | null;
+  relId: string | null;
+  section: number;
+  partDeleted: boolean;
+}
+
+export interface SectionColumnsRequest {
+  sectionIndex?: number;
+  count?: number;
+  space?: number;
+  separator?: boolean;
+  widths?: number[];
+}
+
+export interface SectionPageNumberingRequest {
+  sectionIndex?: number;
+  start?: number;
+  format?: string;
+  restart?: string;
+}
+
+export interface DocxTemplateInspectRequest {
+  partName?: string;
+  open?: string;
+  close?: string;
+}
+
+export interface DocxTemplateInspectValue {
+  tokens: Array<{ key: string; count: number; locations: Array<Record<string, unknown>> }>;
+  parts: string[];
+}
+
+export interface DocxTemplateFillRequest {
+  values: Record<string, string | number | boolean | null>;
+  partName?: string;
+  open?: string;
+  close?: string;
+  missing?: 'keep' | 'empty' | 'fail';
+}
+
+export interface DocxTemplateFillValue {
+  filled: Array<{ key: string; value: string; count: number }>;
+  missing: string[];
+  partsChanged: string[];
+}
+
+export interface DocxCrossRunReplaceRequest {
+  find: string;
+  replace: string;
+  partName?: string;
+  caseSensitive?: boolean;
+  maxReplacements?: number;
+}
+
+export interface DocxCrossRunReplaceValue {
+  replacements: Array<{
+    partName: string;
+    paragraphIndex: number;
+    runIndex: number;
+    offset: number;
+    before: string;
+    after: string;
+    runSpan: number;
+  }>;
+  partsChanged: string[];
+}
+
+export interface BatchOperationRequest {
+  operationId: string;
+  functionId: string;
+  request: unknown;
+  expectedRevision?: string;
+}
+
+export interface BatchExecuteRequest {
+  batchId?: string;
+  operations: BatchOperationRequest[];
+  atomicity?: 'all-or-nothing' | 'best-effort';
+  conflictScope?: 'object' | 'part';
+}
+
+export interface TransactionApplyRequest {
+  transactionId: string;
+  operationId?: string;
+  functionId: string;
+  request: unknown;
+  expectedRevision?: string;
+}
+
+export interface TransactionApplyValue {
+  transactionId: string;
+  operationId: string;
+  functionId: string;
+  result: unknown;
+  changedParts: string[];
+  revision: string;
+}
+
+export interface TransactionIdRequest {
+  transactionId: string;
+}
+
+export interface DocxCapabilityInventoryValue {
+  contractVersion: string;
+  format: 'docx';
+  functions: Array<{ functionId: string; displayName: { en: string; ko: string }; preservation: string }>;
+  capability: Record<string, unknown>;
+  unsupported: { policy: string; known: string[] };
+  transaction: boolean;
+  batch: boolean;
+  undoRedo: boolean;
+  references: 'canonical' | 'lifecycle';
+}
+
 export class DocxDocument implements DocumentSession {
   readonly format = 'docx' as const;
   readonly identity: DocumentIdentity;
@@ -223,6 +427,8 @@ export class DocxDocument implements DocumentSession {
   private readonly kernel: DocumentKernel;
   private readonly mainPart: string;
   private readonly operations: Map<string, KernelOperation<unknown, unknown>>;
+  private readonly references = new ReferenceLedger();
+  private readonly transactions: TransactionManager;
 
   private constructor(pkg: OoxmlPackage, bytes: Uint8Array, identity: DocumentIdentity, limits: ExecutionLimits, mainPart: string) {
     this.pkg = pkg;
@@ -241,6 +447,7 @@ export class DocxDocument implements DocumentSession {
       unsupported: () => this.unsupportedFeatures(),
     });
     this.identity = this.kernel.identity;
+    this.transactions = new TransactionManager(this.kernel);
     this.operations = this.buildOperations();
   }
 
@@ -526,10 +733,40 @@ export class DocxDocument implements DocumentSession {
     return this.run('docx.image.replace', request);
   }
 
+  createHeaderFooter(request: HeaderFooterCreateRequest): ExecutionResult<HeaderFooterCreateValue> {
+    return this.run('docx.headerFooter.create', request);
+  }
+
+  removeHeaderFooter(request: HeaderFooterRemoveRequest): ExecutionResult<HeaderFooterRemoveValue> {
+    return this.run('docx.headerFooter.remove', request);
+  }
+
+  setSectionColumns(request: SectionColumnsRequest): ExecutionResult<SectionView> {
+    return this.run('docx.section.setColumns', request);
+  }
+
+  setSectionPageNumbering(request: SectionPageNumberingRequest): ExecutionResult<SectionView> {
+    return this.run('docx.section.setPageNumbering', request);
+  }
+
+  templateFill(request: DocxTemplateFillRequest): ExecutionResult<DocxTemplateFillValue> {
+    return this.run('docx.template.fill', request);
+  }
+
+  crossRunReplace(request: DocxCrossRunReplaceRequest): ExecutionResult<DocxCrossRunReplaceValue> {
+    return this.run('docx.text.replaceCrossRun', request);
+  }
+
+  batchExecute(request: BatchExecuteRequest): ExecutionResult<BatchResult<unknown>> {
+    return this.run('docx.batch.execute', request);
+  }
+
   private run<Req, Res>(functionId: string, request: Req): ExecutionResult<Res> {
     const operation = this.operations.get(functionId);
     if (!operation) throw new Error(`등록되지 않은 함수 ${functionId}`);
-    return this.kernel.execute(operation as KernelOperation<Req, Res>, request);
+    return this.kernel.execute(operation as KernelOperation<Req, Res>, request, {
+      recordHistory: !NO_SELF_HISTORY.has(functionId),
+    });
   }
 
   /* ---------------------------------------------------------------- */
@@ -711,6 +948,7 @@ export class DocxDocument implements DocumentSession {
     if (!section) throw new PackageError('TARGET_NOT_FOUND', `섹션 ${sectionIndex}이 없다`, { partName: this.bodyPartName });
     const references = request.role === 'header' ? section.headerReferences : section.footerReferences;
     const type = request.type ?? 'default';
+    // 기존 동작 유지: 지정 타입이 없으면 그 역할의 첫 참조를 쓴다(WO-0002A 계약).
     const reference = references.find((candidate) => candidate.type === type) ?? references[0];
     if (!reference || !reference.partName || !this.pkg.has(reference.partName)) {
       throw new PackageError('TARGET_NOT_FOUND', `섹션 ${sectionIndex}에 ${request.role}(${type}) 참조가 없다`, {
@@ -751,6 +989,458 @@ export class DocxDocument implements DocumentSession {
     const before = this.pkg.parts.get(request.partName)!.length;
     this.pkg.setPart(request.partName, bytes);
     return { partName: request.partName, bytesBefore: before, bytesAfter: bytes.length };
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* A303 — 머리글/바닥글 · 페이지 레이아웃                            */
+  /* ---------------------------------------------------------------- */
+
+  private headerFooterReference(
+    role: 'header' | 'footer',
+    type: string,
+    sectionIndex: number,
+  ): { relId: string; partName: string | null } | null {
+    const section = this.sections().find((candidate) => candidate.index === sectionIndex);
+    if (!section) return null;
+    const references = role === 'header' ? section.headerReferences : section.footerReferences;
+    const reference = references.find((candidate) => candidate.type === type);
+    return reference ? { relId: reference.relId, partName: reference.partName } : null;
+  }
+
+  private applyHeaderFooterCreate(request: HeaderFooterCreateRequest): HeaderFooterCreateValue {
+    const sectionIndex = request.section ?? 1;
+    const section = this.sections().find((candidate) => candidate.index === sectionIndex);
+    if (!section) {
+      throw new PackageError('TARGET_NOT_FOUND', `섹션 ${sectionIndex}이 없다`, { partName: this.bodyPartName });
+    }
+    const type = request.type ?? 'default';
+    const role = request.role;
+    const existing = this.headerFooterReference(role, type, sectionIndex);
+    if (existing && existing.partName && this.pkg.has(existing.partName)) {
+      return {
+        partName: existing.partName,
+        role,
+        type,
+        section: sectionIndex,
+        relId: existing.relId,
+        created: false,
+        reused: true,
+      };
+    }
+
+    const paragraphs = request.paragraphs ?? (request.text !== undefined ? [request.text] : ['']);
+    const partName = nextWordPart(this.pkg, role === 'header' ? 'header' : 'footer');
+    this.pkg.setPart(
+      partName,
+      textBytes(buildHeaderFooterXml(role, paragraphs)),
+      role === 'header' ? HEADER_CONTENT_TYPE : FOOTER_CONTENT_TYPE,
+    );
+    const rel = this.pkg.addRelationship(this.bodyPartName, {
+      type: role === 'header' ? HEADER_REL_TYPE : FOOTER_REL_TYPE,
+      target: partName.slice(partName.lastIndexOf('/') + 1),
+    });
+    const updated = addSectionReference(this.pkg.xml(this.bodyPartName), sectionIndex, {
+      role,
+      type,
+      relId: rel.id,
+    });
+    if (!updated.added) {
+      // 참조 자리가 없으면 만든 파트·관계도 되돌린다(부분 쓰기 금지).
+      throw new PackageError('INTERNAL', `섹션 ${sectionIndex}에 ${role} 참조를 넣지 못했다`, {
+        partName: this.bodyPartName,
+      });
+    }
+    this.pkg.setXml(this.bodyPartName, updated.xml);
+    return {
+      partName,
+      role,
+      type,
+      section: sectionIndex,
+      relId: rel.id,
+      created: true,
+      reused: false,
+    };
+  }
+
+  private applyHeaderFooterRemove(request: HeaderFooterRemoveRequest): HeaderFooterRemoveValue {
+    const sectionIndex = request.section ?? 1;
+    if (!this.sections().some((candidate) => candidate.index === sectionIndex)) {
+      throw new PackageError('TARGET_NOT_FOUND', `섹션 ${sectionIndex}이 없다`, { partName: this.bodyPartName });
+    }
+    const type = request.type ?? 'default';
+    const role = request.role;
+    const reference = this.headerFooterReference(role, type, sectionIndex);
+    if (!reference) {
+      return { removed: false, partName: null, relId: null, section: sectionIndex, partDeleted: false };
+    }
+    const result = removeSectionReference(this.pkg.xml(this.bodyPartName), sectionIndex, {
+      role,
+      type,
+      relId: reference.relId,
+    });
+    if (!result.removed) {
+      return { removed: false, partName: reference.partName, relId: reference.relId, section: sectionIndex, partDeleted: false };
+    }
+    this.pkg.setXml(this.bodyPartName, result.xml);
+
+    // 다른 섹션이 같은 관계를 쓰지 않으면 관계를 정리한다(참조 정합성).
+    const stillReferenced = this.sections().some((candidate) =>
+      [...candidate.headerReferences, ...candidate.footerReferences].some(
+        (entry) => entry.relId === reference.relId,
+      ),
+    );
+    if (!stillReferenced) this.pkg.removeRelationship(this.bodyPartName, reference.relId);
+
+    let partDeleted = false;
+    if (request.deletePart === true && reference.partName !== null && this.pkg.has(reference.partName)) {
+      const referencedElsewhere = [...this.pkg.relationships.entries()].some(([source, rels]) =>
+        rels.some((rel) => {
+          if (rel.targetMode === 'External') return false;
+          const target = resolveTarget(source, rel);
+          return target === reference.partName;
+        }),
+      );
+      if (!referencedElsewhere) {
+        this.pkg.removePart(reference.partName);
+        partDeleted = true;
+      }
+    }
+    return {
+      removed: true,
+      partName: reference.partName,
+      relId: reference.relId,
+      section: sectionIndex,
+      partDeleted,
+    };
+  }
+
+  private applySectionColumns(request: SectionColumnsRequest): SectionView {
+    const sectionIndex = request.sectionIndex ?? 1;
+    if (!this.sections().some((section) => section.index === sectionIndex)) {
+      throw new PackageError('TARGET_NOT_FOUND', `섹션 ${sectionIndex}이 없다`, { partName: this.bodyPartName });
+    }
+    const result = setSectionColumns(this.pkg.xml(this.bodyPartName), sectionIndex, {
+      ...(request.count !== undefined ? { count: request.count } : {}),
+      ...(request.space !== undefined ? { space: request.space } : {}),
+      ...(request.separator !== undefined ? { separator: request.separator } : {}),
+      ...(request.widths !== undefined ? { widths: request.widths } : {}),
+    });
+    if (result.changed) this.pkg.setXml(this.bodyPartName, result.xml);
+    return this.sections().find((section) => section.index === sectionIndex)!;
+  }
+
+  private applySectionPageNumbering(request: SectionPageNumberingRequest): SectionView {
+    const sectionIndex = request.sectionIndex ?? 1;
+    if (!this.sections().some((section) => section.index === sectionIndex)) {
+      throw new PackageError('TARGET_NOT_FOUND', `섹션 ${sectionIndex}이 없다`, { partName: this.bodyPartName });
+    }
+    const result = setSectionPageNumbering(this.pkg.xml(this.bodyPartName), sectionIndex, {
+      ...(request.start !== undefined ? { start: request.start } : {}),
+      ...(request.format !== undefined ? { format: request.format } : {}),
+      ...(request.restart !== undefined ? { restart: request.restart } : {}),
+    });
+    if (result.changed) this.pkg.setXml(this.bodyPartName, result.xml);
+    return this.sections().find((section) => section.index === sectionIndex)!;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* A304 — 템플릿 · Cross-run                                          */
+  /* ---------------------------------------------------------------- */
+
+  private templateParts(partName?: string): string[] {
+    if (partName !== undefined) {
+      if (!this.pkg.has(partName)) {
+        throw new PackageError('PART_NOT_FOUND', `${partName} 파트가 없다`, { partName });
+      }
+      return [partName];
+    }
+    return [this.bodyPartName, ...this.headerFooterParts()];
+  }
+
+  templateInspect(request: DocxTemplateInspectRequest = {}): DocxTemplateInspectValue {
+    const byKey = new Map<string, { key: string; count: number; locations: Array<Record<string, unknown>> }>();
+    const parts: string[] = [];
+    for (const partName of this.templateParts(request.partName)) {
+      parts.push(partName);
+      const runs = scanDocxRuns(this.pkg.xml(partName), partName);
+      const tokens = scanTemplateTokens(runs, {
+        ...(request.open !== undefined ? { open: request.open } : {}),
+        ...(request.close !== undefined ? { close: request.close } : {}),
+      });
+      for (const token of tokens) {
+        const entry = byKey.get(token.key) ?? { key: token.key, count: 0, locations: [] };
+        entry.count += token.count;
+        for (const location of token.locations) {
+          entry.locations.push({ partName: location.partName, paragraphIndex: location.paragraphIndex, runIndex: location.runIndex, cell: location.cell, offset: location.offset });
+        }
+        byKey.set(token.key, entry);
+      }
+    }
+    return { tokens: [...byKey.values()].sort((a, b) => (a.key < b.key ? -1 : 1)), parts };
+  }
+
+  private applyTemplateFill(request: DocxTemplateFillRequest): DocxTemplateFillValue {
+    const filled: DocxTemplateFillValue['filled'] = [];
+    const missing = new Set<string>();
+    const partsBefore = digestParts(this.pkg.parts);
+    for (const partName of this.templateParts(request.partName)) {
+      const xml = this.pkg.xml(partName);
+      const runs = scanDocxRuns(xml, partName);
+      const result = fillTemplate(xml, runs, request.values, {
+        ...(request.open !== undefined ? { open: request.open } : {}),
+        ...(request.close !== undefined ? { close: request.close } : {}),
+        ...(request.missing !== undefined ? { missing: request.missing } : {}),
+      });
+      if (result.xml !== xml) this.pkg.setXml(partName, result.xml);
+      filled.push(...result.filled);
+      for (const key of result.missing) missing.add(key);
+    }
+    const diff = diffPartDigests(partsBefore, digestParts(this.pkg.parts));
+    return {
+      filled,
+      missing: [...missing].sort(),
+      partsChanged: [...diff.added, ...diff.removed, ...diff.changed].sort(),
+    };
+  }
+
+  private applyCrossRunReplace(request: DocxCrossRunReplaceRequest): DocxCrossRunReplaceValue {
+    const parts = this.templateParts(request.partName);
+    const replacements: DocxCrossRunReplaceValue['replacements'] = [];
+    const partsBefore = digestParts(this.pkg.parts);
+    for (const partName of parts) {
+      const xml = this.pkg.xml(partName);
+      const runs = scanDocxRuns(xml, partName);
+      const result = replaceAcrossRuns(xml, runs, request.find, request.replace, {
+        ...(request.caseSensitive !== undefined ? { caseSensitive: request.caseSensitive } : {}),
+        ...(request.maxReplacements !== undefined ? { maxReplacements: request.maxReplacements } : {}),
+      });
+      if (result.xml !== xml) this.pkg.setXml(partName, result.xml);
+      for (const entry of result.replacements) {
+        replacements.push({
+          partName: entry.partName,
+          paragraphIndex: entry.paragraphIndex,
+          runIndex: entry.runIndex,
+          offset: entry.offset,
+          before: entry.before,
+          after: entry.after,
+          runSpan: entry.runSpan,
+        });
+      }
+    }
+    const diff = diffPartDigests(partsBefore, digestParts(this.pkg.parts));
+    return { replacements, partsChanged: [...diff.added, ...diff.removed, ...diff.changed].sort() };
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* A305 — 배치                                                        */
+  /* ---------------------------------------------------------------- */
+
+  private batchPart(functionId: string, request: Record<string, unknown>): string | null {
+    if (functionId === 'docx.headerFooter.setText') {
+      const role = request['role'] === 'footer' ? 'footer' : 'header';
+      const type = typeof request['type'] === 'string' ? (request['type'] as string) : 'default';
+      const section = typeof request['section'] === 'number' ? (request['section'] as number) : 1;
+      return this.headerFooterReference(role, type, section)?.partName ?? null;
+    }
+    if (functionId === 'docx.image.replace' && typeof request['partName'] === 'string') {
+      return request['partName'] as string;
+    }
+    if (functionId === 'docx.template.fill' || functionId === 'docx.text.replaceCrossRun') {
+      if (typeof request['partName'] === 'string') return request['partName'] as string;
+      return this.bodyPartName;
+    }
+    return this.bodyPartName;
+  }
+
+  private batchKeys(entry: KernelBatchEntry, scope: 'object' | 'part'): string[] {
+    const request = (entry.request ?? {}) as Record<string, unknown>;
+    const part = this.batchPart(entry.functionId, request);
+    if (scope === 'part') return part ? [`part:${part}`] : [];
+    const keys: string[] = [];
+    const num = (key: string): number | undefined =>
+      typeof request[key] === 'number' ? (request[key] as number) : undefined;
+    if (entry.functionId.startsWith('docx.paragraph.') || entry.functionId === 'docx.text.set') {
+      const paragraphIndex = num('paragraphIndex');
+      const runIndex = num('runIndex');
+      if (paragraphIndex !== undefined) keys.push(`paragraph:${part ?? ''}:${paragraphIndex}`);
+      if (paragraphIndex !== undefined && runIndex !== undefined) {
+        keys.push(`run:${part ?? ''}:${paragraphIndex}:${runIndex}`);
+      }
+    }
+    if (entry.functionId.startsWith('docx.table.') && num('table') !== undefined) {
+      keys.push(`table:${part ?? ''}:${num('table')}`);
+      if (num('row') !== undefined && num('col') !== undefined) {
+        keys.push(`cell:${part ?? ''}:${num('table')}:${num('row')}:${num('col')}`);
+      }
+    }
+    if (entry.functionId.startsWith('docx.section.') && num('sectionIndex') !== undefined) {
+      keys.push(`section:${num('sectionIndex')}`);
+    }
+    if (entry.functionId.startsWith('docx.headerFooter.')) {
+      keys.push(`headerFooter:${part ?? ''}:${String(request['role'] ?? '*')}:${String(request['type'] ?? 'default')}`);
+    }
+    if (entry.functionId === 'docx.template.fill') keys.push('template:docx');
+    if (entry.functionId === 'docx.image.replace' && part) keys.push(`image:${part}`);
+    return keys.length > 0 ? keys : [`op:${entry.operationId}`];
+  }
+
+  private applyBatchExecute(request: BatchExecuteRequest): BatchResult<unknown> {
+    const atomicity = request.atomicity ?? 'all-or-nothing';
+    const conflictScope = request.conflictScope ?? 'object';
+    const entries: KernelBatchEntry[] = request.operations.map((operation, index) => {
+      const registered = this.operations.get(operation.functionId);
+      if (!registered) {
+        throw new PackageError('UNSUPPORTED_FEATURE', `${operation.functionId} 함수는 이 엔진 버전에 없다`, {
+          details: { operationIndex: index },
+        });
+      }
+      if (operation.functionId.startsWith('docx.batch.') || operation.functionId.startsWith('docx.transaction.')) {
+        throw new PackageError('INVALID_REQUEST', `배치 안에 ${operation.functionId}를 넣을 수 없다`, {
+          details: { operationIndex: index },
+        });
+      }
+      return {
+        operationId: operation.operationId,
+        functionId: operation.functionId,
+        operation: registered,
+        request: operation.request,
+        ...(operation.expectedRevision ? { expectedRevision: operation.expectedRevision } : {}),
+      };
+    });
+    const batchId = request.batchId ?? `batch:${this.revision.revision.slice(-12)}:${entries.length}`;
+    const outcome = executeKernelBatch(
+      this.kernel,
+      {
+        batchId,
+        atomicity,
+        conflictScope,
+        entries,
+        keysOf: (entry) => this.batchKeys(entry, conflictScope),
+      },
+      {
+        functionId: 'docx.batch.execute',
+        functionVersion: FUNCTION_VERSION,
+        unsupported: () => this.unsupportedFeatures(),
+      },
+    );
+    return outcome.result;
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* A306 — 트랜잭션 · Undo/Redo                                        */
+  /* ---------------------------------------------------------------- */
+
+  private applyTransactionApply(request: TransactionApplyRequest): TransactionApplyValue {
+    const operation = this.operations.get(request.functionId);
+    if (!operation) {
+      throw new PackageError('UNSUPPORTED_FEATURE', `${request.functionId} 함수는 이 엔진 버전에 없다`);
+    }
+    if (request.functionId.startsWith('docx.transaction.') || request.functionId.startsWith('docx.batch.')) {
+      throw new PackageError('INVALID_REQUEST', `트랜잭션 안에 ${request.functionId}를 넣을 수 없다`);
+    }
+    const operationId = request.operationId ?? `${request.functionId}#${Date.now()}`;
+    const result = this.transactions.apply(request.transactionId, operationId, operation, request.request, {
+      ...(request.expectedRevision ? { expectedRevision: request.expectedRevision } : {}),
+    });
+    if (!result.ok) {
+      throw Object.assign(new Error(result.error.message), {
+        code: result.error.code,
+        recoverable: result.error.recoverable,
+        ...(result.error.partName ? { partName: result.error.partName } : {}),
+        ...(result.error.object ? { object: result.error.object } : {}),
+        ...(result.error.details ? { details: result.error.details } : {}),
+      });
+    }
+    return {
+      transactionId: request.transactionId,
+      operationId,
+      functionId: request.functionId,
+      result: result.value,
+      changedParts: result.meta.changedParts,
+      revision: result.meta.revisionAfter,
+    };
+  }
+
+  transactionBegin(): TransactionStatus {
+    return this.transactions.begin();
+  }
+
+  transactionCommit(request: TransactionIdRequest): TransactionCommitResult {
+    return this.transactions.commit(request.transactionId);
+  }
+
+  transactionAbort(request: TransactionIdRequest): TransactionCommitResult {
+    return this.transactions.abort(request.transactionId);
+  }
+
+  transactionStatus(request: { transactionId?: string } = {}): TransactionStatus | { transactions: TransactionStatus[] } {
+    return request.transactionId !== undefined
+      ? this.transactions.status(request.transactionId)
+      : { transactions: this.transactions.list() };
+  }
+
+  undo(): UndoRedoResult {
+    return this.kernel.undo();
+  }
+
+  redo(): UndoRedoResult {
+    return this.kernel.redo();
+  }
+
+  historyState(): HistoryState {
+    return this.kernel.historyState();
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* A307 — 참조 수명주기                                               */
+  /* ---------------------------------------------------------------- */
+
+  private canonicalReference(resolved: ResolvedObjectReference): string | null {
+    return resolved.found ? resolved.ref : null;
+  }
+
+  referenceCheck(ref: string): ObjectReferenceCheck {
+    return checkReference({
+      ref,
+      revision: this.revision.revision,
+      resolve: (value) => this.resolveReference(value),
+      objects: () => this.inspect().objects,
+      canonicalRef: (resolved) => this.canonicalReference(resolved),
+      ledger: this.references,
+    });
+  }
+
+  referenceRefresh(ref: string): ObjectReferenceCheck & { changed: boolean } {
+    const check = this.referenceCheck(ref);
+    const next = check.canonicalRef ?? ref;
+    return { ...check, ref: next, changed: next !== ref, outdated: next !== ref };
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* A308 — Capability Inventory                                        */
+  /* ---------------------------------------------------------------- */
+
+  capabilityInventory(): DocxCapabilityInventoryValue {
+    return {
+      contractVersion: '0.4.0',
+      format: 'docx',
+      functions: DOCX_FUNCTIONS.map((entry) => ({
+        functionId: entry.identity.functionId,
+        displayName: entry.identity.displayName,
+        preservation: entry.preservation,
+      })),
+      capability: {
+        preservation: DOCX_CAPABILITY.preservation,
+        creates: DOCX_CAPABILITY.creates,
+        supports: DOCX_CAPABILITY.supports.map((entry) => entry.feature),
+        preserves: DOCX_CAPABILITY.preserves.map((entry) => entry.feature),
+      },
+      unsupported: { policy: DOCX_UNSUPPORTED.policy, known: DOCX_UNSUPPORTED.known },
+      transaction: true,
+      batch: true,
+      undoRedo: true,
+      references: 'lifecycle',
+    };
   }
 
   /* ---------------------------------------------------------------- */
@@ -852,6 +1542,7 @@ export class DocxDocument implements DocumentSession {
         attributes: { bytes: image.bytes, contentType: image.contentType ?? null },
       });
     }
+    this.references.rememberAll(objects);
     return {
       identity: this.identity,
       revision: this.revision,
@@ -904,6 +1595,7 @@ export class DocxDocument implements DocumentSession {
     }
     return this.kernel.execute(operation as KernelOperation<unknown, Res>, command.request, {
       ...(command.expectedRevision ? { expectedRevision: command.expectedRevision } : {}),
+      recordHistory: !NO_SELF_HISTORY.has(command.functionId),
     });
   }
 
@@ -1042,6 +1734,158 @@ export class DocxDocument implements DocumentSession {
         unsupported: () => this.unsupportedFeatures(),
         run: (request) => this.applyReplaceImage(request as ReplaceImageRequest),
       },
+      {
+        functionId: 'docx.headerFooter.create',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_HEADER_FOOTER_CREATE_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyHeaderFooterCreate(request as HeaderFooterCreateRequest),
+      },
+      {
+        functionId: 'docx.headerFooter.remove',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_HEADER_FOOTER_REMOVE_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyHeaderFooterRemove(request as HeaderFooterRemoveRequest),
+      },
+      {
+        functionId: 'docx.section.setColumns',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_SECTION_COLUMNS_INPUT_SCHEMA,
+        checkRequest: (request) => {
+          const value = request as SectionColumnsRequest;
+          const hasField =
+            value.count !== undefined ||
+            value.space !== undefined ||
+            value.separator !== undefined ||
+            value.widths !== undefined;
+          return hasField
+            ? { ok: true, violations: [] }
+            : { ok: false, violations: [{ path: '(root)', message: '바꿀 단 설정이 하나 필요하다' }] };
+        },
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applySectionColumns(request as SectionColumnsRequest),
+      },
+      {
+        functionId: 'docx.section.setPageNumbering',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_SECTION_PAGE_NUMBERING_INPUT_SCHEMA,
+        checkRequest: (request) => {
+          const value = request as SectionPageNumberingRequest;
+          const hasField =
+            value.start !== undefined || value.format !== undefined || value.restart !== undefined;
+          return hasField
+            ? { ok: true, violations: [] }
+            : { ok: false, violations: [{ path: '(root)', message: '페이지 번호 설정이 하나 필요하다' }] };
+        },
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applySectionPageNumbering(request as SectionPageNumberingRequest),
+      },
+      {
+        functionId: 'docx.template.inspect',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_TEMPLATE_INSPECT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.templateInspect(request as DocxTemplateInspectRequest),
+      },
+      {
+        functionId: 'docx.template.fill',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_TEMPLATE_FILL_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyTemplateFill(request as DocxTemplateFillRequest),
+      },
+      {
+        functionId: 'docx.text.replaceCrossRun',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_CROSS_RUN_REPLACE_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyCrossRunReplace(request as DocxCrossRunReplaceRequest),
+      },
+      {
+        functionId: 'docx.batch.execute',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: BATCH_EXECUTE_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyBatchExecute(request as BatchExecuteRequest),
+      },
+      {
+        functionId: 'docx.transaction.begin',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: EMPTY_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: () => this.transactionBegin(),
+      },
+      {
+        functionId: 'docx.transaction.apply',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: TRANSACTION_APPLY_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyTransactionApply(request as TransactionApplyRequest),
+      },
+      {
+        functionId: 'docx.transaction.commit',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: TRANSACTION_ID_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.transactionCommit(request as TransactionIdRequest),
+      },
+      {
+        functionId: 'docx.transaction.abort',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: TRANSACTION_ID_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.transactionAbort(request as TransactionIdRequest),
+      },
+      {
+        functionId: 'docx.transaction.status',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: TRANSACTION_STATUS_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.transactionStatus(request as { transactionId?: string }),
+      },
+      {
+        functionId: 'docx.history.undo',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: EMPTY_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: () => this.undo(),
+      },
+      {
+        functionId: 'docx.history.redo',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: EMPTY_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: () => this.redo(),
+      },
+      {
+        functionId: 'docx.history.state',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: EMPTY_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: () => this.historyState(),
+      },
+      {
+        functionId: 'docx.ref.check',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: REF_CHECK_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.referenceCheck((request as { ref: string }).ref),
+      },
+      {
+        functionId: 'docx.ref.refresh',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: REF_CHECK_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.referenceRefresh((request as { ref: string }).ref),
+      },
+      {
+        functionId: 'docx.capability.inventory',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: CAPABILITY_INVENTORY_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: () => this.capabilityInventory(),
+      },
     ];
     return new Map(operations.map((operation) => [operation.functionId, operation]));
   }
@@ -1101,3 +1945,14 @@ export function revisionOfBytes(bytes: Uint8Array): DocumentRevision {
   return revisionOf(bytes);
 }
 
+
+/** `word/headerN.xml`·`word/footerN.xml` 중 비어 있는 가장 작은 번호. */
+function nextWordPart(pkg: OoxmlPackage, prefix: 'header' | 'footer'): string {
+  let max = 0;
+  const pattern = new RegExp(`^word/${prefix}(\\d+)\\.xml$`);
+  for (const name of pkg.parts.keys()) {
+    const match = pattern.exec(name);
+    if (match) max = Math.max(max, Number(match[1]));
+  }
+  return `word/${prefix}${max + 1}.xml`;
+}

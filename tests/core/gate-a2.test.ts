@@ -35,7 +35,7 @@ const PNG = new Uint8Array(
 
 describe('Gate A2 — 공용 계약 호환성', () => {
   it('계약 버전과 카탈로그가 일치하고, 모든 함수가 엔진에 바인딩되어 있다', async () => {
-    expect(CONTRACT_VERSION).toBe('0.3.0');
+    expect(CONTRACT_VERSION).toBe('0.4.0');
 
     const pptxIds = PPTX_FUNCTIONS.map((entry) => entry.identity.functionId);
     const docxIds = DOCX_FUNCTIONS.map((entry) => entry.identity.functionId);

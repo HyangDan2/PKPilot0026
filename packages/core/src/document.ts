@@ -28,10 +28,13 @@ import {
   type ExecutionLimits,
   type ExecutionMeta,
   type ExecutionResult,
+  type HistoryState,
+  type HistoryStep,
   type JsonSchema,
   type OperationError,
   type PartStore,
   type SchemaValidationResult,
+  type UndoRedoResult,
   type UnsupportedFeatureReport,
 } from '@pkpilot0026/contracts';
 
@@ -176,6 +179,10 @@ export class DocumentKernel {
   private readonly unsupported: () => UnsupportedFeatureReport[];
   private currentBytes: Uint8Array;
   private currentRevision: DocumentRevision;
+  /** Undo/Redo 스택 — 커밋된 상태만 담는다(스테이징은 트랜잭션이 관리). */
+  private readonly undoStack: KernelSnapshot[] = [];
+  private readonly redoStack: KernelSnapshot[] = [];
+  private static readonly HISTORY_LIMIT = 100;
 
   constructor(options: KernelOptions) {
     this.format = options.format;
@@ -241,6 +248,106 @@ export class DocumentKernel {
     this.backend.afterRestore?.();
   }
 
+  /* ------------------------------------------------------------------ */
+  /* History — Undo / Redo (WO-0003A A306)                              */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * 커밋된 상태를 Undo 스택에 넣는다. 트랜잭션·배치가 변경 전체를 한 단위로 묶을 때
+   * 직접 호출한다(`recordHistory: false`로 실행한 명령들은 스스로 기록하지 않는다).
+   */
+  recordUndoPoint(snapshot: KernelSnapshot): void {
+    this.undoStack.push(snapshot);
+    if (this.undoStack.length > DocumentKernel.HISTORY_LIMIT) this.undoStack.shift();
+    this.redoStack.length = 0;
+  }
+
+  historyState(): HistoryState {
+    return {
+      canUndo: this.undoStack.length > 0,
+      canRedo: this.redoStack.length > 0,
+      undoDepth: this.undoStack.length,
+      redoDepth: this.redoStack.length,
+      revision: this.currentRevision.revision,
+    };
+  }
+
+  /** 열었을 때부터 지금까지 상태의 리비전 계보(오래된 것 → 최신). */
+  historySteps(): HistoryStep[] {
+    const steps: HistoryStep[] = this.undoStack.map((entry, index) => ({
+      step: index,
+      revision: entry.revision.revision,
+      bytes: entry.bytes.length,
+    }));
+    steps.push({
+      step: steps.length,
+      revision: this.currentRevision.revision,
+      bytes: this.currentBytes.length,
+    });
+    return steps;
+  }
+
+  undo(): UndoRedoResult {
+    const target = this.undoStack.pop();
+    if (!target) {
+      return {
+        ok: false,
+        direction: 'undo',
+        revisionBefore: this.currentRevision.revision,
+        revisionAfter: this.currentRevision.revision,
+        changedParts: [],
+        history: this.historyState(),
+        error: { code: 'INVALID_REQUEST', message: '되돌릴 변경이 없다' },
+      };
+    }
+    const revisionBefore = this.currentRevision.revision;
+    const digestsBefore = digestParts(this.backend.parts);
+    this.redoStack.push(this.snapshot());
+    this.restore(target);
+    const diff = diffPartDigests(digestsBefore, digestParts(this.backend.parts));
+    return {
+      ok: true,
+      direction: 'undo',
+      revisionBefore,
+      revisionAfter: this.currentRevision.revision,
+      changedParts: [...diff.added, ...diff.removed, ...diff.changed].sort(),
+      history: this.historyState(),
+    };
+  }
+
+  redo(): UndoRedoResult {
+    const target = this.redoStack.pop();
+    if (!target) {
+      return {
+        ok: false,
+        direction: 'redo',
+        revisionBefore: this.currentRevision.revision,
+        revisionAfter: this.currentRevision.revision,
+        changedParts: [],
+        history: this.historyState(),
+        error: { code: 'INVALID_REQUEST', message: '다시 할 변경이 없다' },
+      };
+    }
+    const revisionBefore = this.currentRevision.revision;
+    const digestsBefore = digestParts(this.backend.parts);
+    this.undoStack.push(this.snapshot());
+    this.restore(target);
+    const diff = diffPartDigests(digestsBefore, digestParts(this.backend.parts));
+    return {
+      ok: true,
+      direction: 'redo',
+      revisionBefore,
+      revisionAfter: this.currentRevision.revision,
+      changedParts: [...diff.added, ...diff.removed, ...diff.changed].sort(),
+      history: this.historyState(),
+    };
+  }
+
+  /** 연 시점의 리비전(step 0). */
+  get initialRevision(): string {
+    return revisionId(this.baselineBytes);
+  }
+
   /** 변경이 없으면 원본 바이트를 그대로 돌려준다(No-op 보존). */
   exportBytes(): Uint8Array {
     return this.hasChanges() ? this.currentBytes : this.baselineBytes;
@@ -249,11 +356,14 @@ export class DocumentKernel {
   /**
    * 계약 함수 하나를 실행한다. 성공·실패 모두 `ExecutionResult`이며, 실패 시 파트는
    * 호출 전과 바이트 동일하다.
+   *
+   * `recordHistory: false`면 Undo 스택을 건드리지 않는다 — 트랜잭션·배치가 변경 전체를
+   * 하나의 Undo 단위로 묶을 때 쓴다(A306).
    */
   execute<Req, Res>(
     operation: KernelOperation<Req, Res>,
     request: Req,
-    options: { expectedRevision?: string } = {},
+    options: { expectedRevision?: string; recordHistory?: boolean } = {},
   ): ExecutionResult<Res> {
     const started = monotonicMs();
     const before = this.currentRevision;
@@ -315,6 +425,7 @@ export class DocumentKernel {
     if (changedParts.length > 0) {
       this.currentBytes = this.backend.save();
       this.currentRevision = revisionOf(this.currentBytes, before);
+      if (options.recordHistory !== false) this.recordUndoPoint(snapshot);
     }
 
     return {

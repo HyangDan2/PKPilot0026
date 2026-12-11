@@ -349,3 +349,157 @@ export { rewriteTagAttributes };
 function escapeXmlAttrValue(value: string): string {
   return escapeXmlText(value).replace(/"/g, '&quot;');
 }
+
+/* ------------------------------------------------------------------------- */
+/* WO-0003A A303 — 머리글/바닥글 파트 생성 · 섹션 참조 · 페이지 레이아웃 확장  */
+/* ------------------------------------------------------------------------- */
+
+export const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+export const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+/** 새 머리글/바닥글 파트 XML. 기존 파트가 없을 때만 만든다. */
+export function buildHeaderFooterXml(role: 'header' | 'footer', paragraphs: readonly string[] = ['']): string {
+  const tag = role === 'header' ? 'w:hdr' : 'w:ftr';
+  const body = paragraphs
+    .map((text) =>
+      text.length === 0
+        ? '<w:p/>'
+        : `<w:p><w:r><w:t xml:space="preserve">${escapeXmlText(text)}</w:t></w:r></w:p>`,
+    )
+    .join('');
+  return (
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n` +
+    `<${tag} xmlns:w="${W_NS}" xmlns:r="${R_NS}">${body}</${tag}>`
+  );
+}
+
+export interface SectionReferenceInput {
+  role: 'header' | 'footer';
+  /** `default`·`first`·`even`. */
+  type?: string;
+  relId: string;
+}
+
+/** `w:sectPr` 안에서 참조 요소의 스키마 자리를 지키며 넣는다. */
+export function addSectionReference(
+  documentXml: string,
+  sectionIndex: number,
+  input: SectionReferenceInput,
+): { xml: string; added: boolean; relId: string } {
+  const section = listSections(documentXml).find((candidate) => candidate.index === sectionIndex);
+  if (!section) return { xml: documentXml, added: false, relId: input.relId };
+  const type = input.type ?? 'default';
+  const tag = input.role === 'header' ? 'w:headerReference' : 'w:footerReference';
+  const existing = directChildren(
+    documentXml,
+    section.range,
+    new Set([input.role === 'header' ? 'w:headerReference' : 'w:footerReference']),
+  ).find((candidate) => new RegExp(`w:type="${type}"`).test(candidate.openTag));
+  const snippet = `<${tag} w:type="${escapeXmlAttrValue(type)}" r:id="${escapeXmlAttrValue(input.relId)}"/>`;
+  if (existing) {
+    return {
+      xml: documentXml.slice(0, existing.start) + snippet + documentXml.slice(existing.end),
+      added: false,
+      relId: input.relId,
+    };
+  }
+  const after =
+    input.role === 'header'
+      ? ['w:footerReference', 'w:footnotePr', 'w:endnotePr', 'w:type', 'w:pgSz']
+      : ['w:footnotePr', 'w:endnotePr', 'w:type', 'w:pgSz'];
+  return {
+    xml: insertSectionChild(documentXml, section.range, snippet, after),
+    added: true,
+    relId: input.relId,
+  };
+}
+
+/** 섹션의 머리글/바닥글 참조 하나를 제거한다(파트는 보존). */
+export function removeSectionReference(
+  documentXml: string,
+  sectionIndex: number,
+  input: { role: 'header' | 'footer'; type?: string; relId?: string },
+): { xml: string; removed: boolean } {
+  const section = listSections(documentXml).find((candidate) => candidate.index === sectionIndex);
+  if (!section) return { xml: documentXml, removed: false };
+  const tag = input.role === 'header' ? 'w:headerReference' : 'w:footerReference';
+  const type = input.type ?? 'default';
+  const target = directChildren(documentXml, section.range, new Set([tag])).find((candidate) => {
+    const candidateType = /w:type="([^"]+)"/.exec(candidate.openTag)?.[1] ?? 'default';
+    const candidateRel = /r:id="([^"]+)"/.exec(candidate.openTag)?.[1] ?? '';
+    return candidateType === type && (input.relId === undefined || input.relId === candidateRel);
+  });
+  if (!target) return { xml: documentXml, removed: false };
+  return {
+    xml: documentXml.slice(0, target.start) + documentXml.slice(target.end),
+    removed: true,
+  };
+}
+
+export interface ColumnsUpdate {
+  /** 균등 분할 열 수. 1이면 단일 열. */
+  count?: number;
+  /** 열 간격(twips). */
+  space?: number;
+  /** 세로 구분선. */
+  separator?: boolean;
+  /** 개별 열 폭(twips) — 주면 count보다 우선한다. */
+  widths?: readonly number[];
+}
+
+/** `w:cols`(다단)를 바꾼다. 없으면 만든다. */
+export function setSectionColumns(
+  documentXml: string,
+  sectionIndex: number,
+  update: ColumnsUpdate,
+): { xml: string; changed: boolean } {
+  const section = listSections(documentXml).find((candidate) => candidate.index === sectionIndex);
+  if (!section) return { xml: documentXml, changed: false };
+  const existing = directChildren(documentXml, section.range, new Set(['w:cols']))[0];
+  const attrs: string[] = [];
+  if (update.widths && update.widths.length > 0) {
+    const widths = update.widths.map((width) => `<w:col w:w="${Math.max(1, Math.round(width))}"/>`).join('');
+    const space = update.space !== undefined ? ` w:space="${Math.max(0, Math.round(update.space))}"` : '';
+    const sep = update.separator === true ? ' w:sep="1"' : '';
+    const snippet = `<w:cols${space}${sep} w:num="${update.widths.length}">${widths}</w:cols>`;
+    if (existing) return { xml: documentXml.slice(0, existing.start) + snippet + documentXml.slice(existing.end), changed: true };
+    return { xml: insertSectionChild(documentXml, section.range, snippet, ['w:formProt', 'w:vAlign', 'w:docGrid']), changed: true };
+  }
+  const values: Record<string, string> = {};
+  if (update.count !== undefined) values['w:num'] = String(Math.max(1, Math.round(update.count)));
+  if (update.space !== undefined) values['w:space'] = String(Math.max(0, Math.round(update.space)));
+  if (update.separator !== undefined) values['w:sep'] = update.separator ? '1' : '0';
+  attrs.push(...Object.entries(values).map(([key, value]) => `${key}="${escapeXmlAttrValue(value)}"`));
+  if (attrs.length === 0) return { xml: documentXml, changed: false };
+  if (existing) return { xml: withAttributes(documentXml, existing, values), changed: true };
+  const snippet = `<w:cols ${attrs.join(' ')}/>`;
+  return { xml: insertSectionChild(documentXml, section.range, snippet, ['w:formProt', 'w:vAlign', 'w:docGrid']), changed: true };
+}
+
+export interface PageNumberingUpdate {
+  /** 시작 번호. */
+  start?: number;
+  /** `decimal`·`lowerRoman`·`upperRoman`·`lowerLetter`·`upperLetter` 등. */
+  format?: string;
+  /** `continuous`·`restartSection`·`restartPage`. */
+  restart?: string;
+}
+
+/** `w:pgNumType`(페이지 번호 형식·시작)를 바꾼다. 없으면 만든다. */
+export function setSectionPageNumbering(
+  documentXml: string,
+  sectionIndex: number,
+  update: PageNumberingUpdate,
+): { xml: string; changed: boolean } {
+  const section = listSections(documentXml).find((candidate) => candidate.index === sectionIndex);
+  if (!section) return { xml: documentXml, changed: false };
+  const existing = directChildren(documentXml, section.range, new Set(['w:pgNumType']))[0];
+  const attrs: Record<string, string> = {};
+  if (update.start !== undefined) attrs['w:start'] = String(Math.max(0, Math.round(update.start)));
+  if (update.format !== undefined) attrs['w:fmt'] = update.format;
+  if (update.restart !== undefined) attrs['w:chapStyle'] = update.restart;
+  if (Object.keys(attrs).length === 0) return { xml: documentXml, changed: false };
+  if (existing) return { xml: withAttributes(documentXml, existing, attrs), changed: true };
+  const snippet = `<w:pgNumType ${Object.entries(attrs).map(([key, value]) => `${key}="${escapeXmlAttrValue(value)}"`).join(' ')}/>`;
+  return { xml: insertSectionChild(documentXml, section.range, snippet, ['w:cols', 'w:formProt', 'w:vAlign', 'w:docGrid']), changed: true };
+}

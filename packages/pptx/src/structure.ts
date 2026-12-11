@@ -13,6 +13,7 @@
 import {
   OoxmlPackage,
   appendToSpTree,
+  materializeLayoutPlaceholders,
   buildNotesSlideXml,
   insertSlideId,
   nextShapeId,
@@ -29,6 +30,7 @@ import {
 } from '@pkpilot0026/opc';
 
 import {
+  CHART_CONTENT_TYPE,
   NOTES_MASTER_REL_TYPE,
   NOTES_SLIDE_CONTENT_TYPE,
   NOTES_SLIDE_REL_TYPE,
@@ -47,6 +49,8 @@ export interface SlidePackagingResult {
   layoutPartName: string | null;
   notesPartName: string | null;
   createdParts: string[];
+  /** materialize된 placeholder(요청하지 않았으면 빈 배열). */
+  placeholders: Array<{ type: string; shapeId: string; name: string | null; hasTitleText: boolean }>;
 }
 
 function escapeRegExp(value: string): string {
@@ -133,6 +137,10 @@ export interface AddSlideOptions {
   layoutPartName?: string;
   layoutIndex?: number;
   title?: string;
+  /** 레이아웃 placeholder 도형을 복제해 슬라이드에 materialize한다(기본 false). */
+  materializePlaceholders?: boolean;
+  /** 날짜·바닥글·슬라이드 번호 placeholder도 복제할지(기본 false). */
+  includeUtilityPlaceholders?: boolean;
 }
 
 /** 새 슬라이드 XML. 제목이 있으면 텍스트 상자를 하나 만든다. */
@@ -174,7 +182,31 @@ export function addSlide(pkg: OoxmlPackage, options: AddSlideOptions = {}): Slid
       target: relativeTarget(partName, layoutPartName),
     });
   }
-  pkg.setPart(partName, textBytes(buildSlideXml(options.title)), SLIDE_CONTENT_TYPE);
+  let slideXml = buildSlideXml(options.materializePlaceholders === true ? undefined : options.title);
+  let placeholders: SlidePackagingResult['placeholders'] = [];
+  if (options.materializePlaceholders === true && layoutPartName !== null) {
+    const materialized = materializeLayoutPlaceholders(slideXml, pkg.xml(layoutPartName), {
+      ...(options.title !== undefined ? { titleText: options.title } : {}),
+      ...(options.includeUtilityPlaceholders !== undefined
+        ? { includeUtility: options.includeUtilityPlaceholders }
+        : {}),
+    });
+    slideXml = materialized.xml;
+    placeholders = materialized.placeholders;
+    // 제목 placeholder가 없으면 기존 동작(제목 텍스트 상자)으로 보완한다.
+    if (options.title !== undefined && !placeholders.some((placeholder) => placeholder.hasTitleText)) {
+      const appended = appendTextBox(slideXml, {
+        text: options.title,
+        x: 548640,
+        y: 365760,
+        cx: 8046720,
+        cy: 548640,
+        name: 'Title 1',
+      });
+      slideXml = appended.xml;
+    }
+  }
+  pkg.setPart(partName, textBytes(slideXml), SLIDE_CONTENT_TYPE);
 
   const slideId = nextSlideIdNumber(presentation);
   const relationship = pkg.addRelationship(PPTX_PRESENTATION_PART, {
@@ -193,12 +225,15 @@ export function addSlide(pkg: OoxmlPackage, options: AddSlideOptions = {}): Slid
     layoutPartName,
     notesPartName: null,
     createdParts: [partName, relsPart],
+    placeholders,
   };
 }
 
 export interface DuplicateSlideOptions {
   /** 복제본을 넣을 1부터의 위치. 없으면 원본 바로 뒤. */
   position?: number;
+  /** `true`면 차트 파트를 공유한다(기본 false = 분리). */
+  shareCharts?: boolean;
 }
 
 /** 슬라이드 하나를 복제한다(슬라이드·관계·노트 파트, 콘텐츠 타입, sldIdLst 항목). */
@@ -243,8 +278,17 @@ export function duplicateSlide(
   let layoutPartName: string | null = null;
   for (const rel of sourceRels) {
     if (rel.type.endsWith('/slideLayout')) layoutPartName = resolveTarget(sourcePart, rel);
-    const target =
+    let target =
       notesRel && rel.id === notesRel.id && notesPartName ? relativeTarget(partName, notesPartName) : rel.target;
+    // A302: 차트는 슬라이드별로 분리한다 — 복제본에서 시리즈를 고쳐도 원본에 전파되지 않는다.
+    if (rel.type.endsWith('/chart') && options.shareCharts !== true) {
+      const sourceChart = resolveTarget(sourcePart, rel);
+      if (sourceChart && pkg.has(sourceChart)) {
+        const cloned = cloneChartPart(pkg, sourceChart, partName);
+        target = relativeTarget(partName, cloned.partName);
+        createdParts.push(...cloned.createdParts);
+      }
+    }
     relsXml = addRelationshipToXml(relsXml, { ...rel, target });
   }
   pkg.setPart(relsPartFor(partName), textBytes(relsXml), RELS_CONTENT_TYPE);
@@ -260,7 +304,65 @@ export function duplicateSlide(
     insertSlideId(pkg.xml(PPTX_PRESENTATION_PART), { id: slideId, relId: relationship.id }, position),
   );
 
-  return { partName, slideId, relationshipId: relationship.id, layoutPartName, notesPartName, createdParts };
+  return {
+    partName,
+    slideId,
+    relationshipId: relationship.id,
+    layoutPartName,
+    notesPartName,
+    createdParts,
+    placeholders: [],
+  };
+}
+
+/**
+ * 차트 파트와 그 의존 파트(임베디드 워크북·이미지)를 복제한다. 차트 XML은 그대로 두고,
+ * 복제본 관계 파트의 Target만 새 파트 이름으로 바꾼다 — r:id 참조는 유지된다.
+ */
+function cloneChartPart(
+  pkg: OoxmlPackage,
+  sourceChartPart: string,
+  ownerPart: string,
+): { partName: string; createdParts: string[] } {
+  void ownerPart;
+  const chartPartName = nextPartName(pkg, 'ppt/charts', 'chart', 'xml');
+  pkg.setPart(
+    chartPartName,
+    pkg.parts.get(sourceChartPart)!,
+    pkg.contentTypeOf(sourceChartPart) ?? CHART_CONTENT_TYPE,
+  );
+  const createdParts: string[] = [chartPartName];
+  const sourceRelsPart = relsPartFor(sourceChartPart);
+  if (!pkg.has(sourceRelsPart)) return { partName: chartPartName, createdParts };
+
+  let relsXml = pkg.xml(sourceRelsPart);
+  const suffix = chartPartName.slice(chartPartName.lastIndexOf('/') + 1).replace(/\.xml$/, '');
+  for (const rel of pkg.relationshipsOf(sourceChartPart)) {
+    if (rel.targetMode === 'External') continue;
+    if (!rel.type.endsWith('/package') && !rel.type.endsWith('/image')) continue;
+    const target = resolveTarget(sourceChartPart, rel);
+    if (!target || !pkg.has(target)) continue;
+    const slash = target.lastIndexOf('/');
+    const dir = target.slice(0, slash);
+    const base = target.slice(slash + 1);
+    const dot = base.lastIndexOf('.');
+    const stem = dot > 0 ? base.slice(0, dot) : base;
+    const extension = dot > 0 ? base.slice(dot + 1) : 'bin';
+    const newTarget = `${dir}/${stem}_${suffix}.${extension}`;
+    if (!pkg.has(newTarget)) {
+      pkg.setPart(newTarget, pkg.parts.get(target)!, pkg.contentTypeOf(target) ?? undefined);
+      createdParts.push(newTarget);
+    }
+    relsXml = rewriteRelationshipTarget(relsXml, rel.id, relativeTarget(chartPartName, newTarget));
+  }
+  pkg.setPart(relsPartFor(chartPartName), textBytes(relsXml), RELS_CONTENT_TYPE);
+  createdParts.push(relsPartFor(chartPartName));
+  return { partName: chartPartName, createdParts };
+}
+
+function rewriteRelationshipTarget(xml: string, id: string, target: string): string {
+  const pattern = new RegExp(`(<Relationship\\b[^>]*\\bId="${escapeRegExp(id)}"[^>]*\\bTarget=")[^"]*(")`);
+  return xml.replace(pattern, (_match, head: string, tail: string) => `${head}${escapeXmlAttr(target)}${tail}`);
 }
 
 function notesRelationshipsXml(pkg: OoxmlPackage, slidePart: string, notesPart: string): string {
