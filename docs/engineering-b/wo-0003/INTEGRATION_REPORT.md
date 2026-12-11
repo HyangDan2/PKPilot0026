@@ -3,6 +3,7 @@
 | 항목 | 값 |
 | --- | --- |
 | 기준 `beta` | `a725e80` — WO-0003A 코드 `676ce1d` + 하드닝 `2c5930a` + 문서 PR #20 |
+| 최종 `beta` | `a30401e` (B 코드 PR #22 `2345a4a` + 후속 #23·#24·#27, WO-0004A `87e6664`·WO-0005A `100bc9a` 위) |
 | 계약 | `@pkpilot0026/contracts` **v0.4.0** |
 | A 소유 diff | **0** (`packages/{contracts,core,opc,pptx,docx}`, `apps/cli`, `adapters/mcp`) |
 | 계약 변경 요청 | 없음 |
