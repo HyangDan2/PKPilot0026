@@ -1,0 +1,182 @@
+{
+  "generatedAt": "2026-12-11T14:18:55.028Z",
+  "node": {
+    "label": "browser",
+    "runtime": "worker",
+    "slides": 5,
+    "shapes": 15,
+    "tables": 1,
+    "runs": 30,
+    "noOpIdentical": true,
+    "changedParts": [
+      "ppt/slides/slide3.xml"
+    ],
+    "unchangedParts": 60,
+    "editHash": "4ca7f5de48115bdcbbc20e8a600675eba247fa5f52919b8d608b28afc7448766",
+    "replacedCount": 1,
+    "textAfter": 1,
+    "validationOk": true,
+    "validationErrors": [],
+    "reopenHash": "4ca7f5de48115bdcbbc20e8a600675eba247fa5f52919b8d608b28afc7448766",
+    "shapeSample": [
+      {
+        "kind": "shape",
+        "id": "2",
+        "w": 7863840,
+        "text": "Office Standalone"
+      },
+      {
+        "kind": "shape",
+        "id": "3",
+        "w": 7863840,
+        "text": "WO-0000A · OPC 보존 검증"
+      },
+      {
+        "kind": "shape",
+        "id": "4",
+        "w": 1371600,
+        "text": ""
+      }
+    ]
+  },
+  "page": {
+    "label": "browser",
+    "runtime": "page",
+    "slides": 5,
+    "shapes": 15,
+    "tables": 1,
+    "runs": 30,
+    "noOpIdentical": true,
+    "changedParts": [
+      "ppt/slides/slide3.xml"
+    ],
+    "unchangedParts": 60,
+    "editHash": "4ca7f5de48115bdcbbc20e8a600675eba247fa5f52919b8d608b28afc7448766",
+    "replacedCount": 1,
+    "textAfter": 1,
+    "validationOk": true,
+    "validationErrors": [],
+    "reopenHash": "4ca7f5de48115bdcbbc20e8a600675eba247fa5f52919b8d608b28afc7448766",
+    "shapeSample": [
+      {
+        "kind": "shape",
+        "id": "2",
+        "w": 7863840,
+        "text": "Office Standalone"
+      },
+      {
+        "kind": "shape",
+        "id": "3",
+        "w": 7863840,
+        "text": "WO-0000A · OPC 보존 검증"
+      },
+      {
+        "kind": "shape",
+        "id": "4",
+        "w": 1371600,
+        "text": ""
+      }
+    ]
+  },
+  "worker": {
+    "label": "browser",
+    "runtime": "worker",
+    "slides": 5,
+    "shapes": 15,
+    "tables": 1,
+    "runs": 30,
+    "noOpIdentical": true,
+    "changedParts": [
+      "ppt/slides/slide3.xml"
+    ],
+    "unchangedParts": 60,
+    "editHash": "4ca7f5de48115bdcbbc20e8a600675eba247fa5f52919b8d608b28afc7448766",
+    "replacedCount": 1,
+    "textAfter": 1,
+    "validationOk": true,
+    "validationErrors": [],
+    "reopenHash": "4ca7f5de48115bdcbbc20e8a600675eba247fa5f52919b8d608b28afc7448766",
+    "shapeSample": [
+      {
+        "kind": "shape",
+        "id": "2",
+        "w": 7863840,
+        "text": "Office Standalone"
+      },
+      {
+        "kind": "shape",
+        "id": "3",
+        "w": 7863840,
+        "text": "WO-0000A · OPC 보존 검증"
+      },
+      {
+        "kind": "shape",
+        "id": "4",
+        "w": 1371600,
+        "text": ""
+      }
+    ]
+  },
+  "workbench": {
+    "label": "browser",
+    "runtime": "page",
+    "slides": 5,
+    "shapes": 15,
+    "tables": 1,
+    "runs": 30,
+    "noOpIdentical": true,
+    "changedParts": [
+      "ppt/slides/slide3.xml"
+    ],
+    "unchangedParts": 60,
+    "editHash": "4ca7f5de48115bdcbbc20e8a600675eba247fa5f52919b8d608b28afc7448766",
+    "replacedCount": 1,
+    "textAfter": 1,
+    "validationOk": true,
+    "validationErrors": [],
+    "reopenHash": "4ca7f5de48115bdcbbc20e8a600675eba247fa5f52919b8d608b28afc7448766",
+    "shapeSample": [
+      {
+        "kind": "shape",
+        "id": "2",
+        "w": 7863840,
+        "text": "Office Standalone"
+      },
+      {
+        "kind": "shape",
+        "id": "3",
+        "w": 7863840,
+        "text": "WO-0000A · OPC 보존 검증"
+      },
+      {
+        "kind": "shape",
+        "id": "4",
+        "w": 1371600,
+        "text": ""
+      }
+    ]
+  },
+  "created": {
+    "node": {
+      "bytes": 56571,
+      "slides": 2,
+      "shapes": 4,
+      "tables": 1,
+      "validationOk": true,
+      "hash": "169996fcaf53bb77cfe8df14906a9845d0baa145a689b538ed77d032f1275ca5"
+    },
+    "page": {
+      "bytes": 56571,
+      "slides": 2,
+      "shapes": 4,
+      "tables": 1,
+      "validationOk": true,
+      "hash": "44a8c6ad0ab21cdea24099facec2194629e6504d71644ace395620bf78a5435e"
+    }
+  },
+  "bundle": {
+    "bytes": 869969,
+    "nodeBuiltins": []
+  },
+  "workbenchHtmlPresent": true
+}
