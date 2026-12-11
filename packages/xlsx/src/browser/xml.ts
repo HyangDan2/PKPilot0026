@@ -24,6 +24,26 @@ const parser = new XMLParser({
   ignorePiTags: true,
 });
 
+/**
+ * XML 숫자 문자 참조(`&#48264;`, `&#xBC88;`)를 실제 문자로 푼다.
+ *
+ * openpyxl·일부 생성기는 비ASCII 텍스트를 `&#48264;` 형태로 쓴다(fast-xml-parser는
+ * `htmlEntities:false`라 숫자 참조를 풀지 않는다). 이걸 풀지 않으면 워크벤치에
+ * `&#48264;&#54840;`가 그대로 보인다(WO-0004B 실기기 확인에서 발견).
+ */
+export function decodeXmlCharRefs(value: string): string {
+  if (!value.includes('&#')) return value;
+  return value.replace(/&#(x[0-9a-fA-F]+|\d+);/g, (_match, body: string) => {
+    const code = body.startsWith('x') || body.startsWith('X') ? Number.parseInt(body.slice(1), 16) : Number(body);
+    if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) return _match;
+    try {
+      return String.fromCodePoint(code);
+    } catch {
+      return _match;
+    }
+  });
+}
+
 export function parseXml(xml: string): XmlNode {
   const parsed = parser.parse(xml) as unknown;
   if (typeof parsed !== 'object' || parsed === null) return {};
@@ -59,7 +79,7 @@ export function children(node: unknown, key: string): XmlNode[] {
 export function attr(node: unknown, name: string): string | undefined {
   if (typeof node !== 'object' || node === null) return undefined;
   const value = (node as XmlNode)[`@${name}`];
-  if (typeof value === 'string') return value;
+  if (typeof value === 'string') return decodeXmlCharRefs(value);
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   return undefined;
 }
@@ -67,11 +87,11 @@ export function attr(node: unknown, name: string): string | undefined {
 /** 요소의 텍스트 내용(자식 런 포함, 공백 유지). */
 export function text(node: unknown): string {
   if (node === undefined || node === null) return '';
-  if (typeof node === 'string') return node;
+  if (typeof node === 'string') return decodeXmlCharRefs(node);
   if (typeof node === 'number' || typeof node === 'boolean') return String(node);
   if (typeof node !== 'object') return '';
   const nodeText = (node as XmlNode)['#text'];
-  if (typeof nodeText === 'string') return nodeText;
+  if (typeof nodeText === 'string') return decodeXmlCharRefs(nodeText);
   if (typeof nodeText === 'number') return String(nodeText);
   return '';
 }
@@ -82,11 +102,11 @@ export function childText(node: unknown, key: string): string | undefined {
   const value = (node as XmlNode)[key];
   if (value === undefined || value === null) return undefined;
   const first = Array.isArray(value) ? value[0] : value;
-  if (typeof first === 'string') return first;
+  if (typeof first === 'string') return decodeXmlCharRefs(first);
   if (typeof first === 'number' || typeof first === 'boolean') return String(first);
   if (typeof first === 'object' && first !== null) {
     const inline = (first as XmlNode)['#text'];
-    if (typeof inline === 'string') return inline;
+    if (typeof inline === 'string') return decodeXmlCharRefs(inline);
     if (typeof inline === 'number') return String(inline);
   }
   return undefined;

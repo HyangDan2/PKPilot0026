@@ -81,6 +81,13 @@ test.describe('B401 — 실제 XLSX 18종 열기', () => {
 });
 
 test.describe('B401·B402 — XLSX 객체 발견·미리보기/저장 일관성', () => {
+  test('openpyxl 숫자 문자 참조(&#48264;)가 문자로 표시된다(실기기 회귀)', async ({ page }) => {
+    await openFile(page, FIXTURE.xlsx('14-large-2000'));
+    await expect(page.locator('td[aria-label="A1"]')).toContainText('번호');
+    await expect(page.locator('td[aria-label="B2"]')).toContainText('항목 1');
+    await expect(page.locator('td[aria-label="A1"]')).not.toContainText('&#');
+  });
+
   test('표·차트·조건부 서식이 검사기에 나타나고 편집 후에도 유지된다', async ({ page }) => {
     await openFile(page, FIXTURE.xlsx('15-mixed-complex'));
     await expect(page.getByTestId('inspector-objects')).toContainText('MixedTable');

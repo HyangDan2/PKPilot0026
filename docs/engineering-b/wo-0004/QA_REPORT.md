@@ -8,9 +8,9 @@
 | Gate 항목 | 결과 | 증거 |
 | --- | --- | --- |
 | `npm run typecheck` | **PASS** (packages·node·apps·adapters·cli) | §3 |
-| `npm test` (Vitest) | **PASS 524/524** · 46 files | §3 |
+| `npm test` (Vitest) | **PASS 527/527** · 47 files | §3 |
 | `npm run qa:ooxml` | **PASS** 48 긍정 + 1 부정 통제 | §4 |
-| `npm run test:e2e` (Playwright) | **PASS 107/107** · 9 files | §5 |
+| `npm run test:e2e` (Playwright) | **PASS 108/108** · 9 files | §5 |
 | `npm run build` | **PASS** (Vite production, 워커 chunk 포함) | §3 |
 | `npm run qa:preservation:b` | **PASS** 18종 · 비대상 변경 0 · 유실 0 · 재개방 차이 0 | §6 |
 | `npm run qa:ooxml:b` | **PASS** 36/36 valid | §4 |
@@ -36,19 +36,20 @@
 
 ```
 npm run typecheck   → 통과 (오류 0)
-npm test            → Test Files 46 passed (46) · Tests 524 passed (524)
-                      (beta 103a2d9의 498 + B 신규 26)
+npm test            → Test Files 47 passed (47) · Tests 527 passed (527)
+                      (beta 103a2d9의 498 + B 신규 29)
 npm run build       → vite v8.4.2 · 178 modules · built in 1.6s
                       (xlsx-worker chunk 분리 확인: assets/xlsx-worker-*.js)
 ```
 
-신규 단위 테스트 26건:
+신규 단위 테스트 29건:
 
 | 파일 | 건수 | 내용 |
 | --- | ---: | --- |
 | `packages/xlsx/test/b408-preservation.test.ts` | 2 | 18종 보존 계측 임계값(파트 유실·비대상 변경·기능 회귀·재개방 차이 0) + 매크로/OLE/외부링크 객체 유지 |
 | `packages/xlsx/test/b410-security.test.ts` | 22 | 경계 13종 기대 코드 · ZIP64/중복/탈출/폭탄(양방향) · 암호화 · 패키지 경로 방어 · 외부 Relationship 미접근 · 실패 후 원본 불변 |
 | `packages/xlsx/test/g04-changed-parts.test.ts` | 2 | sharedStrings 신규 생성 시 `[Content_Types].xml` 포함(CC-03) · 같은 값 재쓰기 changedParts `[]` |
+| `packages/xlsx/test/charref-decoding.test.ts` | 3 | XML 숫자 문자 참조(10진·16진) · 골든 한글 헤더 · 편집·저장·재개방 이중 인코딩 없음 |
 
 기존 테스트 2건은 **의도된 코드 정규화** 때문에 기대값을 바꿨다.
 
@@ -90,7 +91,7 @@ npm run qa:ooxml    → 긍정 통제 48건 · 부정 통제 1건 ✓
 | `workbench-office.spec.ts` | 6 | PASS | PPTX/DOCX 엔진 연동, 무변경 바이트 동일 |
 | `workbench-b2.spec.ts` | 14 | PASS | B2 고급 편집 |
 | `workbench-b3.spec.ts` | 16 | PASS | B3 객체·보존·트랜잭션·배치·프리뷰 |
-| **`wo-0004b-real-files.spec.ts`** | **29** | **PASS** | B401·B402: Golden XLSX 18종 열기, 객체 발견, 수식/매크로, PPTX 3종·DOCX 3종 프리뷰, **미리보기 ↔ 저장·재개방 일치** 3건 |
+| **`wo-0004b-real-files.spec.ts`** | **30** | **PASS** | B401·B402: Golden XLSX 18종 열기, 객체 발견, 수식/매크로, PPTX 3종·DOCX 3종 프리뷰, **미리보기 ↔ 저장·재개방 일치** 3건 |
 | **`wo-0004b-security.spec.ts`** | **18** | **PASS** | B409: 3형식 외부 요청 0건 / B410: 경계 13종 거부 + 원본 보존, 암호화 안내 문구, 오류 후 복구 |
 | **`wo-0004b-responsive.spec.ts`** | **8** | **PASS** | B407: 1440×900·390×844 × 라이트/다크 가로 넘침 0px, 모바일 주요 흐름, 크롬 요소 경계 |
 | **`wo-0004b-perf.spec.ts`** | **4** | **PASS** | B404·B406: 열기/Export 지연, 프레임 공백, 워커 on/off 비교 |
@@ -105,7 +106,12 @@ npm run qa:ooxml    → 긍정 통제 48건 · 부정 통제 1건 ✓
 | 모바일 390px에서 문서 가로 넘침 69px (그리드 `auto` 열 + 툴바 그룹 비줄바꿈) | `wo-0004b-responsive` | `.app` 단일 열 `minmax(0,1fr)`, `.app > * { min-width:0 }`, ≤860 `.toolbar__group` 줄바꿈 |
 | 모바일에서 명령 패널이 `display:none`으로 보이지 않음 | `wo-0004b-responsive` | ≤860 `.panel--command { display:flex }` |
 
-### 5.2 신규 E2E가 잡은 동작 결함 1건 (수정 완료)
+### 5.2 신규 E2E·실기기 확인이 잡은 동작 결함 2건 (수정 완료)
+
+| 결함 | 발견 | 수정 |
+| --- | --- | --- |
+| openpyxl 숫자 문자 참조(`&#48264;`)가 화면·모델에 그대로 남음 | 배포 후 라이브 화면 직접 확인 | `decodeXmlCharRefs()`를 `text`·`childText`·`attr`에 적용, 회귀 테스트 3+1건 |
+
 
 | 결함 | 발견 | 수정 |
 | --- | --- | --- |
