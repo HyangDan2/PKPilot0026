@@ -10,7 +10,7 @@
 | `npm run typecheck` | **PASS** (packages · node · apps · adapters · cli) | §3 |
 | `npm test` (Vitest) | **PASS 538/538** · 48 files — WO-0005B 신규 11건 | §3.1 |
 | `npm run qa:ooxml` | **PASS** 48 긍정 + 1 부정 통제 | §3.2 |
-| `npm run test:e2e` (Playwright) | **PASS 110/110** · 10 files (어댑터 실제 경로 2건 포함) | §3.3 |
+| `npm run test:e2e` (Playwright) | **PASS 111/111** · 10 files (어댑터 실제 경로 3건 포함) | §3.3 |
 | `npm run build` | **PASS** (Vite production) | §3 |
 | `npm run qa:desktop-parity` | **PASS 4/4** — 웹(Chromium) vs 데스크톱(Node 실제 FS) exportDigest·저장 바이트 동일 | §4 |
 | CI `Desktop (Tauri)` — parity (ubuntu) | **PASS** | §4.2 |
@@ -50,13 +50,14 @@
 
 `qa:ooxml` — 긍정 통제 48건 + 부정 통제 1건 통과(WO-0005B는 엔진을 건드리지 않았고 회귀 없음).
 
-### 3.3 E2E 110/110
+### 3.3 E2E 111/111
 
 웹 경로 회귀 확인이 목적이다. 열기(`data-testid=file-input`), 저장(다운로드), 드롭, 반응형,
 보안 라우트 모니터가 모두 통과했다 — `FileAccessAdapter` 리팩터링이 웹 동작을 바꾸지 않았다.
 
 추가: `tests/e2e/wo-0005b-desktop-adapter.spec.ts` — 사용자가 실제로 누르는 **열기 버튼 →
-OS 파일 선택기(filechooser) → 열기 → 저장(다운로드)** 경로 2건. 기존 E2E는 숨은 input에 직접
+OS 파일 선택기(filechooser) → 열기 → 저장(다운로드)** 경로 3건. 그중 하나는 선택을 **2.2초 미룬 뒤**
+파일을 고르는 회귀 테스트다(Muse `MUSE-QF-20261212-001` F03: 1,200ms 취소 추정 제거 검증). 기존 E2E는 숨은 input에 직접
 파일을 넣어 이 경로를 지나지 않았다. WO-0005B로 열기가 어댑터를 지나게 되면서 처음 생긴
 경로라 실제 선택기로 검증한다(원본 바이트와 같은 파일이 떨어지는 것까지 확인).
 
