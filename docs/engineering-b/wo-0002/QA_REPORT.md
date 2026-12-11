@@ -109,8 +109,23 @@
 
 ## 5. 배포 검증
 
-- PR: (PR 번호·URL은 머지 후 이 문서에 기록)
-- CI: (run 번호 기록)
-- Pages: `https://hyangdan2.github.io/PKPilot0026/` HTTP **200**, 스크린샷 `downloads/pkpilot0026_wo0002b_workbench.png`
+| 항목 | 값 |
+| --- | --- |
+| PR | [#13](https://github.com/HyangDan2/PKPilot0026/pull/13) — base `beta` |
+| CI (PR) | **SUCCESS** — Node 20(33s)·Node 24(40s)·Playwright smoke(1m0s), [run 48818083870](https://github.com/HyangDan2/PKPilot0026/actions/runs/48818083870) |
+| Schema oracle (PR) | **SUCCESS** — [run 48818083862](https://github.com/HyangDan2/PKPilot0026/actions/runs/48818083862) |
+| 스쿼시 머지 | `beta` = **`e8bd8c1`** |
+| Pages 배포 | **SUCCESS** — [run 48818697943](https://github.com/HyangDan2/PKPilot0026/actions/runs/48818697943) |
+| 라이브 | `https://hyangdan2.github.io/PKPilot0026/` **HTTP 200** |
+| 스크린샷 | `downloads/pkpilot0026_wo0002b_workbench.png` |
 
-> 위 3줄은 PR 생성·머지·배포 후 실제 값으로 갱신한다.
+### 5.1 라이브 실동작 (`scripts/live-shot-b2.mjs`)
+
+배포된 Pages에서 실제 `fixtures/xlsx/browser-workbook.xlsx`를 열고 범위 서식 → 저장 → 명령 실행을
+수행한 결과:
+
+- 헤더: `WO-0002B · 시트 2 · 수식 4 · browser-workbook.xlsx`
+- 저장 후 검증 카드: `원본 바이트 보존 1개 파트 · 다시 쓴 파트 1개 · styles.xml 증분`
+  (내용이 바뀐 `요약` 시트만 재작성, `메모` 시트는 원본 바이트 보존)
+- `read-range` 명령: `요약!A2:C3` 결과 JSON 정상
+- 콘솔 오류 **0건**
