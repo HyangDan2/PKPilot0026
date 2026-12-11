@@ -7,9 +7,9 @@
 | --- | --- |
 | Baseline (`origin/beta`) | `6de87893ecdb4d791d157713305c12177e863e27` (WO-0002A Gate A2 + 문서 PR #12) |
 | 작업 브랜치 | `feat/wo-0003-a` (`6de8789`와 동일 트리에서 분기) |
-| **Final SHA (`beta`)** | **`676ce1d2dc0f14465221b15604d42a8632cfddd8`** (PR #16 스쿼시 머지) |
-| 병합 대상 | `beta` (PR #16 — https://github.com/HyangDan2/PKPilot0026/pull/16) · `main`은 PO 승인 전 불변 |
-| 테스트 | **351/351 PASS** (34 파일) — WO-0003A 신규 **53건** |
+| **Final SHA (`beta`)** | **`2c5930a`** (코드 PR #16 `676ce1d` + 하드닝 PR #19 `2c5930a` 스쿼시 머지 · 문서 PR #18/#20) |
+| 병합 대상 | `beta` (PR #16·#19 — https://github.com/HyangDan2/PKPilot0026/pull/16 · /pull/19) · `main`은 PO 승인 전 불변 |
+| 테스트 | **395/395 PASS** (38 파일, 최종 `beta` = A 352 + B 43) — WO-0003A 신규 **54건** |
 | 타입체크 | `typecheck:packages` · `typecheck:node` · `typecheck:apps` · CLI PASS |
 | 워크벤치 빌드 | PASS (`index 398.27 kB / gzip 128.60 kB` 기준 청크 유지) |
 | E2E (B 소유 스모크) | **18/18 PASS** (Chromium 160, 컨테이너 라이브러리 경로 주입) |
@@ -68,11 +68,11 @@
 | Undo / Redo PASS | **PASS** | `transaction.test.ts`·`gate-a3.test.ts` — 커밋 1단위 Undo, redo 재적용, redo 스택 정리, 변경 파트 보고 |
 | Stable Reference 검증 PASS | **PASS** | `tests/core/reference-lifecycle.test.ts`(7) — valid/moved(canonicalRef)/invalidated(ambiguous·not-found) |
 | 기존 기능 Regression PASS | **PASS** | A0·A1·A2 298건 전부 PASS + `gate-a3.test.ts` 회귀 3건 (60/61 파트 보존·No-op·객체 제어) |
-| 공용 계약 호환성 | **PASS** | 카탈로그 74함수(생성 2 제외) 전수 바인딩, 계약 `0.4.0` 추가만, B 코드 무수정으로 351 테스트·E2E 18 통과 |
+| 공용 계약 호환성 | **PASS** | 카탈로그 74함수(생성 2 제외) 전수 바인딩, 계약 `0.4.0` 추가만, B 코드 무수정으로 395 테스트·E2E 18 통과 |
 
 병합 후 통합 검증(중요): 머지 시점에 `beta`에는 Pickle B의 **WO-0002B(Gate B2)** 커밋
 (`e8bd8c1`)이 먼저 들어와 있었다. 우리 브랜치는 B 소유 파일을 건드리지 않아 충돌 없이 스쿼시 머지됐고,
-병합된 `beta@676ce1d`에서 **394/394 테스트 PASS**(A 351 + B 신규 43), `typecheck`·`build`·Playwright·
+병합된 `beta@676ce1d`에서 **394/394**, 하드닝 `beta@2c5930a`에서 **395/395 테스트 PASS**(A 352 + B 신규 43), `typecheck`·`build`·Playwright·
 Schema Oracle·Pages 배포 CI 전부 success를 확인했다. 즉 엔진 계약 확장이 B의 새 워크벤치·XLSX 작업과
 함께 동작한다.
 
@@ -117,7 +117,7 @@ Schema Oracle·Pages 배포 CI 전부 success를 확인했다. 즉 엔진 계약
 | `docx.headerFooter.create` | 섹션+역할+타입에 파트가 없으면 `word/headerN.xml`/`footerN.xml` 생성(`w:hdr`/`w:ftr`), `document.xml.rels` 관계, `w:sectPr` 참조(스키마 순서), 콘텐츠 타입 Override. 있으면 재사용(`reused: true`) |
 | `docx.headerFooter.remove` | `w:sectPr` 참조 제거, 다른 섹션이 안 쓰면 관계 정리, 파트는 보존(옵션 `deletePart`) |
 | `docx.section.setColumns` | `w:cols`(`num`/`space`/`sep`, 개별 `w:col` 폭) |
-| `docx.section.setPageNumbering` | `w:pgNumType`(`start`/`fmt`/`chapStyle`) |
+| `docx.section.setPageNumbering` | `w:pgNumType`(`start`/`fmt`) |
 
 - 새 파트는 최소 네임스페이스(`w`, `r`)만 선언한다. 기존 머리글 파트는 건드리지 않는다.
 - `docx.headerFooter.setText`의 기존 폴백(지정 타입 없으면 첫 참조) 동작은 그대로 유지한다.
@@ -219,7 +219,7 @@ check <file> <ref>
 
 | 지표 | 목표 | 실측 |
 | --- | --- | --- |
-| Required command tests | 100% PASS | **351/351** (신규 53) |
+| Required command tests | 100% PASS | **395/395** (신규 54) |
 | Supported fixture reopen | 100% | 편집 PPTX/DOCX 재열기·재내보내기 동일 바이트 |
 | No-op 원본 바이트 보존 | 100% | `export()` == 입력 (두 포맷, 생성물 포함) |
 | 비대상 파트 변경 | 0 | 런 편집 60/61, 차트 편집 chart 파트 1개, 머리글 생성 시 document/rels/Content_Types만 |
@@ -287,7 +287,7 @@ check <file> <ref>
 - 커널 스테이징·Undo 스택·트랜잭션 관리자 → A405(Transaction Rollback 강화)가 그 위에서 확장 가능.
 - 파트 diff·매니페스트·관계 검증·자원 한도(open 경로) → A401/A402/A407의 기반.
 - 차트·임베디드 파트 분리 복제 → A404(차트/임베디드 보존)의 증거.
-- 스키마 오라클 도구·정규화 픽스처·351 테스트 회귀.
+- 스키마 오라클 도구·정규화 픽스처·395 테스트 회귀.
 
 설계 과제:
 
@@ -307,7 +307,7 @@ npm ci
 
 npm run typecheck                       # packages · node driver · workbench
 npx tsc -p apps/cli/tsconfig.json       # CLI
-npm test                                # 351 tests
+npm test                                # 395 tests
 npm run build                           # workbench
 npm run test:e2e                        # 18 E2E (LD_LIBRARY_PATH 주입 환경)
 
