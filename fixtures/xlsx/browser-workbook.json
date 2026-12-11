@@ -1,0 +1,296 @@
+{
+  "meta": {
+    "title": "WO-0001B 브라우저 엔진 픽스처",
+    "creator": "HyangDan2",
+    "createdAt": "2026-12-11T13:00:00.000Z",
+    "generator": "@pkpilot0026/xlsx browser"
+  },
+  "sheets": [
+    {
+      "name": "요약",
+      "rows": [
+        [
+          {
+            "value": "브라우저 XLSX 엔진 검증",
+            "style": {
+              "bold": true,
+              "color": "#6B4CD6",
+              "align": "center"
+            }
+          },
+          {
+            "value": null
+          },
+          {
+            "value": null
+          },
+          {
+            "value": null
+          }
+        ],
+        [
+          {
+            "value": "항목",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "수량",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "단가",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "금액",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          }
+        ],
+        [
+          {
+            "value": "노트북"
+          },
+          {
+            "value": 2,
+            "style": {
+              "align": "right"
+            }
+          },
+          {
+            "value": 1850000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": {
+              "formula": "B3*C3",
+              "result": 3700000
+            },
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          }
+        ],
+        [
+          {
+            "value": "모니터"
+          },
+          {
+            "value": 3,
+            "style": {
+              "align": "right"
+            }
+          },
+          {
+            "value": 420000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": {
+              "formula": "B4*C4",
+              "result": 1260000
+            },
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          }
+        ],
+        [
+          {
+            "value": "키보드"
+          },
+          {
+            "value": 5,
+            "style": {
+              "align": "right"
+            }
+          },
+          {
+            "value": 119000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": {
+              "formula": "B5*C5",
+              "result": 595000
+            },
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          }
+        ],
+        [
+          {
+            "value": "합계",
+            "style": {
+              "bold": true,
+              "fill": "#F4F1FC"
+            }
+          },
+          {
+            "value": null
+          },
+          {
+            "value": null
+          },
+          {
+            "value": {
+              "formula": "SUM(D3:D5)",
+              "result": 5555000
+            },
+            "style": {
+              "bold": true,
+              "fill": "#F4F1FC",
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          }
+        ]
+      ],
+      "columns": [
+        {
+          "width": 16
+        },
+        {
+          "width": 10
+        },
+        {
+          "width": 14
+        },
+        {
+          "width": 16
+        }
+      ],
+      "merges": [
+        "A1:D1"
+      ],
+      "frozen": {
+        "rows": 2,
+        "columns": 1
+      },
+      "tabColor": "#8B6CE8"
+    },
+    {
+      "name": "메모",
+      "rows": [
+        [
+          {
+            "value": "번호",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "메모",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "상태",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          }
+        ],
+        [
+          {
+            "value": 1
+          },
+          {
+            "value": "브라우저에서 생성 · ExcelJS 미사용"
+          },
+          {
+            "value": "완료",
+            "style": {
+              "bold": true,
+              "color": "#0F9D76"
+            }
+          }
+        ],
+        [
+          {
+            "value": 2
+          },
+          {
+            "value": "수식 · 서식 · 병합 · 틀 고정 보존"
+          },
+          {
+            "value": "검증",
+            "style": {
+              "bold": true,
+              "color": "#B8760A"
+            }
+          }
+        ],
+        [
+          {
+            "value": 3
+          },
+          {
+            "value": "한글 · 공백   보존 · 특수문자 <&>"
+          },
+          {
+            "value": null
+          }
+        ]
+      ],
+      "columns": [
+        {
+          "width": 8
+        },
+        {
+          "width": 44
+        },
+        {
+          "width": 10
+        }
+      ],
+      "frozen": {
+        "rows": 1,
+        "columns": 0
+      },
+      "tabColor": "#10B981"
+    }
+  ]
+}

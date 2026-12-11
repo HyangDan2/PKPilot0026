@@ -1,0 +1,86 @@
+/**
+ * 브라우저 실행 XLSX 엔진 공개 표면 (WO-0001B).
+ *
+ * ```ts
+ * import { openWorkbook, exportWorkbook, runCommand } from '@pkpilot0026/xlsx';
+ * const opened = await openWorkbook(bytes, 'sales.xlsx'); // Uint8Array → Workbook
+ * const report = await exportWorkbook(opened.workbook, { fileName: 'sales.xlsx' });
+ * // report.bytes: 실제 .xlsx, report.verified: 재개방 검증 통과 여부
+ * ```
+ */
+export {
+  ZipFormatError,
+  entryText,
+  hasEntry,
+  hasZipSignature,
+  readZip,
+  textEntry,
+  writeZip,
+} from './zip.js';
+export type { ZipEntry, ZipReadResult, ZipWriteOptions } from './zip.js';
+export {
+  XlsxFormatError,
+  assertXlsx,
+  findMainPart,
+  probeFormat,
+} from './detect.js';
+export type { FormatProbe, ProbeFormat, XlsxFormatErrorCode } from './detect.js';
+export { readXlsxBrowser, countFormulaCells, translateFormula } from './reader.js';
+export type { ReadOptions } from './reader.js';
+export { writeXlsxBrowser, writeXlsxParts } from './writer.js';
+export type { WriteOptions, WrittenWorkbook } from './writer.js';
+export { StyleWriter, isDateFormat, readStylesheet } from './styles.js';
+export type { Stylesheet } from './styles.js';
+export {
+  FormulaSyntaxError,
+  createSheetContext,
+  evaluateCell,
+  evaluateFormula,
+  recalculateWorkbook,
+  tokenizeFormula,
+} from './formula.js';
+export type { EvaluationContext, FormulaResult, FormulaValue } from './formula.js';
+export {
+  addSheet,
+  clearCell,
+  findSheet,
+  firstSheetName,
+  getCell,
+  listCells,
+  listFormulas,
+  normalizeCellRef,
+  normalizeSheet,
+  parseCellInput,
+  removeSheet,
+  renameSheet,
+  setCellInput,
+  setCellStyle,
+  setCellValue,
+  sheetNames,
+  styleTags,
+  validateSheetName,
+} from './edit.js';
+export type { SheetNameProblem } from './edit.js';
+export {
+  BROWSER_XLSX_CAPABILITIES,
+  ENGINE_DEPENDENCIES,
+  ENGINE_VERSION,
+  WorkbookExportError,
+  WorkbookOpenError,
+  browserXlsxCodec,
+  engineDescriptor,
+  exportFileName,
+  exportWorkbook,
+  openWorkbook,
+} from './engine.js';
+export type { ExportOptions, ExportReport, OpenedWorkbook } from './engine.js';
+export { COMMAND_SPECS, findCommand, resultLine, runCommand } from './command.js';
+export type {
+  CommandArtifact,
+  CommandContext,
+  CommandOutcome,
+  CommandParam,
+  CommandResult,
+  CommandRunResult,
+  CommandSpec,
+} from './command.js';
