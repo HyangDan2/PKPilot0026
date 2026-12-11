@@ -73,8 +73,9 @@ const DATA_CAPABILITIES: readonly CapabilityView[] = [
   { feature: '셀 병합/해제', state: 'supported' },
   { feature: '시트 추가·삭제·복제·이름변경', state: 'supported', note: '바뀐 파트만 다시 씀' },
   { feature: '수식 재계산', state: 'partial', note: '9개 함수 부분집합 · 미지원 수식은 캐시 보존' },
-  { feature: '차트 편집', state: 'unsupported', note: '파트로 보존만' },
-  { feature: '조건부 서식', state: 'unsupported', note: '다시 쓴 시트에서 사라질 수 있음' },
+  { feature: '차트 제목 편집', state: 'partial', note: '제목만 · 종류·축·시리즈는 보존' },
+  { feature: '표·차트·개체 보존', state: 'preserved', note: '다시 쓴 시트에서도 원본 유지' },
+  { feature: '조건부 서식·유효성', state: 'preserved', note: '원본 XML 유지(편집 API 없음)' },
 ];
 
 function sheetSize(sheet: Sheet | undefined): string {
@@ -435,8 +436,12 @@ export function xlsxEngineCapabilities(): CapabilityView[] {
     { feature: '병합', state: BROWSER_XLSX_CAPABILITIES.merges ? 'supported' : 'unsupported' },
     { feature: '틀 고정', state: BROWSER_XLSX_CAPABILITIES.frozenPanes ? 'supported' : 'unsupported' },
     { feature: '열 너비', state: BROWSER_XLSX_CAPABILITIES.columnWidths ? 'supported' : 'unsupported' },
-    { feature: '차트', state: BROWSER_XLSX_CAPABILITIES.charts ? 'supported' : 'unsupported', note: '파트 보존' },
-    { feature: '이미지', state: BROWSER_XLSX_CAPABILITIES.images ? 'supported' : 'unsupported', note: '파트 보존' },
-    { feature: '조건부 서식', state: BROWSER_XLSX_CAPABILITIES.conditionalFormatting ? 'supported' : 'unsupported' },
+    { feature: '차트', state: BROWSER_XLSX_CAPABILITIES.charts ? 'partial' : 'unsupported', note: '제목만 편집 · 나머지 보존' },
+    { feature: '이미지', state: BROWSER_XLSX_CAPABILITIES.images ? 'preserved' : 'unsupported', note: '파트 보존' },
+    {
+      feature: '조건부 서식',
+      state: BROWSER_XLSX_CAPABILITIES.conditionalFormatting ? 'preserved' : 'unsupported',
+      note: '원본 유지',
+    },
   ];
 }
