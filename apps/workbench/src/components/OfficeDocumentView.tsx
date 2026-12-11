@@ -51,6 +51,11 @@ export function OfficeDocumentView({
   };
 
   const inventory = doc.inventory;
+  const objectCounts = inventory.objects.reduce<Record<string, number>>((counts, entry) => {
+    const kind = entry.object.kind;
+    counts[kind] = (counts[kind] ?? 0) + 1;
+    return counts;
+  }, {});
 
   return (
     <div className="office" data-testid="office-view" data-kind={doc.kind}>
@@ -186,6 +191,20 @@ export function OfficeDocumentView({
                 <dd data-testid="office-validation">
                   {inventory.validation.ok ? '구조 정상' : `오류 ${inventory.validation.errors.length}건`}
                 </dd>
+              </dl>
+            </section>
+
+            <section className="card" aria-label="객체 인벤토리">
+              <h2 className="card__title">객체</h2>
+              <dl className="kv" data-testid="office-objects">
+                <dt>전체</dt>
+                <dd>{inventory.objects.length}개</dd>
+                {Object.entries(objectCounts).map(([kind, count]) => (
+                  <span key={kind} style={{ display: 'contents' }}>
+                    <dt>{kind}</dt>
+                    <dd>{count}</dd>
+                  </span>
+                ))}
               </dl>
             </section>
 

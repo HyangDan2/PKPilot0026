@@ -17,7 +17,7 @@
 | --- | --- | --- | --- |
 | Q1 | `npm ci` | A 의존성 4종 + B 의존성으로 클린 설치 | PASS |
 | Q2 | `npm run typecheck` | 패키지 6개(계약·core·opc·pptx·docx·xlsx) + Node 드라이버 + 워크벤치 strict | PASS (오류 0) |
-| Q3 | `npm test` (Vitest) | 15파일 142건 | **PASS — 142/142** |
+| Q3 | `npm test` (Vitest) | 23파일 210건 | **PASS — 210/210** |
 | Q4 | `npm run build` | Vite production build(지연 청크 분리) | PASS — 초기 JS 396.8 kB(gzip 128.2) |
 | Q5 | `npm run test:e2e` | 스모크 6 + XLSX 실동작 6 + PPTX/DOCX 6 | **PASS — 18/18** |
 | Q6 | `npm run poc:xlsx:browser` | 브라우저 엔진으로 픽스처 재생성 | PASS — 5,281 bytes, 왕복 차이 0 |
@@ -25,7 +25,7 @@
 | Q8 | openpyxl 3.1.5(제3 구현) | 값·수식·캐시·서식·병합·틀 고정 | PASS (수동) |
 | Q9 | 실 브라우저에서 편집 → 다운로드 → openpyxl | 편집 값·캐시 재계산 반영 | PASS — `B3=7`, `D3=12,950,000`, `D6=14,805,000` |
 
-### 1.1 Vitest 상세 (142건 / 15파일)
+### 1.1 Vitest 상세 (210건 / 23파일)
 
 B 몫 **87건**:
 
@@ -40,7 +40,7 @@ B 몫 **87건**:
 | `tests/core/purity.test.ts` | 4 | DOM/Node 경계 |
 | `tests/core/scaffold.test.ts` | 4 | 요구 경로(WO-0001B 산출물 포함) |
 
-A 몫 55건: `tests/core/contract.test.ts`, `packages/opc/test/*`, `packages/pptx/test/*`, `packages/docx/test/*` — 회귀 없음.
+A 몫 123건: `tests/core/{contract,cli}.test.ts`, `packages/core/test/*`, `packages/opc/test/*`, `packages/pptx/test/*`, `packages/docx/test/*` — A1 병합분 포함, 회귀 없음.
 
 ### 1.2 Playwright 상세 (18건)
 

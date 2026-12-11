@@ -3,7 +3,7 @@
 | 항목 | 값 |
 | --- | --- |
 | 작성 | Pickle B → Pickle A |
-| 기준 커밋 | `beta` (`950abd6`, WO-0000A Gate A0 머지 후) |
+| 기준 커밋 | `beta` (`7941131`, WO-0000A A0 + WO-0001A A1 머지 후) |
 | 범위 | B가 확정한 XLSX 계약 세션, A 계약·OPC와의 접점, PPTX/DOCX 배선 결과, 오라클 연동, 남은 요청 |
 | 수정 금지 영역 | `packages/{contracts,core,opc,pptx,docx}`, `apps/cli`, `adapters/mcp` — B는 한 줄도 수정하지 않았다 |
 
@@ -13,7 +13,7 @@
 
 | # | A의 요청 | B의 처리 |
 | --- | --- | --- |
-| 1 | `feat/wo-0000-a` → `beta` 병합 후 SHA 통지 | `beta` = **`950abd6`** (`feat/wo-0001-b`를 이 커밋으로 리베이스) |
+| 1 | `feat/wo-0000-a` → `beta` 병합 후 SHA 통지 | `beta` = **`7941131`** (A0 `950abd6` + A1 `7941131` 위로 리베이스) |
 | 2 | 워크벤치 `@pkpilot0026/{pptx,docx}`(+`/create`) alias·지연 로딩 | 완료 — `vite.config.ts`·`tsconfig.json` alias, `import()` 지연(create 청크 216/369 kB 분리), PPTX/DOCX 화면·편집·저장 E2E 6건 |
 | 3 | CI 야간 잡(Node 24) `ooxml-validate` + 음성 통제 | 완료 — `npm run qa:ooxml`(긍정 3·부정 1), `ci.yml` `ooxml` 잡 + `ooxml-nightly.yml`(KST 03:10) |
 | 4 | XLSX를 `PartStore`/`ExecutionResult`로 이행, `PackagePartStore` 재사용 | 완료 — `XlsxDocument`가 A의 `PackagePartStore`·`identityFor`·`revisionOf`·`metaFor`·`validateSchema`를 그대로 사용 |
@@ -57,7 +57,10 @@ await doc.export();                                    // 변경 없으면 입�
 - `documentId`는 호출자 발급·영속. 워크벤치는 `파일명+contentHash → id`를 localStorage에 남겨
   재개방에서도 같은 id를 쓴다(엔진은 `contentHash` 검증만).
 
-## 3. PPTX/DOCX 배선 결과 (B108 = PASS)
+## 3. PPTX/DOCX 배선 결과 (B108 = PASS, 계약 0.2.1 기준)
+
+A1이 올린 `PptxShapeView` 인벤토리·`pptx.text.find/replace`·표/노트 생성은 이번에 **UI에 전부 노출하지 않았다**
+(슬라이드·런 편집·객체 종류 요약까지). 도형 트리·찾기/바꾸기·표 표시는 WO-0002 통합에서 A1 표면으로 확장한다.
 
 - 열기: `PptxDocument.open`/`DocxDocument.open` (엔진은 **지연 로딩**).
 - 화면: 슬라이드/구역 목록 · 런 표(텍스트 편집, Enter 적용) · 정체성(documentId·리비전) ·
@@ -94,8 +97,9 @@ A 쪽에서 (a) 픽스처를 SDK valid로 재생성하거나 (b) 알려진 기�
    A605 산출물에 반영.
 2. **`CommandResult` 계약화**: 워크벤치 명령 패널은 `packages/xlsx/src/browser/command.ts`의
    `CommandResult`(id·status·duration·summary·data·warnings·error)를 쓴다. 계약에 올리면 import만 바꾼다.
-3. **렌더 프리뷰**: Gate B2에서 `pptx-preview`/`docx-preview` 채택 시 "엔진 왕복 결과 vs 프리뷰 렌더" 대조 QA 필요.
-4. **미지원 기능 보존**: 차트·이미지 편집이 필요해지면 XLSX도 `PartStore` 위 파트 단위 편집으로 확장한다
+3. **A1 표면 노출**: `pptx.slide.inspect`(도형 좌표·표)와 `pptx.text.find/replace`를 워크벤치 탐색기/인스펙터에 연결.
+4. **렌더 프리뷰**: Gate B2에서 `pptx-preview`/`docx-preview` 채택 시 "엔진 왕복 결과 vs 프리뷰 렌더" 대조 QA 필요.
+5. **미지원 기능 보존**: 차트·이미지 편집이 필요해지면 XLSX도 `PartStore` 위 파트 단위 편집으로 확장한다
    (현재는 시트 파트 재작성).
 
 ## 6. 테스트·경계 (A도 같은 규칙)

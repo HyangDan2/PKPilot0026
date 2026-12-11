@@ -7,7 +7,7 @@
 | Gate | **B1** (B101–B110) |
 | 작성 | Pickle B |
 | 작성 시각 | 2026-12-11 (KST) |
-| 기준 브랜치 | `beta` `950abd6` (WO-0000A Gate A0 머지 후) |
+| 기준 브랜치 | `beta` `7941131` (WO-0000A A0 + WO-0001A A1 머지 후) |
 | 작업 브랜치 | `feat/wo-0001-b` → PR → `beta` 스쿼시 머지 → Pages 재배포 |
 
 ---
@@ -27,8 +27,8 @@ WO-0000B에서 "Node 전용 ExcelJS 드라이버 + 골격 워크벤치"로 끝�
 | B105 | 정적 워크벤치 연동 | **PASS** | 새 워크북/열기(파일·드롭)/셀 편집/저장, 명령 실행·이력 패널 |
 | B106 | 형식 탐지(확장자 + ZIP/OPC 검증) | **PASS** | `detect.ts` — 시그니처·ContentTypes·주 파트·확장자 불일치 4단 판정 |
 | B107 | Command Execution Test Panel | **PASS** | `command.ts` + `CommandPanel.tsx`, 명령 10종, `CommandResult` 이력 |
-| B108 | PPTX 엔진 통합 | **PASS** | A의 `@pkpilot0026/pptx`·`docx`를 지연 로딩으로 배선 — 열기/인벤토리/런 텍스트 편집/저장, E2E 6건 |
-| B109 | Fixture · 단위 · E2E | **PASS** | `fixtures/xlsx/browser-workbook.*`, Vitest 142, Playwright 18 |
+| B108 | PPTX 엔진 통합 | **PASS** | A의 `@pkpilot0026/pptx`·`docx`를 지연 로딩으로 배선 — 열기/인벤토리/런 텍스트 편집/저장, E2E 6건(계약 v0.2.1 위) |
+| B109 | Fixture · 단위 · E2E | **PASS** | `fixtures/xlsx/browser-workbook.*`, Vitest 210(B 87 · A 123), Playwright 18 |
 | B110 | Pages 배포 확인 | **PASS** | `beta` 머지 후 배포, HTTP 200 + 스크린샷(통합 리포트 6절) |
 
 ## 2. 아키텍처
@@ -92,7 +92,11 @@ apps/workbench/src/
 3. 열기 실패는 `WorkbookOpenError(code)`로 끝나고 현재 문서를 바꾸지 않는다.
 4. 네트워크 API 없음(`tests/core/offline.test.ts` + E2E 요청 수집).
 
-## 4. 계약 v0.2.0 정렬 (HANDOFF_TO_B 요청 1·4)
+## 4. 계약 v0.2.x 정렬 (HANDOFF_TO_B 요청 1·4)
+
+A0에서 `0.2.0` 계약에 맞춰 세션을 만들었고, A1에서 `0.2.1`(추가만: `ObjectKind 'table'`,
+`DocumentValidation.stats` 선택 필드, `CONTRACT_VERSION` 문자열)이 올라와도 시그니처 변경이 없어
+그대로 동작한다(`xlsxEngine.contractVersion`은 `CONTRACT_VERSION`을 그대로 노출).
 
 | 요청 | 반영 |
 | --- | --- |
@@ -198,11 +202,12 @@ apps/workbench/src/
 | --- | --- |
 | `packages/xlsx/src/browser/*` | 브라우저 엔진 11모듈 |
 | `packages/xlsx/src/session.ts` · `schemas.ts` | 계약 v0.2.0 세션·JSON Schema |
-| `packages/xlsx/test/*` | 단위 테스트 87건(B 몫) |
+| `packages/xlsx/test/*` | 단위 테스트 87건(B 몫) — 저장소 전체 210건 |
 | `packages/xlsx/poc/generate-browser-fixtures.ts` | 픽스처 생성(`npm run poc:xlsx:browser`) |
 | `fixtures/xlsx/browser-workbook.{xlsx,json}` | E2E·단위 테스트 기준 파일(SDK valid) |
 | `apps/workbench/src/**` | XLSX 실동작 UI + PPTX/DOCX 화면 |
 | `scripts/ooxml-oracle.ts` | 스키마 오라클(`npm run qa:ooxml`) |
 | `tests/core/offline.test.ts` · `tests/e2e/*` | 외부 전송 0건 · E2E 18건 |
+| `apps/workbench/src/components/OfficeDocumentView.tsx` | PPTX/DOCX 화면(슬라이드·런·객체 인벤토리·검증) |
 | `.github/workflows/{ci,ooxml-nightly}.yml` | 오라클 잡 + 야간 실행 |
 | `docs/engineering-b/wo-0001/*` | 본 문서 4종 |

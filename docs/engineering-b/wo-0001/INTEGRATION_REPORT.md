@@ -4,7 +4,7 @@
 | --- | --- |
 | 저장소 | `https://github.com/HyangDan2/PKPilot0026` |
 | PR | 기록 예정 |
-| 베이스 / 헤드 | `beta` `950abd6` ← `feat/wo-0001-b` |
+| 베이스 / 헤드 | `beta` `7941131` ← `feat/wo-0001-b` |
 | 머지 방식 | Squash |
 | 배포 | GitHub Pages, `beta` 푸시 트리거 |
 
@@ -16,7 +16,8 @@
 main    e3992cc  (불변)
   └─ beta  136361f  WO-0000B 마감
         └─ 950abd6  WO-0000A Gate A0 (Pickle A) — 계약 v0.2.0 · OPC · PPTX/DOCX
-             └─ feat/wo-0001-b  (950abd6 위로 리베이스)
+             └─ 7941131  WO-0001A Gate A1 (Pickle A) — 계약 0.2.1 · 도형 인벤토리 · text.replace
+                  └─ feat/wo-0001-b  (7941131 위로 리베이스)
                   1) feat(xlsx): 브라우저 XLSX 엔진 — OPC 리더/라이터·스타일·수식·탐지·명령 계층
                   2) feat(workbench): 새 워크북·열기(파일/드롭)·셀 편집·저장·명령 패널
                   3) test(xlsx): 픽스처·단위 테스트·오프라인 가드·Playwright E2E
@@ -27,9 +28,11 @@ main    e3992cc  (불변)
 
 `main`은 손대지 않았다. 배포는 `beta` 푸시로만 일어난다.
 
-## 2. 리베이스 (A 머지 후)
+## 2. 리베이스 (A 머지 2회)
 
-- A가 `beta`에 `950abd6`(WO-0000A)을 머지하자 작업 브랜치를 그 위로 **리베이스**했다.
+- A가 `beta`에 `950abd6`(WO-0000A A0)을, 이어 `7941131`(WO-0001A A1)을 머지해 작업 브랜치를
+  두 번 리베이스했다. A1은 계약에 **추가만** 했고(`CONTRACT_VERSION 0.2.1`, `ObjectKind 'table'` 등)
+  B 코드 수정 없이 typecheck·210 테스트·18 E2E·오라클이 그대로 통과했다.
 - 충돌 1건: `fixtures/README.md`(A의 pptx/docx 픽스처 표 vs B의 xlsx 픽스처 행) — 양쪽을 합쳐 해소.
 - `package-lock.json`은 리베이스 후 `npm install`로 재생성, 이어 `npm ci` 클린 설치 확인.
 
@@ -62,7 +65,7 @@ Pickle A 소유 영역은 수정하지 않았다:
 | 실행 | 트리거 | 결과 | 비고 |
 | --- | --- | --- | --- |
 | _PR 첫 실행_ | PR synchronize | 기록 예정 | Node 20/24 quality, ooxml, Playwright |
-| _PR 최종_ | PR synchronize | 기록 예정 | 142 unit · 18 e2e · ooxml 4건 |
+| _PR 최종_ | PR synchronize | 기록 예정 | 210 unit · 18 e2e · ooxml 4건 |
 
 `ooxml` 잡은 Node 24에서 `npm run qa:ooxml`을 돌린다(최초 실행 시 바이너리 ~40 MB 다운로드).
 워크플로 파일(`ci.yml` 수정, `ooxml-nightly.yml` 추가)은 GitHub App에 `workflows` 권한이 없어
@@ -86,4 +89,5 @@ Pickle A 소유 영역은 수정하지 않았다:
 - Pages 소스: GitHub Actions, 배포 브랜치 `beta`
 - `feat/wo-0001-b`: 머지 후 삭제
 - B108: **PASS** — Pickle A PPTX/DOCX 엔진 배선 완료(런 텍스트 편집·저장·생성)
-- 남은 것: 실물 오피스 렌더 대조, 렌더 프리뷰(pptx-preview), 대용량 가상화, A 픽스처 스키마 결함 처리
+- 남은 것: 실물 오피스 렌더 대조, 렌더 프리뷰(pptx-preview), 대용량 가상화, A 픽스처 스키마 결함 처리,
+  A1의 도형/표 인벤토리(`PptxShapeView`)·`pptx.text.replace` UI 노출(WO-0002 통합에서)
