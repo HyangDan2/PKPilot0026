@@ -634,11 +634,6 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
     return [...actual];
   }
 
-  #changedPartsSinceOpen(): string[] {
-    const diff = this.#store.diffSinceOpen();
-    return [...diff.added, ...diff.removed, ...diff.changed];
-  }
-
   /* ── 내보내기 ──────────────────────────────────────────────────── */
 
   /** 변경이 없으면 **입력 바이트를 그대로** 돌려준다(No-op 보존). */

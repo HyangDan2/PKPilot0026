@@ -46,7 +46,8 @@ describe('G04 — sharedStrings 신규 생성 시 changedParts', () => {
       if (changed.includes(name)) continue;
       const previous = before.get(name);
       expect(previous, name).toBeDefined();
-      expect(part.byteLength, name).toBe(previous?.byteLength);
+      expect(part.bytes, name).toBe(previous?.bytes);
+      expect(part.sha256, name).toBe(previous?.sha256);
     }
   });
 
