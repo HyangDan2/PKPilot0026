@@ -1,17 +1,47 @@
 import type { Workbook } from '@pkpilot0026/xlsx';
 
+import type { FileInfo } from '../App';
+import { formatBytes } from '../lib/format';
+
 interface ExplorerProps {
   readonly workbook: Workbook;
   readonly sheetIndex: number;
   readonly onSelectSheet: (index: number) => void;
+  readonly onAddSheet: () => void;
+  readonly fileName: string;
+  readonly fileInfo: FileInfo | null;
+  readonly dirty: boolean;
 }
 
-const PACKAGE_GROUPS: ReadonlyArray<{ owner: string; items: readonly string[] }> = [
-  { owner: 'A', items: ['contracts', 'core', 'opc', 'pptx', 'docx'] },
-  { owner: 'B', items: ['xlsx'] },
+const PACKAGE_GROUPS: ReadonlyArray<{ owner: string; items: readonly { name: string; note: string }[] }> = [
+  {
+    owner: 'B',
+    items: [
+      { name: 'xlsx (browser engine)', note: '동작' },
+      { name: 'xlsx (exceljs driver)', note: 'Node' },
+    ],
+  },
+  {
+    owner: 'A',
+    items: [
+      { name: 'contracts', note: 'v0.2.1' },
+      { name: 'core', note: '실행 봉투' },
+      { name: 'opc', note: 'PartStore' },
+      { name: 'pptx', note: '엔진 연결' },
+      { name: 'docx', note: '엔진 연결' },
+    ],
+  },
 ];
 
-export function Explorer({ workbook, sheetIndex, onSelectSheet }: ExplorerProps): React.JSX.Element {
+export function Explorer({
+  workbook,
+  sheetIndex,
+  onSelectSheet,
+  onAddSheet,
+  fileName,
+  fileInfo,
+  dirty,
+}: ExplorerProps): React.JSX.Element {
   return (
     <section className="panel panel--explorer" aria-label="탐색기" data-testid="pane-explorer">
       <div className="panel__head">
@@ -40,20 +70,26 @@ export function Explorer({ workbook, sheetIndex, onSelectSheet }: ExplorerProps)
               </button>
             </li>
           ))}
+          <li>
+            <button type="button" className="tree__item tree__item--action" onClick={onAddSheet} data-testid="tree-add-sheet">
+              <span className="tree__plus" aria-hidden="true">+</span>
+              시트 추가
+            </button>
+          </li>
 
           <li className="tree__group">파일</li>
           <li>
-            <span className="tree__item tree__item--static">
-              <span className="tree__dot" aria-hidden="true" />
-              demo-workbook.xlsx
-              <span className="tree__meta">fixture</span>
+            <span className="tree__item tree__item--static" data-testid="explorer-file">
+              <span className={`tree__dot${dirty ? ' tree__dot--dirty' : ''}`} aria-hidden="true" />
+              {fileName}
+              <span className="tree__meta">{dirty ? '편집됨' : '저장됨'}</span>
             </span>
           </li>
           <li>
             <span className="tree__item tree__item--static">
               <span className="tree__dot" aria-hidden="true" />
-              demo-workbook.json
-              <span className="tree__meta">모델</span>
+              {fileInfo === null ? '메모리 모델' : `${formatBytes(fileInfo.bytes)} · 열기`}
+              <span className="tree__meta">{fileInfo === null ? '—' : 'OPC'}</span>
             </span>
           </li>
 
@@ -61,11 +97,12 @@ export function Explorer({ workbook, sheetIndex, onSelectSheet }: ExplorerProps)
             <li key={group.owner}>
               <ul className="tree" aria-label={`Pickle ${group.owner} 패키지`}>
                 <li className="tree__group">패키지 · Pickle {group.owner}</li>
-                {group.items.map((name) => (
-                  <li key={name}>
+                {group.items.map((item) => (
+                  <li key={item.name}>
                     <span className="tree__item tree__item--static">
                       <span className="tree__dot" aria-hidden="true" />
-                      @pkpilot0026/{name}
+                      {item.name}
+                      <span className="tree__meta">{item.note}</span>
                     </span>
                   </li>
                 ))}

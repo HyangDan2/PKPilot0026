@@ -12,6 +12,7 @@ export default defineConfig({
       { find: '@pkpilot0026/pptx', replacement: src('pptx') },
       { find: '@pkpilot0026/docx', replacement: src('docx') },
       { find: '@pkpilot0026/xlsx/exceljs', replacement: src('xlsx') + '/exceljs/index.ts' },
+      { find: '@pkpilot0026/xlsx/session', replacement: src('xlsx') + '/session.ts' },
       { find: '@pkpilot0026/xlsx/demo', replacement: src('xlsx') + '/demo.ts' },
       { find: '@pkpilot0026/xlsx', replacement: src('xlsx') + '/index.ts' },
     ],

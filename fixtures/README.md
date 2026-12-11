@@ -5,10 +5,15 @@
 
 | 디렉터리 | 내용 | 생성 |
 | --- | --- | --- |
-| `xlsx/` | `demo-workbook.xlsx`(OPC 컨테이너), `demo-workbook.json`(모델 덤프) | `npm run poc:xlsx` |
+| `xlsx/` | `demo-workbook.xlsx`(ExcelJS 산출물), `demo-workbook.json`(모델 덤프) | `npm run poc:xlsx` |
+| `xlsx/` | `browser-workbook.xlsx`(브라우저 엔진 산출물 — 수식·병합·틀 고정·서식), `browser-workbook.json` | `npm run poc:xlsx:browser` |
 | `pptx/` | `complex-deck.pptx`(61파트)·`base-deck.pptx`(58파트) | WO-0000A(A) — 선행 PoC의 python-pptx 산출물 |
 | `docx/` | `complex-report.docx`(23파트)·`base-report.docx`(26파트) | WO-0000A(A) — 선행 PoC의 python-docx 산출물 |
 
 `demo-workbook.xlsx`는 4시트(표지·매출 요약·일정·체크리스트), 수식 15개, 병합 1개,
 틀 고정·탭 색을 포함한다. 워크벤치 미리보기는 같은 모델
 (`packages/xlsx/src/demo.ts`)을 쓰므로 화면과 파일이 일치한다.
+
+`browser-workbook.xlsx`는 워크벤치의 브라우저 엔진(`packages/xlsx/src/browser`)이 만든 파일로,
+E2E가 **열기 → 편집 → 저장 → 재개방** 검증에 쓴다. `demo-workbook.xlsx`는 ExcelJS(독립 구현)가
+만든 파일로, 브라우저 리더의 상호운용성 기준값 역할을 한다(두 방향 모두 왕복 차이 0건).

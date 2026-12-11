@@ -3,10 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "XLSX reader/writer model + ExcelJS driver (owned by Pickle B)",
+  "description": "XLSX model · browser engine · ExcelJS driver · contract session (owned by Pickle B)",
   "sideEffects": false,
   "scripts": {
-    "poc": "tsx poc/generate-fixtures.ts"
+    "poc": "tsx poc/generate-fixtures.ts",
+    "poc:browser": "tsx poc/generate-browser-fixtures.ts"
   },
   "exports": {
     ".": {
@@ -20,10 +21,18 @@
     "./exceljs": {
       "types": "./src/exceljs/index.ts",
       "default": "./src/exceljs/index.ts"
+    },
+    "./session": {
+      "types": "./dist/session.d.ts",
+      "default": "./src/session.ts"
     }
   },
   "dependencies": {
     "@pkpilot0026/contracts": "0.0.0",
-    "exceljs": "^4.4.0"
+    "@pkpilot0026/core": "0.0.0",
+    "@pkpilot0026/opc": "0.0.0",
+    "exceljs": "^4.4.0",
+    "fast-xml-parser": "^5.12.1",
+    "fflate": "^0.8.4"
   }
 }

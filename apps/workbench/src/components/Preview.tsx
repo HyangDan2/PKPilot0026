@@ -1,25 +1,38 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 
-import { cellAddress, columnLabel, isFormula } from '@pkpilot0026/xlsx';
+import { cellAddress, columnLabel, isFormula, parseCellAddress } from '@pkpilot0026/xlsx';
 import type { Cell, Sheet } from '@pkpilot0026/xlsx';
 
 import type { Selection } from '../App';
-import { alignmentFor, formatCellValue } from '../lib/format';
+import { alignmentFor, createCellFormatter } from '../lib/format';
 
 interface PreviewProps {
   readonly sheet: Sheet | undefined;
   readonly sheets: readonly Sheet[];
   readonly sheetIndex: number;
   readonly onSelectSheet: (index: number) => void;
+  readonly onAddSheet: () => void;
   readonly selection: Selection;
   readonly onSelectCell: (selection: Selection) => void;
   readonly zoom: number;
+  readonly editingValue: string;
+  readonly onEditingChange: (value: string | null) => void;
+  readonly onCommit: (input: string) => void;
+  readonly dragging: boolean;
+  readonly onDragOver: (event: React.DragEvent<HTMLElement>) => void;
+  readonly onDragLeave: () => void;
+  readonly onDrop: (event: React.DragEvent<HTMLElement>) => void;
 }
+
+/** 빈 시트에서도 셀을 고를 수 있도록 최소 격자를 그린다. */
+const MIN_ROWS = 16;
+const MIN_COLUMNS = 8;
 
 function cellStyle(cell: Cell): React.CSSProperties {
   const style: React.CSSProperties = {};
   if (cell.style?.bold === true) style.fontWeight = 650;
   if (cell.style?.italic === true) style.fontStyle = 'italic';
+  if (cell.style?.underline === true) style.textDecoration = 'underline';
   if (cell.style?.color !== undefined) style.color = cell.style.color;
   if (cell.style?.fill !== undefined) style.background = cell.style.fill;
   return style;
@@ -30,15 +43,69 @@ export function Preview({
   sheets,
   sheetIndex,
   onSelectSheet,
+  onAddSheet,
   selection,
   onSelectCell,
   zoom,
+  editingValue,
+  onEditingChange,
+  onCommit,
+  dragging,
+  onDragOver,
+  onDragLeave,
+  onDrop,
 }: PreviewProps): React.JSX.Element {
-  const rowCount = sheet?.rows.length ?? 0;
-  const columnCount = sheet?.rows.reduce((max, row) => Math.max(max, row.length), 0) ?? 0;
+  const modelRows = sheet?.rows.length ?? 0;
+  const modelColumns = sheet?.rows.reduce((max, row) => Math.max(max, row.length), 0) ?? 0;
+  const rowCount = Math.max(modelRows, MIN_ROWS);
+  const columnCount = Math.max(modelColumns, MIN_COLUMNS);
+  const format = createCellFormatter(sheet);
+
+  // 병합 범위: 앵커는 colSpan/rowSpan으로 그리고 슬레이브는 건너뛴다.
+  const merges = useMemo(() => {
+    const spans = new Map<string, { rowSpan: number; colSpan: number }>();
+    const covered = new Set<string>();
+    for (const reference of sheet?.merges ?? []) {
+      const [from, to] = reference.split(':');
+      if (from === undefined || to === undefined) continue;
+      try {
+        const start = parseCellAddress(from);
+        const end = parseCellAddress(to);
+        spans.set(`${start.row}:${start.column}`, {
+          rowSpan: end.row - start.row + 1,
+          colSpan: end.column - start.column + 1,
+        });
+        for (let row = start.row; row <= end.row; row += 1) {
+          for (let column = start.column; column <= end.column; column += 1) {
+            if (row === start.row && column === start.column) continue;
+            covered.add(`${row}:${column}`);
+          }
+        }
+      } catch {
+        /* 잘못된 병합 참조는 무시 */
+      }
+    }
+    return { spans, covered };
+  }, [sheet]);
+
+  // 파일의 열 너비를 화면에 반영한다(문자 폭 ≈ 7px).
+  const columnWidth = useCallback(
+    (index: number): number => {
+      const defined = sheet?.columns?.[index]?.width;
+      const characters = defined ?? 12;
+      return Math.round((characters * 7 + 5) * (zoom / 100));
+    },
+    [sheet, zoom],
+  );
+
+  useEffect(() => {
+    const target = document.querySelector('td[data-selected="true"]');
+    target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selection]);
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.target instanceof HTMLInputElement) return;
       const deltas: Record<string, { row: number; column: number }> = {
         ArrowUp: { row: -1, column: 0 },
         ArrowDown: { row: 1, column: 0 },
@@ -49,15 +116,22 @@ export function Preview({
       if (delta === undefined) return;
       event.preventDefault();
       onSelectCell({
-        row: Math.min(Math.max(selection.row + delta.row, 0), Math.max(rowCount - 1, 0)),
-        column: Math.min(Math.max(selection.column + delta.column, 0), Math.max(columnCount - 1, 0)),
+        row: Math.min(Math.max(selection.row + delta.row, 0), rowCount - 1),
+        column: Math.min(Math.max(selection.column + delta.column, 0), columnCount - 1),
       });
     },
     [columnCount, onSelectCell, rowCount, selection],
   );
 
   return (
-    <section className="panel panel--preview sheet" aria-label="미리보기" data-testid="pane-preview">
+    <section
+      className={`panel panel--preview sheet${dragging ? ' sheet--dragging' : ''}`}
+      aria-label="미리보기"
+      data-testid="pane-preview"
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       <div className="sheet__bar" role="tablist" aria-label="시트">
         {sheets.map((item, index) => (
           <button
@@ -77,6 +151,36 @@ export function Preview({
             {item.name}
           </button>
         ))}
+        <button type="button" className="sheet__tab sheet__tab--add" onClick={onAddSheet} data-testid="tab-add-sheet" title="시트 추가">
+          +
+        </button>
+      </div>
+
+      <div className="formula-bar" data-testid="formula-bar">
+        <span className="formula-bar__address" data-testid="formula-address">
+          {cellAddress(selection.row, selection.column)}
+        </span>
+        <span className="formula-bar__fx" aria-hidden="true">ƒx</span>
+        <input
+          className="formula-bar__input"
+          data-testid="cell-input"
+          aria-label="셀 값 또는 수식 입력"
+          placeholder="값 또는 =수식 (Enter로 반영)"
+          value={editingValue}
+          onChange={(event) => onEditingChange(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              onCommit(event.currentTarget.value);
+            } else if (event.key === 'Escape') {
+              event.preventDefault();
+              onEditingChange(null);
+            }
+          }}
+        />
+        <button type="button" className="btn btn--tiny" data-testid="commit-cell" onClick={() => onCommit(editingValue)}>
+          입력
+        </button>
       </div>
 
       <div
@@ -90,6 +194,12 @@ export function Preview({
           <p className="grid__empty">표시할 시트가 없습니다.</p>
         ) : (
           <table className="grid" data-testid="sheet-grid">
+            <colgroup>
+              <col />
+              {Array.from({ length: columnCount }, (_, column) => (
+                <col key={column} style={{ width: `${columnWidth(column)}px` }} />
+              ))}
+            </colgroup>
             <thead>
               <tr>
                 <th aria-label="행 머리글" />
@@ -101,20 +211,29 @@ export function Preview({
               </tr>
             </thead>
             <tbody>
-              {sheet.rows.map((row, rowIndex) => (
+              {Array.from({ length: rowCount }, (_, rowIndex) => (
                 <tr key={rowIndex}>
                   <th scope="row">{rowIndex + 1}</th>
                   {Array.from({ length: columnCount }, (_, column) => {
-                    const cell = row[column];
+                    const key = `${rowIndex}:${column}`;
+                    if (merges.covered.has(key)) return null;
+                    const cell = sheet.rows[rowIndex]?.[column];
+                    const span = merges.spans.get(key);
                     const isSelected = selection.row === rowIndex && selection.column === column;
-                    const value = cell === undefined ? '' : formatCellValue(cell);
+                    const value = format(cell);
                     const align = cell === undefined ? 'left' : alignmentFor(cell);
                     return (
                       <td
                         key={column}
                         data-selected={isSelected}
+                        colSpan={span?.colSpan}
+                        rowSpan={span?.rowSpan}
                         style={cell === undefined ? undefined : cellStyle(cell)}
                         onClick={() => onSelectCell({ row: rowIndex, column })}
+                        onDoubleClick={() => {
+                          onSelectCell({ row: rowIndex, column });
+                          onEditingChange(cell?.value !== undefined && isFormula(cell.value) ? `=${cell.value.formula}` : value);
+                        }}
                         aria-label={cellAddress(rowIndex, column)}
                       >
                         <button
