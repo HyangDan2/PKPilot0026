@@ -1,0 +1,29 @@
+{
+  "name": "@pkpilot0026/xlsx",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "XLSX reader/writer model + ExcelJS driver (owned by Pickle B)",
+  "sideEffects": false,
+  "scripts": {
+    "poc": "tsx poc/generate-fixtures.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./demo": {
+      "types": "./dist/demo.d.ts",
+      "default": "./src/demo.ts"
+    },
+    "./exceljs": {
+      "types": "./src/exceljs/index.ts",
+      "default": "./src/exceljs/index.ts"
+    }
+  },
+  "dependencies": {
+    "@pkpilot0026/contracts": "0.0.0",
+    "exceljs": "^4.4.0"
+  }
+}

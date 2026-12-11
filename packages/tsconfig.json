@@ -1,0 +1,11 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./contracts" },
+    { "path": "./core" },
+    { "path": "./opc" },
+    { "path": "./pptx" },
+    { "path": "./docx" },
+    { "path": "./xlsx" }
+  ]
+}

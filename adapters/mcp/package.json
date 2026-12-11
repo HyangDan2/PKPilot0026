@@ -1,0 +1,10 @@
+{
+  "name": "@pkpilot0026/mcp-adapter",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP adapter for Office Standalone — PLACEHOLDER (owned by Pickle A)",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

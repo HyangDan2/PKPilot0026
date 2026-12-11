@@ -1,0 +1,12 @@
+{
+  "name": "@pkpilot0026/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tauri v2 desktop shell — PREP ONLY (owned by Pickle B)",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  }
+}

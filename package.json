@@ -1,0 +1,34 @@
+{
+  "name": "pkpilot0026",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "HD2Lab Office Standalone R1.0 — monorepo (contracts · core · opc · pptx · docx · xlsx · workbench · desktop)",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "adapters/*"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck:packages && npm run typecheck:node && npm run typecheck:apps",
+    "typecheck:packages": "tsc -b packages/tsconfig.json",
+    "typecheck:node": "tsc -p packages/xlsx/tsconfig.node.json",
+    "typecheck:apps": "tsc -p apps/workbench/tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "npm run build --workspace @pkpilot0026/workbench",
+    "preview": "npm run preview --workspace @pkpilot0026/workbench",
+    "test:e2e": "playwright test",
+    "poc:xlsx": "tsx packages/xlsx/poc/generate-fixtures.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^22.18.0",
+    "tsx": "^4.23.15",
+    "typescript": "~5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

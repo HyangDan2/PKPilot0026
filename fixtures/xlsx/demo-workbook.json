@@ -1,0 +1,915 @@
+{
+  "meta": {
+    "title": "HD2Lab Office Standalone — WO-0000B 데모",
+    "creator": "HyangDan2",
+    "createdAt": "2026-12-11T00:00:00.000Z",
+    "generator": "@pkpilot0026/xlsx demo"
+  },
+  "sheets": [
+    {
+      "name": "표지",
+      "rows": [
+        [
+          {
+            "value": "HD2Lab Office Standalone",
+            "style": {
+              "bold": true,
+              "color": "#6B4CD6",
+              "align": "center"
+            }
+          },
+          {
+            "value": null
+          },
+          {
+            "value": null
+          },
+          {
+            "value": null
+          }
+        ],
+        [
+          {
+            "value": "워크북"
+          },
+          {
+            "value": "매출 요약 · 일정 · 체크리스트"
+          },
+          {
+            "value": null
+          },
+          {
+            "value": null
+          }
+        ],
+        [
+          {
+            "value": "기준"
+          },
+          {
+            "value": "WO-0000B · Repository Bootstrap & Product Foundation"
+          },
+          {
+            "value": null
+          },
+          {
+            "value": null
+          }
+        ],
+        [
+          {
+            "value": "생성"
+          },
+          {
+            "value": "2026-12-11"
+          },
+          {
+            "value": null
+          },
+          {
+            "value": null
+          }
+        ]
+      ],
+      "columns": [
+        {
+          "width": 12
+        },
+        {
+          "width": 46
+        },
+        {
+          "width": 12
+        },
+        {
+          "width": 12
+        }
+      ],
+      "merges": [
+        "A1:D1"
+      ],
+      "tabColor": "#F59E0B"
+    },
+    {
+      "name": "매출 요약",
+      "rows": [
+        [
+          {
+            "value": "지역",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "1분기",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "2분기",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "3분기",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "4분기",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "연간 합계",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "성장률",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          }
+        ],
+        [
+          {
+            "value": "서울"
+          },
+          {
+            "value": 12400000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 13150000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 14020000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 15900000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": {
+              "formula": "SUM(B2:E2)",
+              "result": 55470000
+            },
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right",
+              "bold": true
+            }
+          },
+          {
+            "value": {
+              "formula": "(E2-B2)/B2",
+              "result": 0.282
+            },
+            "style": {
+              "numFmt": "0.0%",
+              "align": "right"
+            }
+          }
+        ],
+        [
+          {
+            "value": "부산"
+          },
+          {
+            "value": 8200000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 8650000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 9100000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 9800000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": {
+              "formula": "SUM(B3:E3)",
+              "result": 35750000
+            },
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right",
+              "bold": true
+            }
+          },
+          {
+            "value": {
+              "formula": "(E3-B3)/B3",
+              "result": 0.195
+            },
+            "style": {
+              "numFmt": "0.0%",
+              "align": "right"
+            }
+          }
+        ],
+        [
+          {
+            "value": "대구"
+          },
+          {
+            "value": 5400000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 5600000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 5950000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 6300000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": {
+              "formula": "SUM(B4:E4)",
+              "result": 23250000
+            },
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right",
+              "bold": true
+            }
+          },
+          {
+            "value": {
+              "formula": "(E4-B4)/B4",
+              "result": 0.167
+            },
+            "style": {
+              "numFmt": "0.0%",
+              "align": "right"
+            }
+          }
+        ],
+        [
+          {
+            "value": "광주"
+          },
+          {
+            "value": 3100000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 3250000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 3420000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 3700000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": {
+              "formula": "SUM(B5:E5)",
+              "result": 13470000
+            },
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right",
+              "bold": true
+            }
+          },
+          {
+            "value": {
+              "formula": "(E5-B5)/B5",
+              "result": 0.194
+            },
+            "style": {
+              "numFmt": "0.0%",
+              "align": "right"
+            }
+          }
+        ],
+        [
+          {
+            "value": "대전"
+          },
+          {
+            "value": 4250000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 4480000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 4710000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": 5050000,
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": {
+              "formula": "SUM(B6:E6)",
+              "result": 18490000
+            },
+            "style": {
+              "numFmt": "#,##0",
+              "align": "right",
+              "bold": true
+            }
+          },
+          {
+            "value": {
+              "formula": "(E6-B6)/B6",
+              "result": 0.188
+            },
+            "style": {
+              "numFmt": "0.0%",
+              "align": "right"
+            }
+          }
+        ],
+        [
+          {
+            "value": "합계",
+            "style": {
+              "bold": true,
+              "fill": "#F4F1FC"
+            }
+          },
+          {
+            "value": {
+              "formula": "SUM(B2:B6)",
+              "result": 33350000
+            },
+            "style": {
+              "bold": true,
+              "fill": "#F4F1FC",
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": {
+              "formula": "SUM(C2:C6)",
+              "result": 35130000
+            },
+            "style": {
+              "bold": true,
+              "fill": "#F4F1FC",
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": {
+              "formula": "SUM(D2:D6)",
+              "result": 37200000
+            },
+            "style": {
+              "bold": true,
+              "fill": "#F4F1FC",
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": {
+              "formula": "SUM(E2:E6)",
+              "result": 40750000
+            },
+            "style": {
+              "bold": true,
+              "fill": "#F4F1FC",
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": {
+              "formula": "SUM(F2:F6)",
+              "result": 146430000
+            },
+            "style": {
+              "bold": true,
+              "fill": "#F4F1FC",
+              "numFmt": "#,##0",
+              "align": "right"
+            }
+          },
+          {
+            "value": null
+          }
+        ]
+      ],
+      "columns": [
+        {
+          "width": 10
+        },
+        {
+          "width": 13
+        },
+        {
+          "width": 13
+        },
+        {
+          "width": 13
+        },
+        {
+          "width": 13
+        },
+        {
+          "width": 15
+        },
+        {
+          "width": 11
+        }
+      ],
+      "frozen": {
+        "rows": 1,
+        "columns": 1
+      },
+      "tabColor": "#8B6CE8"
+    },
+    {
+      "name": "일정",
+      "rows": [
+        [
+          {
+            "value": "구분",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "항목",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "담당",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "시작",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "마감",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "상태",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          }
+        ],
+        [
+          {
+            "value": "Gate"
+          },
+          {
+            "value": "B004 XLSX OSS PoC"
+          },
+          {
+            "value": "Pickle B"
+          },
+          {
+            "value": "2026-12-08"
+          },
+          {
+            "value": "2026-12-11"
+          },
+          {
+            "value": "완료",
+            "style": {
+              "color": "#0F9D76",
+              "bold": true
+            }
+          }
+        ],
+        [
+          {
+            "value": "Gate"
+          },
+          {
+            "value": "B005 PPTX 프리뷰 후보 비교"
+          },
+          {
+            "value": "Pickle B"
+          },
+          {
+            "value": "2026-12-08"
+          },
+          {
+            "value": "2026-12-11"
+          },
+          {
+            "value": "완료",
+            "style": {
+              "color": "#0F9D76",
+              "bold": true
+            }
+          }
+        ],
+        [
+          {
+            "value": "Gate"
+          },
+          {
+            "value": "B006 DOCX 프리뷰 후보 비교"
+          },
+          {
+            "value": "Pickle B"
+          },
+          {
+            "value": "2026-12-08"
+          },
+          {
+            "value": "2026-12-11"
+          },
+          {
+            "value": "완료",
+            "style": {
+              "color": "#0F9D76",
+              "bold": true
+            }
+          }
+        ],
+        [
+          {
+            "value": "Gate"
+          },
+          {
+            "value": "B007 Grid UI 라이선스 검토"
+          },
+          {
+            "value": "Pickle B"
+          },
+          {
+            "value": "2026-12-08"
+          },
+          {
+            "value": "2026-12-11"
+          },
+          {
+            "value": "완료",
+            "style": {
+              "color": "#0F9D76",
+              "bold": true
+            }
+          }
+        ],
+        [
+          {
+            "value": "Gate"
+          },
+          {
+            "value": "B008 Workbench 골격 · Pages 배포"
+          },
+          {
+            "value": "Pickle B"
+          },
+          {
+            "value": "2026-12-11"
+          },
+          {
+            "value": "2026-12-11"
+          },
+          {
+            "value": "진행",
+            "style": {
+              "color": "#B8760A",
+              "bold": true
+            }
+          }
+        ],
+        [
+          {
+            "value": "인계"
+          },
+          {
+            "value": "A0 계약·OPC·DOCX/PPTX 코어"
+          },
+          {
+            "value": "Pickle A"
+          },
+          {
+            "value": "2026-12-12"
+          },
+          {
+            "value": "2026-12-19"
+          },
+          {
+            "value": "대기",
+            "style": {
+              "color": "#7C7690"
+            }
+          }
+        ]
+      ],
+      "columns": [
+        {
+          "width": 8
+        },
+        {
+          "width": 32
+        },
+        {
+          "width": 11
+        },
+        {
+          "width": 12
+        },
+        {
+          "width": 12
+        },
+        {
+          "width": 9
+        }
+      ],
+      "frozen": {
+        "rows": 1,
+        "columns": 0
+      },
+      "tabColor": "#10B981"
+    },
+    {
+      "name": "체크리스트",
+      "rows": [
+        [
+          {
+            "value": "ID",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "검증 항목",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "기준",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          },
+          {
+            "value": "결과",
+            "style": {
+              "bold": true,
+              "color": "#FFFFFF",
+              "fill": "#8B6CE8",
+              "align": "center"
+            }
+          }
+        ],
+        [
+          {
+            "value": "B004"
+          },
+          {
+            "value": "ExcelJS 실행 PoC · 생성/읽기"
+          },
+          {
+            "value": "실제 Node/Vitest 실행"
+          },
+          {
+            "value": "PASS",
+            "style": {
+              "bold": true,
+              "color": "#0F9D76"
+            }
+          }
+        ],
+        [
+          {
+            "value": "B005"
+          },
+          {
+            "value": "XLSX 수식 · 스타일 보존"
+          },
+          {
+            "value": "왕복 후 무손실"
+          },
+          {
+            "value": "PASS",
+            "style": {
+              "bold": true,
+              "color": "#0F9D76"
+            }
+          }
+        ],
+        [
+          {
+            "value": "B006"
+          },
+          {
+            "value": "PPTX/DOCX 프리뷰 후보 · 라이선스"
+          },
+          {
+            "value": "MIT/Apache/BSD 한정"
+          },
+          {
+            "value": "PASS",
+            "style": {
+              "bold": true,
+              "color": "#0F9D76"
+            }
+          }
+        ],
+        [
+          {
+            "value": "B007"
+          },
+          {
+            "value": "Grid UI 후보 비교"
+          },
+          {
+            "value": "MIT 이상 호환"
+          },
+          {
+            "value": "PASS",
+            "style": {
+              "bold": true,
+              "color": "#0F9D76"
+            }
+          }
+        ],
+        [
+          {
+            "value": "B008"
+          },
+          {
+            "value": "Workbench 골격 · Pages 라이브"
+          },
+          {
+            "value": "HTTP 200 · 스크린샷"
+          },
+          {
+            "value": "PASS",
+            "style": {
+              "bold": true,
+              "color": "#0F9D76"
+            }
+          }
+        ]
+      ],
+      "columns": [
+        {
+          "width": 8
+        },
+        {
+          "width": 40
+        },
+        {
+          "width": 24
+        },
+        {
+          "width": 9
+        }
+      ],
+      "frozen": {
+        "rows": 1,
+        "columns": 0
+      },
+      "tabColor": "#2F6FE4"
+    }
+  ]
+}

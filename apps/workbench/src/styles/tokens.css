@@ -1,0 +1,121 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   HD2Lab Office — design tokens
+   HD2Lab 다이어리(hyangdan2.github.io/diary) 계열의 Soft Iris / Navy & Lavender.
+   색·반경·그림자·타이포는 모두 여기 변수로만 정의하고 컴포넌트는 변수만 참조한다.
+   ───────────────────────────────────────────────────────────────────────── */
+
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --background: #fafafd;
+  --surface: #ffffff;
+  --surface-2: #f4f1fc;
+  --panel-raised: #f4f1fc;
+  --surface-sunken: #f7f5fd;
+  --border: #e8e4f2;
+  --border-soft: #efebf7;
+  --line-strong: #d4cce8;
+
+  --text: #1d192b;
+  --text-body: #544e68;
+  --muted: #68627a;
+  --text-secondary: #7c7690;
+
+  --accent: #8b6ce8;
+  --accent-hover: #6b4cd6;
+  --accent-text: #6b4cd6;
+  --accent-soft: #f1ecfe;
+  --on-accent: #ffffff;
+
+  --ok: #0f9d76;
+  --ok-soft: #e6f7f0;
+  --warn: #b8760a;
+  --warn-soft: #fdf3df;
+  --danger: #e0395c;
+  --danger-soft: #fdecf0;
+  --info: #2f6fe4;
+  --info-soft: #eaf1fe;
+
+  --header-bg: rgb(250 250 253 / 92%);
+  --header-border: #e8e4f2;
+  --overlay: rgb(29 25 43 / 38%);
+
+  --grid-line: #ece7f6;
+  --grid-line-strong: #d9d1ea;
+  --grid-head-bg: #f4f1fc;
+  --grid-head-text: #68627a;
+  --grid-select-ring: #8b6ce8;
+  --grid-select-soft: rgb(139 108 232 / 10%);
+  --grid-frozen-shadow: 0 1px 0 var(--grid-line-strong);
+
+  --sans: system-ui, -apple-system, BlinkMacSystemFont, 'Pretendard', 'Segoe UI', Roboto,
+    'Apple SD Gothic Neo', sans-serif;
+  --mono: ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  --radius-xs: 5px;
+  --radius-sm: 7px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgb(29 25 43 / 5%);
+  --shadow-card: 0 1px 2px rgb(29 25 43 / 4%), 0 8px 22px rgb(29 25 43 / 5%);
+  --shadow-float: 0 18px 44px rgb(29 25 43 / 10%);
+  --shadow-modal: 0 28px 70px rgb(29 25 43 / 20%);
+  --focus-ring: 0 0 0 3px rgb(139 108 232 / 28%);
+
+  --header-h: 56px;
+  --toolbar-h: 46px;
+  --status-h: 28px;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --background: #0b1020;
+  --surface: #12192e;
+  --surface-2: #1a2340;
+  --panel-raised: #1a2340;
+  --surface-sunken: #0e1528;
+  --border: #253154;
+  --border-soft: #1e2947;
+  --line-strong: #344472;
+
+  --text: #eef2ff;
+  --text-body: #c6d0e9;
+  --muted: #94a3c4;
+  --text-secondary: #8494b6;
+
+  --accent: #a78bfa;
+  --accent-hover: #c4b5fd;
+  --accent-text: #c4b5fd;
+  --accent-soft: rgb(167 139 250 / 14%);
+  --on-accent: #160f2b;
+
+  --ok: #6ee7a8;
+  --ok-soft: rgb(110 231 168 / 12%);
+  --warn: #f0c069;
+  --warn-soft: rgb(240 192 105 / 12%);
+  --danger: #fb7185;
+  --danger-soft: rgb(251 113 133 / 14%);
+  --info: #93c5fd;
+  --info-soft: rgb(147 197 253 / 14%);
+
+  --header-bg: rgb(11 16 32 / 90%);
+  --header-border: #253154;
+  --overlay: rgb(2 6 16 / 60%);
+
+  --grid-line: #1f2a48;
+  --grid-line-strong: #2d3b62;
+  --grid-head-bg: #1a2340;
+  --grid-head-text: #94a3c4;
+  --grid-select-ring: #a78bfa;
+  --grid-select-soft: rgb(167 139 250 / 16%);
+  --grid-frozen-shadow: 0 1px 0 var(--grid-line-strong);
+
+  --shadow-sm: 0 1px 2px rgb(2 6 16 / 40%);
+  --shadow-card: 0 1px 2px rgb(2 6 16 / 40%), 0 10px 26px rgb(2 6 16 / 35%);
+  --shadow-float: 0 18px 44px rgb(2 6 16 / 55%);
+  --shadow-modal: 0 28px 70px rgb(2 6 16 / 70%);
+  --focus-ring: 0 0 0 3px rgb(167 139 250 / 32%);
+}
