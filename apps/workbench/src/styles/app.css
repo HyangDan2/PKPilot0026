@@ -767,6 +767,33 @@ button {
     border-left: 0;
   }
 
+  .app {
+    grid-template-rows: var(--header-h) auto minmax(0, 1fr) var(--status-h);
+  }
+
+  .toolbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 6px 10px;
+    overflow-x: visible;
+  }
+
+  .toolbar__spacer {
+    display: none;
+  }
+
+  .status__item--hide-sm,
+  .header > .chip--wide {
+    display: none;
+  }
+
+  .brand__title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 46vw;
+  }
+
   .mobile-only {
     display: inline-flex;
   }
