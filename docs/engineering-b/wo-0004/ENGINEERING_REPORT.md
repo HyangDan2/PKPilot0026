@@ -1,12 +1,14 @@
 # WO-0004B — Engineering Report
 
 **PKPilot0026 — Office Standalone R1.0** · Pickle B
-기준 `origin/beta` **`b7dd229`** · 작업 브랜치 `feat/wo-0004-b` · 작성 2026-12-12
+기준 `origin/beta` **`b7dd229`** → 통합 시점 **`103a2d9`**(WO-0006A, 계약 v1.0.0) · 작업 브랜치 `feat/wo-0004-b` · 작성 2026-12-12
 범위: **WO-0004B — Reliability, Fidelity & Performance (B401~B410)**
 
-> 계약(`@pkpilot0026/contracts`) 버전은 **0.5.0 그대로**다. 이 워크오더는 계약 표면을 바꾸지
-> 않았다. Pickle A 소유 영역(`packages/{contracts,core,opc,pptx,docx}`, `apps/cli`,
-> `adapters/{mcp,node}`)은 **수정하지 않았다**.
+> 계약(`@pkpilot0026/contracts`)은 WO-0006A에서 **v1.0.0(rc-frozen)**으로 동결됐고, 이 워크오더는
+> 계약 표면을 바꾸지 않았다(시그니처·스키마·오류 코드 의미 그대로). A 소유 영역
+> (`packages/{contracts,core,opc,pptx,docx}`, `apps/cli`, `adapters/{mcp,node}`)은 **수정하지
+> 않았다** — 예외는 A가 B에게 명시 인계한 **G04 결함 1건**(`packages/xlsx/src/session.ts`, B 소유
+> 파일)뿐이며 아래 §2.7에 적는다.
 
 ---
 
@@ -15,15 +17,17 @@
 | 항목 | 결과 |
 | --- | --- |
 | Gate B4 | **PASS** (LibreOffice만 `NOT RUN` — 컨테이너 미설치, §7) |
-| 단위 테스트 | **488/488** (44 files) — 기존 464 + 신규 24 |
+| 단위 테스트 | **524/524** (46 files) — beta 103a2d9 기준 498 + B 신규 26 |
 | E2E | **107/107** — 기존 48 + 신규 59 (`wo-0004b-*` 4개 spec) |
 | Open XML SDK | Golden 18종 원본 + 편집 18종 = **36/36 valid** · `qa:ooxml` 48 긍정 + 1 부정 |
 | 보존 계측 | 18종 · 파트 **203** · 무편집 바이트 동일 **203/203** · 비대상 변경 **0** · 유실 **0** · 재개방 차이 **0** |
 | 성능(브라우저) | 2,000행 XLSX: 워커 열기 **최초 211ms / 재열기 97ms** · 유휴 프레임 최대 공백 **16.7ms**(메인 스레드 경로 100ms) |
 | 보안 | 손상·공격 13종 전부 전개 전 거부 · 외부 전송 **0건** |
-| 회귀 | 기존 E2E 48·단위 464 그대로 통과 |
+| G04 (WO-0006A §3.1) | **14/14 PASS** — `changedParts`에 `[Content_Types].xml` 포함, 과다 보고 제거 |
+| 회귀 | beta 103a2d9의 기존 단위 498·E2E 48 그대로 통과 |
 
 Gate B4 명령: `npm run typecheck` · `npm test` · `npm run qa:ooxml` · `npm run test:e2e` · `npm run build` — 모두 통과.
+WO-0006A 인수 체크: `npx tsx docs/engineering-a/wo-0006/tools/xlsx-contract-report.ts` → **14/14 PASS**.
 
 ---
 
@@ -122,7 +126,28 @@ Golden `03-styles`를 계측하면서, **셀 하나를 편집하면 그 시트�
   ZIP64 EOCD locator·중복 엔트리·암호화 스텁(ZIP)·CFB(OLE)·CSV 개명·ZIP 폭탄(8MB, 1,028x).
 - 목록·수치는 `fixtures/xlsx/golden/INVENTORY.json`·`INVENTORY.md`.
 
-### 2.6 보존 계측 하네스 (B408)
+### 2.7 G04 — XLSX `changedParts` 누락 수정 (WO-0006A §3.1, A 인계)
+
+A가 인계한 결함: sharedStrings가 없던 워크북에 처음 문자열 셀을 쓰면 엔진이
+`xl/sharedStrings.xml`을 만들고 `[Content_Types].xml`에 Override를 추가하는데, 성공 응답의
+`meta.changedParts`에는 두 파트가 빠져 CC-03(`changedParts` 밖 파트는 입력과 바이트 동일)을
+위반했다.
+
+수정(`packages/xlsx/src/session.ts`):
+
+1. `#writeChangedParts()` 시작에서 `buildManifest(this.#pkg.parts)`를 잡고, 쓰기 루프가 끝난 뒤
+   `diffManifests(before, after)`의 `added/changed/removed`를 반환한다. 수동 `changed.push`
+   목록 대신 **매니페스트 차이를 유일한 원천**으로 삼아 콘텐츠 타입·관계 재작성 같은 부수
+   변경이 자동으로 포함된다.
+2. 호출부의 `changedPartNames.length > 0 ? ... : #changedPartsSinceOpen()` 폴백을 제거했다.
+   빈 배열은 "이 호출이 아무 파트도 바꾸지 않았다"는 정확한 뜻이므로, 열 때부터의 누적 diff로
+   대체하면 같은 값을 다시 쓸 때 과다 보고가 된다.
+
+검증: A 도구 `xlsx-contract-report.ts`가 **13/14 → 14/14 PASS**(XC-07 포함). B 회귀 테스트
+`packages/xlsx/test/g04-changed-parts.test.ts` 2건 — (a) 첫 문자열 쓰기에서 sharedStrings +
+`[Content_Types].xml` 보고 + CC-03, (b) 같은 값 재쓰기는 changedParts `[]`.
+
+### 2.8 보존 계측 하네스 (B408)
 
 `docs/engineering-b/wo-0004/tools/xlsx-preservation.ts` — 18종 각각에 대해
 
@@ -136,7 +161,7 @@ Golden `03-styles`를 계측하면서, **셀 하나를 편집하면 그 시트�
 를 계측해 `evidence/xlsx-preservation.json`에 남긴다. 회귀 게이트는
 `packages/xlsx/test/b408-preservation.test.ts`가 임계값을 단언한다.
 
-### 2.7 성능 하네스 (B404·B406)
+### 2.9 성능 하네스 (B404·B406)
 
 `docs/engineering-b/wo-0004/tools/perf-harness.ts` — Import · Object Discovery · Command ·
 Export · Reopen을 워크오프 1 + 5회 측정(중앙값/최소/최대), `process.memoryUsage()` 전후 차이.
@@ -217,9 +242,9 @@ CDP `Performance.getMetrics` JSHeapUsedSize 전/후. 결과는 `evidence/perf-br
 
 | 영역 | 파일 |
 | --- | --- |
-| XLSX 엔진(B 소유) | `browser/zip.ts`(재작성) `browser/detect.ts` `browser/engine.ts` `browser/reader.ts` `browser/package.ts` `browser/sheet-patch.ts` `browser/writer.ts` |
+| XLSX 엔진(B 소유) | `browser/zip.ts`(재작성) `browser/detect.ts` `browser/engine.ts` `browser/reader.ts` `browser/package.ts` `browser/sheet-patch.ts` `browser/writer.ts` `session.ts`(G04) |
 | 워크벤치(B 소유) | `App.tsx` `components/Header.tsx` `components/StatusBar.tsx` `styles/app.css` `lib/perf.ts`·`lib/xlsx-worker*.ts`(신규) |
-| 테스트 | `packages/xlsx/test/{b408-preservation,b410-security}.test.ts`(신규) `browser-codec.test.ts`·`browser-engine.test.ts`(코드 정규화 반영) `tests/e2e/wo-0004b-{real-files,perf,responsive,security}.spec.ts`(신규) `vitest.config.ts`(타임아웃) |
+| 테스트 | `packages/xlsx/test/{b408-preservation,b410-security,g04-changed-parts}.test.ts`(신규) `browser-codec.test.ts`·`browser-engine.test.ts`(코드 정규화 반영) `tests/e2e/wo-0004b-{real-files,perf,responsive,security}.spec.ts`(신규) `vitest.config.ts`(타임아웃) |
 | 픽스처·도구 | `scripts/build-xlsx-golden-fixtures.py`(신규) `fixtures/xlsx/{golden,corrupt}/`(31파일) `fixtures/xlsx/README.md` `docs/engineering-b/wo-0004/tools/{xlsx-preservation,perf-harness,ooxml-sweep}.ts` |
 | 기타 | `scripts/ooxml-oracle.ts`(Golden 36건 추가) `package.json`(스크립트 4개) `README.md`(기준선) `.gitignore`(`tmp/`) |
 

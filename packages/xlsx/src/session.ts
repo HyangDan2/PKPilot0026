@@ -47,7 +47,7 @@ import {
   validateSchema,
   type MetaInput,
 } from '@pkpilot0026/core';
-import { OoxmlPackage, PackageError, PackagePartStore } from '@pkpilot0026/opc';
+import { OoxmlPackage, PackageError, PackagePartStore, buildManifest, diffManifests } from '@pkpilot0026/opc';
 
 import { parseCellAddress } from './address.js';
 import { isFormula } from './model.js';
@@ -556,7 +556,10 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       this.#workbook = next;
       this.#current = after;
       this.#currentBytes = out;
-      const changed = changedPartNames.length > 0 ? changedPartNames : this.#changedPartsSinceOpen();
+      // G04 — `#writeChangedParts`는 이 호출 전후 매니페스트 차이를 정확히 돌려준다.
+      // 비어 있으면 "이 호출은 아무 파트도 바꾸지 않았다"는 뜻이므로 열 때부터의 누적 diff로
+      // 대체하지 않는다(같은 값을 다시 쓰면 changedParts가 비어야 한다).
+      const changed = changedPartNames;
       return okResult(
         { sheet: sheet.name, address: request.address.toUpperCase() },
         this.#meta(functionId, context, changed, started, after, before),
@@ -584,6 +587,8 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
     next: Workbook,
   ): Promise<string[]> {
     const changed: string[] = [];
+    // G04 — 이 호출이 실제로 바꾼 파트만 보고하기 위한 호출 전 매니페스트.
+    const manifestBefore = buildManifest(this.#pkg.parts);
     const sheetEntries = written.entries.filter((entry) => SHEET_PART_PATTERN.test(entry.name));
     const targetSheetPart = this.#sheetParts[sheetIndex]?.partName;
     const targetEntry = sheetEntries[sheetIndex];
@@ -621,7 +626,12 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       changed.push(this.#mainPart);
     }
 
-    return changed;
+    // G04(WO-0006A §3.1) — 새 파트를 만들면 `[Content_Types].xml`도 다시 쓰인다.
+    // 수동 목록 대신 **이 호출 전후의 파트 매니페스트 차이**를 유일한 원천으로 삼는다.
+    // 그러면 콘텐츠 타입 갱신 같은 부수 변경이 포함되고, 바이트가 같은 파트는 과다 보고되지 않는다.
+    const diff = diffManifests(manifestBefore, buildManifest(this.#pkg.parts));
+    const actual = new Set<string>([...diff.added, ...diff.changed, ...diff.removed]);
+    return [...actual];
   }
 
   #changedPartsSinceOpen(): string[] {

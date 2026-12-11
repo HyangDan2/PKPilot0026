@@ -5,7 +5,7 @@ HD2Lab Office Standalone: 브라우저·데스크톱(Tauri)에서 동작하는 �
 - 제품 트랙: **Office Standalone R1.0**
 - 저장소 역할: 모노레포 (npm workspaces)
 - 기본 브랜치: `main` (PO 승인 전까지 `beta`만 사용)
-- 현재 기준선: `WO-0004B — Reliability, Fidelity & Performance` (`beta`, WO-0003B Gate B3 위)
+- 현재 기준선: `WO-0004B — Reliability, Fidelity & Performance` (`beta` `103a2d9` = WO-0006A 계약 v1.0.0 위)
 - 이전 기준선: `WO-0003B — Advanced Workbench`
 - 이전 기준선: `WO-0002B — Object Control & Inspector` · `WO-0001B — XLSX Engine & Static Workbench` · `WO-0000B — Repository Bootstrap & Product Foundation`
 

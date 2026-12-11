@@ -1,7 +1,16 @@
 # WO-0004B — Integration Report
 
 **PKPilot0026 — Office Standalone R1.0** · Pickle B · 작성 2026-12-12
-기준 `beta` **`b7dd229`** · 작업 브랜치 `feat/wo-0004-b` · 계약 **0.5.0 (변경 없음)**
+착수 `beta` **`b7dd229`** → 통합 `beta` **`103a2d9`**(WO-0006A 계약 **v1.0.0 rc-frozen**) · 작업 브랜치 `feat/wo-0004-b`
+
+## 0. WO-0006A(계약 동결) 통합
+
+- `origin/beta` `103a2d9`(PR #29 `27327f0` + PR #30 `103a2d9`) 위로 리베이스했고 **충돌 0건**.
+- 계약은 `0.5.0 → 1.0.0`으로 동결됐지만 **비호환 변경 0건**이라 B 코드는 타입 import 그대로다.
+  B가 버전 문자열을 쓰는 곳은 없다(워크벤치 표시는 WO 번호만).
+- 리베이스 후 `npm ci` → `typecheck` 통과, 단위 **524/524**(beta 498 + B 26), E2E **107/107**.
+- G04(§5)를 B 소유 `packages/xlsx/src/session.ts`에서 수정해 A의 인수 체크 `14/14 PASS`를 만들었다.
+- `docs/release/*` 생성물과 `docs/engineering-a/**` 증빙은 **수정하지 않았다**(A 규칙 §3.3 준수).
 
 ## 1. Pickle A HANDOFF 반영 확인
 
@@ -24,6 +33,27 @@
 - 워크벤치 생성 경로(`createPresentation`/`createDocument`)는 계약 스키마에 맞는 값만 넘긴다.
 - 신규 E2E에서 "새 PPTX/새 DOCX" 경로를 다시 확인했고(기존 스펙 포함 107/107) 오류 없음.
 - 사용자 입력으로 생성 스펙을 만드는 UI는 아직 없다(생성은 고정 템플릿).
+
+### 1.3.1 G04 — `changedParts` 누락 (WO-0006A §3.1)
+
+- 수정: `#writeChangedParts()`가 호출 전후 파트 매니페스트 차이(`diffManifests`)를 반환하고,
+  호출부의 누적 diff 폴백을 제거했다(§ENGINEERING §2.7).
+- 결과: `xlsx-contract-report.ts` **14/14 PASS**, B 회귀 테스트 2건 추가.
+- A 후속: `docs/release/RELEASE_MANIFEST.json`의 `gates[]` G04를 `PASS`로, `source.betaHead`를
+  스쿼시 머지 SHA로 갱신하려면 `npx tsx docs/engineering-a/wo-0006/tools/build-release-docs.ts`를
+  다시 돌려야 한다(생성물이라 B가 손대지 않았다).
+
+### 1.3.2 G10 Desktop WebView — 여전히 PENDING_B
+
+이 컨테이너에는 macOS(WebKit)와 Windows(WebView2)가 없다. Linux에서 Tauri WebView를 띄울 수
+없으므로 **실행 증거를 만들지 못했다**. `HANDOFF_TO_A.md` §6에 필요한 절차(번들 4시나리오 +
+`exportDigest` 비교)를 남겼고, WO-0006B에서 실기기 1회로 처리한다.
+
+### 1.3.3 ExcelJS(`buffers@0.1.1`) 라이선스 정리 (WO-0006A §3.4)
+
+B 소유 `packages/xlsx/src/exceljs` 경로는 **브라우저 번들에 들어가지 않는다**(워크벤치 alias는
+`src/index.ts`만). Desktop/CLI에 ExcelJS 코덱을 싣기 전 `unzipper` 의존을 걷어내야 한다는
+A 권고를 그대로 수용한다 — 이번 WO에서 배포물 구성은 바꾸지 않았다.
 
 ### 1.4 트랜잭션 id 문서 단위 / `typecheck` 체인 확장
 
@@ -65,6 +95,7 @@ B 방어선을 쓴다. **브라우저 엔진도 이제 같은 코드 집합(`INV
 | --- | --- |
 | CI 워크플로 | 변경하지 않았다. `npm test`·`npm run test:e2e`가 새 테스트를 자동 포함한다(107 E2E). |
 | `qa:ooxml:b` | **CI 미포함** — 워크플로 파일 수정 권한이 없다(A HANDOFF §7과 같은 제약). 로컬 게이트 + 증빙으로 남겼다. |
+| WO-0006A `run-release-qa.mjs` | A 인수 체크리스트용. B는 항목별 명령(typecheck·test·build·E2E·G04)을 개별 실행해 통과를 확인했다. |
 | 배포 | `beta` 스쿼시 머지 → `deploy-pages` 자동 실행. 결과·HTTP 200·스크린샷은 §6. |
 
 ## 5. 저장소 위생

@@ -1,14 +1,14 @@
 # WO-0004B — QA Report
 
 **PKPilot0026 — Office Standalone R1.0** · Pickle B · Gate **B4**
-작성 2026-12-12 · 기준 `beta` **`b7dd229`** · 브랜치 `feat/wo-0004-b`
+작성 2026-12-12 · 착수 `beta` **`b7dd229`** → 통합 `beta` **`103a2d9`**(WO-0006A 계약 v1.0.0) · 브랜치 `feat/wo-0004-b`
 
 ## 1. 게이트 판정
 
 | Gate 항목 | 결과 | 증거 |
 | --- | --- | --- |
 | `npm run typecheck` | **PASS** (packages·node·apps·adapters·cli) | §3 |
-| `npm test` (Vitest) | **PASS 488/488** · 44 files | §3 |
+| `npm test` (Vitest) | **PASS 524/524** · 46 files | §3 |
 | `npm run qa:ooxml` | **PASS** 48 긍정 + 1 부정 통제 | §4 |
 | `npm run test:e2e` (Playwright) | **PASS 107/107** · 9 files | §5 |
 | `npm run build` | **PASS** (Vite production, 워커 chunk 포함) | §3 |
@@ -16,6 +16,7 @@
 | `npm run qa:ooxml:b` | **PASS** 36/36 valid | §4 |
 | `npm run qa:perf:b` | **PASS** 10픽스처 계측 | §7 |
 | LibreOffice 렌더 비교 | **NOT RUN** — 컨테이너 미설치 | §8 |
+| WO-0006A G04 | **PASS 14/14** (`xlsx-contract-report.ts`) | §3.1 |
 | Gate B4 종합 | **PASS** (LibreOffice 대체 검증 포함) | — |
 
 ## 2. 환경
@@ -35,17 +36,19 @@
 
 ```
 npm run typecheck   → 통과 (오류 0)
-npm test            → Test Files 44 passed (44) · Tests 488 passed (488)
+npm test            → Test Files 46 passed (46) · Tests 524 passed (524)
+                      (beta 103a2d9의 498 + B 신규 26)
 npm run build       → vite v8.4.2 · 178 modules · built in 1.6s
                       (xlsx-worker chunk 분리 확인: assets/xlsx-worker-*.js)
 ```
 
-신규 단위 테스트 24건:
+신규 단위 테스트 26건:
 
 | 파일 | 건수 | 내용 |
 | --- | ---: | --- |
 | `packages/xlsx/test/b408-preservation.test.ts` | 2 | 18종 보존 계측 임계값(파트 유실·비대상 변경·기능 회귀·재개방 차이 0) + 매크로/OLE/외부링크 객체 유지 |
 | `packages/xlsx/test/b410-security.test.ts` | 22 | 경계 13종 기대 코드 · ZIP64/중복/탈출/폭탄(양방향) · 암호화 · 패키지 경로 방어 · 외부 Relationship 미접근 · 실패 후 원본 불변 |
+| `packages/xlsx/test/g04-changed-parts.test.ts` | 2 | sharedStrings 신규 생성 시 `[Content_Types].xml` 포함(CC-03) · 같은 값 재쓰기 changedParts `[]` |
 
 기존 테스트 2건은 **의도된 코드 정규화** 때문에 기대값을 바꿨다.
 
@@ -54,6 +57,16 @@ npm run build       → vite v8.4.2 · 178 modules · built in 1.6s
 
 `vitest.config.ts`에 `testTimeout 20s`·`hookTimeout 30s`를 두었다. CLI 테스트가 프로세스를
 띄우는데 병렬 실행에서 기본 5초를 넘겨 간헐 실패했다(기능 문제 아님, 기존에도 있던 여유 부족).
+
+### 3.1 WO-0006A G04 (A 인계 결함)
+
+```
+npx tsx docs/engineering-a/wo-0006/tools/xlsx-contract-report.ts
+→ G04 XLSX 계약 호환성: 14/14 PASS
+```
+
+수정 전 13/14(XC-07에서 `[Content_Types].xml` 누락) → 수정 후 14/14. `docs/engineering-a`의
+증빙 파일은 B가 덮어쓰지 않았다(A가 재생성·게이트 갱신).
 
 ## 4. Open XML SDK (스키마 오라클)
 
