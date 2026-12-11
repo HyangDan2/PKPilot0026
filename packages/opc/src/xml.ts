@@ -138,6 +138,96 @@ export function xmlValidation(xml: string): XmlValidationResult {
   };
 }
 
+/* -------------------------------------------------------------------------- */
+/* XML 리소스 한도 (A407) — 외부 엔티티·깊이·크기                                */
+/* -------------------------------------------------------------------------- */
+
+export interface XmlResourceLimits {
+  /** 한 파트의 최대 문자 수. OOXML 파트 한도(기본 64MB)와 별개로 폭주를 막는다. */
+  maxCharacters: number;
+  /** 요소 중첩 깊이. 재귀 파서 스택 고갈 방지. */
+  maxDepth: number;
+  /** 한 파트의 최대 요소 수. */
+  maxElements: number;
+}
+
+export const DEFAULT_XML_RESOURCE_LIMITS: XmlResourceLimits = {
+  maxCharacters: 64 * 1024 * 1024,
+  maxDepth: 256,
+  maxElements: 1_000_000,
+};
+
+export interface XmlResourceViolation {
+  kind: 'doctype' | 'entity' | 'size' | 'depth' | 'elements';
+  message: string;
+  observed?: number;
+  allowed?: number;
+}
+
+/**
+ * XML을 **전개하기 전에** 위험 요소를 찾는다.
+ *
+ *  - `<!DOCTYPE` / `<!ENTITY`: OOXML 파트는 DTD를 쓰지 않는다. 외부 엔티티(XXE)와
+ *    엔티티 확장 공격(billion laughs)의 입구이므로 구조 검증에서 거부한다.
+ *  - 깊이·요소 수·크기: 중첩 폭주로 파서 스택이나 메모리를 고갈시키는 입력을 막는다.
+ *
+ * 검증기는 쓰기가 아니라 읽기 전용 스캔이며, 위반은 호출자가 `INVALID_PACKAGE`로 돌린다.
+ */
+export function scanXmlResources(
+  xml: string,
+  limits: XmlResourceLimits = DEFAULT_XML_RESOURCE_LIMITS,
+): XmlResourceViolation[] {
+  const violations: XmlResourceViolation[] = [];
+  if (/<!DOCTYPE/i.test(xml)) {
+    violations.push({ kind: 'doctype', message: 'DOCTYPE 선언은 OOXML에서 허용하지 않는다' });
+  }
+  if (/<!ENTITY/i.test(xml)) {
+    violations.push({ kind: 'entity', message: 'ENTITY 선언은 OOXML에서 허용하지 않는다' });
+  }
+  if (xml.length > limits.maxCharacters) {
+    violations.push({
+      kind: 'size',
+      message: `XML 파트가 ${xml.length}자 > ${limits.maxCharacters}자`,
+      observed: xml.length,
+      allowed: limits.maxCharacters,
+    });
+  }
+
+  let depth = 0;
+  let maxDepth = 0;
+  let elements = 0;
+  for (const tag of iterTags(xml)) {
+    if (tag.isClose) {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (tag.isSelfClose) {
+      elements++;
+      continue;
+    }
+    elements++;
+    depth++;
+    if (depth > maxDepth) maxDepth = depth;
+  }
+  if (maxDepth > limits.maxDepth) {
+    violations.push({
+      kind: 'depth',
+      message: `XML 요소 깊이 ${maxDepth} > ${limits.maxDepth}`,
+      observed: maxDepth,
+      allowed: limits.maxDepth,
+    });
+  }
+  if (elements > limits.maxElements) {
+    violations.push({
+      kind: 'elements',
+      message: `XML 요소 수 ${elements} > ${limits.maxElements}`,
+      observed: elements,
+      allowed: limits.maxElements,
+    });
+  }
+  return violations;
+}
+
 const parser = new XMLParser({
   preserveOrder: true,
   ignoreAttributes: false,
