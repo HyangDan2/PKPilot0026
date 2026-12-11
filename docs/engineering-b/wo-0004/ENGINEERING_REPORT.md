@@ -24,6 +24,8 @@
 | 성능(브라우저) | 2,000행 XLSX: 워커 열기 **최초 211ms / 재열기 97ms** · 유휴 프레임 최대 공백 **16.7ms**(메인 스레드 경로 100ms) |
 | 보안 | 손상·공격 13종 전부 전개 전 거부 · 외부 전송 **0건** |
 | G04 (WO-0006A §3.1) | **14/14 PASS** — `changedParts`에 `[Content_Types].xml` 포함, 과다 보고 제거 |
+| PR / 머지 | **#31** → `1d2a800`, **#32**(문자 참조 수정) → `469c814` (beta) |
+| 배포 | GitHub Pages run `48858116787` success · `https://hyangdan2.github.io/PKPilot0026/` **HTTP 200** · `downloads/pkpilot0026_wo0004b_workbench.png` |
 | 회귀 | beta 103a2d9의 기존 단위 498·E2E 48 그대로 통과 |
 
 Gate B4 명령: `npm run typecheck` · `npm test` · `npm run qa:ooxml` · `npm run test:e2e` · `npm run build` — 모두 통과.
