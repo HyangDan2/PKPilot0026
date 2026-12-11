@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
-import { cellAddress, columnLabel, isFormula, parseCellAddress } from '@pkpilot0026/xlsx';
-import type { Cell, Sheet } from '@pkpilot0026/xlsx';
+import { cellAddress, columnLabel, isFormula, parseCellAddress, rangeAddress } from '@pkpilot0026/xlsx';
+import type { Cell, CellRange, Sheet } from '@pkpilot0026/xlsx';
 
 import type { Selection } from '../App';
 import { alignmentFor, createCellFormatter } from '../lib/format';
@@ -13,7 +13,8 @@ interface PreviewProps {
   readonly onSelectSheet: (index: number) => void;
   readonly onAddSheet: () => void;
   readonly selection: Selection;
-  readonly onSelectCell: (selection: Selection) => void;
+  readonly range: CellRange;
+  readonly onSelectCell: (selection: Selection, extend?: boolean) => void;
   readonly zoom: number;
   readonly editingValue: string;
   readonly onEditingChange: (value: string | null) => void;
@@ -45,6 +46,7 @@ export function Preview({
   onSelectSheet,
   onAddSheet,
   selection,
+  range,
   onSelectCell,
   zoom,
   editingValue,
@@ -60,6 +62,14 @@ export function Preview({
   const rowCount = Math.max(modelRows, MIN_ROWS);
   const columnCount = Math.max(modelColumns, MIN_COLUMNS);
   const format = createCellFormatter(sheet);
+  const inRange = useCallback(
+    (row: number, column: number): boolean =>
+      row >= range.from.row &&
+      row <= range.to.row &&
+      column >= range.from.column &&
+      column <= range.to.column,
+    [range],
+  );
 
   // 병합 범위: 앵커는 colSpan/rowSpan으로 그리고 슬레이브는 건너뛴다.
   const merges = useMemo(() => {
@@ -97,6 +107,16 @@ export function Preview({
     },
     [sheet, zoom],
   );
+
+  // 마우스 드래그로 범위를 잡는다(앵커 → 포커스).
+  const draggingRef = useRef(false);
+  useEffect(() => {
+    const stop = (): void => {
+      draggingRef.current = false;
+    };
+    window.addEventListener('mouseup', stop);
+    return () => window.removeEventListener('mouseup', stop);
+  }, []);
 
   useEffect(() => {
     const target = document.querySelector('td[data-selected="true"]');
@@ -158,7 +178,7 @@ export function Preview({
 
       <div className="formula-bar" data-testid="formula-bar">
         <span className="formula-bar__address" data-testid="formula-address">
-          {cellAddress(selection.row, selection.column)}
+          {rangeAddress(range)}
         </span>
         <span className="formula-bar__fx" aria-hidden="true">ƒx</span>
         <input
@@ -229,7 +249,17 @@ export function Preview({
                         colSpan={span?.colSpan}
                         rowSpan={span?.rowSpan}
                         style={cell === undefined ? undefined : cellStyle(cell)}
-                        onClick={() => onSelectCell({ row: rowIndex, column })}
+                        data-in-range={inRange(rowIndex, column)}
+                        onMouseDown={() => {
+                          draggingRef.current = true;
+                          onSelectCell({ row: rowIndex, column });
+                        }}
+                        onMouseEnter={() => {
+                          if (draggingRef.current) onSelectCell({ row: rowIndex, column }, true);
+                        }}
+                        onClick={(event) => {
+                          onSelectCell({ row: rowIndex, column }, event.shiftKey);
+                        }}
                         onDoubleClick={() => {
                           onSelectCell({ row: rowIndex, column });
                           onEditingChange(cell?.value !== undefined && isFormula(cell.value) ? `=${cell.value.formula}` : value);
@@ -238,7 +268,7 @@ export function Preview({
                       >
                         <button
                           type="button"
-                          className={`grid__cell${align === 'right' ? ' grid__cell--num' : ''}${align === 'center' ? ' grid__cell--center' : ''}`}
+                          className={`grid__cell${align === 'right' ? ' grid__cell--num' : ''}${align === 'center' ? ' grid__cell--center' : ''}${isSelected ? ' grid__cell--selected' : ''}${inRange(rowIndex, column) ? ' grid__cell--range' : ''}`}
                           tabIndex={isSelected ? 0 : -1}
                         >
                           <span>{value}</span>

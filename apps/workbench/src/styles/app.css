@@ -1311,3 +1311,166 @@ button {
     width: 92px;
   }
 }
+
+/* ── WO-0002B: 범위 도구 · 공통 탐색기/검사기/명령 패널 ───────────── */
+
+.range-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.range-bar__address {
+  min-width: 92px;
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.range-bar__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.field__input--tiny {
+  height: 24px;
+  min-width: 96px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.tree__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree__hint {
+  display: block;
+  padding: 0 8px 4px 26px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree__item[aria-expanded='true'] .tree__dot {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 9px;
+  line-height: 8px;
+  text-align: center;
+}
+
+.tree ul.tree {
+  padding-left: 12px;
+  border-left: 1px dashed var(--border-soft);
+  margin-left: 12px;
+}
+
+.tree-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.tree-rename {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.grid td[data-in-range='true'] {
+  background: color-mix(in srgb, var(--accent-soft) 60%, transparent);
+}
+
+.grid td[data-in-range='true'] .grid__cell--range {
+  font-weight: 600;
+}
+
+.grid td[data-selected='true'] {
+  position: relative;
+  z-index: 1;
+}
+
+.command__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+
+.command__status--partial {
+  border-left: 3px solid var(--accent);
+}
+
+.command__status--unsupported {
+  border-left: 3px solid var(--danger);
+}
+
+.gate-list__item {
+  flex-wrap: wrap;
+}
+
+.gate-list__note {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.runs__row--selected td {
+  background: var(--accent-soft);
+}
+
+.office {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--background);
+}
+
+.office__runs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.office__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 10.5px;
+}
+
+@media (max-width: 860px) {
+  .panel--office .office__runs {
+    overflow: auto;
+  }
+
+  .office__footer {
+    display: none;
+  }
+}

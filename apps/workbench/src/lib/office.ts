@@ -27,6 +27,32 @@ export interface OfficeGroupView {
   readonly runCount: number;
 }
 
+/** 슬라이드/구역의 요약 — 공통 탐색기 트리가 쓴다. */
+export interface OfficeSlideView {
+  readonly index: number;
+  readonly label: string;
+  readonly partName: string;
+  readonly shapeCount: number;
+  readonly runCount: number;
+}
+
+/** 도형·표·그림의 요약 — 공통 탐색기·검사기가 쓴다. */
+export interface OfficeShapeView {
+  readonly slideIndex: number;
+  readonly shapeId: string;
+  readonly name: string | null;
+  readonly elementKind: 'shape' | 'picture' | 'graphicFrame' | 'connector' | 'group';
+  readonly text: string;
+  readonly geometry: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
+  readonly table: { readonly rows: number; readonly cols: number } | null;
+}
+
+export interface OfficeCommandResult {
+  readonly summary: string;
+  readonly data: Record<string, unknown>;
+  readonly warnings?: readonly string[];
+}
+
 export interface OfficeDocument {
   readonly kind: OfficeKind;
   readonly fileName: string;
@@ -35,8 +61,15 @@ export interface OfficeDocument {
   revision(): string;
   groups(): OfficeGroupView[];
   runs(groupIndex: number): OfficeRunView[];
+  /** 슬라이드(PPTX) 또는 구역(DOCX) 요약. */
+  slides(): OfficeSlideView[];
+  /** 슬라이드의 도형·표 목록(PPTX만; DOCX는 빈 배열). */
+  shapes(slideIndex: number): OfficeShapeView[];
   /** 지정한 런의 텍스트만 바꾼다(엔진의 외과적 치환). */
   setText(run: OfficeRunView, text: string): Promise<ExecutionResult<unknown>>;
+  /** 텍스트 찾기·바꾸기(엔진 표면). */
+  findText(text: string): OfficeRunView[];
+  replaceText(find: string, replace: string): Promise<{ readonly replacements: number; readonly skipped: number; readonly partsChanged: readonly string[] }>;
   /** 변경이 없으면 원본 바이트를 그대로 돌려준다. */
   export(): Promise<Uint8Array>;
 }
@@ -84,6 +117,63 @@ class PptxAdapter implements OfficeDocument {
       ...(run.shapeId === null ? {} : { shapeId: run.shapeId }),
       cell: run.cell === null ? null : { table: run.cell.table, row: run.cell.row, col: run.cell.col },
     }));
+  }
+
+  slides(): OfficeSlideView[] {
+    return this.groups().map((group) => ({
+      index: group.index,
+      label: group.label,
+      partName: group.partName,
+      shapeCount: this.#doc.shapes(group.index).length,
+      runCount: group.runCount,
+    }));
+  }
+
+  shapes(slideIndex: number): OfficeShapeView[] {
+    return this.#doc.shapes(slideIndex).map((shape) => ({
+      slideIndex,
+      shapeId: shape.shapeId,
+      name: shape.name,
+      elementKind: shape.elementKind,
+      text: shape.text,
+      geometry:
+        shape.geometry === null
+          ? null
+          : {
+              x: shape.geometry.x,
+              y: shape.geometry.y,
+              width: shape.geometry.cx,
+              height: shape.geometry.cy,
+            },
+      table: shape.table,
+    }));
+  }
+
+  findText(text: string): OfficeRunView[] {
+    const groupOf = new Map(this.#doc.slides().map((slide) => [slide.partName, slide.position]));
+    return this.#doc.findRuns(text, { exact: false }).map((run) => {
+      const groupIndex = groupOf.get(run.partName) ?? 0;
+      return {
+        key: runKey(groupIndex, run.partName, run.paragraphIndex, run.runIndex),
+        partName: run.partName,
+        groupIndex,
+        paragraphIndex: run.paragraphIndex,
+        runIndex: run.runIndex,
+        text: run.text,
+        ...(run.shapeId === '' ? {} : { shapeId: run.shapeId }),
+        cell: null,
+      };
+    });
+  }
+
+  async replaceText(find: string, replace: string): Promise<{ replacements: number; skipped: number; partsChanged: readonly string[] }> {
+    const result = this.#doc.replaceText({ find, replace });
+    if (!result.ok) return { replacements: 0, skipped: 0, partsChanged: [] };
+    return {
+      replacements: result.value.replacements.length,
+      skipped: result.value.skipped.reduce((sum, entry) => sum + entry.count, 0),
+      partsChanged: result.value.partsChanged,
+    };
   }
 
   async setText(run: OfficeRunView, text: string): Promise<ExecutionResult<unknown>> {
@@ -145,6 +235,57 @@ class DocxAdapter implements OfficeDocument {
         cell: run.cell === null ? null : { table: run.cell.table, row: run.cell.row, col: run.cell.col },
       }) satisfies OfficeRunView,
     );
+  }
+
+  slides(): OfficeSlideView[] {
+    return this.groups().map((group) => ({
+      index: group.index,
+      label: group.label,
+      partName: group.partName,
+      shapeCount: 0,
+      runCount: group.runCount,
+    }));
+  }
+
+  shapes(_slideIndex: number): OfficeShapeView[] {
+    return [];
+  }
+
+  findText(text: string): OfficeRunView[] {
+    const groups = this.groups();
+    return this.#doc.findRuns(text, { exact: false }).flatMap((run) => {
+      const group = groups.find((candidate) => candidate.partName === run.partName);
+      if (group === undefined) return [];
+      return [
+        {
+          key: runKey(group.index, run.partName, run.paragraphIndex, run.runIndex),
+          partName: run.partName,
+          groupIndex: group.index,
+          paragraphIndex: run.paragraphIndex,
+          runIndex: run.runIndex,
+          text: run.text,
+          cell: run.cell === null ? null : { table: run.cell.table, row: run.cell.row, col: run.cell.col },
+        } satisfies OfficeRunView,
+      ];
+    });
+  }
+
+  async replaceText(
+    find: string,
+    replace: string,
+  ): Promise<{ replacements: number; skipped: number; partsChanged: readonly string[] }> {
+    const matches = this.findText(find);
+    const changed = new Set<string>();
+    let replacements = 0;
+    for (const match of matches) {
+      const next = match.text.split(find).join(replace);
+      if (next === match.text) continue;
+      const result = await this.setText(match, next);
+      if (!result.ok) continue;
+      replacements += match.text.split(find).length - 1;
+      changed.add(match.partName);
+    }
+    return { replacements, skipped: 0, partsChanged: [...changed] };
   }
 
   async setText(run: OfficeRunView, text: string): Promise<ExecutionResult<unknown>> {

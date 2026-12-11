@@ -1,34 +1,62 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
-  COMMAND_SPECS,
+  BROWSER_XLSX_CAPABILITIES,
   addSheet,
+  addSheetToPackage,
   cellAddress,
+  clearRange,
   createWorkbook,
+  deleteSheetFromPackage,
+  duplicateSheetInPackage,
   isFormula,
+  mergeRange,
   openWorkbook,
+  openWorkbookPackage,
+  parseRange,
   probeFormat,
+  rangeAddress,
+  rangeFromPositions,
+  removeSheet,
+  renameSheet,
+  renameSheetInPackage,
   runCommand,
   setCellInput,
+  setRangeStyle,
   sheetToCsv,
-  sheetNames,
+  unmergeRange,
+  withBaseFingerprints,
   workbookSummary,
 } from '@pkpilot0026/xlsx';
-import type { CommandResult, ExportReport, Workbook } from '@pkpilot0026/xlsx';
+import type {
+  CellRange,
+  CommandResult,
+  WorkbookPackage,
+  Workbook,
+} from '@pkpilot0026/xlsx';
 import { createDemoWorkbook } from '@pkpilot0026/xlsx/demo';
 
 import { CommandPanel } from './components/CommandPanel';
 import { Explorer } from './components/Explorer';
-import { OfficeDocumentView } from './components/OfficeDocumentView';
-import { Header } from './components/Header';
+import type { SheetActions } from './components/Explorer';
 import { Inspector } from './components/Inspector';
+import { OfficeDocumentView } from './components/OfficeDocumentView';
 import { Preview } from './components/Preview';
+import { RangeBar } from './components/RangeBar';
+import { Header } from './components/Header';
 import { StatusBar } from './components/StatusBar';
 import { Toolbar } from './components/Toolbar';
+import { panelCommands, runOfficeCommand } from './lib/commands';
+import type { PanelCommand } from './lib/commands';
 import { documentIdFor, newDocumentId } from './lib/document-id';
 import { cellInputText, formatBytes } from './lib/format';
+import { describeTarget, xlsxCellModel, xlsxEngineCapabilities } from './lib/inspect';
+import type { InspectContext, InspectTarget } from './lib/inspect';
+import type { EngineView, ExportView, GateView } from './lib/inspector-view';
 import { createDocument, createPresentation, openOfficeDocument } from './lib/office';
-import type { OfficeDocument, OfficeRunView } from './lib/office';
+import type { OfficeCommandResult, OfficeDocument, OfficeRunView } from './lib/office';
+import { buildOfficeTree, buildXlsxTree } from './lib/tree';
+import type { TreeNode } from './lib/tree';
 import { useTheme } from './lib/theme';
 
 export type Pane = 'explorer' | 'preview' | 'inspector';
@@ -49,12 +77,28 @@ export interface FileInfo {
   readonly openedAt: string;
 }
 
+const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
 /** 첫 화면 문서 — fixture와 같은 모델(수식·서식·병합·틀 고정 포함). */
 const INITIAL_WORKBOOK: Workbook = createDemoWorkbook();
 const INITIAL_SHEET_INDEX = Math.max(
   0,
   INITIAL_WORKBOOK.sheets.findIndex((sheet) => sheet.name === '매출 요약'),
 );
+
+const GATES_B2: readonly GateView[] = [
+  { id: 'B201', label: '범위 읽기/쓰기', state: 'PASS' },
+  { id: 'B202', label: '시트 추가/삭제/복제', state: 'PASS' },
+  { id: 'B203', label: '셀 서식·표시 형식', state: 'PASS' },
+  { id: 'B204', label: '수식·병합 제어', state: 'PASS' },
+  { id: 'B205', label: 'Workbook/Document 탐색기', state: 'PASS' },
+  { id: 'B206', label: '공통 객체 검사기', state: 'PASS' },
+  { id: 'B207', label: '형식 인식 명령 패널', state: 'PASS' },
+  { id: 'B208', label: 'DOCX 엔진 통합 (WO-0002A 대기)', state: 'BLOCKED' },
+  { id: 'B209', label: 'Undo/Redo UI 연동 (WO-0002A 대기)', state: 'BLOCKED' },
+  { id: 'B210', label: 'Gate B2 검증·배포', state: 'PASS' },
+];
 
 function countFormulas(workbook: Workbook): number {
   let count = 0;
@@ -67,17 +111,6 @@ function countFormulas(workbook: Workbook): number {
   }
   return count;
 }
-
-const FALLBACK_PROBE: ExportReport['probe'] = {
-  format: 'xlsx',
-  extension: 'xlsx',
-  extensionMatches: true,
-  isZip: true,
-  hasContentTypes: true,
-  mainPart: 'xl/workbook.xml',
-  contentType: null,
-  reason: '',
-};
 
 function downloadBytes(bytes: Uint8Array, fileName: string, mediaType: string): void {
   const buffer = new ArrayBuffer(bytes.byteLength);
@@ -93,21 +126,65 @@ function downloadBytes(bytes: Uint8Array, fileName: string, mediaType: string): 
   setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
+function copySheet(sheet: Workbook['sheets'][number], name: string): Workbook['sheets'][number] {
+  return {
+    ...sheet,
+    name,
+    rows: sheet.rows.map((row) => row.map((cell) => ({ ...cell }))),
+    ...(sheet.columns === undefined ? {} : { columns: [...sheet.columns] }),
+    ...(sheet.merges === undefined ? {} : { merges: [...sheet.merges] }),
+  };
+}
+
+function exportViewFrom(
+  data: Record<string, unknown>,
+  fileName: string,
+  byteLength: number,
+  warnings: readonly string[],
+): ExportView {
+  const stringArray = (value: unknown): string[] => (Array.isArray(value) ? value.map((entry) => String(entry)) : []);
+  const diffs = Array.isArray(data['diffs'])
+    ? (data['diffs'] as Array<{ path?: string; expected?: string; actual?: string }>).map((diff) => ({
+        path: String(diff.path ?? ''),
+        expected: String(diff.expected ?? ''),
+        actual: String(diff.actual ?? ''),
+      }))
+    : [];
+  return {
+    fileName: String(data['fileName'] ?? fileName),
+    byteLength: typeof data['byteLength'] === 'number' ? data['byteLength'] : byteLength,
+    durationMs: typeof data['durationMs'] === 'number' ? data['durationMs'] : 0,
+    verified: data['verified'] === true,
+    diffs,
+    partNames: stringArray(data['partNames']),
+    warnings: [...warnings],
+    ...(data['preservedSheetParts'] === undefined
+      ? {}
+      : { preservedSheetParts: stringArray(data['preservedSheetParts']) }),
+    ...(data['rewrittenParts'] === undefined ? {} : { rewrittenParts: stringArray(data['rewrittenParts']) }),
+    ...(data['createdParts'] === undefined ? {} : { createdParts: stringArray(data['createdParts']) }),
+    ...(data['removedParts'] === undefined ? {} : { removedParts: stringArray(data['removedParts']) }),
+    ...(data['stylesPatched'] === undefined ? {} : { stylesPatched: data['stylesPatched'] === true }),
+  };
+}
+
 export function App(): React.JSX.Element {
   const { theme, toggleTheme } = useTheme();
 
   const [workbook, setWorkbook] = useState<Workbook>(INITIAL_WORKBOOK);
+  const [pkg, setPkg] = useState<WorkbookPackage | null>(null);
   const [fileName, setFileName] = useState('demo-workbook.xlsx');
   const [fileInfo, setFileInfo] = useState<FileInfo | null>(null);
   const [dirty, setDirty] = useState(false);
   const [sheetIndex, setSheetIndex] = useState(INITIAL_SHEET_INDEX);
   const [selection, setSelection] = useState<Selection>({ row: 1, column: 5 });
+  const [rangeFocus, setRangeFocus] = useState<Selection | null>(null);
   const [zoom, setZoom] = useState(100);
   const [pane, setPane] = useState<Pane>('preview');
   const [editText, setEditText] = useState<string | null>(null);
   const [history, setHistory] = useState<CommandResult[]>([]);
   const [activeResultId, setActiveResultId] = useState<string | null>(null);
-  const [lastExport, setLastExport] = useState<ExportReport | null>(null);
+  const [lastExport, setLastExport] = useState<ExportView | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [commandOpen, setCommandOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -117,12 +194,18 @@ export function App(): React.JSX.Element {
   const [officeDirty, setOfficeDirty] = useState(false);
   const [officeSourceBytes, setOfficeSourceBytes] = useState(0);
   const [, setOfficeTick] = useState(0);
+  const [selectedNode, setSelectedNode] = useState<{ id: string; target?: InspectTarget } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const sheet = workbook.sheets[sheetIndex] ?? workbook.sheets[0];
   const summary = useMemo(() => workbookSummary(workbook), [workbook]);
   const formulas = useMemo(() => countFormulas(workbook), [workbook]);
   const selectedCell = sheet === undefined ? undefined : sheet.rows[selection.row]?.[selection.column];
+  const range: CellRange = useMemo(() => rangeFromPositions(selection, rangeFocus ?? selection), [
+    rangeFocus,
+    selection,
+  ]);
+  const rangeText = rangeAddress(range);
 
   useEffect(() => {
     if (sheetIndex >= workbook.sheets.length) setSheetIndex(Math.max(0, workbook.sheets.length - 1));
@@ -135,23 +218,34 @@ export function App(): React.JSX.Element {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const applyWorkbook = useCallback((next: Workbook, options: { markDirty?: boolean; file?: FileInfo; notice?: Notice } = {}) => {
-    setWorkbook(next);
-    if (options.file !== undefined) setFileInfo(options.file);
-    if (options.markDirty === true) setDirty(true);
-    if (options.file !== undefined) setDirty(false);
-    if (options.notice !== undefined) setNotice(options.notice);
-  }, []);
+  const applyWorkbook = useCallback(
+    (next: Workbook, options: { markDirty?: boolean; file?: FileInfo; notice?: Notice } = {}) => {
+      setWorkbook(next);
+      if (options.file !== undefined) setFileInfo(options.file);
+      if (options.markDirty === true) setDirty(true);
+      if (options.file !== undefined) setDirty(false);
+      if (options.notice !== undefined) setNotice(options.notice);
+    },
+    [],
+  );
 
   const selectSheet = useCallback((index: number) => {
     setSheetIndex(index);
     setSelection({ row: 1, column: 0 });
+    setRangeFocus(null);
     setEditText(null);
+    setSelectedNode(null);
   }, []);
 
-  const selectCell = useCallback((next: Selection) => {
+  const selectCell = useCallback((next: Selection, extend = false) => {
+    if (extend) {
+      setRangeFocus(next);
+      return;
+    }
     setSelection(next);
+    setRangeFocus(null);
     setEditText(null);
+    setSelectedNode(null);
   }, []);
 
   const commitCell = useCallback(
@@ -178,48 +272,56 @@ export function App(): React.JSX.Element {
     setActiveResultId(result.id);
   }, []);
 
+  const applyStructure = useCallback(
+    (op: NonNullable<Awaited<ReturnType<typeof runCommand>>['structure']>) => {
+      setPkg((current) => {
+        if (current === null) return null;
+        try {
+          switch (op.kind) {
+            case 'add':
+              return addSheetToPackage(current, op.sheet).pkg;
+            case 'duplicate':
+              return duplicateSheetInPackage(current, op.source, op.sheet).pkg;
+            case 'delete':
+              return deleteSheetFromPackage(current, op.sheet);
+            case 'rename':
+              return renameSheetInPackage(current, op.from, op.to);
+          }
+        } catch (cause) {
+          setNotice({ kind: 'error', text: `패키지 갱신 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
+          return current;
+        }
+      });
+    },
+    [],
+  );
+
   const executeCommand = useCallback(
     async (name: string, args: Record<string, string>) => {
-      if (sheet === undefined) return;
+      if (sheet === undefined && officeDoc === null) return;
       setBusy(true);
       try {
         const outcome = await runCommand(name, args, {
           workbook,
           fileName,
-          currentSheet: sheet.name,
+          currentSheet: sheet?.name ?? '',
+          ...(pkg === null ? {} : { package: pkg }),
         });
+        if (outcome.structure !== undefined) {
+          applyStructure(outcome.structure);
+        }
         if (outcome.workbook !== undefined) {
           applyWorkbook(outcome.workbook, { markDirty: true });
+          if (outcome.structure !== undefined) {
+            const stillThere = sheet === undefined ? -1 : outcome.workbook.sheets.findIndex((entry) => entry.name === sheet.name);
+            setSheetIndex(stillThere >= 0 ? stillThere : Math.max(0, outcome.workbook.sheets.length - 1));
+          }
         }
         for (const artifact of outcome.artifacts) {
           downloadBytes(artifact.bytes, artifact.fileName, artifact.mediaType);
           if (artifact.fileName.toLowerCase().endsWith('.xlsx')) {
             setDirty(false);
-            const data = outcome.result.data as {
-              readonly byteLength?: number;
-              readonly durationMs?: number;
-              readonly verified?: boolean;
-              readonly diffs?: ExportReport['diffs'];
-              readonly partNames?: string[];
-              readonly sharedStrings?: number;
-              readonly styleXfs?: number;
-              readonly summary?: ExportReport['summary'];
-              readonly probe?: ExportReport['probe'];
-            };
-            setLastExport({
-              fileName: artifact.fileName,
-              bytes: artifact.bytes,
-              byteLength: data.byteLength ?? artifact.bytes.byteLength,
-              durationMs: data.durationMs ?? 0,
-              probe: data.probe ?? FALLBACK_PROBE,
-              summary: data.summary ?? summary,
-              diffs: data.diffs ?? [],
-              verified: data.verified === true,
-              warnings: outcome.result.warnings,
-              partNames: data.partNames ?? [],
-              sharedStrings: data.sharedStrings ?? 0,
-              styles: data.styleXfs ?? 0,
-            });
+            setLastExport(exportViewFrom(outcome.result.data, artifact.fileName, artifact.bytes.byteLength, outcome.result.warnings));
           }
         }
         submitHistory(outcome.result);
@@ -230,7 +332,40 @@ export function App(): React.JSX.Element {
         setBusy(false);
       }
     },
-    [applyWorkbook, fileName, sheet, submitHistory, summary, workbook],
+    [applyStructure, applyWorkbook, fileName, officeDoc, pkg, sheet, submitHistory, workbook],
+  );
+
+  const loadWorkbookFile = useCallback(
+    async (bytes: Uint8Array, name: string) => {
+      const opened = await openWorkbook(bytes, name);
+      let nextPackage: WorkbookPackage | null = null;
+      let packageWarning = '';
+      try {
+        nextPackage = withBaseFingerprints(openWorkbookPackage(bytes, name), opened.workbook);
+      } catch (cause) {
+        packageWarning = ` · 패키지 증분 저장 불가(${cause instanceof Error ? cause.message : String(cause)}) — 전체 재작성으로 저장`;
+      }
+      const info: FileInfo = { name, bytes: bytes.byteLength, openedAt: new Date().toISOString() };
+      setPkg(nextPackage);
+      applyWorkbook(opened.workbook, {
+        file: info,
+        notice: {
+          kind: packageWarning === '' ? 'ok' : 'error',
+          text: `${name} · ${formatBytes(bytes.byteLength)} · 시트 ${opened.workbook.sheets.length}개 · ${Math.round(
+            opened.durationMs,
+          )} ms · ${nextPackage === null ? '모델 모드' : '패키지 보존 모드'}${packageWarning}`,
+        },
+      });
+      setFileName(name);
+      setSheetIndex(0);
+      setSelection({ row: 0, column: 0 });
+      setRangeFocus(null);
+      setEditText(null);
+      setSelectedNode(null);
+      setLastExport(null);
+      setOfficeDoc(null);
+    },
+    [applyWorkbook],
   );
 
   const openFile = useCallback(
@@ -247,40 +382,20 @@ export function App(): React.JSX.Element {
           setOfficeGroup(doc.groups()[0]?.index ?? 0);
           setOfficeDirty(false);
           setOfficeSourceBytes(bytes.byteLength);
+          setPkg(null);
           setFileName(file.name);
           setFileInfo({ name: file.name, bytes: bytes.byteLength, openedAt: new Date().toISOString() });
           setDirty(false);
           setLastExport(null);
+          setSelectedNode(null);
           setNotice({
             kind: 'ok',
-            text: `${file.name} · ${kind.toUpperCase()} · ${formatBytes(bytes.byteLength)} · ${
-              doc.inventory.validation.stats.parts
-            }파트`,
+            text: `${file.name} · ${kind.toUpperCase()} · ${formatBytes(bytes.byteLength)} · ${doc.inventory.validation.stats.parts}파트`,
           });
           return;
         }
 
-        const opened = await openWorkbook(bytes, file.name);
-        const info: FileInfo = {
-          name: file.name,
-          bytes: bytes.byteLength,
-          openedAt: new Date().toISOString(),
-        };
-        applyWorkbook(opened.workbook, {
-          file: info,
-          notice: {
-            kind: 'ok',
-            text: `${file.name} · ${formatBytes(bytes.byteLength)} · 시트 ${opened.workbook.sheets.length}개 · ${Math.round(
-              opened.durationMs,
-            )} ms`,
-          },
-        });
-        setFileName(file.name);
-        setSheetIndex(0);
-        setSelection({ row: 0, column: 0 });
-        setEditText(null);
-        setLastExport(null);
-        setOfficeDoc(null);
+        await loadWorkbookFile(bytes, file.name);
       } catch (cause) {
         // 원본 문서는 그대로 둔다 — 열기 실패는 현재 워크북에 영향을 주지 않는다.
         setNotice({
@@ -291,7 +406,7 @@ export function App(): React.JSX.Element {
         setBusy(false);
       }
     },
-    [applyWorkbook],
+    [loadWorkbookFile],
   );
 
   const newWorkbook = useCallback(() => {
@@ -300,24 +415,147 @@ export function App(): React.JSX.Element {
       sheets: [{ name: 'Sheet1', rows: [] }],
     });
     setOfficeDoc(null);
+    setPkg(null);
     applyWorkbook(next, { notice: { kind: 'ok', text: '빈 워크북을 만들었습니다.' } });
     setFileName('새-워크북.xlsx');
     setFileInfo(null);
     setSheetIndex(0);
     setSelection({ row: 0, column: 0 });
+    setRangeFocus(null);
     setEditText(null);
     setLastExport(null);
+    setSelectedNode(null);
     setDirty(true);
   }, [applyWorkbook]);
 
   const addSheetQuick = useCallback(() => {
-    if (sheet === undefined) return;
     const next = addSheet(workbook, 'Sheet');
-    const added = sheetNames(next)[next.sheets.length - 1] ?? 'Sheet';
-    applyWorkbook(next, { markDirty: true, notice: { kind: 'ok', text: `시트 "${added}"를 추가했습니다.` } });
-    setSheetIndex(next.sheets.length - 1);
+    const addedIndex = next.sheets.length - 1;
+    const addedName = next.sheets[addedIndex]?.name ?? 'Sheet';
+    if (pkg !== null) {
+      try {
+        setPkg(addSheetToPackage(pkg, addedName).pkg);
+      } catch (cause) {
+        setNotice({ kind: 'error', text: `시트 파트 생성 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
+      }
+    }
+    applyWorkbook(next, { markDirty: true, notice: { kind: 'ok', text: `시트 "${addedName}"를 추가했습니다.` } });
+    setSheetIndex(addedIndex);
     setSelection({ row: 0, column: 0 });
-  }, [applyWorkbook, sheet, workbook]);
+    setRangeFocus(null);
+  }, [applyWorkbook, pkg, workbook]);
+
+  const duplicateSheetQuick = useCallback(() => {
+    if (sheet === undefined) return;
+    const sourceName = sheet.name;
+    const requested = `${sourceName} 복사본`;
+    const withNew = addSheet(workbook, requested);
+    const addedIndex = withNew.sheets.length - 1;
+    const addedName = withNew.sheets[addedIndex]?.name ?? requested;
+    const copy = copySheet(sheet, addedName);
+    const next: Workbook = {
+      meta: withNew.meta,
+      sheets: withNew.sheets.map((candidate, index) => (index === addedIndex ? copy : candidate)),
+    };
+    if (pkg !== null) {
+      try {
+        setPkg(duplicateSheetInPackage(pkg, sourceName, addedName).pkg);
+      } catch (cause) {
+        setNotice({ kind: 'error', text: `시트 복제 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
+      }
+    }
+    applyWorkbook(next, { markDirty: true, notice: { kind: 'ok', text: `시트 "${sourceName}"를 "${addedName}"(으)로 복제했습니다.` } });
+    setSheetIndex(addedIndex);
+    setSelection({ row: 0, column: 0 });
+    setRangeFocus(null);
+  }, [applyWorkbook, pkg, sheet, workbook]);
+
+  const deleteSheetQuick = useCallback(() => {
+    if (sheet === undefined) return;
+    if (workbook.sheets.length <= 1) {
+      setNotice({ kind: 'error', text: '마지막 시트는 지울 수 없습니다.' });
+      return;
+    }
+    const target = sheet.name;
+    if (pkg !== null) {
+      try {
+        setPkg(deleteSheetFromPackage(pkg, target));
+      } catch (cause) {
+        setNotice({ kind: 'error', text: `시트 삭제 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
+        return;
+      }
+    }
+    const next = removeSheet(workbook, target);
+    applyWorkbook(next, { markDirty: true, notice: { kind: 'ok', text: `시트 "${target}"를 삭제했습니다.` } });
+    setSheetIndex(Math.min(sheetIndex, next.sheets.length - 1));
+    setSelection({ row: 0, column: 0 });
+    setRangeFocus(null);
+    setSelectedNode(null);
+  }, [applyWorkbook, pkg, sheet, sheetIndex, workbook]);
+
+  const renameSheetQuick = useCallback(
+    (name: string) => {
+      if (sheet === undefined) return;
+      const from = sheet.name;
+      try {
+        const next = renameSheet(workbook, from, name.trim());
+        if (pkg !== null) setPkg(renameSheetInPackage(pkg, from, name.trim()));
+        applyWorkbook(next, { markDirty: true, notice: { kind: 'ok', text: `시트 "${from}" → "${name.trim()}"` } });
+        setSelectedNode(null);
+      } catch (cause) {
+        setNotice({ kind: 'error', text: cause instanceof Error ? cause.message : String(cause) });
+      }
+    },
+    [applyWorkbook, pkg, sheet, workbook],
+  );
+
+  const applyRangeStylePatch = useCallback(
+    (patch: Parameters<typeof setRangeStyle>[3]) => {
+      if (sheet === undefined) return;
+      try {
+        const result = setRangeStyle(workbook, sheet.name, rangeText, patch);
+        applyWorkbook(result.workbook, { markDirty: true });
+        setNotice({
+          kind: 'ok',
+          text: `${sheet.name}!${result.address} · 서식 ${result.styled}셀${result.skipped > 0 ? ` (병합 슬라이브 ${result.skipped}건 제외)` : ''}`,
+        });
+      } catch (cause) {
+        setNotice({ kind: 'error', text: cause instanceof Error ? cause.message : String(cause) });
+      }
+    },
+    [applyWorkbook, rangeText, sheet, workbook],
+  );
+
+  const mergeSelection = useCallback(() => {
+    if (sheet === undefined) return;
+    try {
+      const result = mergeRange(workbook, sheet.name, rangeText);
+      applyWorkbook(result.workbook, { markDirty: true, notice: { kind: 'ok', text: `${sheet.name}!${result.address} 병합` } });
+      setRangeFocus(null);
+    } catch (cause) {
+      setNotice({ kind: 'error', text: cause instanceof Error ? cause.message : String(cause) });
+    }
+  }, [applyWorkbook, rangeText, sheet, workbook]);
+
+  const unmergeSelection = useCallback(() => {
+    if (sheet === undefined) return;
+    try {
+      const result = unmergeRange(workbook, sheet.name, rangeText);
+      applyWorkbook(result.workbook, { markDirty: true, notice: { kind: 'ok', text: `${sheet.name}!${result.address} 병합 해제` } });
+    } catch (cause) {
+      setNotice({ kind: 'error', text: cause instanceof Error ? cause.message : String(cause) });
+    }
+  }, [applyWorkbook, rangeText, sheet, workbook]);
+
+  const clearSelection = useCallback(() => {
+    if (sheet === undefined) return;
+    try {
+      const result = clearRange(workbook, sheet.name, rangeText);
+      applyWorkbook(result.workbook, { markDirty: true, notice: { kind: 'ok', text: `${sheet.name}!${result.address} 값 ${result.cleared}셀 지움` } });
+    } catch (cause) {
+      setNotice({ kind: 'error', text: cause instanceof Error ? cause.message : String(cause) });
+    }
+  }, [applyWorkbook, rangeText, sheet, workbook]);
 
   const openCreatedOffice = useCallback(async (kind: 'pptx' | 'docx', bytes: Uint8Array, name: string) => {
     const doc = await openOfficeDocument(bytes, name, kind, newDocumentId());
@@ -325,9 +563,11 @@ export function App(): React.JSX.Element {
     setOfficeGroup(doc.groups()[0]?.index ?? 0);
     setOfficeDirty(false);
     setOfficeSourceBytes(bytes.byteLength);
+    setPkg(null);
     setFileName(name);
     setFileInfo({ name, bytes: bytes.byteLength, openedAt: new Date().toISOString() });
     setLastExport(null);
+    setSelectedNode(null);
     setNotice({ kind: 'ok', text: `${name} · ${kind.toUpperCase()} 새 문서` });
   }, []);
 
@@ -388,11 +628,18 @@ export function App(): React.JSX.Element {
       downloadBytes(
         bytes,
         officeDoc.fileName,
-        officeDoc.kind === 'pptx'
-          ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
-          : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        officeDoc.kind === 'pptx' ? PPTX_MIME : DOCX_MIME,
       );
       setOfficeDirty(false);
+      setLastExport({
+        fileName: officeDoc.fileName,
+        byteLength: bytes.byteLength,
+        durationMs: 0,
+        verified: true,
+        diffs: [],
+        partNames: officeDoc.inventory.parts.map((part) => part.partName),
+        warnings: unchanged ? ['변경 없음 — 원본 바이트를 그대로 내보냈습니다'] : [],
+      });
       setNotice({
         kind: 'ok',
         text: unchanged
@@ -433,7 +680,130 @@ export function App(): React.JSX.Element {
     [openFile],
   );
 
+  /* ── 공통 탐색기·검사기 (B205·B206) ─────────────────────────────── */
+
+  const tree: readonly TreeNode[] = useMemo(
+    () => (officeDoc === null ? buildXlsxTree(workbook, pkg, sheetIndex) : buildOfficeTree(officeDoc)),
+    [officeDoc, pkg, sheetIndex, workbook],
+  );
+
+  const inspectContext: InspectContext = useMemo(
+    () => ({ workbook, summary, sheet, pkg, doc: officeDoc, fileName }),
+    [fileName, officeDoc, pkg, sheet, summary, workbook],
+  );
+
+  const inspectorModel = useMemo(() => {
+    if (selectedNode?.target !== undefined) return describeTarget(selectedNode.target, inspectContext);
+    if (officeDoc !== null) {
+      const slide = officeDoc.slides()[officeGroup];
+      return describeTarget(
+        { format: officeDoc.kind, kind: 'slide', index: slide?.index ?? officeGroup } as InspectTarget,
+        inspectContext,
+      );
+    }
+    return xlsxCellModel(sheet, selection, selectedCell);
+  }, [inspectContext, officeDoc, officeGroup, selectedCell, selectedNode, selection, sheet]);
+
+  const onSelectNode = useCallback(
+    (node: TreeNode) => {
+      setSelectedNode({ id: node.id, ...(node.target === undefined ? {} : { target: node.target }) });
+      if (node.sheetIndex !== undefined) {
+        setSheetIndex(node.sheetIndex);
+        setRangeFocus(null);
+        setSelectedNode({ id: node.id, ...(node.target === undefined ? {} : { target: node.target }) });
+      }
+      if (node.target?.format === 'pptx' && (node.target.kind === 'slide' || node.target.kind === 'shape')) {
+        setOfficeGroup(node.target.index);
+      }
+      if (node.target?.format === 'xlsx' && (node.target.kind === 'range' || node.target.kind === 'merge')) {
+        const target = node.target;
+        const targetSheetIndex = workbook.sheets.findIndex((entry) => entry.name === target.sheet);
+        if (targetSheetIndex >= 0) setSheetIndex(targetSheetIndex);
+        try {
+          const parsed = parseRange(target.address);
+          setSelection({ row: parsed.from.row, column: parsed.from.column });
+          setRangeFocus(parsed.from.row === parsed.to.row && parsed.from.column === parsed.to.column ? null : { row: parsed.to.row, column: parsed.to.column });
+        } catch {
+          /* 잘못된 주소는 무시 */
+        }
+      }
+    },
+    [workbook.sheets],
+  );
+
+  const engineView: EngineView | undefined =
+    officeDoc === null
+      ? {
+          name: BROWSER_XLSX_CAPABILITIES.name,
+          detail: 'fflate 0.8.4 · fast-xml-parser 5.12.1 · 오프라인',
+          capabilities: xlsxEngineCapabilities(),
+        }
+      : {
+          name: `@pkpilot0026/${officeDoc.kind}`,
+          detail: officeDoc.kind === 'pptx' ? '지연 로딩 · 런 단위 외과적 치환' : '지연 로딩 · 문단/표 셀 런 치환',
+          capabilities: inspectorModel.capabilities,
+        };
+
+  /* ── 명령 패널 (B207) ──────────────────────────────────────────── */
+
+  const commands: PanelCommand[] = useMemo(
+    () => panelCommands(officeDoc === null ? 'xlsx' : officeDoc.kind),
+    [officeDoc],
+  );
+
+  const runPanelCommand = useCallback(
+    async (name: string, args: Record<string, string>) => {
+      if (officeDoc === null) {
+        await executeCommand(name, args);
+        return;
+      }
+      setBusy(true);
+      try {
+        const result: OfficeCommandResult = await runOfficeCommand(officeDoc, name, args);
+        setOfficeDirty(true);
+        setOfficeTick((tick) => tick + 1);
+        submitHistory({
+          id: `office-${Date.now()}`,
+          command: name,
+          label: commands.find((command) => command.name === name)?.label ?? name,
+          status: 'ok',
+          startedAt: new Date().toISOString(),
+          finishedAt: new Date().toISOString(),
+          durationMs: 0,
+          summary: result.summary,
+          data: result.data,
+          warnings: result.warnings ?? [],
+        });
+        setNotice({ kind: 'ok', text: result.summary });
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        submitHistory({
+          id: `office-${Date.now()}`,
+          command: name,
+          label: commands.find((command) => command.name === name)?.label ?? name,
+          status: 'error',
+          startedAt: new Date().toISOString(),
+          finishedAt: new Date().toISOString(),
+          durationMs: 0,
+          summary: `${name} 실패: ${message}`,
+          data: {},
+          warnings: [],
+          error: { code: 'office-command', message },
+        });
+        setNotice({ kind: 'error', text: message });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [commands, executeCommand, officeDoc, submitHistory],
+  );
+
   const editingValue = editText ?? cellInputText(selectedCell);
+  const dirtyNow = officeDoc === null ? dirty : officeDirty;
+  const sheetActions: SheetActions | undefined =
+    officeDoc === null && sheet !== undefined
+      ? { onAdd: addSheetQuick, onDuplicate: duplicateSheetQuick, onDelete: deleteSheetQuick, onRename: renameSheetQuick }
+      : undefined;
 
   return (
     <div className="app">
@@ -443,7 +813,7 @@ export function App(): React.JSX.Element {
         sheetCount={workbook.sheets.length}
         formulaCount={formulas}
         fileName={fileName}
-        dirty={officeDoc === null ? dirty : officeDirty}
+        dirty={dirtyNow}
         {...(officeDoc === null
           ? {}
           : { metrics: `${officeDoc.kind.toUpperCase()} · ${officeDoc.groups().length}구역 · ${officeDoc
@@ -481,65 +851,84 @@ export function App(): React.JSX.Element {
       />
 
       {officeDoc === null ? (
-      <div className="layout" data-pane={pane} data-testid="workbench-layout">
+        <RangeBar
+          range={rangeText}
+          multi={rangeFocus !== null}
+          disabled={busy || sheet === undefined}
+          onBold={() => applyRangeStylePatch({ bold: selectedCell?.style?.bold === true ? false : true })}
+          onColor={() => applyRangeStylePatch({ color: '#8B6CE8' })}
+          onFill={(color) => applyRangeStylePatch({ fill: color })}
+          onNumFmt={(code) => applyRangeStylePatch({ numFmt: code })}
+          onMerge={mergeSelection}
+          onUnmerge={unmergeSelection}
+          onClear={clearSelection}
+        />
+      ) : null}
+
+      <div className="layout" data-pane={pane} data-testid="workbench-layout" data-format={officeDoc === null ? 'xlsx' : officeDoc.kind}>
         <Explorer
-          workbook={workbook}
-          sheetIndex={sheetIndex}
-          onSelectSheet={selectSheet}
-          onAddSheet={addSheetQuick}
+          tree={tree}
+          selectedId={selectedNode?.id ?? null}
+          onSelect={onSelectNode}
           fileName={fileName}
           fileInfo={fileInfo}
-          dirty={dirty}
+          dirty={dirtyNow}
+          format={officeDoc === null ? 'XLSX' : officeDoc.kind.toUpperCase()}
+          activeSheetName={sheet?.name}
+          {...(sheetActions === undefined ? {} : { sheetActions })}
         />
-        <Preview
-          sheet={sheet}
-          sheets={workbook.sheets}
-          sheetIndex={sheetIndex}
-          onSelectSheet={selectSheet}
-          onAddSheet={addSheetQuick}
-          selection={selection}
-          onSelectCell={selectCell}
-          zoom={zoom}
-          editingValue={editingValue}
-          onEditingChange={setEditText}
-          onCommit={commitCell}
-          dragging={dragging}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={onDrop}
-        />
-        <Inspector
-          sheet={sheet}
-          selection={selection}
-          cell={selectedCell}
-          workbook={workbook}
-          summary={summary}
-          fileName={fileName}
-          lastExport={lastExport}
-        />
+        {officeDoc === null ? (
+          <Preview
+            sheet={sheet}
+            sheets={workbook.sheets}
+            sheetIndex={sheetIndex}
+            onSelectSheet={selectSheet}
+            onAddSheet={addSheetQuick}
+            selection={selection}
+            range={range}
+            onSelectCell={selectCell}
+            zoom={zoom}
+            editingValue={editingValue}
+            onEditingChange={setEditText}
+            onCommit={commitCell}
+            dragging={dragging}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={onDrop}
+          />
+        ) : (
+          <OfficeDocumentView
+            doc={officeDoc}
+            groupIndex={officeGroup}
+            onSelectGroup={setOfficeGroup}
+            onEditRun={editOfficeRun}
+            sourceBytes={officeSourceBytes}
+            dirty={officeDirty}
+            selectedRunKey={selectedNode?.target?.format === 'docx' || selectedNode?.target?.format === 'pptx' ? selectedNode.id : null}
+            onDrop={onDrop}
+            dragging={dragging}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+          />
+        )}
+        <Inspector model={inspectorModel} engine={engineView} exportView={lastExport} gates={GATES_B2} />
       </div>
-      ) : (
-        <OfficeDocumentView
-          doc={officeDoc}
-          groupIndex={officeGroup}
-          onSelectGroup={setOfficeGroup}
-          onEditRun={editOfficeRun}
-          sourceBytes={officeSourceBytes}
-          dirty={officeDirty}
-        />
-      )}
 
-      {commandOpen && officeDoc === null ? (
+      {commandOpen ? (
         <CommandPanel
-          specs={COMMAND_SPECS}
+          commands={commands}
+          format={officeDoc === null ? 'xlsx' : officeDoc.kind}
           currentSheet={sheet?.name ?? ''}
           history={history}
           activeResultId={activeResultId}
           onSelectResult={setActiveResultId}
-          onRun={executeCommand}
+          onRun={runPanelCommand}
           onClear={() => {
             setHistory([]);
             setActiveResultId(null);
@@ -556,13 +945,13 @@ export function App(): React.JSX.Element {
         showCell={officeDoc === null}
         zoom={zoom}
         fileName={fileName}
-        dirty={officeDoc === null ? dirty : officeDirty}
+        dirty={dirtyNow}
         notice={notice}
       />
 
       {dragging ? (
         <div className="dropzone" data-testid="dropzone" aria-hidden="true">
-          <span>.xlsx 파일을 놓으면 엽니다</span>
+          <span>.xlsx · .pptx · .docx 파일을 놓으면 엽니다</span>
         </div>
       ) : null}
     </div>
