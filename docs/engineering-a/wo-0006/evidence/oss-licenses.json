@@ -7,10 +7,13 @@
   "devOnlyPackages": 5,
   "staticBundle": {
     "present": true,
-    "assetFiles": 13,
-    "sourceMaps": 13,
+    "assetFiles": 17,
+    "sourceMaps": 17,
     "packages": [
       "@nodable/entities",
+      "@tauri-apps/api",
+      "@tauri-apps/plugin-dialog",
+      "@tauri-apps/plugin-fs",
       "anynum",
       "docx",
       "fast-xml-parser",

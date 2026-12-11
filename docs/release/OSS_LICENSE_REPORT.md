@@ -47,7 +47,7 @@ Node 전용 경로에 라이선스를 확인할 수 없는 패키지 **1건**이
 | --- | --- | --- | --- | --- |
 | `buffers` | 0.1.1 | `node_modules/buffers` | lock·registry·패키지에 license 필드가 없고 업스트림 저장소도 사라졌다(404) | `unzipper`를 쓰지 않도록 B가 ExcelJS 드라이버 경로를 정리하거나, 라이선스가 확인된 포크로 교체 |
 
-이 패키지는 `exceljs → unzipper → binary → buffers` 경로로만 들어온다. 정적 Workbench 번들의 소스맵 13개가 가리키는 OSS는 `@nodable/entities` · `anynum` · `docx` · `fast-xml-parser` · `fflate` · `is-unsafe` · `jszip` · `path-expression-matcher` · `pptxgenjs` · `react` · `react-dom` · `scheduler` · `strnum` · `xml-naming`뿐이며, `exceljs`·`unzipper`는 없다.
+이 패키지는 `exceljs → unzipper → binary → buffers` 경로로만 들어온다. 정적 Workbench 번들의 소스맵 17개가 가리키는 OSS는 `@nodable/entities` · `@tauri-apps/api` · `@tauri-apps/plugin-dialog` · `@tauri-apps/plugin-fs` · `anynum` · `docx` · `fast-xml-parser` · `fflate` · `is-unsafe` · `jszip` · `path-expression-matcher` · `pptxgenjs` · `react` · `react-dom` · `scheduler` · `strnum` · `xml-naming`뿐이며, `exceljs`·`unzipper`는 없다.
 
 ## 4. 직접 의존성 (워크스페이스별 런타임)
 
