@@ -52,8 +52,11 @@ export const FORMAT_DESCRIPTORS: Readonly<Record<DocumentFormat, FormatDescripto
  * Headless 실행 보고(`HeadlessInvocationResult`·`HeadlessPlanResult`), 패리티 관측
  * (`ParityObservation`), 함수 스키마 manifest(`FormatFunctionManifest`).
  * 기존 함수 시그니처·입력 스키마는 변하지 않았다.
+ * 1.0.0(WO-0006A): **동결**이다 — R1.0 RC에서 계약을 동결했다(`freeze.ts`).
+ * 0.5.0 대비 시그니처·스키마 변화는 0건이고, `freeze.ts`(동결 기록)만 추가됐다.
+ * 이 값 이후의 변경은 결함 교정 및 PO 승인 범위로 제한한다.
  */
-export const CONTRACT_VERSION = '0.5.0' as const;
+export const CONTRACT_VERSION = '1.0.0' as const;
 
 /** 문자열이 R1.0 지원 포맷인지 좁힌다. */
 export function isDocumentFormat(value: string): value is DocumentFormat {

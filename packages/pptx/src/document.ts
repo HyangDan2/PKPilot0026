@@ -1934,6 +1934,15 @@ export class PptxDocument implements DocumentSession {
   private batchKeys(entry: KernelBatchEntry, scope: 'object' | 'part'): string[] {
     const request = (entry.request ?? {}) as Record<string, unknown>;
     const slideIndex = typeof request['slideIndex'] === 'number' ? request['slideIndex'] : undefined;
+    // WO-0006A A610 — 생성 연산은 **기존** 파트를 대상으로 하지 않는다.
+    // `slide.add`/`duplicate`는 새 슬라이드 파트를 만들고 `presentation.xml`의 `sldIdLst`에
+    // 덧붙이기만 한다(추가끼리는 순서가 바뀌어도 결과가 같다). 그래서 'part' 범위에서도
+    // 충돌 키를 갖지 않는다 — 예전에는 같은 `presentation.xml`를 건드린다는 이유로 정상적인
+    // 슬라이드 2장 추가가 BATCH_CONFLICT로 막혔다(B의 WO-0003B 보고).
+    // 삭제·이동은 기존 인덱스 주소를 무효화하므로 그대로 파트 키를 갖는다.
+    if (scope === 'part' && (entry.functionId === 'pptx.slide.add' || entry.functionId === 'pptx.slide.duplicate')) {
+      return [];
+    }
     let part: string | null = null;
     if (entry.functionId.startsWith('pptx.slide.')) part = PPTX_PRESENTATION_PART;
     else if (entry.functionId.startsWith('pptx.chart.')) {
@@ -1950,9 +1959,6 @@ export class PptxDocument implements DocumentSession {
     const keys: string[] = [];
     if (scope === 'part') {
       if (part) keys.push(`part:${part}`);
-      if (entry.functionId === 'pptx.slide.add' || entry.functionId === 'pptx.slide.duplicate') {
-        keys.push(`part:${PPTX_PRESENTATION_PART}`);
-      }
       if (entry.functionId === 'pptx.template.fill' || entry.functionId === 'pptx.template.inspect') {
         for (const slide of this.slides()) keys.push(`part:${slide.partName}`);
       }

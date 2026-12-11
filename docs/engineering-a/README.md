@@ -10,13 +10,14 @@
 | WO-0003A — Advanced Object Control & Transaction | [`wo-0003/ENGINEERING_REPORT.md`](./wo-0003/ENGINEERING_REPORT.md) · [`QA_REPORT.md`](./wo-0003/QA_REPORT.md) · [`HANDOFF_TO_B.md`](./wo-0003/HANDOFF_TO_B.md) | **Gate A3 PASS** (계약 v0.4.0) |
 | WO-0004A — Document Fidelity & Reliability | [`wo-0004/ENGINEERING_REPORT.md`](./wo-0004/ENGINEERING_REPORT.md) · [`QA_REPORT.md`](./wo-0004/QA_REPORT.md) · [`HANDOFF_TO_B.md`](./wo-0004/HANDOFF_TO_B.md) | **Gate A4 PASS** (계약 v0.4.0 + `signatureParts`) |
 | WO-0005A — Runtime Parity & Headless Execution | [`wo-0005/ENGINEERING_REPORT.md`](./wo-0005/ENGINEERING_REPORT.md) · [`QA_REPORT.md`](./wo-0005/QA_REPORT.md) · [`HANDOFF_TO_B.md`](./wo-0005/HANDOFF_TO_B.md) | **Gate A5 PASS** (계약 v0.5.0, 패리티 16/16) |
-| WO-0006A — Engine Closure & Release Handoff | — | 다음 |
+| WO-0006A — Engine Closure & Release Handoff | [`wo-0006/ENGINEERING_REPORT.md`](./wo-0006/ENGINEERING_REPORT.md) · [`QA_REPORT.md`](./wo-0006/QA_REPORT.md) · [`HANDOFF_TO_B.md`](./wo-0006/HANDOFF_TO_B.md) | **Gate A6: 13 PASS · 2 PENDING_B(G04·G10)** (계약 v1.0.0 동결, 77함수) |
 
 ## 현재 상태
 
-- 공용 계약: `@pkpilot0026/contracts` **v0.5.0** — 12개 영역 + `PartStore`·`XlsxEngineSurface`·`OfficeEngine`,
-  Stable Object Reference 수명주기, `CommandResult`, Transaction/History/Batch, `RuntimeAdapter`·
-  Headless 보고·패리티 관측·함수 manifest 타입(전부 추가).
+- 공용 계약: `@pkpilot0026/contracts` **v1.0.0 (rc-frozen, 2026-12-11)** — 12개 영역 + `PartStore`·
+  `XlsxEngineSurface`·`OfficeEngine`, Stable Object Reference 수명주기, `CommandResult`,
+  Transaction/History/Batch, `RuntimeAdapter`·Headless 보고·패리티 관측·함수 manifest 타입.
+  동결 기록은 `packages/contracts/src/freeze.ts`(영역 10·정본 소스·변경 정책).
 - 공용 커널: `@pkpilot0026/core`의 `DocumentKernel` — 스키마 선검증·낙관적 잠금·실패 롤백·변경 파트·
   콘텐츠 주소 리비전 + Undo/Redo 스택·트랜잭션 관리자·배치 실행·참조 장부. PPTX·DOCX가 같은 커널을 쓴다.
 - 엔진: `@pkpilot0026/{pptx,docx}` — 슬라이드·도형·표·노트·그림에 더해 레이아웃 placeholder, 차트 시리즈/제목,
@@ -31,16 +32,20 @@
   스키마 오라클: [`wo-0004/tools/validate-ooxml.ts`](./wo-0004/tools/validate-ooxml.ts)(전수 71파일),
   [`wo-0003/tools/validate-wo-0003.ts`](./wo-0003/tools/validate-wo-0003.ts),
   [`wo-0002/tools/validate-fixtures.ts`](./wo-0002/tools/validate-fixtures.ts).
-- 검증: `npm test` **455/455**, `npm run typecheck`, `npm run build`, E2E **32/32**, 패리티 **16/16**.
+- 릴리스 문서: [`../release/`](../release/) — `ENGINE_API`·`CAPABILITY_MATRIX`(77함수, 생성물)·
+  `OSS_LICENSE_REPORT`·`RELEASE_MANIFEST`·`ENGINE_CLOSURE_REPORT`.
+- 검증: `npm test` **498/498**, `npm run typecheck`, `npm run build`, E2E **48/48**, 패리티 **16/16**,
+  보존 35/35, OOXML 12+1, G04 13/14(`PENDING_B`).
   SDK 스키마 오라클 **70/70 valid + 부정 통제 1 invalid** (픽스처 35 + 편집 35 + 부정 1).
   보존 계측 **35/35**(No-op 바이트 100%, 비대상 파트 변경 0).
 - 보안: ZIP Bomb 전개 전 차단(ZIP 중앙 디렉터리 사전 검사), XML DOCTYPE/ENTITY·깊이·요소·크기 한도,
   암호화 OOXML 열기 거부, 매크로·전자서명·외부 관계 식별.
 
-## 아직 없는 것 (다음 워크오더)
+## 아직 없는 것 (R1.0 RC 밖 또는 B 소유)
 
-1. B Workbench의 새 함수 UI 배선(차트·레이아웃·템플릿·트랜잭션/배치) — `apps/workbench`(B 소유)
-2. 차트 임베디드 워크북 동기화 — 후속
-3. Tauri WebView 실행 패리티 — 절차·번들 인계 완료, 실행은 B/PO 환경(UNVERIFIED)
+1. **G04 XLSX `changedParts` 결함** — B 수정 대기(`wo-0006/HANDOFF_TO_B.md` §3.1)
+2. **G10 Desktop WebView 실행** — B/PO 환경 검증
+3. 차트 임베디드 워크북 동기화 — 후속
 4. MCP **서버** 구현 — R2.0(비승인 범위). 도구 기술자·호출 경로는 `adapters/mcp`에 완비
-5. XLSX 어댑터·manifest — B 소유, WO-0006A G04
+5. XLSX 함수 manifest·트랜잭션 — B 소유, R1.0 범위 밖
+6. PO 실기기 UAT — 정식 R1.0 릴리스 승인 절차
