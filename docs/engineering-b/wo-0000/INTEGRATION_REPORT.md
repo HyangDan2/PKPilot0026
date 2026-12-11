@@ -59,7 +59,8 @@ Pickle GitHub App에는 `workflows` 권한이 없다. `git push`는 다음처럼
 | 48790256580 | `beta` push (PR squash 머지) → 배포 | build 성공 / **deploy 실패** | `Branch "beta" is not allowed to deploy to github-pages due to environment protection rules.` |
 | **48790445669** | `workflow_dispatch` (환경 규칙 수정 후) | **SUCCESS** | `beta` 배포 완료 |
 | 48791547933 | `beta` push (PR #2 다크 테마 수정) | SUCCESS | 재배포 |
-| **48793085848** | `beta` push (PR #3 모바일 폭 수정) | **SUCCESS** | 최종 배포 |
+| **48793085848** | `beta` push (PR #3 모바일 폭 수정) | **SUCCESS** | 재배포 |
+| **48793646807** | `beta` push (PR #4 스크립트 정리) | **SUCCESS** | 최종 배포(스크린샷 기준) |
 
 ### 5.1 배포가 한 번 막힌 이유와 조치
 
@@ -92,6 +93,6 @@ GitHub Pages가 처음 만들어 주는 `github-pages` 환경은 **기본 브랜
 
 ## 8. 최종 상태
 
-- `main` = `e3992cc` (불변), `beta` = `f0d700b` (WO-0000B #1 `86f3c2d` + 수정 #2 `dd3f1a2` + #3 `f0d700b`)
+- `main` = `e3992cc` (불변), `beta` = `887d393` (WO-0000B #1 `86f3c2d` + 수정 #2 `dd3f1a2` + #3 `f0d700b` + 정리 #4 `887d393`)
 - Pages 소스: **GitHub Actions**, 배포 브랜치: `beta`(환경 규칙 추가), HTTPS 강제 켜짐
 - `feat/wo-0000-b`는 머지 후 삭제됨
