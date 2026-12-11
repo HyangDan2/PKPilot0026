@@ -53,14 +53,42 @@ Pickle GitHub App에는 `workflows` 권한이 없다. `git push`는 다음처럼
 
 | 실행 | 트리거 | 결과 | 비고 |
 | --- | --- | --- | --- |
-| #1 (48789654846) | PR #1 synchronize (ci.yml 추가) | FAILURE | `scaffold.test.ts` — 문서 4종 누락. 그 외 통과 |
-| #2 (48789764563) | PR #1 synchronize (deploy-pages.yml 추가) | FAILURE | 동일 원인 |
-| #3 | 문서 커밋 후 | 아래 "최종 상태" 참조 | |
+| 48789654846 | PR #1 synchronize (ci.yml 추가) | FAILURE | `scaffold.test.ts` — 문서 4종 누락 |
+| 48789764563 | PR #1 synchronize (deploy-pages.yml 추가) | FAILURE | 동일 원인 |
+| **48790031046** | PR #1 synchronize (문서 커밋) | **SUCCESS** | Node 20 · Node 24 · Playwright 스모크 3개 잡 전부 통과 |
+| 48790256580 | `beta` push (PR squash 머지) → 배포 | build 성공 / **deploy 실패** | `Branch "beta" is not allowed to deploy to github-pages due to environment protection rules.` |
+| **48790445669** | `workflow_dispatch` (환경 규칙 수정 후) | **SUCCESS** | `beta` 배포 완료 |
 
-노드 20/24 두 라인 모두 typecheck·24개 테스트·build까지 통과했고, 실패는 문서 파일 부재 하나였다.
-이 리포트를 포함한 커밋으로 그 조건도 채워졌다.
+### 5.1 배포가 한 번 막힌 이유와 조치
 
-## 6. 최종 상태
+GitHub Pages가 처음 만들어 주는 `github-pages` 환경은 **기본 브랜치(main)만 배포 허용**으로
+보호되어 있다. 우리 배포 브랜치는 `beta`라서 첫 배포가 거부됐다. 해결은 두 가지 중 하나였다.
 
-배포·CI 최종 결과와 라이브 스크린샷은 이 문서 하단의 "배포 검증" 절과
-[QA_REPORT.md](QA_REPORT.md) 4절에 실행 번호와 함께 기록한다.
+1. `main`으로 배포 — PO 승인 전 `main` 병합 금지 규칙에 어긋나 **불가**.
+2. `github-pages` 환경의 *Deployment branches and tags*에 `beta`를 추가 — 이쪽을 택했다.
+
+워크플로 파일은 건드리지 않았다(설정 한 줄 추가). `main`은 그대로 `e3992cc`다.
+
+## 6. 배포 검증 (2026-12-11 22:18 KST)
+
+| 항목 | 결과 |
+| --- | --- |
+| URL | **https://hyangdan2.github.io/PKPilot0026/** |
+| HTTP | **200** (`curl -L`) |
+| 문서 | `HD2Lab Office Standalone — Workbench`, 번들 `/PKPilot0026/assets/index-*.js` 로드 |
+| 화면 | React 렌더 확인 — 시트 탭 4개, 표 표시, 콘솔 오류 **0건** |
+| 스크린샷 | `downloads/pkpilot0026_wo0000b_workbench.png` (데스크톱 라이트) · `..._dark.png` · `..._mobile.png` |
+
+## 7. 후속 수정
+
+아래 두 가지는 배포 후 확인에서 잡아 `fix/workbench-dark-canvas` 브랜치로 보정했다
+(상세는 [QA_REPORT.md](QA_REPORT.md) 2절 D8·D9).
+
+- 다크 테마에서 문서 캔버스의 글자색이 어두운 배경색을 상속해 숫자가 보이지 않던 문제
+- 탭 바가 종이 캔버스의 토큰을 함께 쓰던 문제 → 문서 토큰 범위를 `.sheet__scroll`로 한정
+
+## 8. 최종 상태
+
+- `main` = `e3992cc` (불변), `beta` = WO-0000B squash 머지 + 후속 수정
+- Pages 소스: **GitHub Actions**, 배포 브랜치: `beta`(환경 규칙 추가), HTTPS 강제 켜짐
+- `feat/wo-0000-b`는 머지 후 삭제됨

@@ -54,6 +54,8 @@
 | D5 | 모바일에서 패널 탭 클릭 불가 | 430px에서 툴바가 넘쳐 탭이 화면 밖으로 밀림 | 모바일에서 비필수 툴바 항목 숨김(`desktop-only`) |
 | D6 | 모바일에서 미리보기 패널이 숨지 않음 | Preview 루트에 `panel` 클래스 누락 | `panel panel--preview` 부여 |
 | D7 | purity 테스트 오탐 | 정규식이 주석 속 `word/document.xml`을 DOM 사용으로 오인 | DOM 전역 접근 패턴으로 정밀화 |
+| D8 | 다크 테마에서 셀 숫자가 보이지 않음 | `body`의 어두운 `color` 계산값이 종이 캔버스로 상속됨(토큰만 덮어써서는 해결 안 됨) | `.sheet__scroll`에 `color: var(--text)`를 다시 지정 |
+| D9 | 다크 테마에서 시트 탭 바까지 종이 팔레트를 사용 | 문서 토큰 범위가 패널 전체에 걸렸음 | 토큰 범위를 `.sheet__scroll`로 축소, 캔버스는 테마별 배경 |
 
 ## 3. 확인하지 못한 것 (NOT TESTED / NOT RUN)
 
@@ -66,11 +68,17 @@
 | 스크린 리더·키보드 전체 탐색 | 부분 | 방향키 셀 이동·포커스 링만 확인 |
 | PPTX/DOCX 프리뷰 실연동 | **NOT TESTED** | 후보 비교만 수행 |
 
-## 4. CI 결과
+## 4. CI·배포 결과
 
-- 워크플로 추가 직후 PR #1에서 `CI`가 실행됐고, 문서 4종 누락으로 `scaffold.test.ts` 1건이 실패해
-  두 노드 라인 모두 FAILURE였다(그 외 typecheck·24개 테스트·build는 통과).
-- 문서 커밋 후 재실행 결과는 [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md) 5절에 기록한다.
+| 항목 | 결과 |
+| --- | --- |
+| CI 48790031046 (PR #1) | **SUCCESS** — `typecheck · test · build (Node 20)`, `(Node 24)`, `Playwright smoke` 전부 통과 |
+| 첫 배포 48790256580 | build SUCCESS / deploy FAILURE — `github-pages` 환경이 `main`만 허용 |
+| 재배포 48790445669 | **SUCCESS** — `beta` 규칙 추가 후 `workflow_dispatch` |
+| 라이브 | **https://hyangdan2.github.io/PKPilot0026/** HTTP 200, 콘솔 오류 0 |
+| 증거 | `downloads/pkpilot0026_wo0000b_workbench.png`(+`_dark`, `_mobile`) |
+
+CI 첫 실행 2건은 문서 4종이 없어 `scaffold.test.ts` 1건만 실패했다. 문서 커밋 후 25/25로 통과했다.
 
 ## 5. 판정
 

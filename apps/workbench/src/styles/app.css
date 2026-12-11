@@ -401,27 +401,6 @@ button {
 /* ── sheet view ────────────────────────────────────────────────────── */
 
 .sheet {
-  /* 문서 캔버스는 테마와 무관하게 파일의 색을 그대로 보여준다(종이 느낌). */
-  --surface: #ffffff;
-  --surface-2: #f4f1fc;
-  --surface-sunken: #f7f5fd;
-  --text: #1d192b;
-  --text-body: #544e68;
-  --muted: #68627a;
-  --text-secondary: #7c7690;
-  --border: #e8e4f2;
-  --border-soft: #efebf7;
-  --line-strong: #d4cce8;
-  --accent: #8b6ce8;
-  --accent-text: #6b4cd6;
-  --accent-soft: #f1ecfe;
-  --grid-line: #ece7f6;
-  --grid-line-strong: #d9d1ea;
-  --grid-head-bg: #f4f1fc;
-  --grid-head-text: #68627a;
-  --grid-select-soft: rgb(139 108 232 / 10%);
-  --grid-select-ring: #8b6ce8;
-
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -480,11 +459,40 @@ button {
   flex: none;
 }
 
+/* 문서 캔버스는 테마와 무관하게 파일의 색을 그대로 보여준다(종이 느낌).
+   토큰을 여기서 다시 정의해 표·머리글·선 색이 항상 문서 기준으로 계산된다. */
 .sheet__scroll {
+  --surface: #ffffff;
+  --surface-2: #f4f1fc;
+  --surface-sunken: #f7f5fd;
+  --text: #1d192b;
+  --text-body: #544e68;
+  --muted: #68627a;
+  --text-secondary: #7c7690;
+  --border: #e8e4f2;
+  --border-soft: #efebf7;
+  --line-strong: #d4cce8;
+  --accent: #8b6ce8;
+  --accent-text: #6b4cd6;
+  --accent-soft: #f1ecfe;
+  --grid-line: #ece7f6;
+  --grid-line-strong: #d9d1ea;
+  --grid-head-bg: #f4f1fc;
+  --grid-head-text: #68627a;
+  --grid-select-soft: rgb(139 108 232 / 10%);
+  --grid-select-ring: #8b6ce8;
+
   flex: 1;
   min-height: 0;
   overflow: auto;
   padding: 12px;
+  color: var(--text);
+  background: #f7f5fd;
+}
+
+:root[data-theme='dark'] .sheet__scroll {
+  background: #0a0f1e;
+  border-top: 1px solid var(--border);
 }
 
 .grid {
