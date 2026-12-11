@@ -47,7 +47,14 @@ export interface DocumentIdentity {
   source?: { kind: 'upload' | 'url' | 'generated' | 'clipboard'; ref?: string };
 }
 
-/** 객체 종류 — 로케이터 키 집합을 결정한다. */
+/**
+ * 객체 종류 — 로케이터 키 집합을 결정한다.
+ *
+ * WO-0002A에서 `section`·`headerFooter`·`notes`를 추가했다(전부 추가 전용).
+ *  - section      : `{ sectionIndex }` (docx)
+ *  - headerFooter : `{ partName, role, type }` (docx)
+ *  - notes        : `{ slideIndex }` (pptx notes 슬라이드 본문)
+ */
 export type ObjectKind =
   | 'run'
   | 'paragraph'
@@ -57,7 +64,10 @@ export type ObjectKind =
   | 'chart'
   | 'image'
   | 'sheet'
-  | 'table';
+  | 'table'
+  | 'section'
+  | 'headerFooter'
+  | 'notes';
 
 /**
  * 객체 로케이터. 키는 종류별로 계약이 정한다.
@@ -66,6 +76,9 @@ export type ObjectKind =
  *  - tableCell : `{ table, row, col, runIndex? }`
  *  - shape     : `{ slideIndex, shapeId }`
  *  - slide     : `{ slideIndex }`
+ *  - section   : `{ sectionIndex }` (docx, 1부터)
+ *  - headerFooter : `{ partName, role, type }` (docx)
+ *  - notes     : `{ slideIndex, paragraphIndex? }` (pptx)
  */
 export type ObjectLocator = Readonly<Record<string, string | number | boolean>>;
 

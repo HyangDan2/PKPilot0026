@@ -51,9 +51,18 @@ export function escapeXmlText(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+export function escapeXmlAttr(value: string): string {
+  return escapeXmlText(value).replace(/"/g, '&quot;');
+}
+
 /** 실제 요소 태그만 순회한다. 주석·CDATA·PI·DOCTYPE은 건너뛴다. */
 export function* iterTags(xml: string): Generator<XmlTag> {
-  let i = 0;
+  yield* iterTagsFrom(xml, 0);
+}
+
+/** `from` 문자 위치부터 태그를 순회한다(구조 편집이 요소 범위를 찾을 때 쓴다). */
+export function* iterTagsFrom(xml: string, from: number): Generator<XmlTag> {
+  let i = Math.max(0, from);
   const n = xml.length;
   while (i < n) {
     const lt = xml.indexOf('<', i);

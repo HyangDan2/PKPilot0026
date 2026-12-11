@@ -222,6 +222,21 @@ export class OoxmlPackage {
     for (const [source, rels] of readAllRelationships(this.parts)) this.relationships.set(source, rels);
   }
 
+  /** `[Content_Types].xml`을 다시 해석한다(스냅샷 복원 뒤 캐시 정합성). */
+  refreshContentTypes(): void {
+    const parsed = parseContentTypes(this.parts.get(CONTENT_TYPES_PART));
+    this.contentTypes.defaults.clear();
+    for (const [key, value] of parsed.defaults) this.contentTypes.defaults.set(key, value);
+    this.contentTypes.overrides.clear();
+    for (const [key, value] of parsed.overrides) this.contentTypes.overrides.set(key, value);
+  }
+
+  /** 파트 맵을 되돌린 뒤 모든 인덱스를 다시 읽는다(커널 롤백 훅). */
+  reindex(): void {
+    this.refreshContentTypes();
+    this.refreshRelationships();
+  }
+
   /** 관계 그래프에서 `kind` 마지막 조각이 일치하는 내부 타깃을 찾는다. */
   relatedTargets(sourcePart: string, kind: string): string[] {
     const out: string[] = [];

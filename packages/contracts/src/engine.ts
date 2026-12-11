@@ -40,11 +40,20 @@ export interface DocumentOpenOptions {
 export interface ObjectSummary {
   object: ObjectIdentity;
   text?: string;
+  /**
+   * Stable Object Reference(`pkref1:…`) — 같은 객체를 문자열 하나로 다시 지목한다.
+   * WO-0002A A207. 참조는 문서 내용에 대한 주소이므로 리비전과 함께 검증해야 한다.
+   */
+  ref?: string;
+  /** 포맷이 주는 추가 속성(표 크기, 그림 관계 id, 스타일 등). */
+  attributes?: Readonly<Record<string, string | number | boolean | null>>;
 }
 
 export interface DocumentValidation {
   ok: boolean;
   errors: string[];
+  /** 구조를 깨뜨리지 않는 경고(고아 Override 등). */
+  warnings?: string[];
   stats: {
     parts: number;
     xmlParts: number;
