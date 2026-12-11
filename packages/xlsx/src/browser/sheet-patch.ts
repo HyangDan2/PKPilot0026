@@ -255,6 +255,19 @@ function preservedCellAttributes(sheetDataXml: string): Map<string, string> {
   return out;
 }
 
+/** `A1` → 원본 `<c s="N">` 속성 문자열. */
+function preservedStyleAttributes(sheetDataXml: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const match of sheetDataXml.matchAll(/<c\b([^>]*?)\/?>/g)) {
+    const attributes = match[1] ?? '';
+    const r = /\br\s*=\s*"([A-Z]+[0-9]+)"/.exec(attributes);
+    const style = /\bs\s*=\s*"([^"]*)"/.exec(attributes);
+    if (r === null || style === null) continue;
+    out.set(r[1] as string, `s="${style[1] ?? ''}"`);
+  }
+  return out;
+}
+
 function dimensionOf(sheet: Sheet): string {
   const columnCount = sheet.rows.reduce((max, row) => Math.max(max, row.length), 0);
   const rowCount = sheet.rows.length;
@@ -480,6 +493,7 @@ export function patchWorksheetXml(
   original: string,
   sheet: Sheet,
   deps: WorksheetRenderDeps,
+  options: { readonly keepOriginalStyle?: ReadonlySet<string> } = {},
 ): SheetPatchResult | null {
   const split = splitWorksheet(original);
   if (split === null) return null;
@@ -493,9 +507,16 @@ export function patchWorksheetXml(
   const firstOf = (name: string): TopBlock | undefined => split.blocks.find((block) => block.localName === name);
 
   const sheetDataBlock = firstOf('sheetData');
+  const originalStyles = preservedStyleAttributes(sheetDataBlock?.xml ?? '');
+  const keptStyles = new Map<string, string>();
+  for (const address of options.keepOriginalStyle ?? []) {
+    const style = originalStyles.get(address);
+    if (style !== undefined) keptStyles.set(address, style);
+  }
   const preservedData: PreservedSheetData = {
     rowAttributes: preservedRowAttributes(sheetDataBlock?.xml ?? ''),
     cellAttributes: preservedCellAttributes(sheetDataBlock?.xml ?? ''),
+    ...(keptStyles.size === 0 ? {} : { cellStyleAttributes: keptStyles }),
   };
 
   const replacements = new Map<string, string>();

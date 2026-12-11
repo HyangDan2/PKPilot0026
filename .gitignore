@@ -31,3 +31,6 @@ Thumbs.db
 # logs
 *.log
 npm-debug.log*
+
+# local scratch
+tmp/

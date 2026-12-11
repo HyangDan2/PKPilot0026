@@ -1,0 +1,814 @@
+{
+  "generatedAt": "2026-12-11T18:04:43.925Z",
+  "environment": {
+    "node": "v24.11.0",
+    "platform": "linux",
+    "release": "6.12.118-guest-1.2",
+    "cpus": 4,
+    "cpuModel": "AMD EPYC 9R14 96-Core Processor",
+    "totalMemBytes": 4120367104,
+    "iterations": 5,
+    "warmup": 1
+  },
+  "methodology": {
+    "time": "performance.now() — 워크오프 1회 제외, 5회 측정의 중앙값·최소·최대",
+    "memory": "process.memoryUsage() heapUsed/RSS — 작업 직전/직후 차이(피크 아님, GC 미강제)",
+    "import": "openWorkbook / PptxDocument.open / DocxDocument.open (열기 + 패키지 인덱싱)",
+    "discovery": "inspectXlsxObjects + classifyPreservedParts / inspect() + 슬라이드·런 순회",
+    "command": "XLSX 셀 1개 편집 / PPTX·DOCX 텍스트 런 1개 편집",
+    "export": "exportWorkbookPackage(재개방 자기검증 포함) / Document.export()",
+    "reopen": "산출물 바이트를 다시 열어 모델·인벤토리 생성"
+  },
+  "fixtures": [
+    {
+      "format": "xlsx",
+      "fixture": "01-minimal",
+      "sizeClass": "small",
+      "bytes": 4983,
+      "rows": 3,
+      "import": {
+        "median": 3,
+        "min": 1.55,
+        "max": 4.85,
+        "samples": [
+          4.85,
+          1.55,
+          3.37,
+          3,
+          1.62
+        ]
+      },
+      "discovery": {
+        "median": 0.08,
+        "min": 0.04,
+        "max": 0.17,
+        "samples": [
+          0.17,
+          0.08,
+          0.08,
+          0.08,
+          0.04
+        ]
+      },
+      "command": {
+        "median": 0.04,
+        "min": 0.03,
+        "max": 0.05,
+        "samples": [
+          0.04,
+          0.03,
+          0.03,
+          0.04,
+          0.05
+        ]
+      },
+      "export": {
+        "median": 4.1,
+        "min": 3.15,
+        "max": 12.33,
+        "samples": [
+          12.33,
+          3.96,
+          7.23,
+          4.1,
+          3.15
+        ]
+      },
+      "reopen": {
+        "median": 1.84,
+        "min": 1.26,
+        "max": 2.32,
+        "samples": [
+          1.84,
+          1.39,
+          2.32,
+          1.26,
+          1.9
+        ]
+      },
+      "memory": {
+        "import": {
+          "heapUsedBytes": 829768,
+          "rssBytes": 0
+        },
+        "export": {
+          "heapUsedBytes": 1338104,
+          "rssBytes": 131072
+        }
+      },
+      "exportedBytes": 5060,
+      "discoveredObjects": 0
+    },
+    {
+      "format": "xlsx",
+      "fixture": "15-mixed-complex",
+      "sizeClass": "medium",
+      "bytes": 8934,
+      "rows": 7,
+      "import": {
+        "median": 2.24,
+        "min": 2.01,
+        "max": 2.97,
+        "samples": [
+          2.24,
+          2.97,
+          2.01,
+          2.09,
+          2.47
+        ]
+      },
+      "discovery": {
+        "median": 0.19,
+        "min": 0.17,
+        "max": 0.24,
+        "samples": [
+          0.23,
+          0.24,
+          0.19,
+          0.18,
+          0.17
+        ]
+      },
+      "command": {
+        "median": 0.02,
+        "min": 0.01,
+        "max": 0.02,
+        "samples": [
+          0.02,
+          0.02,
+          0.02,
+          0.02,
+          0.01
+        ]
+      },
+      "export": {
+        "median": 5.38,
+        "min": 4.51,
+        "max": 5.8,
+        "samples": [
+          5.38,
+          4.86,
+          5.8,
+          5.56,
+          4.51
+        ]
+      },
+      "reopen": {
+        "median": 2.16,
+        "min": 2.07,
+        "max": 2.33,
+        "samples": [
+          2.33,
+          2.16,
+          2.13,
+          2.16,
+          2.07
+        ]
+      },
+      "memory": {
+        "import": {
+          "heapUsedBytes": -6864440,
+          "rssBytes": 0
+        },
+        "export": {
+          "heapUsedBytes": 2287176,
+          "rssBytes": 786432
+        }
+      },
+      "exportedBytes": 9071,
+      "discoveredObjects": 5
+    },
+    {
+      "format": "xlsx",
+      "fixture": "14-large-2000",
+      "sizeClass": "large",
+      "bytes": 69883,
+      "rows": 2001,
+      "import": {
+        "median": 87.09,
+        "min": 84.99,
+        "max": 198.4,
+        "samples": [
+          198.4,
+          93.15,
+          87.09,
+          84.99,
+          86.4
+        ]
+      },
+      "discovery": {
+        "median": 0.77,
+        "min": 0.72,
+        "max": 2.05,
+        "samples": [
+          2.05,
+          0.72,
+          0.75,
+          0.77,
+          0.79
+        ]
+      },
+      "command": {
+        "median": 0.23,
+        "min": 0.12,
+        "max": 0.78,
+        "samples": [
+          0.78,
+          0.23,
+          0.25,
+          0.12,
+          0.13
+        ]
+      },
+      "export": {
+        "median": 161.83,
+        "min": 153.13,
+        "max": 214.82,
+        "samples": [
+          214.82,
+          185.88,
+          153.13,
+          158.76,
+          161.83
+        ]
+      },
+      "reopen": {
+        "median": 89.33,
+        "min": 86.94,
+        "max": 103.02,
+        "samples": [
+          89.3,
+          86.94,
+          89.33,
+          98.97,
+          103.02
+        ]
+      },
+      "memory": {
+        "import": {
+          "heapUsedBytes": -36689360,
+          "rssBytes": 458752
+        },
+        "export": {
+          "heapUsedBytes": 9162984,
+          "rssBytes": 13090816
+        }
+      },
+      "exportedBytes": 75858,
+      "discoveredObjects": 0
+    },
+    {
+      "format": "xlsx",
+      "fixture": "synthetic-5000",
+      "sizeClass": "xlarge",
+      "bytes": 186209,
+      "rows": 5001,
+      "import": {
+        "median": 200.65,
+        "min": 199.46,
+        "max": 213.68,
+        "samples": [
+          213.68,
+          207.3,
+          200.65,
+          199.46,
+          200.32
+        ]
+      },
+      "discovery": {
+        "median": 1.33,
+        "min": 1.26,
+        "max": 2.51,
+        "samples": [
+          2.51,
+          1.33,
+          1.26,
+          1.27,
+          1.4
+        ]
+      },
+      "command": {
+        "median": 0.41,
+        "min": 0.22,
+        "max": 0.57,
+        "samples": [
+          0.22,
+          0.41,
+          0.44,
+          0.41,
+          0.57
+        ]
+      },
+      "export": {
+        "median": 379.59,
+        "min": 372.38,
+        "max": 397.85,
+        "samples": [
+          372.38,
+          374,
+          392.85,
+          379.59,
+          397.85
+        ]
+      },
+      "reopen": {
+        "median": 223.2,
+        "min": 219.74,
+        "max": 250.3,
+        "samples": [
+          223.2,
+          221.73,
+          227.89,
+          219.74,
+          250.3
+        ]
+      },
+      "memory": {
+        "import": {
+          "heapUsedBytes": 48189680,
+          "rssBytes": 991232
+        },
+        "export": {
+          "heapUsedBytes": 37781704,
+          "rssBytes": 11046912
+        }
+      },
+      "exportedBytes": 190994,
+      "discoveredObjects": 0
+    },
+    {
+      "format": "pptx",
+      "fixture": "pptx-01-minimal",
+      "sizeClass": "small",
+      "bytes": 28329,
+      "rows": 1,
+      "import": {
+        "median": 11.76,
+        "min": 11.51,
+        "max": 13.89,
+        "samples": [
+          13.89,
+          11.77,
+          11.65,
+          11.76,
+          11.51
+        ]
+      },
+      "discovery": {
+        "median": 14.7,
+        "min": 14.59,
+        "max": 15.66,
+        "samples": [
+          15.3,
+          14.7,
+          14.59,
+          15.66,
+          14.67
+        ]
+      },
+      "command": {
+        "median": 2.29,
+        "min": 2.22,
+        "max": 2.37,
+        "samples": [
+          2.37,
+          2.22,
+          2.34,
+          2.23,
+          2.29
+        ]
+      },
+      "export": {
+        "median": 1.44,
+        "min": 1.42,
+        "max": 1.5,
+        "samples": [
+          1.45,
+          1.44,
+          1.5,
+          1.42,
+          1.42
+        ]
+      },
+      "reopen": {
+        "median": 11.7,
+        "min": 11.48,
+        "max": 13.5,
+        "samples": [
+          11.7,
+          13.5,
+          11.64,
+          11.72,
+          11.48
+        ]
+      },
+      "memory": {
+        "import": {
+          "heapUsedBytes": 9501640,
+          "rssBytes": 0
+        },
+        "export": {
+          "heapUsedBytes": 381136,
+          "rssBytes": 0
+        }
+      },
+      "exportedBytes": 28329,
+      "discoveredObjects": 18
+    },
+    {
+      "format": "pptx",
+      "fixture": "pptx-complex-deck",
+      "sizeClass": "medium",
+      "bytes": 53860,
+      "rows": 5,
+      "import": {
+        "median": 18.12,
+        "min": 18.04,
+        "max": 18.24,
+        "samples": [
+          18.05,
+          18.16,
+          18.24,
+          18.12,
+          18.04
+        ]
+      },
+      "discovery": {
+        "median": 28.45,
+        "min": 27.8,
+        "max": 28.65,
+        "samples": [
+          28.65,
+          27.8,
+          28.16,
+          28.45,
+          28.53
+        ]
+      },
+      "command": {
+        "median": 3.32,
+        "min": 3.28,
+        "max": 3.48,
+        "samples": [
+          3.28,
+          3.32,
+          3.48,
+          3.33,
+          3.32
+        ]
+      },
+      "export": {
+        "median": 2.26,
+        "min": 2.22,
+        "max": 2.35,
+        "samples": [
+          2.22,
+          2.26,
+          2.24,
+          2.35,
+          2.26
+        ]
+      },
+      "reopen": {
+        "median": 18.02,
+        "min": 17.96,
+        "max": 18.05,
+        "samples": [
+          18,
+          18.05,
+          18.02,
+          18.02,
+          17.96
+        ]
+      },
+      "memory": {
+        "import": {
+          "heapUsedBytes": 14299888,
+          "rssBytes": 0
+        },
+        "export": {
+          "heapUsedBytes": 590304,
+          "rssBytes": 0
+        }
+      },
+      "exportedBytes": 53860,
+      "discoveredObjects": 71
+    },
+    {
+      "format": "pptx",
+      "fixture": "pptx-14-large-deck",
+      "sizeClass": "large",
+      "bytes": 125884,
+      "rows": 48,
+      "import": {
+        "median": 41.57,
+        "min": 40.36,
+        "max": 42.41,
+        "samples": [
+          41.57,
+          41.93,
+          40.36,
+          42.41,
+          41.41
+        ]
+      },
+      "discovery": {
+        "median": 83.47,
+        "min": 81,
+        "max": 84.43,
+        "samples": [
+          84.43,
+          81,
+          83.67,
+          83.47,
+          83.33
+        ]
+      },
+      "command": {
+        "median": 7.33,
+        "min": 7.04,
+        "max": 7.62,
+        "samples": [
+          7.33,
+          7.07,
+          7.04,
+          7.37,
+          7.62
+        ]
+      },
+      "export": {
+        "median": 5.34,
+        "min": 5.25,
+        "max": 5.44,
+        "samples": [
+          5.44,
+          5.27,
+          5.25,
+          5.39,
+          5.34
+        ]
+      },
+      "reopen": {
+        "median": 41.33,
+        "min": 40.39,
+        "max": 41.57,
+        "samples": [
+          40.56,
+          41.55,
+          41.33,
+          41.57,
+          40.39
+        ]
+      },
+      "memory": {
+        "import": {
+          "heapUsedBytes": 33334328,
+          "rssBytes": 0
+        },
+        "export": {
+          "heapUsedBytes": 1655112,
+          "rssBytes": 0
+        }
+      },
+      "exportedBytes": 125884,
+      "discoveredObjects": 477
+    },
+    {
+      "format": "docx",
+      "fixture": "docx-01-minimal",
+      "sizeClass": "small",
+      "bytes": 36667,
+      "rows": 1,
+      "import": {
+        "median": 91.13,
+        "min": 86.93,
+        "max": 94.74,
+        "samples": [
+          92.12,
+          94.74,
+          91.13,
+          86.93,
+          87.88
+        ]
+      },
+      "discovery": {
+        "median": 74.28,
+        "min": 73.34,
+        "max": 77.61,
+        "samples": [
+          77.61,
+          75.17,
+          74.12,
+          73.34,
+          74.28
+        ]
+      },
+      "command": {
+        "median": 100.79,
+        "min": 96.96,
+        "max": 102.51,
+        "samples": [
+          102.23,
+          100.79,
+          96.96,
+          102.51,
+          98.96
+        ]
+      },
+      "export": {
+        "median": 11.87,
+        "min": 11.29,
+        "max": 12.51,
+        "samples": [
+          11.87,
+          12.51,
+          11.96,
+          11.35,
+          11.29
+        ]
+      },
+      "reopen": {
+        "median": 92.09,
+        "min": 89.2,
+        "max": 93.47,
+        "samples": [
+          93.47,
+          89.2,
+          92.09,
+          91.7,
+          92.81
+        ]
+      },
+      "memory": {
+        "import": {
+          "heapUsedBytes": 12493400,
+          "rssBytes": 352256
+        },
+        "export": {
+          "heapUsedBytes": 1940224,
+          "rssBytes": 0
+        }
+      },
+      "exportedBytes": 36895,
+      "discoveredObjects": 3
+    },
+    {
+      "format": "docx",
+      "fixture": "docx-complex-report",
+      "sizeClass": "medium",
+      "bytes": 20356,
+      "rows": 31,
+      "import": {
+        "median": 7.11,
+        "min": 6.89,
+        "max": 8.28,
+        "samples": [
+          7.03,
+          7.11,
+          7.27,
+          8.28,
+          6.89
+        ]
+      },
+      "discovery": {
+        "median": 9.19,
+        "min": 8.92,
+        "max": 10.03,
+        "samples": [
+          10.03,
+          9.19,
+          9.38,
+          9.02,
+          8.92
+        ]
+      },
+      "command": {
+        "median": 8.93,
+        "min": 8.64,
+        "max": 9.81,
+        "samples": [
+          9.23,
+          8.93,
+          9.81,
+          8.79,
+          8.64
+        ]
+      },
+      "export": {
+        "median": 0.94,
+        "min": 0.9,
+        "max": 1.08,
+        "samples": [
+          1.02,
+          0.94,
+          1.08,
+          0.91,
+          0.9
+        ]
+      },
+      "reopen": {
+        "median": 7.01,
+        "min": 6.74,
+        "max": 7.7,
+        "samples": [
+          7.01,
+          7.29,
+          7.7,
+          6.84,
+          6.74
+        ]
+      },
+      "memory": {
+        "import": {
+          "heapUsedBytes": 5020376,
+          "rssBytes": 0
+        },
+        "export": {
+          "heapUsedBytes": 233856,
+          "rssBytes": 0
+        }
+      },
+      "exportedBytes": 20367,
+      "discoveredObjects": 55
+    },
+    {
+      "format": "docx",
+      "fixture": "docx-13-large-doc",
+      "sizeClass": "large",
+      "bytes": 37945,
+      "rows": 241,
+      "import": {
+        "median": 90.31,
+        "min": 88.55,
+        "max": 93.04,
+        "samples": [
+          93.04,
+          89.98,
+          90.31,
+          90.46,
+          88.55
+        ]
+      },
+      "discovery": {
+        "median": 91.55,
+        "min": 88.71,
+        "max": 95.9,
+        "samples": [
+          91.05,
+          95.9,
+          88.71,
+          91.55,
+          91.81
+        ]
+      },
+      "command": {
+        "median": 103.41,
+        "min": 100.28,
+        "max": 105.67,
+        "samples": [
+          104.35,
+          101.5,
+          100.28,
+          105.67,
+          103.41
+        ]
+      },
+      "export": {
+        "median": 11.59,
+        "min": 11.52,
+        "max": 12.33,
+        "samples": [
+          12.17,
+          11.59,
+          11.52,
+          12.33,
+          11.53
+        ]
+      },
+      "reopen": {
+        "median": 90.53,
+        "min": 88.68,
+        "max": 92.71,
+        "samples": [
+          92.71,
+          89.68,
+          88.68,
+          92.54,
+          90.53
+        ]
+      },
+      "memory": {
+        "import": {
+          "heapUsedBytes": 15435448,
+          "rssBytes": 786432
+        },
+        "export": {
+          "heapUsedBytes": 2018456,
+          "rssBytes": 0
+        }
+      },
+      "exportedBytes": 38196,
+      "discoveredObjects": 403
+    }
+  ]
+}

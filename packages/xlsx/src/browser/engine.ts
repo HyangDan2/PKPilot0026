@@ -13,7 +13,7 @@ import type { WorkbookDiff, WorkbookSummary } from '../verify.js';
 import type { Workbook } from '../model.js';
 
 import { assertXlsx, probeFormat } from './detect.js';
-import type { FormatProbe } from './detect.js';
+import type { AssertXlsxOptions, FormatProbe } from './detect.js';
 import { recalculateWorkbook } from './formula.js';
 import { readXlsxBrowser } from './reader.js';
 import { writeXlsxParts } from './writer.js';
@@ -65,14 +65,22 @@ export interface OpenedWorkbook {
 }
 
 /** 로컬 파일 바이트를 연다. XLSX가 아니면 `WorkbookOpenError`. */
-export async function openWorkbook(bytes: Uint8Array, fileName: string): Promise<OpenedWorkbook> {
+export async function openWorkbook(
+  bytes: Uint8Array,
+  fileName: string,
+  options: AssertXlsxOptions = {},
+): Promise<OpenedWorkbook> {
   if (bytes.byteLength === 0) {
     throw new WorkbookOpenError('empty-file', '파일이 비어 있습니다.');
   }
   const startedAt = Date.now();
   try {
-    const probe = assertXlsx(bytes, fileName);
-    const workbook = await readXlsxBrowser(bytes, { fileName });
+    const probe = assertXlsx(bytes, fileName, options);
+    const workbook = await readXlsxBrowser(bytes, {
+      fileName,
+      ...(options.limits === undefined ? {} : { limits: options.limits }),
+      structure: false,
+    });
     if (workbook.sheets.length === 0) {
       throw new WorkbookOpenError('no-sheets', '워크북에 시트가 없습니다.');
     }
@@ -80,7 +88,14 @@ export async function openWorkbook(bytes: Uint8Array, fileName: string): Promise
   } catch (cause) {
     if (cause instanceof WorkbookOpenError) throw cause;
     const message = cause instanceof Error ? cause.message : String(cause);
-    const code = typeof cause === 'object' && cause !== null && 'code' in cause ? String(cause.code) : 'read-failed';
+    const raw = typeof cause === 'object' && cause !== null && 'code' in cause ? String(cause.code) : '';
+    // 계약 오류 코드로 정규화한다 — 열기 실패는 INVALID_PACKAGE/UNSUPPORTED_FEATURE/LIMIT_EXCEEDED 중 하나다.
+    const code =
+      raw === 'UNSUPPORTED_FEATURE' || raw === 'LIMIT_EXCEEDED' || raw === 'INVALID_PACKAGE'
+        ? raw
+        : raw === 'extension-mismatch'
+          ? 'extension-mismatch'
+          : 'INVALID_PACKAGE';
     throw new WorkbookOpenError(code, message);
   }
 }

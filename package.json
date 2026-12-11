@@ -31,7 +31,11 @@
     "qa:ooxml:a": "tsx docs/engineering-a/wo-0004/tools/validate-ooxml.ts",
     "typecheck:adapters": "tsc -p adapters/tsconfig.json",
     "typecheck:cli": "tsc -p apps/cli/tsconfig.json",
-    "qa:parity": "node docs/engineering-a/wo-0005/tools/parity-harness.mjs"
+    "qa:parity": "node docs/engineering-a/wo-0005/tools/parity-harness.mjs",
+    "fixtures:xlsx": "python3 scripts/build-xlsx-golden-fixtures.py",
+    "qa:preservation:b": "tsx docs/engineering-b/wo-0004/tools/xlsx-preservation.ts",
+    "qa:perf:b": "tsx docs/engineering-b/wo-0004/tools/perf-harness.ts",
+    "qa:ooxml:b": "tsx docs/engineering-b/wo-0004/tools/ooxml-sweep.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

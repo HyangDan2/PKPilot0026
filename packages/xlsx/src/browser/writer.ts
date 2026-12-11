@@ -106,10 +106,12 @@ function cellXml(
   column: number,
   deps: WorksheetRenderDeps,
   extraAttributes = '',
+  /** 원본 `s="N"` 속성 — 모델 서식이 원본과 같을 때 그대로 다시 쓴다(테두리 등 모델 밖 서식 보존). */
+  styleOverride?: string,
 ): string {
   const reference = cellAddress(row, column);
-  const styleIndex = deps.styleIndex(cell.style);
-  const styleAttr = `${styleIndex === undefined ? '' : ` s="${styleIndex}"`}${extraAttributes}`;
+  const styleIndex = styleOverride === undefined ? deps.styleIndex(cell.style) : undefined;
+  const styleAttr = `${styleOverride !== undefined ? ` ${styleOverride}` : styleIndex === undefined ? '' : ` s="${styleIndex}"`}${extraAttributes}`;
   const value = cell.value;
   const strings = deps.strings;
 
@@ -152,6 +154,11 @@ export interface PreservedSheetData {
   readonly rowAttributes?: ReadonlyMap<number, string>;
   /** `A1` 셀 주소 → `<c>`에 그대로 다시 붙일 속성 문자열(`r`·`s`·`t` 제외). */
   readonly cellAttributes?: ReadonlyMap<string, string>;
+  /**
+   * `A1` 셀 주소 → 원본 `s="N"` 속성. 값이 있으면 모델 서식으로 계산하지 않고 원본 인덱스를 쓴다
+   * (테두리·보호처럼 모델이 표현하지 않는 서식이 사라지지 않는다).
+   */
+  readonly cellStyleAttributes?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -174,8 +181,9 @@ export function renderSheetData(
     for (let column = 0; column < row.length; column += 1) {
       const cell = row[column];
       if (cell === undefined) continue;
-      const extra = preserved.cellAttributes?.get(cellAddress(rowIndex, column)) ?? '';
-      const xml = cellXml(cell, rowIndex, column, deps, extra);
+      const reference = cellAddress(rowIndex, column);
+      const extra = preserved.cellAttributes?.get(reference) ?? '';
+      const xml = cellXml(cell, rowIndex, column, deps, extra, preserved.cellStyleAttributes?.get(reference));
       if (xml !== '') cells.push(xml);
     }
     if (cells.length === 0) continue;

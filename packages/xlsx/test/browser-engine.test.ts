@@ -190,7 +190,10 @@ describe('B104 — 내보내기와 자기 검증', () => {
   });
 
   it('열기 실패는 원인 코드로 구분된다', async () => {
-    await expect(openWorkbook(new Uint8Array([1, 2, 3]), 'bad.xlsx')).rejects.toMatchObject({ code: 'not-zip' });
+    // WO-0004B — 열기 실패 코드는 계약 오류 코드(INVALID_PACKAGE 등)로 정규화된다.
+    await expect(openWorkbook(new Uint8Array([1, 2, 3]), 'bad.xlsx')).rejects.toMatchObject({
+      code: 'INVALID_PACKAGE',
+    });
     const bytes = writeXlsxBrowser(sample());
     await expect(openWorkbook(new Uint8Array(0), 'empty.xlsx')).rejects.toBeInstanceOf(WorkbookOpenError);
     await expect(openWorkbook(bytes, 'sample.docx')).rejects.toMatchObject({ code: 'extension-mismatch' });

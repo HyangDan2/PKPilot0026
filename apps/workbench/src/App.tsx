@@ -58,6 +58,13 @@ import { argsRecord, parseJsonObject } from './lib/batch';
 import { panelCommands, runOfficeCommand } from './lib/commands';
 import type { PanelCommand } from './lib/commands';
 import { documentIdFor, newDocumentId } from './lib/document-id';
+import { recordPerf } from './lib/perf';
+
+/** 이 크기(압축 바이트)를 넘는 XLSX는 워커에서 연다 — 작은 파일은 워커 시작 비용이 더 크다. */
+const WORKER_OPEN_THRESHOLD = 48 * 1024;
+/** 이 행 수를 넘는 워크북의 내보내기는 워커에서 실행한다. */
+const WORKER_EXPORT_ROWS = 400;
+import { exportWorkbookInWorker, openWorkbookInWorker, workerEnabled } from './lib/xlsx-worker-client';
 import { cellInputText, formatBytes } from './lib/format';
 import { describeTarget, xlsxCellModel, xlsxEngineCapabilities } from './lib/inspect';
 import type { InspectContext, InspectTarget } from './lib/inspect';
@@ -714,12 +721,49 @@ export function App(): React.JSX.Element {
       setBusy(true);
       const before = { workbook, pkg, dirty };
       try {
-        const outcome = await runCommand(name, args, {
-          workbook,
-          fileName,
-          currentSheet: sheet?.name ?? '',
-          ...(pkg === null ? {} : { package: pkg }),
-        });
+        const useWorkerExport =
+          name === 'export-xlsx' &&
+          pkg !== null &&
+          workerEnabled() &&
+          workbook.sheets.some((candidate) => candidate.rows.length > WORKER_EXPORT_ROWS);
+        let outcome: Awaited<ReturnType<typeof runCommand>>;
+        if (useWorkerExport && pkg !== null) {
+          const startedAt = performance.now();
+          try {
+            outcome = await exportWorkbookInWorker(workbook, pkg, fileName, sheet?.name ?? '');
+            recordPerf({
+              op: 'export',
+              mode: 'worker',
+              durationMs: performance.now() - startedAt,
+              byteLength: outcome.artifacts[0]?.bytes.byteLength ?? 0,
+              at: new Date().toISOString(),
+            });
+          } catch {
+            outcome = await runCommand(name, args, {
+              workbook,
+              fileName,
+              currentSheet: sheet?.name ?? '',
+              ...(pkg === null ? {} : { package: pkg }),
+            });
+          }
+        } else {
+          const startedAt = performance.now();
+          outcome = await runCommand(name, args, {
+            workbook,
+            fileName,
+            currentSheet: sheet?.name ?? '',
+            ...(pkg === null ? {} : { package: pkg }),
+          });
+          if (name === 'export-xlsx') {
+            recordPerf({
+              op: 'export',
+              mode: 'main',
+              durationMs: performance.now() - startedAt,
+              byteLength: outcome.artifacts[0]?.bytes.byteLength ?? 0,
+              at: new Date().toISOString(),
+            });
+          }
+        }
         const structureApplied = outcome.structure === undefined ? true : applyStructure(outcome.structure);
         if (!structureApplied) {
           submitHistory({
@@ -763,23 +807,46 @@ export function App(): React.JSX.Element {
 
   const loadWorkbookFile = useCallback(
     async (bytes: Uint8Array, name: string) => {
-      const opened = await openWorkbook(bytes, name);
+      const startedAt = performance.now();
+      let workbook: Workbook | null = null;
       let nextPackage: WorkbookPackage | null = null;
       let packageWarning = '';
-      try {
-        nextPackage = withBaseFingerprints(openWorkbookPackage(bytes, name), opened.workbook);
-      } catch (cause) {
-        packageWarning = ` · 패키지 증분 저장 불가(${cause instanceof Error ? cause.message : String(cause)}) — 전체 재작성으로 저장`;
+      let mode: 'worker' | 'main' = 'main';
+      // 대형 XLSX는 ZIP 전개·XML 파싱을 워커로 넘겨 메인 스레드(입력·프리뷰)를 막지 않는다.
+      if (workerEnabled() && bytes.byteLength >= WORKER_OPEN_THRESHOLD) {
+        try {
+          const remote = await openWorkbookInWorker(bytes, name);
+          workbook = remote.workbook;
+          nextPackage = remote.pkg;
+          mode = 'worker';
+          if (remote.opened.packageWarning !== '') {
+            packageWarning = ` · 패키지 증분 저장 불가(${remote.opened.packageWarning}) — 전체 재작성으로 저장`;
+          }
+        } catch {
+          // 워커가 없거나 실패하면 같은 엔진을 메인 스레드에서 돌린다(기능 저하 없음).
+          workbook = null;
+        }
       }
+      if (workbook === null) {
+        const opened = await openWorkbook(bytes, name);
+        workbook = opened.workbook;
+        try {
+          nextPackage = withBaseFingerprints(openWorkbookPackage(bytes, name, { structure: false }), opened.workbook);
+        } catch (cause) {
+          packageWarning = ` · 패키지 증분 저장 불가(${cause instanceof Error ? cause.message : String(cause)}) — 전체 재작성으로 저장`;
+        }
+      }
+      const durationMs = performance.now() - startedAt;
+      recordPerf({ op: 'open', mode, durationMs, byteLength: bytes.byteLength, at: new Date().toISOString() });
       const info: FileInfo = { name, bytes: bytes.byteLength, openedAt: new Date().toISOString() };
       setPkg(nextPackage);
-      applyWorkbook(opened.workbook, {
+      applyWorkbook(workbook, {
         file: info,
         notice: {
           kind: packageWarning === '' ? 'ok' : 'error',
-          text: `${name} · ${formatBytes(bytes.byteLength)} · 시트 ${opened.workbook.sheets.length}개 · ${Math.round(
-            opened.durationMs,
-          )} ms · ${nextPackage === null ? '모델 모드' : '패키지 보존 모드'}${packageWarning}`,
+          text: `${name} · ${formatBytes(bytes.byteLength)} · 시트 ${workbook.sheets.length}개 · ${Math.round(
+            durationMs,
+          )} ms · ${mode === 'worker' ? '워커' : '메인'} · ${nextPackage === null ? '모델 모드' : '패키지 보존 모드'}${packageWarning}`,
         },
       });
       setFileName(name);
@@ -1496,6 +1563,8 @@ export function App(): React.JSX.Element {
         data-pane={pane}
         data-testid="workbench-layout"
         data-format={officeDoc === null ? 'xlsx' : officeDoc.kind}
+        data-busy={busy ? 'true' : 'false'}
+        aria-busy={busy}
         style={
           {
             '--explorer-w': `${paneWidths.explorer}px`,

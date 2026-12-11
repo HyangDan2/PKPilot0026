@@ -1,0 +1,229 @@
+{
+  "generatedAt": "2026-12-11T18:45:16.638Z",
+  "validator": "ooxml-validate@0.0.5 (Open XML SDK)",
+  "environment": {
+    "node": "v24.11.0",
+    "env": "OOXML_VALIDATE_SKIP_ATTESTATION=1"
+  },
+  "total": 36,
+  "valid": 36,
+  "invalid": 0,
+  "rows": [
+    {
+      "name": "01-minimal (원본)",
+      "file": "fixtures/xlsx/golden/01-minimal.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "01-minimal (편집 산출물)",
+      "file": "tmp/ooxml-sweep/01-minimal-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "02-formulas (원본)",
+      "file": "fixtures/xlsx/golden/02-formulas.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "02-formulas (편집 산출물)",
+      "file": "tmp/ooxml-sweep/02-formulas-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "03-styles (원본)",
+      "file": "fixtures/xlsx/golden/03-styles.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "03-styles (편집 산출물)",
+      "file": "tmp/ooxml-sweep/03-styles-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "04-merges (원본)",
+      "file": "fixtures/xlsx/golden/04-merges.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "04-merges (편집 산출물)",
+      "file": "tmp/ooxml-sweep/04-merges-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "05-conditional (원본)",
+      "file": "fixtures/xlsx/golden/05-conditional.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "05-conditional (편집 산출물)",
+      "file": "tmp/ooxml-sweep/05-conditional-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "06-table (원본)",
+      "file": "fixtures/xlsx/golden/06-table.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "06-table (편집 산출물)",
+      "file": "tmp/ooxml-sweep/06-table-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "07-chart-bar (원본)",
+      "file": "fixtures/xlsx/golden/07-chart-bar.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "07-chart-bar (편집 산출물)",
+      "file": "tmp/ooxml-sweep/07-chart-bar-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "08-chart-multi (원본)",
+      "file": "fixtures/xlsx/golden/08-chart-multi.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "08-chart-multi (편집 산출물)",
+      "file": "tmp/ooxml-sweep/08-chart-multi-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "09-images (원본)",
+      "file": "fixtures/xlsx/golden/09-images.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "09-images (편집 산출물)",
+      "file": "tmp/ooxml-sweep/09-images-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "10-comments (원본)",
+      "file": "fixtures/xlsx/golden/10-comments.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "10-comments (편집 산출물)",
+      "file": "tmp/ooxml-sweep/10-comments-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "11-defined-names (원본)",
+      "file": "fixtures/xlsx/golden/11-defined-names.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "11-defined-names (편집 산출물)",
+      "file": "tmp/ooxml-sweep/11-defined-names-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "12-panes-hidden (원본)",
+      "file": "fixtures/xlsx/golden/12-panes-hidden.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "12-panes-hidden (편집 산출물)",
+      "file": "tmp/ooxml-sweep/12-panes-hidden-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "13-unicode (원본)",
+      "file": "fixtures/xlsx/golden/13-unicode.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "13-unicode (편집 산출물)",
+      "file": "tmp/ooxml-sweep/13-unicode-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "14-large-2000 (원본)",
+      "file": "fixtures/xlsx/golden/14-large-2000.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "14-large-2000 (편집 산출물)",
+      "file": "tmp/ooxml-sweep/14-large-2000-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "15-mixed-complex (원본)",
+      "file": "fixtures/xlsx/golden/15-mixed-complex.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "15-mixed-complex (편집 산출물)",
+      "file": "tmp/ooxml-sweep/15-mixed-complex-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "16-macro-flagged (원본)",
+      "file": "fixtures/xlsx/golden/16-macro-flagged.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "16-macro-flagged (편집 산출물)",
+      "file": "tmp/ooxml-sweep/16-macro-flagged-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "17-embedded-ole (원본)",
+      "file": "fixtures/xlsx/golden/17-embedded-ole.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "17-embedded-ole (편집 산출물)",
+      "file": "tmp/ooxml-sweep/17-embedded-ole-edited.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "18-external-links (원본)",
+      "file": "fixtures/xlsx/golden/18-external-links.xlsx",
+      "valid": true,
+      "errors": []
+    },
+    {
+      "name": "18-external-links (편집 산출물)",
+      "file": "tmp/ooxml-sweep/18-external-links-edited.xlsx",
+      "valid": true,
+      "errors": []
+    }
+  ]
+}

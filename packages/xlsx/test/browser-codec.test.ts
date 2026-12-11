@@ -234,7 +234,8 @@ describe('B106 — 형식 탐지 (확장자 + ZIP/OPC 내부 구조)', () => {
     try {
       assertXlsx(bytes, 'broken.xlsx');
     } catch (cause) {
-      expect((cause as XlsxFormatError).code).toBe('not-opc');
+      // WO-0004B — 계약 오류 코드로 정규화(구 'not-opc').
+      expect((cause as XlsxFormatError).code).toBe('INVALID_PACKAGE');
     }
   });
 

@@ -11,6 +11,7 @@ import { isFormula } from '../model.js';
 import type { Cell, CellScalar, CellStyle, ColumnDefinition, Sheet, Workbook } from '../model.js';
 
 import { assertXlsx } from './detect.js';
+import type { AssertXlsxOptions } from './detect.js';
 import { readStylesheet } from './styles.js';
 import type { Stylesheet } from './styles.js';
 import { attr, child, childText, children, parseXml } from './xml.js';
@@ -21,6 +22,10 @@ import type { ZipReadResult } from './zip.js';
 export interface ReadOptions {
   /** 확장자 검증에 쓸 파일명(선택). */
   readonly fileName?: string;
+  /** ZIP 전개 한도(기본 `DEFAULT_ZIP_LIMITS`). */
+  readonly limits?: import('./zip.js').ZipLimits;
+  /** 구조 게이트를 다시 돌릴지(호출자가 이미 `assertXlsx`를 통과했으면 false). */
+  readonly structure?: boolean;
 }
 
 /* ── 관계(rels) ────────────────────────────────────────────────────── */
@@ -370,8 +375,12 @@ export async function readXlsxBrowser(bytes: Uint8Array, options: ReadOptions = 
 
 /** 동기 리더 — 세션(XlsxDocument)이 생성자에서 바로 모델을 만들 때 쓴다. 파서는 실제로 동기다. */
 export function readXlsxSync(bytes: Uint8Array, options: ReadOptions = {}): Workbook {
-  const probe = assertXlsx(bytes, options.fileName);
-  const archive = readZip(bytes);
+  const assertOptions: AssertXlsxOptions = {
+    ...(options.limits === undefined ? {} : { limits: options.limits }),
+    ...(options.structure === undefined ? {} : { structure: options.structure }),
+  };
+  const probe = assertXlsx(bytes, options.fileName, assertOptions);
+  const archive = readZip(bytes, options.limits);
 
   const mainPart = probe.mainPart ?? 'xl/workbook.xml';
   if (!hasEntry(archive, mainPart)) {
