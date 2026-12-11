@@ -128,11 +128,20 @@ export interface WebFileAccessDeps {
 }
 
 export interface WebFileAccessOptions {
-  /** 취소 판정까지 기다리는 시간(ms). `cancel` 이벤트가 없는 브라우저의 안전장치. */
+  /**
+   * `cancel` 이벤트를 지원하지 않는 구형 엔진에서, 창 포커스가 돌아온 뒤 취소로 판정하기까지
+   * 기다리는 시간(ms). 지원 엔진에서는 쓰이지 않는다 — 대화상자가 오래 열려 있어도 조기 취소하지 않는다.
+   */
   readonly cancelGraceMs?: number;
 }
 
-/** 브라우저 기본 파일 선택 — 숨은 input 하나를 만들어 클릭하고 결과를 기다린다. */
+/**
+ * 브라우저 기본 파일 선택 — 숨은 input 하나를 만들어 클릭하고 결과를 기다린다.
+ *
+ * 취소 판정은 input의 `cancel` 이벤트로만 한다. 시간 기반 타임아웃으로 취소를 추정하면
+ * 사용자가 대화상자에서 1~2초만 고민해도 선택이 버려지므로, `cancel`을 지원하지 않는
+ * 엔진에서만(구형 WebKit) 포커스 복귀 + 지연으로 대체한다.
+ */
 function pickFileWithInput(accept: string, cancelGraceMs: number): Promise<{ name: string; bytes: Uint8Array } | null> {
   if (typeof document === 'undefined') return Promise.resolve(null);
   const input = document.createElement('input');
@@ -142,9 +151,11 @@ function pickFileWithInput(accept: string, cancelGraceMs: number): Promise<{ nam
   document.body.appendChild(input);
   return new Promise((resolve, reject) => {
     let settled = false;
+    let legacyFocusHandler: (() => void) | null = null;
     const cleanup = (): void => {
       input.removeEventListener('change', onChange);
       input.removeEventListener('cancel', onCancel);
+      if (legacyFocusHandler !== null) window.removeEventListener('focus', legacyFocusHandler);
       input.remove();
     };
     const finish = (value: { name: string; bytes: Uint8Array } | null): void => {
@@ -172,12 +183,18 @@ function pickFileWithInput(accept: string, cancelGraceMs: number): Promise<{ nam
     const onCancel = (): void => finish(null);
     input.addEventListener('change', onChange);
     input.addEventListener('cancel', onCancel);
-    input.click();
-    if (typeof window !== 'undefined') {
-      window.setTimeout(() => {
-        if (!settled && (input.files === null || input.files.length === 0)) finish(null);
-      }, cancelGraceMs);
+    // `in` 연산으로 좁히면 lib.dom이 항상 true로 판정하므로 런타임 검사로 둔다.
+    const supportsCancel = 'oncancel' in (input as unknown as Record<string, unknown>);
+    if (!supportsCancel && typeof window !== 'undefined') {
+      // 구형 엔진 전용 대체 판정: 대화상자가 닫혀 창이 다시 포커스를 얻으면 잠시 뒤 확인한다.
+      legacyFocusHandler = () => {
+        window.setTimeout(() => {
+          if (!settled && (input.files === null || input.files.length === 0)) finish(null);
+        }, cancelGraceMs);
+      };
+      window.addEventListener('focus', legacyFocusHandler, { once: true });
     }
+    input.click();
   });
 }
 
