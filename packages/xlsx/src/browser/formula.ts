@@ -34,6 +34,19 @@ interface Token {
 
 const REF_PATTERN = /^\$?([A-Za-z]{1,3})\$?(\d{1,7})/;
 
+/** 이 계산기가 지원하는 함수 목록(명령·UI가 그대로 노출한다). */
+export const SUPPORTED_FUNCTIONS = [
+  'SUM',
+  'AVERAGE',
+  'COUNT',
+  'COUNTA',
+  'MIN',
+  'MAX',
+  'PRODUCT',
+  'ABS',
+  'ROUND',
+] as const;
+
 export function tokenizeFormula(input: string): Token[] {
   const tokens: Token[] = [];
   let rest = input.trim();
@@ -572,6 +585,7 @@ export function recalculateWorkbook(workbook: Workbook): Workbook {
               return {
                 value: { formula: cell.value.formula, result: scalarOfValue(result.value) },
                 ...(cell.style === undefined ? {} : { style: cell.style }),
+                ...(cell.note === undefined ? {} : { note: cell.note }),
               };
             } catch {
               return cell;

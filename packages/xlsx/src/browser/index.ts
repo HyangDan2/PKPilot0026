@@ -38,8 +38,7 @@ export {
   evaluateFormula,
   recalculateWorkbook,
   tokenizeFormula,
-} from './formula.js';
-export type { EvaluationContext, FormulaResult, FormulaValue } from './formula.js';
+} from './formula.js';export type { EvaluationContext, FormulaResult, FormulaValue } from './formula.js';
 export {
   addSheet,
   clearCell,
@@ -83,4 +82,64 @@ export type {
   CommandResult,
   CommandRunResult,
   CommandSpec,
+  CommandStatus,
+  StructureOp,
 } from './command.js';
+export {
+  RangeInputError,
+  clearRange,
+  isSingleCell,
+  mergeCellStyle,
+  mergeContaining,
+  mergeRange,
+  mergesIntersecting,
+  mergesOf,
+  parseMatrixText,
+  parseRange,
+  rangeAddress,
+  rangeCellCount,
+  rangeFromPositions,
+  rangesOverlap,
+  readRange,
+  setRangeStyle,
+  unmergeRange,
+  writeRange,
+} from './range.js';
+export type {
+  CellPosition,
+  CellRange,
+  CellStylePatch,
+  MergeOwner,
+  MergeResult,
+  RangeCellView,
+  RangeClearOptions,
+  RangeClearResult,
+  RangeReadResult,
+  RangeReadStats,
+  RangeStyleResult,
+  RangeWriteResult,
+} from './range.js';
+export { StylesPatcher, builtinNumberFormats } from './styles-patch.js';
+export type { StylePatchStats } from './styles-patch.js';
+export {
+  PackageStructureError,
+  addSheetToPackage,
+  assertSheetAlignment,
+  classifyPreservedParts,
+  deleteSheetFromPackage,
+  duplicateSheetInPackage,
+  exportWorkbookPackage,
+  openWorkbookPackage,
+  renameSheetInPackage,
+  sheetFingerprint,
+  withBaseFingerprints,
+} from './package.js';
+export type {
+  PackageExportOptions,
+  PackageExportReport,
+  PreservedPartGroup,
+  SheetPartRef,
+  WorkbookPackage,
+} from './package.js';
+export { WORKSHEET_CONTENT_TYPE, emptyWorksheetXml, renderSheetsBlock, renderWorksheet } from './writer.js';
+export type { StringTableSink, WorksheetRenderDeps } from './writer.js';

@@ -11,7 +11,7 @@ import { attr, boolTag, child, children, parseXml } from './xml.js';
 import type { XmlNode } from './xml.js';
 
 /** ECMA-376 내장 표시 형식 코드(자주 쓰는 것만). */
-const BUILTIN_NUM_FORMATS: Readonly<Record<number, string>> = {
+export const BUILTIN_NUM_FORMATS: Readonly<Record<number, string>> = {
   0: 'General',
   1: '0',
   2: '0.00',
@@ -49,6 +49,8 @@ const BUILTIN_NUM_FORMATS: Readonly<Record<number, string>> = {
 const CODE_TO_BUILTIN: Readonly<Record<string, number>> = Object.fromEntries(
   Object.entries(BUILTIN_NUM_FORMATS).map(([id, code]) => [code, Number(id)]),
 );
+
+export { CODE_TO_BUILTIN };
 
 const DATE_LIKE = /(?:^|[^\\])(?:yy|yyyy|mm|dd|hh|ss|am\/pm|\[h\]|\[m\])/i;
 
@@ -93,6 +95,9 @@ interface FontDef {
   readonly color?: string;
 }
 
+/** 폰트 서식의 정규화된 표현(모델 `CellStyle`의 글꼴 부분). */
+export type FontDefinition = FontDef;
+
 function readFont(node: XmlNode): FontDef {
   const font: { bold?: boolean; italic?: boolean; underline?: boolean; color?: string } = {};
   if (boolTag(node, 'b')) font.bold = true;
@@ -103,6 +108,20 @@ function readFont(node: XmlNode): FontDef {
   return font;
 }
 
+/** `<font>` 요소(XmlNode)를 폰트 정의로 읽는다 — 증분 스타일 패처가 쓴다. */
+export function readFontDefinition(node: unknown): FontDef {
+  return readFont(child(node, 'font') ?? (node as XmlNode));
+}
+
+/** 모델 서식에서 글꼴 부분만 뽑는다. */
+export function fontDefinitionOf(style: CellStyle): FontDef {
+  return styleToFont(style);
+}
+
+/** `<fill>` 요소(XmlNode)에서 단색 채움색을 읽는다(없으면 `undefined`). */
+export function fillColorOf(node: unknown): string | undefined {
+  return readFill(node as XmlNode);
+}
 function readFill(node: XmlNode): string | undefined {
   const pattern = child(node, 'patternFill');
   if (pattern === undefined) return undefined;

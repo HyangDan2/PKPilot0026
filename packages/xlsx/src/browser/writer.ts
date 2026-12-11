@@ -89,17 +89,28 @@ function numericText(value: number): string {
   return Number.isFinite(value) ? String(value) : '0';
 }
 
+export interface StringTableSink {
+  add(value: string): number;
+}
+
+/** 시트 파트 렌더링에 필요한 최소 의존성 — 전체 재작성(StyleWriter)과 증분(StylesPatcher)이 같은 코드를 쓴다. */
+export interface WorksheetRenderDeps {
+  readonly styleIndex: (style: Cell['style']) => number | undefined;
+  /** 없으면 인라인 문자열(`inlineStr`)로 쓴다 — 다른 시트의 공유 문자열 인덱스를 건드리지 않는다. */
+  readonly strings?: StringTableSink | undefined;
+}
+
 function cellXml(
   cell: Cell,
   row: number,
   column: number,
-  styles: StyleWriter,
-  strings: SharedStrings | undefined,
+  deps: WorksheetRenderDeps,
 ): string {
   const reference = cellAddress(row, column);
-  const styleIndex = styles.styleIndex(cell.style);
+  const styleIndex = deps.styleIndex(cell.style);
   const styleAttr = styleIndex === undefined ? '' : ` s="${styleIndex}"`;
   const value = cell.value;
+  const strings = deps.strings;
 
   if (isFormula(value)) {
     const formula = escapeXmlText(value.formula);
@@ -134,7 +145,8 @@ function cellXml(
   return `<c r="${reference}"${styleAttr} t="s"><v>${index}</v></c>`;
 }
 
-function sheetXml(sheet: Sheet, styles: StyleWriter, strings: SharedStrings | undefined): string {
+/** 워크시트 파트 XML — 모델 시트 → SpreadsheetML (공개: 패키지 증분 저장이 쓴다). */
+export function renderWorksheet(sheet: Sheet, deps: WorksheetRenderDeps): string {
   const columnCount = sheet.rows.reduce((max, row) => Math.max(max, row.length), 0);
   const rowCount = sheet.rows.length;
   const dimension =
@@ -148,7 +160,7 @@ function sheetXml(sheet: Sheet, styles: StyleWriter, strings: SharedStrings | un
     for (let column = 0; column < row.length; column += 1) {
       const cell = row[column];
       if (cell === undefined) continue;
-      const xml = cellXml(cell, rowIndex, column, styles, strings);
+      const xml = cellXml(cell, rowIndex, column, deps);
       if (xml !== '') cells.push(xml);
     }
     if (cells.length === 0) continue;
@@ -200,21 +212,53 @@ function sheetXml(sheet: Sheet, styles: StyleWriter, strings: SharedStrings | un
 }
 
 function workbookXml(workbook: Workbook): string {
-  const sheets = workbook.sheets
-    .map(
-      (sheet, index) =>
-        `<sheet name="${sheetNameAttribute(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`,
-    )
-    .join('');
   return (
     XML_DECLARATION +
     `<workbook xmlns="${NS_MAIN}" xmlns:r="${NS_REL}">` +
     '<workbookPr/>' +
     '<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="16000" windowHeight="9000"/></bookViews>' +
-    `<sheets>${sheets}</sheets>` +
+    renderSheetsBlock(
+      workbook.sheets.map((sheet, index) => ({
+        name: sheet.name,
+        sheetId: index + 1,
+        rId: `rId${index + 1}`,
+      })),
+    ) +
     '<calcPr calcId="202612" fullCalcOnLoad="1"/>' +
     '</workbook>'
   );
+}
+
+/** `<sheets>` 블록 — 시트 이름·sheetId·r:id(·state)만 다시 쓴다. */
+export function renderSheetsBlock(
+  sheets: ReadonlyArray<{ readonly name: string; readonly sheetId: number; readonly rId: string; readonly state?: string }>,
+): string {
+  const items = sheets
+    .map(
+      (sheet) =>
+        `<sheet name="${sheetNameAttribute(sheet.name)}" sheetId="${sheet.sheetId}" r:id="${escapeXmlAttr(sheet.rId)}"${
+          sheet.state === undefined || sheet.state === '' ? '' : ` state="${escapeXmlAttr(sheet.state)}"`
+        }/>`,
+    )
+    .join('');
+  return `<sheets>${items}</sheets>`;
+}
+
+/** 빈 워크시트 파트(시트 추가 시) — 스키마 필수 요소를 모두 갖춘 최소 문서. */
+export const WORKSHEET_CONTENT_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml';
+
+export function emptyWorksheetXml(): string {
+  return [
+    XML_DECLARATION,
+    `<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_REL}">`,
+    '<dimension ref="A1"/>',
+    '<sheetViews><sheetView workbookViewId="0"><selection activeCell="A1" sqref="A1"/></sheetView></sheetViews>',
+    '<sheetFormatPr defaultRowHeight="15"/>',
+    '<sheetData/>',
+    '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>',
+    '</worksheet>',
+  ].join('');
 }
 
 function workbookRels(workbook: Workbook, hasSharedStrings: boolean): string {
@@ -323,9 +367,8 @@ export function writeXlsxParts(workbook: Workbook, options: WriteOptions = {}): 
 
   const sheetParts = workbook.sheets.map((sheet, index) => ({
     name: `xl/worksheets/sheet${index + 1}.xml`,
-    xml: sheetXml(sheet, styles, strings),
+    xml: renderWorksheet(sheet, { styleIndex: (style) => styles.styleIndex(style), strings }),
   }));
-
   const hasSharedStrings = strings !== undefined && strings.size > 0;
   const stringTable = hasSharedStrings ? strings.toTable() : undefined;
 

@@ -13,7 +13,7 @@ import { workbookSummary } from '../verify.js';
 import type { Cell, Workbook, CellValue } from '../model.js';
 import { isFormula, cellText } from '../model.js';
 
-import { findSheet, getCell, listCells, setCellInput, addSheet } from './edit.js';
+import { findSheet, getCell, listCells, setCellInput, addSheet, removeSheet, renameSheet, validateSheetName } from './edit.js';
 import { engineDescriptor, exportWorkbook } from './engine.js';
 import type { ExportReport } from './engine.js';
 import { createSheetContext, evaluateFormula } from './formula.js';
@@ -21,6 +21,19 @@ import { readXlsxBrowser } from './reader.js';
 import { writeXlsxParts } from './writer.js';
 import { probeFormat } from './detect.js';
 import type { FormatProbe } from './detect.js';
+import { exportWorkbookPackage } from './package.js';
+import type { WorkbookPackage } from './package.js';
+import {
+  RangeInputError,
+  clearRange,
+  mergeRange,
+  parseMatrixText,
+  readRange,
+  setRangeStyle,
+  unmergeRange,
+  writeRange,
+} from './range.js';
+import type { CellStylePatch } from './range.js';
 
 export interface CommandArtifact {
   readonly fileName: string;
@@ -46,14 +59,25 @@ export interface CommandOutcome {
   readonly result: CommandResult;
   readonly artifacts: readonly CommandArtifact[];
   readonly workbook?: Workbook;
+  /** 시트 구조 변경 — 호출자(워크벤치)가 패키지 상태에 같은 변경을 적용한다. */
+  readonly structure?: StructureOp;
 }
+
+/** 시트 구조 변경 요청 — 모델·패키지 두 곳에 같은 변경을 적용하기 위한 서술자. */
+export type StructureOp =
+  | { readonly kind: 'add'; readonly sheet: string }
+  | { readonly kind: 'duplicate'; readonly source: string; readonly sheet: string }
+  | { readonly kind: 'delete'; readonly sheet: string }
+  | { readonly kind: 'rename'; readonly from: string; readonly to: string };
 
 export interface CommandParam {
   readonly name: string;
   readonly label: string;
-  readonly kind: 'text' | 'cell' | 'sheet' | 'number';
+  readonly kind: 'text' | 'cell' | 'range' | 'sheet' | 'number' | 'values-one-of';
   readonly placeholder?: string;
   readonly defaultValue?: string;
+  /** `values-one-of`일 때 선택지. */
+  readonly options?: readonly string[];
 }
 
 export interface CommandRunResult {
@@ -62,23 +86,35 @@ export interface CommandRunResult {
   readonly warnings?: readonly string[];
   readonly workbook?: Workbook;
   readonly artifacts?: readonly CommandArtifact[];
+  readonly structure?: StructureOp;
 }
 
 export interface CommandContext {
   readonly workbook: Workbook;
   readonly fileName: string;
   readonly currentSheet: string;
+  /** 열 때의 패키지(있으면 저장이 파트 증분 경로를 쓴다). */
+  readonly package?: WorkbookPackage;
   /** 테스트에서 시각·id를 고정할 때 쓴다. */
   readonly now?: () => number;
   readonly nextId?: () => string;
 }
+
+/** 명령의 실제 지원 상태 — UI가 같을 명확하게 표시한다(B207). */
+export type CommandStatus = 'supported' | 'partial' | 'unsupported';
 
 export interface CommandSpec {
   readonly name: string;
   readonly label: string;
   readonly description: string;
   readonly params: readonly CommandParam[];
-  readonly run: (context: CommandContext, args: Readonly<Record<string, string>>) => Promise<CommandRunResult> | CommandRunResult;
+  /** 이 명령이 대상으로 하는 형식(기본 `['xlsx']`). */
+  readonly formats?: readonly ('xlsx' | 'pptx' | 'docx')[];
+  /** 실제 구현 상태(기본 `supported`). */
+  readonly status?: CommandStatus;
+  /** `partial`/`unsupported`인 이유 · 보존 정책. */
+  readonly statusNote?: string;
+  readonly run?: (context: CommandContext, args: Readonly<Record<string, string>>) => Promise<CommandRunResult> | CommandRunResult;
 }
 
 const SHEET_PARAM: CommandParam = {
@@ -94,6 +130,14 @@ const CELL_PARAM: CommandParam = {
   kind: 'cell',
   placeholder: '예: B2',
   defaultValue: 'A1',
+};
+
+const RANGE_PARAM: CommandParam = {
+  name: 'range',
+  label: '범위',
+  kind: 'range',
+  placeholder: '예: A1:C3',
+  defaultValue: 'A1:C3',
 };
 
 function arg(args: Readonly<Record<string, string>>, name: string, fallback = ''): string {
@@ -272,7 +316,7 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
   {
     name: 'add-sheet',
     label: '시트 추가',
-    description: '빈 시트를 워크북 끝에 추가한다.',
+    description: '빈 시트를 워크북 끝에 추가한다. 실제 시트 파트를 만들고 workbook.xml·관계를 갱신한다.',
     params: [{ name: 'name', label: '시트 이름', kind: 'text', placeholder: '예: 데이터', defaultValue: '새 시트' }],
     run: (context, args) => {
       const name = arg(args, 'name', '새 시트');
@@ -280,10 +324,253 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
       const added = workbook.sheets[workbook.sheets.length - 1]?.name ?? name;
       return {
         summary: `시트 "${added}"를 추가했습니다.`,
-        data: { added, sheets: workbook.sheets.map((sheet) => sheet.name) },
+        data: { added, sheets: workbook.sheets.map((sheet) => sheet.name), part: 'xl/worksheets/sheetN.xml' },
         workbook,
+        structure: { kind: 'add', sheet: added },
       };
     },
+  },
+  {
+    name: 'delete-sheet',
+    label: '시트 삭제',
+    description: '시트와 그 시트 파트를 삭제한다. 마지막 시트는 지울 수 없다.',
+    params: [SHEET_PARAM],
+    run: (context, args) => {
+      const target = resolveSheet(context, args);
+      const workbook = removeSheet(context.workbook, target);
+      return {
+        summary: `시트 "${target}"를 삭제했습니다.`,
+        data: { removed: target, sheets: workbook.sheets.map((sheet) => sheet.name) },
+        workbook,
+        structure: { kind: 'delete', sheet: target },
+      };
+    },
+  },
+  {
+    name: 'duplicate-sheet',
+    label: '시트 복제',
+    description: '시트를 복제해 끝에 추가한다. 복제본은 원본 시트 파트 바이트를 그대로 복사한다.',
+    params: [
+      SHEET_PARAM,
+      { name: 'name', label: '새 이름', kind: 'text', placeholder: '비우면 자동', defaultValue: '' },
+    ],
+    run: (context, args) => {
+      const sourceName = resolveSheet(context, args);
+      const source = findSheet(context.workbook, sourceName);
+      if (source === undefined) throw new CommandInputError('no-sheet', `시트가 없습니다: ${sourceName}`);
+      const requested = arg(args, 'name', `${sourceName} 복사본`);
+      const withNew = addSheet(context.workbook, requested);
+      const added = withNew.sheets[withNew.sheets.length - 1]?.name ?? requested;
+      const copy = {
+        ...source,
+        name: added,
+        rows: source.rows.map((row) => row.map((cell) => ({ ...cell }))),
+        ...(source.columns === undefined ? {} : { columns: [...source.columns] }),
+        ...(source.merges === undefined ? {} : { merges: [...source.merges] }),
+      };
+      const workbook: Workbook = {
+        meta: withNew.meta,
+        sheets: withNew.sheets.map((sheet, index) => (index === withNew.sheets.length - 1 ? copy : sheet)),
+      };
+      return {
+        summary: `시트 "${sourceName}"를 "${added}"(으)로 복제했습니다.`,
+        data: {
+          source: sourceName,
+          added,
+          rows: copy.rows.length,
+          merges: copy.merges ?? [],
+          sheets: workbook.sheets.map((sheet) => sheet.name),
+        },
+        workbook,
+        structure: { kind: 'duplicate', source: sourceName, sheet: added },
+      };
+    },
+  },
+  {
+    name: 'rename-sheet',
+    label: '시트 이름 변경',
+    description: '시트 파트는 그대로 두고 workbook.xml의 시트 이름만 바꾼다.',
+    params: [SHEET_PARAM, { name: 'name', label: '새 이름', kind: 'text', placeholder: '예: 정산' }],
+    run: (context, args) => {
+      const from = resolveSheet(context, args);
+      const to = arg(args, 'name', '');
+      if (to === '') throw new CommandInputError('no-name', '새 시트 이름을 입력하세요.');
+      const others = context.workbook.sheets.filter((sheet) => sheet.name !== from).map((sheet) => sheet.name);
+      const problem = validateSheetName(to, others);
+      if (problem !== null) throw new CommandInputError('bad-name', `시트 이름을 쓸 수 없습니다: ${problem}`);
+      const workbook = renameSheet(context.workbook, from, to);
+      return {
+        summary: `시트 "${from}" → "${to}"`,
+        data: { from, to, sheets: workbook.sheets.map((sheet) => sheet.name) },
+        workbook,
+        structure: { kind: 'rename', from, to },
+      };
+    },
+  },
+  {
+    name: 'read-range',
+    label: '범위 읽기',
+    description: 'A1 표기 범위의 값·수식·서식을 읽어 행렬로 돌려준다.',
+    params: [SHEET_PARAM, RANGE_PARAM],
+    run: (context, args) => {
+      const sheetName = resolveSheet(context, args);
+      const result = readRange(context.workbook, sheetName, arg(args, 'range', 'A1'));
+      return {
+        summary: `${sheetName}!${result.address} · ${result.stats.cells}셀 (값 ${result.stats.filled} · 수식 ${result.stats.formulas})`,
+        data: {
+          sheet: result.sheet,
+          address: result.address,
+          stats: result.stats,
+          values: result.rows.map((row) => row.map((cell) => cell.text)),
+          rows: result.rows.map((row) => row.map((cell) => ({ address: cell.address, value: cell.value, text: cell.text, formula: cell.formula, style: cell.style }))),
+        },
+      };
+    },
+  },
+  {
+    name: 'write-range',
+    label: '범위 쓰기',
+    description: '줄바꿈·탭으로 구분한 값 행렬을 범위에 쓴다(수식은 `=`). 병합 슬레이브 셀은 건너뛴다.',
+    params: [SHEET_PARAM, RANGE_PARAM, { name: 'values', label: '값(줄바꿈)', kind: 'text', placeholder: '10\t20\n30\t40', defaultValue: '10\t20\n30\t40' }],
+    run: (context, args) => {
+      const sheetName = resolveSheet(context, args);
+      const matrix = parseMatrixText(args['values'] ?? '');
+      const result = writeRange(context.workbook, sheetName, arg(args, 'range', 'A1'), matrix);
+      return {
+        summary: `${sheetName}!${result.address} ← ${result.written}셀${result.skipped > 0 ? ` (병합 슬레이브 ${result.skipped}건 건너뜀)` : ''}`,
+        data: { sheet: sheetName, address: result.address, written: result.written, skipped: result.skipped, matrix },
+        workbook: result.workbook,
+        warnings: result.skipped > 0 ? ['병합 영역의 슬레이브 셀은 쓰지 않았습니다(엑셀과 같은 동작).'] : [],
+      };
+    },
+  },
+  {
+    name: 'clear-range',
+    label: '범위 지우기',
+    description: '범위의 값을 지운다. `keepStyle=true`면 서식은 남긴다.',
+    params: [SHEET_PARAM, RANGE_PARAM, { name: 'keepStyle', label: '서식 유지', kind: 'values-one-of', options: ['false', 'true'], defaultValue: 'false' }],
+    run: (context, args) => {
+      const sheetName = resolveSheet(context, args);
+      const result = clearRange(context.workbook, sheetName, arg(args, 'range', 'A1'), {
+        keepStyle: arg(args, 'keepStyle', 'false') === 'true',
+      });
+      return {
+        summary: `${sheetName}!${result.address} · ${result.cleared}셀 지움`,
+        data: { sheet: sheetName, address: result.address, cleared: result.cleared, skipped: result.skipped },
+        workbook: result.workbook,
+      };
+    },
+  },
+  {
+    name: 'style-range',
+    label: '범위 서식',
+    description: '굵게·기울임·색·채움·표시 형식·정렬을 범위에 적용한다(기존 서식에 병합).',
+    params: [
+      SHEET_PARAM,
+      RANGE_PARAM,
+      { name: 'bold', label: '굵게', kind: 'values-one-of', options: ['', 'true', 'false'], defaultValue: '' },
+      { name: 'italic', label: '기울임', kind: 'values-one-of', options: ['', 'true', 'false'], defaultValue: '' },
+      { name: 'color', label: '글자색', kind: 'text', placeholder: '#RRGGBB' },
+      { name: 'fill', label: '채움색', kind: 'text', placeholder: '#RRGGBB' },
+      { name: 'numFmt', label: '표시 형식', kind: 'text', placeholder: '예: #,##0, 0.0%' },
+      { name: 'align', label: '정렬', kind: 'values-one-of', options: ['', 'left', 'center', 'right', 'general'], defaultValue: '' },
+    ],
+    run: (context, args) => {
+      const sheetName = resolveSheet(context, args);
+      const patch: CellStylePatch = {
+        ...(arg(args, 'bold', '') === '' ? {} : { bold: arg(args, 'bold', '') === 'true' }),
+        ...(arg(args, 'italic', '') === '' ? {} : { italic: arg(args, 'italic', '') === 'true' }),
+        ...(arg(args, 'color', '') === '' ? {} : { color: arg(args, 'color', '') }),
+        ...(arg(args, 'fill', '') === '' ? {} : { fill: arg(args, 'fill', '') }),
+        ...(arg(args, 'numFmt', '') === '' ? {} : { numFmt: arg(args, 'numFmt', '') }),
+        ...(arg(args, 'align', '') === '' ? {} : { align: arg(args, 'align', '') as CellStylePatch['align'] }),
+      };
+      if (Object.keys(patch).length === 0) {
+        throw new CommandInputError('no-style', '적용할 서식을 하나 이상 지정하세요.');
+      }
+      const result = setRangeStyle(context.workbook, sheetName, arg(args, 'range', 'A1'), patch);
+      return {
+        summary: `${sheetName}!${result.address} · 서식 ${result.styled}셀 적용`,
+        data: { sheet: sheetName, address: result.address, styled: result.styled, patch },
+        workbook: result.workbook,
+      };
+    },
+  },
+  {
+    name: 'merge-cells',
+    label: '셀 병합',
+    description: '범위를 하나의 셀로 병합한다. 앵커 값만 남기고 슬레이브 값은 비운다.',
+    params: [SHEET_PARAM, RANGE_PARAM],
+    run: (context, args) => {
+      const sheetName = resolveSheet(context, args);
+      const result = mergeRange(context.workbook, sheetName, arg(args, 'range', 'A1:B2'));
+      return {
+        summary: `${sheetName}!${result.address} 병합`,
+        data: { sheet: sheetName, address: result.address, merges: result.merges },
+        workbook: result.workbook,
+      };
+    },
+  },
+  {
+    name: 'unmerge-cells',
+    label: '병합 해제',
+    description: '선택 범위와 겹치는 병합을 모두 해제한다.',
+    params: [SHEET_PARAM, RANGE_PARAM],
+    run: (context, args) => {
+      const sheetName = resolveSheet(context, args);
+      const result = unmergeRange(context.workbook, sheetName, arg(args, 'range', 'A1:B2'));
+      return {
+        summary: `${sheetName}!${result.address} 병합 ${(context.workbook.sheets.find((s) => s.name === sheetName)?.merges?.length ?? 0) - result.merges.length}건 해제`,
+        data: { sheet: sheetName, address: result.address, merges: result.merges },
+        workbook: result.workbook,
+      };
+    },
+  },
+  {
+    name: 'formula-contract',
+    label: '수식 계약',
+    description: '이 엔진이 수식을 어떻게 다루는지(계산 범위·캐시 보존·재계산 미지원)를 명시한다.',
+    params: [],
+    run: (context) => {
+      const formulaCells = context.workbook.sheets.reduce(
+        (count, sheet) =>
+          count + sheet.rows.reduce((sum, row) => sum + row.filter((cell) => isFormula(cell.value)).length, 0),
+        0,
+      );
+      return {
+        summary: `수식 ${formulaCells}셀 · 계산 엔진은 부분집합(9개 함수) · 미지원 수식은 캐시값 보존`,
+        data: {
+          calculator: 'subset',
+          supportedFunctions: ['SUM', 'AVERAGE', 'COUNT', 'COUNTA', 'MIN', 'MAX', 'PRODUCT', 'ABS', 'ROUND'],
+          supportedOperators: ['+', '-', '*', '/', '^', '%', '&', '=', '<>', '<', '>', '<=', '>='],
+          references: ['A1', '$B$2', 'A1:B3'],
+          unsupported: ['배열 수식', '교차 시트 참조', '휘발성 함수(NOW/TODAY/RAND)', '그 외 내장 함수 전부'],
+          policy: {
+            recalculate: 'partial',
+            onUnsupported: 'preserve-cached-value',
+            fabricateResult: false,
+            note: '계산할 수 없는 수식은 기존 캐시 결과를 그대로 두고, 새 수식은 결과 없이 저장한다(Excel이 열 때 재계산).',
+          },
+          formulaCells,
+        },
+      };
+    },
+  },
+  {
+    name: 'edit-chart',
+    label: '차트 편집',
+    description: '차트 파트는 이 엔진이 편집하지 않는다.',
+    status: 'unsupported',
+    statusNote: '차트는 원본 파트로 보존되지만 시리즈·축 편집 API가 없다(Gate B3 후보).',
+    params: [],
+  },
+  {
+    name: 'conditional-format',
+    label: '조건부 서식',
+    description: '조건부 서식은 이 엔진이 모델링하지 않는다.',
+    status: 'unsupported',
+    statusNote: '다시 쓴 시트에서는 조건부 서식이 사라질 수 있다 — 원본 시트를 건드리지 않으면 보존된다.',
+    params: [],
   },
   {
     name: 'list-cells',
@@ -313,6 +600,8 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
     name: 'evaluate-formula',
     label: '수식 계산',
     description: '수식식을 현재 시트 기준으로 계산한다(부분집합: SUM/AVERAGE/사칙연산 등).',
+    status: 'partial',
+    statusNote: '계산 엔진은 9개 함수 부분집합이다. 미지원 수식은 기존 캐시 값을 건드리지 않는다.',
     params: [
       SHEET_PARAM,
       { name: 'formula', label: '수식', kind: 'text', placeholder: '예: =SUM(B2:B5)', defaultValue: '=SUM(B2:B5)' },
@@ -356,9 +645,43 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
   {
     name: 'export-xlsx',
     label: 'XLSX 내보내기',
-    description: '`.xlsx` 바이트를 만들고 재개방 검증까지 수행한다. 검증에 실패하면 다운로드하지 않는다.',
+    description:
+      '`.xlsx` 바이트를 만들고 재개방 검증까지 수행한다. 원본 패키지가 있으면 바뀐 파트만 다시 쓴다.',
     params: [],
     run: async (context) => {
+      if (context.package !== undefined) {
+        const report = await exportWorkbookPackage(context.package, context.workbook, { fileName: context.fileName });
+        return {
+          summary: `"${report.fileName}" ${report.byteLength.toLocaleString()} bytes · 재개방 검증 ${
+            report.verified ? '통과' : `차이 ${report.diffs.length}건`
+          } · 파트 보존 ${report.preservedSheetParts.length} · 다시 씀 ${report.rewrittenParts.length} · ${report.durationMs} ms`,
+          data: {
+            fileName: report.fileName,
+            byteLength: report.byteLength,
+            durationMs: report.durationMs,
+            verified: report.verified,
+            diffs: report.diffs.slice(0, 20),
+            partNames: report.partNames,
+            summary: report.summary,
+            probe: describeFormatProbe(report.probe),
+            preservedSheetParts: report.preservedSheetParts,
+            rewrittenParts: report.rewrittenParts,
+            createdParts: report.createdParts,
+            removedParts: report.removedParts,
+            stylesPatched: report.stylesPatched,
+            styleAddedXfs: report.styleAddedXfs,
+            verification: report.verification,
+          },
+          warnings: report.warnings,
+          artifacts: [
+            {
+              fileName: report.fileName,
+              bytes: report.bytes,
+              mediaType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            },
+          ],
+        };
+      }
       const report = await exportWorkbook(context.workbook, { fileName: context.fileName });
       return {
         summary: `"${report.fileName}" ${report.byteLength.toLocaleString()} bytes · 재개방 검증 ${
@@ -464,11 +787,15 @@ export async function runCommand(
   }
 
   try {
+    if (spec.run === undefined) {
+      throw new CommandInputError('unsupported', `${spec.label}은 이 형식에서 지원하지 않습니다. ${spec.statusNote ?? ''}`.trim());
+    }
     const outcome = await spec.run(context, args);
     const finishedAtMs = nowOf(context);
     return {
       artifacts: outcome.artifacts ?? [],
       ...(outcome.workbook === undefined ? {} : { workbook: outcome.workbook }),
+      ...(outcome.structure === undefined ? {} : { structure: outcome.structure }),
       result: {
         id,
         command: spec.name,
@@ -485,8 +812,15 @@ export async function runCommand(
   } catch (cause) {
     const finishedAtMs = nowOf(context);
     const inputError = cause instanceof CommandInputError;
+    const rangeError = cause instanceof RangeInputError;
     const message = cause instanceof Error ? cause.message : String(cause);
-    const code = inputError ? (cause as CommandInputError).code : cause instanceof Error ? cause.name : 'command-failed';
+    const code = inputError
+      ? (cause as CommandInputError).code
+      : rangeError
+        ? (cause as RangeInputError).code
+        : cause instanceof Error
+          ? cause.name
+          : 'command-failed';
     return {
       artifacts: [],
       result: {

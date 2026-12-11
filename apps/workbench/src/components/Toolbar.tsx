@@ -16,6 +16,8 @@ interface ToolbarProps {
   readonly sheetName: string;
   readonly busy: boolean;
   readonly saveLabel?: string;
+  /** Undo/Redo — WO-0003A Transaction(A306) 전까지 비활성. */
+  readonly undoReason?: string;
 }
 
 const ZOOM_STEPS = [80, 100, 120] as const;
@@ -42,6 +44,7 @@ export function Toolbar({
   sheetName,
   busy,
   saveLabel = '저장 .xlsx',
+  undoReason = '엔진 Transaction(WO-0003A A306) 대기 — 실행 취소는 아직 지원하지 않습니다.',
 }: ToolbarProps): React.JSX.Element {
   const zoomIndex = ZOOM_STEPS.indexOf(zoom as (typeof ZOOM_STEPS)[number]);
 
@@ -63,6 +66,33 @@ export function Toolbar({
         <button type="button" className="btn btn--accent" onClick={onExportXlsx} disabled={busy} data-testid="btn-export">
           {saveLabel}
         </button>
+      </div>
+
+      <span className="divider desktop-only" aria-hidden="true" />
+
+      <div className="toolbar__group" aria-label="실행 취소">
+        <button
+          type="button"
+          className="btn"
+          disabled
+          title={undoReason}
+          data-testid="btn-undo"
+          aria-describedby="undo-state"
+        >
+          ↶ 실행 취소
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled
+          title={undoReason}
+          data-testid="btn-redo"
+        >
+          ↷ 다시 실행
+        </button>
+        <span className="chip chip--wide" id="undo-state" data-testid="undo-state" title={undoReason}>
+          Undo/Redo · 대기
+        </span>
       </div>
 
       <span className="divider desktop-only" aria-hidden="true" />
