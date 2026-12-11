@@ -78,8 +78,8 @@
     "commit": "13ec0864910e0e5082959bd8c309d8dce6bfffab",
     "betaHead": "13ec0864910e0e5082959bd8c309d8dce6bfffab",
     "recordedAt": "2026-12-12T04:37:36+09:00",
-    "pr": null,
-    "prUrl": null,
+    "pr": 35,
+    "prUrl": "https://github.com/HyangDan2/PKPilot0026/pull/35",
     "mergeMethod": "squash",
     "baseline": "27327f01afcde3c6014bffc1cef1ef58562d61cf",
     "verifiedHead": "0262fe823668611a81407c36f7419582b6277ef2"
