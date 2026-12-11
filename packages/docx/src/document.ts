@@ -12,6 +12,7 @@
  */
 
 import {
+  CONTRACT_VERSION,
   DEFAULT_EXECUTION_LIMITS,
   objectRef,
   parseObjectRef,
@@ -322,7 +323,6 @@ export interface SectionPageNumberingRequest {
   sectionIndex?: number;
   start?: number;
   format?: string;
-  restart?: string;
 }
 
 export interface DocxTemplateInspectRequest {
@@ -1016,6 +1016,7 @@ export class DocxDocument implements DocumentSession {
     const type = request.type ?? 'default';
     const role = request.role;
     const existing = this.headerFooterReference(role, type, sectionIndex);
+    const hadReference = existing !== null;
     if (existing && existing.partName && this.pkg.has(existing.partName)) {
       return {
         partName: existing.partName,
@@ -1044,7 +1045,7 @@ export class DocxDocument implements DocumentSession {
       type,
       relId: rel.id,
     });
-    if (!updated.added) {
+    if (!updated.added && !hadReference) {
       // 참조 자리가 없으면 만든 파트·관계도 되돌린다(부분 쓰기 금지).
       throw new PackageError('INTERNAL', `섹션 ${sectionIndex}에 ${role} 참조를 넣지 못했다`, {
         partName: this.bodyPartName,
@@ -1137,7 +1138,6 @@ export class DocxDocument implements DocumentSession {
     const result = setSectionPageNumbering(this.pkg.xml(this.bodyPartName), sectionIndex, {
       ...(request.start !== undefined ? { start: request.start } : {}),
       ...(request.format !== undefined ? { format: request.format } : {}),
-      ...(request.restart !== undefined ? { restart: request.restart } : {}),
     });
     if (result.changed) this.pkg.setXml(this.bodyPartName, result.xml);
     return this.sections().find((section) => section.index === sectionIndex)!;
@@ -1247,6 +1247,9 @@ export class DocxDocument implements DocumentSession {
     }
     if (functionId === 'docx.template.fill' || functionId === 'docx.text.replaceCrossRun') {
       if (typeof request['partName'] === 'string') return request['partName'] as string;
+      return this.bodyPartName;
+    }
+    if (functionId === 'docx.headerFooter.create' || functionId === 'docx.headerFooter.remove') {
       return this.bodyPartName;
     }
     return this.bodyPartName;
@@ -1422,7 +1425,7 @@ export class DocxDocument implements DocumentSession {
 
   capabilityInventory(): DocxCapabilityInventoryValue {
     return {
-      contractVersion: '0.4.0',
+      contractVersion: CONTRACT_VERSION,
       format: 'docx',
       functions: DOCX_FUNCTIONS.map((entry) => ({
         functionId: entry.identity.functionId,
@@ -1772,8 +1775,7 @@ export class DocxDocument implements DocumentSession {
         inputSchema: DOCX_SECTION_PAGE_NUMBERING_INPUT_SCHEMA,
         checkRequest: (request) => {
           const value = request as SectionPageNumberingRequest;
-          const hasField =
-            value.start !== undefined || value.format !== undefined || value.restart !== undefined;
+          const hasField = value.start !== undefined || value.format !== undefined;
           return hasField
             ? { ok: true, violations: [] }
             : { ok: false, violations: [{ path: '(root)', message: '페이지 번호 설정이 하나 필요하다' }] };

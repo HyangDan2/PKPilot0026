@@ -361,8 +361,11 @@ function cloneChartPart(
 }
 
 function rewriteRelationshipTarget(xml: string, id: string, target: string): string {
-  const pattern = new RegExp(`(<Relationship\\b[^>]*\\bId="${escapeRegExp(id)}"[^>]*\\bTarget=")[^"]*(")`);
-  return xml.replace(pattern, (_match, head: string, tail: string) => `${head}${escapeXmlAttr(target)}${tail}`);
+  const idPattern = new RegExp(`\\bId="${escapeRegExp(id)}"`);
+  return xml.replace(/<Relationship\b[^>]*\/?>/g, (tag) => {
+    if (!idPattern.test(tag)) return tag;
+    return tag.replace(/\bTarget="[^"]*"/, `Target="${escapeXmlAttr(target)}"`);
+  });
 }
 
 function notesRelationshipsXml(pkg: OoxmlPackage, slidePart: string, notesPart: string): string {
