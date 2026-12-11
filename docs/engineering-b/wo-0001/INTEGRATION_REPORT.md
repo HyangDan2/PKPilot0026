@@ -76,17 +76,18 @@ Pickle A 소유 영역은 수정하지 않았다:
 
 | 항목 | 결과 |
 | --- | --- |
-| 배포 실행 | 기록 예정 |
+| 배포 실행 | [48804636206](https://github.com/HyangDan2/PKPilot0026/actions/runs/48804636206) **SUCCESS** (`beta` 푸시, squash 머지 `44fc8bb`) |
 | URL | **https://hyangdan2.github.io/PKPilot0026/** |
-| HTTP | 기록 예정 |
-| 화면 | 기록 예정(XLSX 시트·수식줄 / PPTX 인벤토리) |
-| 콘솔 오류 | 기록 예정 |
-| 스크린샷 | `downloads/pkpilot0026_wo0001b_workbench.png`(+`_command`, `_office`, `_dark`, `_mobile`) |
+| HTTP | **200** (`curl -L`), 번들 `assets/index-Ew_5EH05.js` 로드 |
+| 화면 | XLSX: 시트 4개·수식 15개 계산값 표시(55,470,000 · 28.2%), 수식줄 `=SUM(B2:E2)`, 검사기 Gate B1 **전 항목 PASS(B108 포함)** |
+| B108 라이브 | **새 PPTX** 클릭 → pptxgenjs 지연 청크 로드 → 2슬라이드 덱 생성·PPTX 화면 표시(런 1개 편집 가능) |
+| 콘솔 오류 | 0건(E2E 및 라이브 확인) |
+| 스크린샷 | `downloads/pkpilot0026_wo0001b_workbench.png`, `_command`, `_office`, `_office-mobile`, `_dark` |
 
 ## 7. 최종 상태
 
 - `main` = `e3992cc` (불변)
-- `beta` = WO-0001B squash 머지 커밋
+- `beta` = WO-0001B squash 머지 `44fc8bb` (+ 후속 정리 PR)
 - Pages 소스: GitHub Actions, 배포 브랜치 `beta`
 - `feat/wo-0001-b`: 머지 후 삭제
 - B108: **PASS** — Pickle A PPTX/DOCX 엔진 배선 완료(런 텍스트 편집·저장·생성)

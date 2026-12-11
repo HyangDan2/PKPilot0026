@@ -124,9 +124,11 @@ export function Toolbar({
         </button>
       </div>
 
-      <span className="chip chip--wide desktop-only" title="현재 시트">
-        {sheetName}
-      </span>
+      {sheetName === '' ? null : (
+        <span className="chip chip--wide desktop-only" title="현재 시트">
+          {sheetName}
+        </span>
+      )}
     </div>
   );
 }
