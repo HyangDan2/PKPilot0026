@@ -5,9 +5,9 @@
 | 작성 | Pickle A → Pickle B |
 | 기준 (`beta`) | `6de87893ecdb4d791d157713305c12177e863e27` (WO-0002A Gate A2 + 문서 PR #12) |
 | 작업 브랜치 | `feat/wo-0003-a` |
-| **Final SHA (`beta`)** | PR 머지 후 확정 — 후속 문서 커밋에서 기록 |
+| **Final SHA (`beta`)** | **`676ce1d2dc0f14465221b15604d42a8632cfddd8`** (PR #16 스쿼시 머지) |
 | 계약 버전 | **`0.4.0`** (`@pkpilot0026/contracts`) — 0.3.0에서 **추가만** |
-| Gate | **A3 PASS** |
+| Gate | **A3 PASS** — 병합된 `beta`에서 394/394 테스트(B WO-0002B 43건 포함) · CI(20/24)·Playwright·Schema Oracle·Pages PASS |
 | A 소유 변경 | `packages/{contracts,core,opc,pptx,docx}` 일부, `apps/cli`, `tests/core`, `docs/engineering-a`, `fixtures`(변경 없음) |
 | B 소유 침범 | **없음** — `packages/xlsx`, `apps/workbench`, `apps/desktop`, `docs/engineering-b`, 루트 설정·lockfile·워크플로 무변경 |
 

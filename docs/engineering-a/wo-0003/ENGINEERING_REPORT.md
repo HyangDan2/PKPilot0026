@@ -7,8 +7,8 @@
 | --- | --- |
 | Baseline (`origin/beta`) | `6de87893ecdb4d791d157713305c12177e863e27` (WO-0002A Gate A2 + 문서 PR #12) |
 | 작업 브랜치 | `feat/wo-0003-a` (`6de8789`와 동일 트리에서 분기) |
-| **Final SHA (`beta`)** | PR 머지 후 확정 — 후속 문서 커밋에서 기록 |
-| 병합 대상 | `beta` (PR) · `main`은 PO 승인 전 불변 |
+| **Final SHA (`beta`)** | **`676ce1d2dc0f14465221b15604d42a8632cfddd8`** (PR #16 스쿼시 머지) |
+| 병합 대상 | `beta` (PR #16 — https://github.com/HyangDan2/PKPilot0026/pull/16) · `main`은 PO 승인 전 불변 |
 | 테스트 | **351/351 PASS** (34 파일) — WO-0003A 신규 **53건** |
 | 타입체크 | `typecheck:packages` · `typecheck:node` · `typecheck:apps` · CLI PASS |
 | 워크벤치 빌드 | PASS (`index 398.27 kB / gzip 128.60 kB` 기준 청크 유지) |
@@ -69,6 +69,12 @@
 | Stable Reference 검증 PASS | **PASS** | `tests/core/reference-lifecycle.test.ts`(7) — valid/moved(canonicalRef)/invalidated(ambiguous·not-found) |
 | 기존 기능 Regression PASS | **PASS** | A0·A1·A2 298건 전부 PASS + `gate-a3.test.ts` 회귀 3건 (60/61 파트 보존·No-op·객체 제어) |
 | 공용 계약 호환성 | **PASS** | 카탈로그 74함수(생성 2 제외) 전수 바인딩, 계약 `0.4.0` 추가만, B 코드 무수정으로 351 테스트·E2E 18 통과 |
+
+병합 후 통합 검증(중요): 머지 시점에 `beta`에는 Pickle B의 **WO-0002B(Gate B2)** 커밋
+(`e8bd8c1`)이 먼저 들어와 있었다. 우리 브랜치는 B 소유 파일을 건드리지 않아 충돌 없이 스쿼시 머지됐고,
+병합된 `beta@676ce1d`에서 **394/394 테스트 PASS**(A 351 + B 신규 43), `typecheck`·`build`·Playwright·
+Schema Oracle·Pages 배포 CI 전부 success를 확인했다. 즉 엔진 계약 확장이 B의 새 워크벤치·XLSX 작업과
+함께 동작한다.
 
 추가 증거:
 

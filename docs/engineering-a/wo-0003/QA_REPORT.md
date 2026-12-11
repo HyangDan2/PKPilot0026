@@ -15,6 +15,11 @@
 | SDK 스키마 오라클 | **6/6 valid** (픽스처 4 + WO-0003A 편집 산출물 2) |
 | Gate A3 | **PASS** |
 
+**병합 후 통합 검증**: `beta@676ce1d`(PR #16)에는 B의 WO-0002B(`e8bd8c1`)가 함께 들어 있다.
+해당 트리에서 `npx vitest run` **394/394 PASS**(A 351 + B 43), `npm run typecheck`(packages/workbench)
+PASS, CLI typecheck PASS. GitHub Actions `CI`(Node 20/24 typecheck·test·build + Playwright),
+`OOXML Schema Oracle`, `Deploy Workbench (GitHub Pages)` 모두 **success**.
+
 실행 환경: Node 22.16.0 (CI는 20/24 매트릭스), Linux x64, Playwright Chromium 160
 (`LD_LIBRARY_PATH=/workspace/.libs:/workspace/.libs/extra:/workspace/.libs/debs`, `--no-sandbox`).
 
