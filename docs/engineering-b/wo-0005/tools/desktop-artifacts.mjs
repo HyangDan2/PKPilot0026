@@ -25,6 +25,14 @@ function arg(name, fallback) {
 const bundleDir = resolve(repoRoot, arg('bundle', 'apps/desktop/src-tauri/target/release/bundle'));
 const outPath = resolve(repoRoot, arg('out', 'docs/engineering-b/wo-0005/evidence/desktop-artifacts.json'));
 
+/** 설치/실행 아티팩트만 센다 — DMG 제작 도우미 스크립트·아이콘 같은 부산물은 제외. */
+const ARTIFACT_EXTENSIONS = ['.exe', '.msi', '.msix', '.dmg', '.pkg', '.deb', '.appimage', '.app'];
+
+function isArtifact(name) {
+  const lower = name.toLowerCase();
+  return ARTIFACT_EXTENSIONS.some((extension) => lower.endsWith(extension));
+}
+
 function walk(dir, out = []) {
   if (!existsSync(dir)) return out;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -45,6 +53,7 @@ function walk(dir, out = []) {
       walk(path, out);
       continue;
     }
+    if (!isArtifact(entry.name)) continue;
     const stat = statSync(path);
     const hash = createHash('sha256');
     hash.update(readFileSync(path));
@@ -81,7 +90,8 @@ const lines = [
   '| 아티팩트 | 크기 | MiB | sha256 |',
   '| --- | ---: | ---: | --- |',
   ...evidence.artifacts.map(
-    (artifact) => `| \`${artifact.path.split('/bundle/')[1] ?? artifact.path}\` | ${artifact.bytes.toLocaleString('en-US')} B | ${artifact.mib} | \`${artifact.sha256.slice(0, 16)}…\` |`,
+    (artifact) =>
+      `| \`${artifact.path.startsWith(`${relative(bundleDir)}/`) ? artifact.path.slice(relative(bundleDir).length + 1) : artifact.path}\` | ${artifact.bytes.toLocaleString('en-US')} B | ${artifact.mib} | \`${artifact.sha256.slice(0, 16)}…\` |`,
   ),
   '',
   `합계 ${evidence.totalBytes.toLocaleString('en-US')} B · 증거 \`${relative(outPath)}\``,
