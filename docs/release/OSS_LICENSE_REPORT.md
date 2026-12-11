@@ -1,7 +1,7 @@
 # OSS LICENSE REPORT — R1.0 RC
 
 **PKPilot0026 — Office Standalone** · 생성기 `docs/engineering-a/wo-0006/tools/oss-license-report.mjs`
-대상: `package-lock.json`(lockfileVersion 3)의 **런타임** 의존성 200개 · dev 전용 4개는 제품에 배포되지 않아 제외
+대상: `package-lock.json`(lockfileVersion 3)의 **런타임** 의존성 203개 · dev 전용 5개는 제품에 배포되지 않아 제외
 
 ## 1. 판정 요약
 
@@ -9,12 +9,12 @@
 
 | 채널 | 패키지 | permissive | review | weak-copyleft | strong-copyleft | unknown |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 웹 배포물(정적 Workbench) | 34 | 34 | 0 | 0 | 0 | 0 |
+| 웹 배포물(정적 Workbench) | 37 | 37 | 0 | 0 | 0 | 0 |
 | Node 전용(exceljs 코덱) | 166 | 165 | 0 | 0 | 0 | 1 |
 
 | 분류 | 개수(전체) | 판정 |
 | --- | ---: | --- |
-| permissive | 199 | 허용 — 저작권 고지 유지 |
+| permissive | 202 | 허용 — 저작권 고지 유지 |
 | weak-copyleft | 0 | 조건부 — 라이브러리로만 링크, 고지·소스 제공 조건 확인 |
 | strong-copyleft | 0 | **차단/PO 판단** — 제품 결합 방식 검토 필요 |
 | review | 0 | **차단** — 라이선스 문구 확인 필요 |
@@ -30,8 +30,10 @@ Node 전용 경로에 라이선스를 확인할 수 없는 패키지 **1건**이
 | --- | ---: |
 | MIT | 177 |
 | ISC | 13 |
+| MIT OR Apache-2.0 | 2 |
 | Apache-2.0 | 2 |
 | BSD-3-Clause | 2 |
+| Apache-2.0 OR MIT | 1 |
 | Unlicense | 1 |
 | (none) | 1 |
 | MIT/X11 | 1 |
@@ -45,7 +47,7 @@ Node 전용 경로에 라이선스를 확인할 수 없는 패키지 **1건**이
 | --- | --- | --- | --- | --- |
 | `buffers` | 0.1.1 | `node_modules/buffers` | lock·registry·패키지에 license 필드가 없고 업스트림 저장소도 사라졌다(404) | `unzipper`를 쓰지 않도록 B가 ExcelJS 드라이버 경로를 정리하거나, 라이선스가 확인된 포크로 교체 |
 
-이 패키지는 `exceljs → unzipper → binary → buffers` 경로로만 들어온다. 정적 Workbench 번들의 소스맵 12개가 가리키는 OSS는 `@nodable/entities` · `anynum` · `docx` · `fast-xml-parser` · `fflate` · `is-unsafe` · `jszip` · `path-expression-matcher` · `pptxgenjs` · `react` · `react-dom` · `scheduler` · `strnum` · `xml-naming`뿐이며, `exceljs`·`unzipper`는 없다.
+이 패키지는 `exceljs → unzipper → binary → buffers` 경로로만 들어온다. 정적 Workbench 번들의 소스맵 17개가 가리키는 OSS는 `@nodable/entities` · `@tauri-apps/api` · `@tauri-apps/plugin-dialog` · `@tauri-apps/plugin-fs` · `anynum` · `docx` · `fast-xml-parser` · `fflate` · `is-unsafe` · `jszip` · `path-expression-matcher` · `pptxgenjs` · `react` · `react-dom` · `scheduler` · `strnum` · `xml-naming`뿐이며, `exceljs`·`unzipper`는 없다.
 
 ## 4. 직접 의존성 (워크스페이스별 런타임)
 
@@ -55,7 +57,7 @@ Node 전용 경로에 라이선스를 확인할 수 없는 패키지 **1건**이
 | `adapters/node` | — |
 | `apps/cli` | — |
 | `apps/desktop` | — |
-| `apps/workbench` | `react` · `react-dom` |
+| `apps/workbench` | `@tauri-apps/api` · `@tauri-apps/plugin-dialog` · `@tauri-apps/plugin-fs` · `react` · `react-dom` |
 | `apps/workbench/node_modules/@vitejs/plugin-react` | `@rolldown/pluginutils` |
 | `packages/contracts` | — |
 | `packages/core` | — |
@@ -72,6 +74,9 @@ Node 전용 경로에 라이선스를 확인할 수 없는 패키지 **1건**이
 | `@fast-csv/parse` | 4.3.6 | MIT | permissive | node-only | npm:@fast-csv/parse/-/parse-4.3.6.tgz |
 | `@nodable/entities` | 3.1.0 | MIT | permissive | web | npm:@nodable/entities/-/entities-3.1.0.tgz |
 | `@rolldown/pluginutils` | 1.1.2 | MIT | permissive | web | npm:@rolldown/pluginutils/-/pluginutils-1.1.2.tgz |
+| `@tauri-apps/api` | 2.13.0 | Apache-2.0 OR MIT | permissive | web | npm:@tauri-apps/api/-/api-2.13.0.tgz |
+| `@tauri-apps/plugin-dialog` | 2.9.0 | MIT OR Apache-2.0 | permissive | web | npm:@tauri-apps/plugin-dialog/-/plugin-dialog-2.9.0.tgz |
+| `@tauri-apps/plugin-fs` | 2.8.0 | MIT OR Apache-2.0 | permissive | web | npm:@tauri-apps/plugin-fs/-/plugin-fs-2.8.0.tgz |
 | `@types/node` | 26.6.12 | MIT | permissive | web | npm:@types/node/-/node-26.6.12.tgz |
 | `@types/node` | 22.20.8 | MIT | permissive | web | npm:@types/node/-/node-22.20.8.tgz |
 | `@types/node` | 14.18.63 | MIT | permissive | node-only | npm:@types/node/-/node-14.18.63.tgz |
@@ -277,5 +282,5 @@ Node 전용 경로에 라이선스를 확인할 수 없는 패키지 **1건**이
 - `react`·`react-dom`(MIT)은 워크벤치 정적 번들에 포함된다.
 - devDependency(`vitest`·`playwright`·`typescript`·`vite`·`tsx` 등)는 배포물에 포함되지 않는다(정적 번들은 빌드 산출물만 포함).
 
-증빙: `docs/engineering-a/wo-0006/evidence/oss-licenses.json` (200개 패키지, sha256 `cd92658725ffdf8e…` lock)
+증빙: `docs/engineering-a/wo-0006/evidence/oss-licenses.json` (203개 패키지, sha256 `2adb380c6a63f0a3…` lock)
 

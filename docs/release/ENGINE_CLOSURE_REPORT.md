@@ -1,7 +1,7 @@
 # ENGINE CLOSURE REPORT — R1.0 RC
 
 **PKPilot0026 — Office Standalone** · WO-0006A Engine Closure & Integrated Release Handoff
-계약 **v1.0.0 (rc-frozen)** · 엔진 함수 **77개** · 최종 SHA는 `RELEASE_MANIFEST.json` `source{}`(G04 PASS 증빙을 낸 `beta` `13ec086`, B WO-0004B 포함)
+계약 **v1.0.0 (rc-frozen)** · 엔진 함수 **77개** · 최종 SHA는 `RELEASE_MANIFEST.json` `source{}` — 그 커밋이 이 문서가 기술하는 제품 트리다(WO-0006A G04 PASS `deb0aa0` + WO-0005B 데스크톱 셸 `dc4533e` 이후 트리)
 판정 표는 `RELEASE_MANIFEST.json`의 `gates[]`와 1:1이다.
 
 이 문서는 **"릴리스 후보로 닫을 수 있는가"** 에 대한 답이다. 각 Gate는 증거 파일을 가리키며,
@@ -58,8 +58,26 @@
 
 ### 3.2 G10 (PENDING_B) — Tauri WebView 실행
 
-- 엔진은 런타임 무관이고 번들·시나리오·절차는 인계했지만, `apps/desktop`(B 소유) 빌드·실행은
-  이 환경에서 불가능하다. 실기기(WebKit/WebView2) 확인은 B/PO 몫이다.
+- WO-0005B(B5)에서 데스크톱의 **앞부분은 닫혔다**: Tauri 셸·파일 접근 어댑터가 들어왔고,
+  Windows(NSIS `.exe` 3,255,031 B · `.msi` 3,764,224 B)와 macOS(`.app` 5,703,418 B · `.dmg` 3,608,152 B)
+  번들이 CI(`desktop.yml`)에서 실제로 빌드됐다(sha256은 `docs/engineering-b/wo-0005/evidence/desktop-artifacts-*.json`).
+- 파일 접근 패리티는 웹(Chromium) ↔ 데스크톱(Node 실제 FS) 4/4 `webSame=true`, 저장 바이트 = `exportDigest`다
+  (`desktop-parity.json`). 세 OS의 exportDigest가 동일하다.
+- **남은 것**: WebView GUI 안에서 엔진을 돌린 실행 증거가 없다(B5 QA §7 NOT RUN). 설치→첫 실행,
+  기동 시간·RAM, 코드 서명·공증도 NOT RUN이다. 그래서 G10은 `PENDING_B`이고, 매니페스트
+  `desktop.guiExecution`도 `NOT_RUN`이다 — 실 GUI 실행 증빙(`docs/engineering-b/wo-0005/evidence/desktop-gui.json`)이
+  생기기 전에는 PASS로 올리지 않는다.
+
+### 3.3 릴리스 기록 정합 — F06 (MUSE-QF-20261212-002)
+
+- **지적**: 매니페스트가 `source.*` = `deb0aa0`을 가리켜, wo-0005b(`dc4533e`)에서 들어온 데스크톱 작업이
+  릴리스 기록 밖에 있었다. 제품 동작 결함은 아니고 릴리스 문서 결함이다.
+- **교정**: 생성기(`build-release-docs.ts`)가 매니페스트에 `components[]`·`desktop{}`·`releaseRecord{}`를 포함해
+  "어느 트리를 말하는지"와 데스크톱 커버리지를 기록하고, `source.commit` = `betaHead` = `verifiedHead` = 실제
+  머지 커밋으로 고정했다(문서 전용 후속 커밋 위에서).
+- **재발 방지**: 생성기가 산출 직후 `release-manifest-check.mjs`로 스스로를 검사한다(C01~C09).
+  `source` SHA가 갈라지거나, 기술한 커밋 뒤에 제품 경로(`packages`·`apps`·`adapters`·`tests`·`scripts`·`fixtures`·루트 설정)가
+  바뀌면 생성이 실패한다. 수동 검사는 `npm run qa:release-manifest`.
 
 ## 4. 동결 이후 변경 금지선
 

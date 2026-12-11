@@ -787,4 +787,82 @@ describe('Gate A6 — G14/G15 릴리스 문서·매니페스트', () => {
     expect(closure).toContain('G15');
     expect(closure).toContain('PENDING_B');
   });
+
+  /**
+   * MUSE-QF-20261212-002(F06) 재발 방지 — 매니페스트가 기술하는 트리와 증빙이 갈라지지 않게 한다.
+   * git 이력이 필요한 검사(제품 경로 무변경)는 `npm run qa:release-manifest`가 담당하고,
+   * 여기서는 파일만으로 검증할 수 있는 불변식을 조인다.
+   */
+  it('매니페스트 source 3종 SHA가 같은 커밋을 가리키고, 회귀 증빙이 그 커밋에서 실행됐다', () => {
+    const manifest = JSON.parse(readFileSync(join(releaseDir, 'RELEASE_MANIFEST.json'), 'utf8')) as {
+      source: { commit: string; betaHead: string; verifiedHead: string };
+      verification: { head?: string; dirty?: boolean };
+      releaseRecord: { state: string; describesCommit: string };
+    };
+    const { commit, betaHead, verifiedHead } = manifest.source;
+
+    // SHA가 고정되었으면 세 값이 같은 커밋이어야 하고, 회귀도 그 커밋에서 돌았어야 한다.
+    if (/^[0-9a-f]{40}$/.test(commit)) {
+      expect(betaHead, 'source.betaHead').toBe(commit);
+      expect(verifiedHead, 'source.verifiedHead').toBe(commit);
+      expect(manifest.verification.head, 'verification.head').toBe(commit);
+      expect(manifest.verification.dirty, 'verification.dirty').toBe(false);
+      expect(manifest.releaseRecord.state).toBe('PINNED');
+      expect(manifest.releaseRecord.describesCommit).toBe(commit);
+    } else {
+      // 아직 머지 커밋을 모르는 상태(PENDING*)만 허용하고, 그 사실을 releaseRecord에 남긴다.
+      expect(commit, 'source.commit').toMatch(/^PENDING[A-Z_]*$/);
+      expect(manifest.releaseRecord.state).toBe('AWAITING_MERGE_SHA');
+    }
+  });
+
+  it('매니페스트가 데스크톱(wo-0005b) 작업을 커버하고, GUI 미실행을 G10 PENDING_B로 유지한다', () => {
+    const manifest = JSON.parse(readFileSync(join(releaseDir, 'RELEASE_MANIFEST.json'), 'utf8')) as {
+      components: Array<{ path: string; present: boolean }>;
+      desktop: {
+        guiExecution: 'RUN' | 'NOT_RUN';
+        packaging: { windows: { status: string; evidence: string }; macos: { status: string; evidence: string } };
+        fileAccessParity: { status: string; comparisons: number; evidence: string[] };
+      };
+      gates: Array<{ id: string; verdict: string; note?: string }>;
+      gateSummary: { pass: number; pendingB: number; unverified: number; fail: number; total: number };
+    };
+
+    // 데스크톱 영역이 제품 구성에 들어 있고 실제로 존재한다
+    const desktopComponent = manifest.components.find((component) => component.path === 'apps/desktop');
+    expect(desktopComponent?.present, 'apps/desktop').toBe(true);
+
+    // 빌드·패리티 증빙은 B의 실제 증빙 파일을 가리키고, 그 파일이 있다
+    expect(manifest.desktop.packaging.windows.status).toBe('BUILT');
+    expect(manifest.desktop.packaging.macos.status).toBe('BUILT');
+    expect(manifest.desktop.fileAccessParity.status).toBe('PASS');
+    expect(manifest.desktop.fileAccessParity.comparisons).toBeGreaterThan(0);
+    for (const path of [
+      manifest.desktop.packaging.windows.evidence,
+      manifest.desktop.packaging.macos.evidence,
+      ...manifest.desktop.fileAccessParity.evidence,
+    ]) {
+      expect(existsSync(join(repoRoot, path)), path).toBe(true);
+    }
+
+    // GUI를 실제로 돌린 증빙이 없으면 G10은 PASS가 될 수 없다
+    const g10 = manifest.gates.find((gate) => gate.id === 'G10');
+    expect(g10, 'G10').toBeDefined();
+    if (manifest.desktop.guiExecution === 'NOT_RUN') {
+      expect(g10?.verdict, 'G10').toBe('PENDING_B');
+      expect(g10?.note ?? '', 'G10 note').toMatch(/NOT RUN/);
+    } else {
+      expect(g10?.verdict, 'G10').toBe('PASS');
+    }
+
+    // 게이트 요약은 gates[] 집계와 같다
+    const counted = {
+      pass: manifest.gates.filter((gate) => gate.verdict === 'PASS').length,
+      pendingB: manifest.gates.filter((gate) => gate.verdict === 'PENDING_B').length,
+      unverified: manifest.gates.filter((gate) => gate.verdict === 'UNVERIFIED').length,
+      fail: manifest.gates.filter((gate) => gate.verdict === 'FAIL').length,
+      total: manifest.gates.length,
+    };
+    expect(manifest.gateSummary).toEqual(counted);
+  });
 });

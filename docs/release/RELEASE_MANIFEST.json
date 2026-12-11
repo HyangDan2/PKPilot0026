@@ -75,14 +75,163 @@
   ],
   "source": {
     "branch": "beta",
-    "commit": "deb0aa083c5cae0bab964c68ac739324913ad195",
-    "betaHead": "deb0aa083c5cae0bab964c68ac739324913ad195",
-    "recordedAt": "2026-12-12T05:03:00+09:00",
-    "pr": 35,
-    "prUrl": "https://github.com/HyangDan2/PKPilot0026/pull/35",
+    "commit": "PENDING_MERGE",
+    "betaHead": "PENDING_MERGE",
+    "recordedAt": null,
+    "pr": null,
+    "prUrl": null,
     "mergeMethod": "squash",
-    "baseline": "13ec0864910e0e5082959bd8c309d8dce6bfffab",
-    "verifiedHead": "deb0aa083c5cae0bab964c68ac739324913ad195"
+    "baseline": "dc4533eaab418b96af9ea250733ac0b6cf408fcf",
+    "verifiedHead": "881159e069dcbaba899cd0b273e61ab548ca6ed8",
+    "note": "MUSE-QF-20261212-002(F06) 교정 진행 중 — 스쿼시 머지 커밋 SHA는 머지 직후의 문서 전용 후속 커밋에서 고정한다(그 커밋에서 회귀를 다시 돌려 verification.head도 같은 SHA로 맞춘다). 이 파일이 PENDING_MERGE인 동안에는 매니페스트도 AWAITING_MERGE_SHA 상태다."
+  },
+  "releaseRecord": {
+    "state": "AWAITING_MERGE_SHA",
+    "describesCommit": "PENDING_MERGE",
+    "invariant": "source.commit = source.betaHead = source.verifiedHead 은 이 매니페스트가 기술하는 제품 트리 커밋이다. 이 커밋 이후 beta의 커밋은 문서 전용이며 제품 경로(packages·apps·adapters·tests·scripts·fixtures·루트 설정)를 바꾸지 않는다.",
+    "verify": "node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs",
+    "verifySuites": "npm run qa:release-manifest",
+    "checks": "C01 source SHA 일치 · C02 회귀 커밋 일치 · C03 게이트 요약 · C04 G01~G15 · C05 문서 해시 · C06 함수 수 · C07 데스크톱 커버리지 · C08 기술 커밋 조상 · C09 제품 경로 무변경",
+    "productPaths": [
+      "packages",
+      "apps",
+      "adapters",
+      "tests",
+      "scripts",
+      "fixtures",
+      "package.json",
+      "package-lock.json",
+      "tsconfig.base.json",
+      "playwright.config.ts",
+      "vitest.config.ts"
+    ]
+  },
+  "components": [
+    {
+      "path": "packages/contracts",
+      "owner": "pickle-a",
+      "role": "동결 계약 — 함수 identity·스키마·오류·리비전·트랜잭션",
+      "present": true
+    },
+    {
+      "path": "packages/core",
+      "owner": "pickle-a",
+      "role": "공용 엔진 코어",
+      "present": true
+    },
+    {
+      "path": "packages/opc",
+      "owner": "pickle-a",
+      "role": "OOXML 패키지(파트·관계·콘텐츠 타입)",
+      "present": true
+    },
+    {
+      "path": "packages/pptx",
+      "owner": "pickle-a",
+      "role": "PPTX 엔진 40함수 + create",
+      "present": true
+    },
+    {
+      "path": "packages/docx",
+      "owner": "pickle-a",
+      "role": "DOCX 엔진 34함수 + create",
+      "present": true
+    },
+    {
+      "path": "packages/xlsx",
+      "owner": "pickle-b",
+      "role": "XLSX 엔진 3함수 — 계약 호환(G04)",
+      "present": true
+    },
+    {
+      "path": "apps/workbench",
+      "owner": "pickle-b",
+      "role": "정적 워크벤치(GitHub Pages)",
+      "present": true
+    },
+    {
+      "path": "apps/desktop",
+      "owner": "pickle-b",
+      "role": "Tauri 데스크톱 셸·파일 접근 어댑터(wo-0005b)",
+      "present": true
+    },
+    {
+      "path": "apps/cli",
+      "owner": "pickle-a",
+      "role": "CLI 스캐폴드(inspect·find·replace·template)",
+      "present": true
+    },
+    {
+      "path": "adapters/mcp",
+      "owner": "pickle-a",
+      "role": "MCP 도구 기술자 74개(서버는 R2.0)",
+      "present": true
+    },
+    {
+      "path": "adapters/node",
+      "owner": "pickle-a",
+      "role": "Node 어댑터(readPath·writePath)",
+      "present": true
+    }
+  ],
+  "desktop": {
+    "owner": "pickle-b",
+    "workOrder": "WO-0005B / Gate B5",
+    "shell": {
+      "path": "apps/desktop",
+      "tauriConfig": "apps/desktop/src-tauri/tauri.conf.json",
+      "capabilities": "apps/desktop/src-tauri/capabilities/default.json",
+      "present": true
+    },
+    "packaging": {
+      "windows": {
+        "status": "BUILT",
+        "artifacts": 2,
+        "totalBytes": 7019255,
+        "generatedAt": "2026-12-11T20:44:31.878Z",
+        "evidence": "docs/engineering-b/wo-0005/evidence/desktop-artifacts-windows.json"
+      },
+      "macos": {
+        "status": "BUILT",
+        "artifacts": 2,
+        "totalBytes": 9311570,
+        "generatedAt": "2026-12-11T20:43:23.311Z",
+        "evidence": "docs/engineering-b/wo-0005/evidence/desktop-artifacts-macos.json"
+      }
+    },
+    "fileAccessParity": {
+      "status": "PASS",
+      "comparisons": 4,
+      "webSame": 4,
+      "digestMatchesStored": 4,
+      "exportDigests": [
+        "72393e4b3f2cd8bca51587d7b5ed02b2ab13e4a7760d002e455579a470e72061",
+        "fadf6cc411ea38000c886da01e2c6b46fde86d162327024d3043caab35af6345",
+        "79fb1291e65444facc92d3517e929c76c06d64b2edb0809fcef222b6ae4915eb",
+        "9b68a49caf8633e437d96ad2fbb406547ab79a674306839a7abb518b35d210d0"
+      ],
+      "perOs": {
+        "windows": {
+          "scenarios": 4,
+          "digestMatchesStored": 4
+        },
+        "macos": {
+          "scenarios": 4,
+          "digestMatchesStored": 4
+        }
+      },
+      "evidence": [
+        "docs/engineering-b/wo-0005/evidence/desktop-parity.json",
+        "docs/engineering-b/wo-0005/evidence/desktop-parity-windows.json",
+        "docs/engineering-b/wo-0005/evidence/desktop-parity-macos.json"
+      ]
+    },
+    "guiExecution": "NOT_RUN",
+    "installAndRuntimeMetrics": "NOT_RUN",
+    "codeSigning": "NOT_RUN",
+    "gate": "G10",
+    "gateVerdict": "PENDING_B",
+    "note": "빌드(Windows/macOS)와 파일 접근 패리티는 PASS지만, WebView GUI에서의 엔진 실행·설치·RAM 실측은 NOT RUN이다. 그래서 G10은 PENDING_B를 유지한다."
   },
   "gates": [
     {
@@ -152,8 +301,8 @@
       "id": "G10",
       "title": "Desktop WebView Integration",
       "verdict": "PENDING_B",
-      "evidence": "docs/engineering-a/wo-0005/HANDOFF_TO_B.md §3",
-      "note": "Tauri WebView 빌드·실행은 B/PO 환경에서만 가능. 이 환경에서 미실행(UNVERIFIED와 동일 취지) — 인수 절차·번들은 인계 완료."
+      "evidence": "docs/engineering-b/wo-0005/QA_REPORT.md §1·§4·§5·§7 · docs/engineering-b/wo-0005/evidence/desktop-artifacts-{windows,macos}.json · docs/engineering-b/wo-0005/evidence/desktop-parity.json · RELEASE_MANIFEST.json desktop{} · docs/engineering-a/wo-0005/HANDOFF_TO_B.md §3",
+      "note": "WO-0005B(B5)에서 Tauri 데스크톱 셸·파일 접근 어댑터가 들어왔고 Windows(.exe/.msi)·macOS(.app/.dmg) 번들이 CI(desktop.yml)에서 빌드됐으며(크기·sha256 증빙), 웹↔데스크톱 파일 접근 패리티는 4/4 webSame=true다. 그러나 WebView GUI 안에서 엔진을 돌린 실행 증거는 없고(B5 QA §7 NOT RUN), 설치→첫 실행·기동시간·RAM 실측도 없다. 그래서 G10은 PENDING_B를 유지한다 — 실 GUI 실행 증빙(desktop-gui.json) 없이 PASS로 올리지 않는다."
     },
     {
       "id": "G11",
@@ -167,7 +316,7 @@
       "title": "OSS License Compliance",
       "verdict": "PASS",
       "evidence": "docs/release/OSS_LICENSE_REPORT.md · evidence/oss-licenses.json",
-      "note": "웹 배포물 런타임 의존성 34개 전부 퍼미시브, 차단 0건. Node 전용 exceljs 경로 166개 중 buffers@0.1.1 라이선스 미확인 1건 — 배포물 미포함(소스맵 확인), B 정리 항목."
+      "note": "웹 배포물 런타임 의존성 37개(WO-0005B에서 @tauri-apps api·plugin-dialog·plugin-fs 추가) 전부 퍼미시브, 차단 0건. 런타임 203개 중 Node 전용 exceljs 경로 166개에 라이선스 미확인 1건(buffers@0.1.1) — 배포물 미포함(소스맵 확인), B 정리 항목."
     },
     {
       "id": "G13",
@@ -206,17 +355,17 @@
     },
     {
       "path": "docs/release/CAPABILITY_MATRIX.md",
-      "sha256": "60791a5e8557fdeaeb52328ccce1ebe9b3466b5ad255637857647479bbd02fdc",
+      "sha256": "ea9802100cb01c5a2bffea9149b2538d10706e5ac497d26d0ddd3414d8a85e84",
       "present": true
     },
     {
       "path": "docs/release/OSS_LICENSE_REPORT.md",
-      "sha256": "448310f3c2d523307261be48a9785e4211b2a8843ce5fd2ede92c70c6d85fdd9",
+      "sha256": "394a2c92b91bfb0f0c422690e8af046e68ffec7cbd3917f1b253f19df4fed1fa",
       "present": true
     },
     {
       "path": "docs/release/ENGINE_CLOSURE_REPORT.md",
-      "sha256": "3662eae6980a9cc323a7ab691731a11c57e1a98b56fd726bbff0650667df7e8e",
+      "sha256": "8fcb57fdd2edbb1f9455a2fb42c501e5de0d2c213ebdfd6537e8453224be8c2d",
       "present": true
     },
     {
@@ -242,9 +391,9 @@
     }
   ],
   "verification": {
-    "ranAt": "2026-12-11T20:02:09.308Z",
-    "baseline": "deb0aa083c5cae0bab964c68ac739324913ad195",
-    "head": "deb0aa083c5cae0bab964c68ac739324913ad195",
+    "ranAt": "2026-12-11T23:16:02.278Z",
+    "baseline": "20a8912986a23539f366419ee8ae99529b90cf46",
+    "head": "881159e069dcbaba899cd0b273e61ab548ca6ed8",
     "dirty": false,
     "node": "v22.14.0",
     "platform": "linux-x64",
@@ -254,20 +403,20 @@
         "command": "npm test",
         "attempts": 1,
         "status": "PASS",
-        "summary": "527 tests / 47 files",
-        "durationMs": 61642,
+        "summary": "540 tests / 48 files",
+        "durationMs": 58061,
         "exitCode": 0,
         "tail": [
-          "✓ manifest가 두 포맷의 JSON Schema를 파일로 내고 digest를 보고한다  1665ms",
-          "✓ schema가 함수 스키마와 요청 검증 결과를 낸다  3348ms",
-          "✓ export가 변경 없는 문서를 원본 바이트 그대로 쓴다  1881ms",
-          "✓ tools가 manifest에서 생성한 도구 목록을 낸다  1635ms",
-          "✓ 사용법 오류는 구조화 JSON과 종료 코드 64로 끝난다  1520ms",
-          "✓ packages/xlsx/test/b408-preservation.test.ts (2 tests) 13ms",
-          "Test Files  47 passed (47)",
-          "Tests  527 passed (527)",
-          "Start at  05:02:15",
-          "Duration  55.53s (transform 5.97s, setup 0ms, import 30.59s, tests 107.74s, environment 5ms)"
+          "✓ export가 변경 없는 문서를 원본 바이트 그대로 쓴다  1605ms",
+          "✓ tools가 manifest에서 생성한 도구 목록을 낸다  1518ms",
+          "✓ 사용법 오류는 구조화 JSON과 종료 코드 64로 끝난다  1529ms",
+          "✓ packages/opc/test/xml.test.ts (9 tests) 10ms",
+          "✓ packages/xlsx/test/model.test.ts (12 tests) 8ms",
+          "✓ packages/xlsx/test/b408-preservation.test.ts (2 tests) 6ms",
+          "Test Files  48 passed (48)",
+          "Tests  540 passed (540)",
+          "Start at  08:16:09",
+          "Duration  50.96s (transform 4.90s, setup 0ms, import 29.67s, tests 97.24s, environment 4ms)"
         ]
       },
       {
@@ -276,7 +425,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "tsc -b packages · node · workbench · adapters · cli",
-        "durationMs": 26186,
+        "durationMs": 23796,
         "exitCode": 0,
         "tail": [
           "> pkpilot0026@0.1.0 typecheck:packages",
@@ -297,19 +446,19 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "workbench production build",
-        "durationMs": 7900,
+        "durationMs": 6836,
         "exitCode": 0,
         "tail": [
-          "dist/assets/zip-BSsybLA2.js                        4.19 kB │ gzip:   1.89 kB │ map:    23.76 kB",
           "dist/assets/schemas-BLY32o5l.js                   13.01 kB │ gzip:   3.62 kB │ map:    39.43 kB",
           "dist/assets/schemas-C88-jR5f.js                   15.77 kB │ gzip:   4.24 kB │ map:    48.14 kB",
-          "dist/assets/part-store-M4VpRP4I.js                43.22 kB │ gzip:  14.45 kB │ map:   197.34 kB",
-          "dist/assets/src-DJhX_6yd.js                       45.86 kB │ gzip:  12.54 kB │ map:   164.14 kB",
-          "dist/assets/src-BOUnCr7Z.js                       68.99 kB │ gzip:  20.40 kB │ map:   267.69 kB",
-          "dist/assets/create-rwLdULW3.js                   216.93 kB │ gzip:  64.79 kB │ map: 1,415.18 kB",
-          "dist/assets/create-kNb35mE2.js                   369.67 kB │ gzip: 123.96 kB │ map:   913.02 kB",
-          "dist/assets/index-e4xq9uUO.js                    548.95 kB │ gzip: 172.69 kB │ map: 2,395.76 kB",
-          "✓ built in 1.68s"
+          "dist/assets/webview-DMtK0CJ4.js                   17.91 kB │ gzip:   3.96 kB │ map:   170.52 kB",
+          "dist/assets/part-store-I2hZcmnu.js                43.23 kB │ gzip:  14.42 kB │ map:   197.34 kB",
+          "dist/assets/src-CuP3QteH.js                       45.86 kB │ gzip:  12.53 kB │ map:   164.14 kB",
+          "dist/assets/src-Dsdz-BfE.js                       68.99 kB │ gzip:  20.39 kB │ map:   267.69 kB",
+          "dist/assets/create-Cg0JH_g8.js                   216.93 kB │ gzip:  64.79 kB │ map: 1,415.18 kB",
+          "dist/assets/create-Cdd3VVop.js                   369.67 kB │ gzip: 123.97 kB │ map:   913.02 kB",
+          "dist/assets/index-DBDuymi7.js                    553.36 kB │ gzip: 174.13 kB │ map: 2,419.62 kB",
+          "✓ built in 1.64s"
         ]
       },
       {
@@ -317,20 +466,20 @@
         "command": "npm run test:e2e",
         "attempts": 1,
         "status": "PASS",
-        "summary": "108 Playwright tests",
-        "durationMs": 73438,
+        "summary": "111 Playwright tests",
+        "durationMs": 65817,
         "exitCode": 0,
         "tail": [
-          "✓  100 [chromium] › tests/e2e/workbench-xlsx.spec.ts:139:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 형식이 아닌 파일은 거부하고 원본 문서를 유지한다 (563ms)",
-          "✓  102 [chromium] › tests/e2e/workbench-xlsx.spec.ts:197:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 처리 중 외부 요청이 한 건도 없다 (1.3s)",
-          "✓  103 [chromium] › tests/e2e/workbench.spec.ts:8:3 › 워크벤치 스모크 (WO-0000B / B008) › 헤더·툴바·3단 패널·그리드가 렌더된다 (436ms)",
-          "✓  104 [chromium] › tests/e2e/workbench.spec.ts:23:3 › 워크벤치 스모크 (WO-0000B / B008) › 시트 탭 4개를 오가며 내용이 바뀐다 (506ms)",
-          "✓  101 [chromium] › tests/e2e/workbench-xlsx.spec.ts:155:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 명령 실행 패널이 명령·이력·결과 구조를 보여준다 (2.9s)",
-          "✓  105 [chromium] › tests/e2e/workbench.spec.ts:34:3 › 워크벤치 스모크 (WO-0000B / B008) › 셀 선택이 검사기에 반영되고 수식이 보인다 (496ms)",
-          "✓  106 [chromium] › tests/e2e/workbench.spec.ts:47:3 › 워크벤치 스모크 (WO-0000B / B008) › 테마 토글이 유지된다 (740ms)",
-          "✓  107 [chromium] › tests/e2e/workbench.spec.ts:57:3 › 워크벤치 스모크 (WO-0000B / B008) › 확대/축소와 CSV 내보내기가 동작한다 (640ms)",
-          "✓  108 [chromium] › tests/e2e/workbench.spec.ts:68:3 › 워크벤치 스모크 (WO-0000B / B008) › 좁은 화면에서는 탐색기·검사기가 드로어로 열린다 (807ms)",
-          "108 passed (1.2m)"
+          "✓  103 [chromium] › tests/e2e/workbench-xlsx.spec.ts:139:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 형식이 아닌 파일은 거부하고 원본 문서를 유지한다 (494ms)",
+          "✓  105 [chromium] › tests/e2e/workbench-xlsx.spec.ts:197:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 처리 중 외부 요청이 한 건도 없다 (947ms)",
+          "✓  106 [chromium] › tests/e2e/workbench.spec.ts:8:3 › 워크벤치 스모크 (WO-0000B / B008) › 헤더·툴바·3단 패널·그리드가 렌더된다 (380ms)",
+          "✓  107 [chromium] › tests/e2e/workbench.spec.ts:23:3 › 워크벤치 스모크 (WO-0000B / B008) › 시트 탭 4개를 오가며 내용이 바뀐다 (400ms)",
+          "✓  104 [chromium] › tests/e2e/workbench-xlsx.spec.ts:155:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 명령 실행 패널이 명령·이력·결과 구조를 보여준다 (2.5s)",
+          "✓  108 [chromium] › tests/e2e/workbench.spec.ts:34:3 › 워크벤치 스모크 (WO-0000B / B008) › 셀 선택이 검사기에 반영되고 수식이 보인다 (444ms)",
+          "✓  110 [chromium] › tests/e2e/workbench.spec.ts:57:3 › 워크벤치 스모크 (WO-0000B / B008) › 확대/축소와 CSV 내보내기가 동작한다 (543ms)",
+          "✓  109 [chromium] › tests/e2e/workbench.spec.ts:47:3 › 워크벤치 스모크 (WO-0000B / B008) › 테마 토글이 유지된다 (765ms)",
+          "✓  111 [chromium] › tests/e2e/workbench.spec.ts:68:3 › 워크벤치 스모크 (WO-0000B / B008) › 좁은 화면에서는 탐색기·검사기가 드로어로 열린다 (678ms)",
+          "111 passed (1.0m)"
         ]
       },
       {
@@ -339,7 +488,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "보존 계측 픽스처 35종",
-        "durationMs": 18592,
+        "durationMs": 16472,
         "exitCode": 0,
         "tail": [
           "> pkpilot0026@0.1.0 qa:preservation",
@@ -356,7 +505,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "Open XML SDK 오라클",
-        "durationMs": 11612,
+        "durationMs": 12234,
         "exitCode": 0,
         "tail": [
           "✓ 고급 픽스처 객체 편집 산출물 (표·차트): valid (기대: valid) — B301 — 차트 제목 패치 후 스키마",
@@ -377,7 +526,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "4런타임 패리티 pass=true",
-        "durationMs": 8291,
+        "durationMs": 7372,
         "exitCode": 0,
         "tail": [
           "\"pptx\": {",
@@ -398,7 +547,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "G04 14/14 checks",
-        "durationMs": 4317,
+        "durationMs": 3499,
         "exitCode": 0,
         "tail": [
           "G04 XLSX 계약 호환성: 14/14 PASS → PASS",
@@ -411,11 +560,11 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "G12 OSS 라이선스 보고서",
-        "durationMs": 342,
+        "durationMs": 301,
         "exitCode": 0,
         "tail": [
-          "OSS 라이선스: 런타임 200개(웹 34 · Node 전용 166), dev 제외 4개",
-          "분포: permissive=199, unknown=1",
+          "OSS 라이선스: 런타임 203개(웹 37 · Node 전용 166), dev 제외 5개",
+          "분포: permissive=202, unknown=1",
           "웹 배포물 차단: 0건 → PASS",
           "REVIEW(node-only) buffers@0.1.1 (none) ← node_modules/buffers"
         ]
@@ -426,11 +575,11 @@
       "passed": 9,
       "failed": 0,
       "failedTracked": [],
-      "durationMs": 212320
+      "durationMs": 194388
     }
   },
   "knownLimitations": [
-    "데스크톱(Tauri WebView) 실행·패키징은 B/PO 환경 검증 대상(G10)",
+    "데스크톱(Tauri WebView) 설치·실행·RAM 실측과 G10 WebView 패리티는 미실행 — 빌드(Windows/macOS)와 파일 접근 패리티만 PASS다(desktop 블록)",
     "XLSX 엔진은 트랜잭션·함수 manifest가 없다(B 소유, R1.0 범위 밖)",
     "대용량(수십 MB) 문서의 시간·메모리 특성은 미측정",
     "MCP 서버는 R2.0 범위 — 도구 기술자·호출 경로만 고정"

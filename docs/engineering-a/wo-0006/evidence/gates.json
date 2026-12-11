@@ -69,8 +69,8 @@
       "id": "G10",
       "title": "Desktop WebView Integration",
       "verdict": "PENDING_B",
-      "evidence": "docs/engineering-a/wo-0005/HANDOFF_TO_B.md §3",
-      "note": "Tauri WebView 빌드·실행은 B/PO 환경에서만 가능. 이 환경에서 미실행(UNVERIFIED와 동일 취지) — 인수 절차·번들은 인계 완료."
+      "evidence": "docs/engineering-b/wo-0005/QA_REPORT.md §1·§4·§5·§7 · docs/engineering-b/wo-0005/evidence/desktop-artifacts-{windows,macos}.json · docs/engineering-b/wo-0005/evidence/desktop-parity.json · RELEASE_MANIFEST.json desktop{} · docs/engineering-a/wo-0005/HANDOFF_TO_B.md §3",
+      "note": "WO-0005B(B5)에서 Tauri 데스크톱 셸·파일 접근 어댑터가 들어왔고 Windows(.exe/.msi)·macOS(.app/.dmg) 번들이 CI(desktop.yml)에서 빌드됐으며(크기·sha256 증빙), 웹↔데스크톱 파일 접근 패리티는 4/4 webSame=true다. 그러나 WebView GUI 안에서 엔진을 돌린 실행 증거는 없고(B5 QA §7 NOT RUN), 설치→첫 실행·기동시간·RAM 실측도 없다. 그래서 G10은 PENDING_B를 유지한다 — 실 GUI 실행 증빙(desktop-gui.json) 없이 PASS로 올리지 않는다."
     },
     {
       "id": "G11",
@@ -84,7 +84,7 @@
       "title": "OSS License Compliance",
       "verdict": "PASS",
       "evidence": "docs/release/OSS_LICENSE_REPORT.md · evidence/oss-licenses.json",
-      "note": "웹 배포물 런타임 의존성 34개 전부 퍼미시브, 차단 0건. Node 전용 exceljs 경로 166개 중 buffers@0.1.1 라이선스 미확인 1건 — 배포물 미포함(소스맵 확인), B 정리 항목."
+      "note": "웹 배포물 런타임 의존성 37개(WO-0005B에서 @tauri-apps api·plugin-dialog·plugin-fs 추가) 전부 퍼미시브, 차단 0건. 런타임 203개 중 Node 전용 exceljs 경로 166개에 라이선스 미확인 1건(buffers@0.1.1) — 배포물 미포함(소스맵 확인), B 정리 항목."
     },
     {
       "id": "G13",
