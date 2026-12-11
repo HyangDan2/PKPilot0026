@@ -1,6 +1,6 @@
 import { cellAddress } from '@pkpilot0026/xlsx';
 
-import type { Selection } from '../App';
+import type { Notice, Selection } from '../App';
 
 interface StatusBarProps {
   readonly sheetName: string;
@@ -8,6 +8,9 @@ interface StatusBarProps {
   readonly sheetIndex: number;
   readonly sheetCount: number;
   readonly zoom: number;
+  readonly fileName: string;
+  readonly dirty: boolean;
+  readonly notice: Notice | null;
 }
 
 export function StatusBar({
@@ -16,11 +19,18 @@ export function StatusBar({
   sheetIndex,
   sheetCount,
   zoom,
+  fileName,
+  dirty,
+  notice,
 }: StatusBarProps): React.JSX.Element {
   return (
     <footer className="status" data-testid="status-bar">
       <span className="status__item">
-        <span className="status__strong">{sheetName}</span>
+        <span className="status__strong">{fileName}</span>
+        <span>{dirty ? '편집됨' : '저장됨'}</span>
+      </span>
+      <span className="status__item">
+        {sheetName}
         <span>
           시트 {sheetIndex + 1}/{sheetCount}
         </span>
@@ -29,8 +39,17 @@ export function StatusBar({
         셀 <span className="status__strong">{cellAddress(selection.row, selection.column)}</span>
       </span>
       <span className="status__spacer" />
+      {notice === null ? null : (
+        <span
+          className={`status__item status__notice${notice.kind === 'error' ? ' status__notice--error' : ''}`}
+          data-testid="status-notice"
+          role="status"
+        >
+          {notice.text}
+        </span>
+      )}
       <span className="status__item">확대 {zoom}%</span>
-      <span className="status__item status__item--hide-sm">Office Standalone R1.0 · WO-0000B</span>
+      <span className="status__item status__item--hide-sm">Office Standalone R1.0 · WO-0001B</span>
     </footer>
   );
 }

@@ -5,8 +5,14 @@ interface ToolbarProps {
   readonly onPaneChange: (pane: Pane) => void;
   readonly zoom: number;
   readonly onZoomChange: (zoom: number) => void;
+  readonly onNewWorkbook: () => void;
+  readonly onOpen: () => void;
+  readonly onExportXlsx: () => void;
   readonly onExportCsv: () => void;
+  readonly onToggleCommands: () => void;
+  readonly commandOpen: boolean;
   readonly sheetName: string;
+  readonly busy: boolean;
 }
 
 const ZOOM_STEPS = [80, 100, 120] as const;
@@ -22,19 +28,28 @@ export function Toolbar({
   onPaneChange,
   zoom,
   onZoomChange,
+  onNewWorkbook,
+  onOpen,
+  onExportXlsx,
   onExportCsv,
+  onToggleCommands,
+  commandOpen,
   sheetName,
+  busy,
 }: ToolbarProps): React.JSX.Element {
   const zoomIndex = ZOOM_STEPS.indexOf(zoom as (typeof ZOOM_STEPS)[number]);
 
   return (
     <div className="toolbar" role="toolbar" aria-label="워크벤치 도구" data-testid="toolbar">
-      <div className="toolbar__group desktop-only">
-        <button type="button" className="btn btn--primary" disabled title="Gate B1 — 새 워크북">
+      <div className="toolbar__group">
+        <button type="button" className="btn btn--primary" onClick={onNewWorkbook} data-testid="btn-new">
           새 워크북
         </button>
-        <button type="button" className="btn" disabled title="Gate B1 — 파일 열기(.xlsx)">
+        <button type="button" className="btn" onClick={onOpen} data-testid="btn-open">
           열기
+        </button>
+        <button type="button" className="btn btn--accent" onClick={onExportXlsx} disabled={busy} data-testid="btn-export">
+          저장 .xlsx
         </button>
       </div>
 
@@ -44,11 +59,14 @@ export function Toolbar({
         <button type="button" className="btn" onClick={onExportCsv} data-testid="export-csv">
           CSV 내보내기
         </button>
-        <button type="button" className="btn desktop-only" disabled title="Gate B1 — 되돌리기">
-          되돌리기
-        </button>
-        <button type="button" className="btn desktop-only" disabled title="Gate B2 — 셀 편집">
-          셀 편집
+        <button
+          type="button"
+          className={`btn${commandOpen ? ' btn--on' : ''}`}
+          onClick={onToggleCommands}
+          aria-pressed={commandOpen}
+          data-testid="btn-command"
+        >
+          명령 패널
         </button>
       </div>
 

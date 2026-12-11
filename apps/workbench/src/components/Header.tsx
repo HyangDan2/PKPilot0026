@@ -5,9 +5,18 @@ interface HeaderProps {
   readonly onToggleTheme: () => void;
   readonly sheetCount: number;
   readonly formulaCount: number;
+  readonly fileName: string;
+  readonly dirty: boolean;
 }
 
-export function Header({ theme, onToggleTheme, sheetCount, formulaCount }: HeaderProps): React.JSX.Element {
+export function Header({
+  theme,
+  onToggleTheme,
+  sheetCount,
+  formulaCount,
+  fileName,
+  dirty,
+}: HeaderProps): React.JSX.Element {
   const isDark = theme === 'dark';
   return (
     <header className="header" data-testid="app-header">
@@ -19,10 +28,15 @@ export function Header({ theme, onToggleTheme, sheetCount, formulaCount }: Heade
         </div>
       </div>
 
-      <span className="chip chip--accent">WO-0000B</span>
+      <span className="chip chip--accent">WO-0001B</span>
       <span className="chip chip--wide">
         <span className="chip__dot" aria-hidden="true" />
         시트 {sheetCount} · 수식 {formulaCount}
+      </span>
+      <span className="chip chip--wide chip--file" title="현재 문서" data-testid="header-file">
+        <span className={`chip__dot${dirty ? ' chip__dot--dirty' : ''}`} aria-hidden="true" />
+        {fileName}
+        {dirty ? ' · 편집됨' : ''}
       </span>
 
       <span className="header__spacer" />
@@ -30,7 +44,7 @@ export function Header({ theme, onToggleTheme, sheetCount, formulaCount }: Heade
       <div className="header__meta">
         <span className="chip chip--ok chip--wide">
           <span className="chip__dot" aria-hidden="true" />
-          Gate B0 PASS
+          브라우저 엔진
         </span>
         <button
           type="button"
