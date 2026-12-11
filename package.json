@@ -24,6 +24,7 @@
     "test:e2e": "playwright test",
     "poc:xlsx": "tsx packages/xlsx/poc/generate-fixtures.ts",
     "poc:xlsx:browser": "tsx packages/xlsx/poc/generate-browser-fixtures.ts",
+    "poc:xlsx:advanced": "tsx packages/xlsx/poc/generate-advanced-fixtures.ts",
     "fixtures:golden": "python3 scripts/build-golden-fixtures.py",
     "qa:preservation": "tsx docs/engineering-a/wo-0004/tools/preservation-metrics.ts",
     "qa:ooxml": "tsx scripts/ooxml-oracle.ts",

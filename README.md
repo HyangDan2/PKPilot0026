@@ -5,8 +5,8 @@ HD2Lab Office Standalone: 브라우저·데스크톱(Tauri)에서 동작하는 �
 - 제품 트랙: **Office Standalone R1.0**
 - 저장소 역할: 모노레포 (npm workspaces)
 - 기본 브랜치: `main` (PO 승인 전까지 `beta`만 사용)
-- 현재 기준선: `WO-0002B — Object Control & Inspector` (`beta`, WO-0002A Gate A2 위)
-- 이전 기준선: `WO-0001B — XLSX Engine & Static Workbench` · `WO-0000B — Repository Bootstrap & Product Foundation`
+- 현재 기준선: `WO-0003B — Advanced Workbench` (`beta`, WO-0003A Gate A3 위)
+- 이전 기준선: `WO-0002B — Object Control & Inspector` · `WO-0001B — XLSX Engine & Static Workbench` · `WO-0000B — Repository Bootstrap & Product Foundation`
 
 ## 구성
 
@@ -89,6 +89,28 @@ const report = await exportWorkbookPackage(added.pkg, model);
 - **공통 UI**: 탐색기(Workbook/Slide/Document 계층), 검사기(속성 + 실제 Capability),
   명령 패널(형식별 명령 + 미지원 이유 표시).
 - **Undo/Redo**: 계약 `Transaction`(WO-0003A A306) 대기 — 툴바에 비활성 상태로 표시한다.
+
+## WO-0003B 고급 워크벤치 (Gate B3)
+
+```bash
+npm run poc:xlsx:advanced   # 고급/대형 골든 픽스처 재생성
+npm run qa:ooxml            # Open XML SDK 스키마 오라클(긍정 12 · 부정 1)
+```
+
+- **XLSX 보존(B302·B303)**: 내용이 바뀐 시트는 모델 전체 재작성이 아니라 **원본 시트 XML 패치**다.
+  조건부 서식·데이터 유효성·`extLst`·`drawing`·`oleObjects`·`controls`·`tableParts`·자동 필터·
+  인쇄 설정·행 높이·열 서식이 원본 그대로 남고, 저장 후 기능 수와 관계 대상 파트 존재까지 검증한다.
+- **XLSX 객체(B301)**: `inspectXlsxObjects`로 표·차트·그림·OLE·컨트롤을 해석하고, 표 속성과 차트
+  제목만 제한 편집한다(그 밖은 보존 + 명시적 미지원).
+- **프리뷰(B305·B307)**: PPTX는 `p:sldSz` 비율로 도형·표를 배치하고 그림/차트는 "미리보기 미지원"
+  상자로 표시한다. DOCX는 문단·표를 페이지로 조판하고 그림·각주를 하단에 명시한다.
+- **고밀도 그리드(B306)**: 240행 초과 시 보이는 구간만 렌더(가상화), 밀도 토글.
+- **배치(B311)**: 명령 패널의 배치 탭. XLSX는 스냅샷 롤백, PPTX·DOCX는 엔진 `*.batch.execute`.
+- **Undo/Redo·Transaction(B312)**: PPTX·DOCX는 A306 `history.*`/`transaction.*`에 연결,
+  XLSX는 워크벤치 스냅샷 히스토리(깊이 100).
+- **레이아웃**: 탐색기·검사기 리사이즈 핸들, 860px 이하 드로어 전환.
+
+자세한 설계·검증·인수인계는 [`docs/engineering-b/wo-0003/`](docs/engineering-b/wo-0003/)에 있다.
 
 ## PPTX · DOCX (Pickle A 엔진 — 28함수 통합)
 

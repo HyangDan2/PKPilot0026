@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { cellAddress, columnLabel, isFormula, parseCellAddress, rangeAddress } from '@pkpilot0026/xlsx';
 import type { Cell, CellRange, Sheet } from '@pkpilot0026/xlsx';
@@ -29,6 +29,10 @@ interface PreviewProps {
 const MIN_ROWS = 16;
 const MIN_COLUMNS = 8;
 
+/** 이 행 수를 넘으면 보이는 구간만 그린다(고밀도 프리뷰 — B306). */
+const VIRTUAL_ROW_THRESHOLD = 240;
+const OVERSCAN_ROWS = 12;
+
 function cellStyle(cell: Cell): React.CSSProperties {
   const style: React.CSSProperties = {};
   if (cell.style?.bold === true) style.fontWeight = 650;
@@ -57,10 +61,23 @@ export function Preview({
   onDragLeave,
   onDrop,
 }: PreviewProps): React.JSX.Element {
+  const [dense, setDense] = useState(false);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(640);
   const modelRows = sheet?.rows.length ?? 0;
   const modelColumns = sheet?.rows.reduce((max, row) => Math.max(max, row.length), 0) ?? 0;
   const rowCount = Math.max(modelRows, MIN_ROWS);
   const columnCount = Math.max(modelColumns, MIN_COLUMNS);
+  const rowHeight = dense ? 20 : 26;
+  const virtual = rowCount > VIRTUAL_ROW_THRESHOLD;
+  const windowStart = virtual ? Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN_ROWS) : 0;
+  const windowEnd = virtual
+    ? Math.min(rowCount, Math.ceil((scrollTop + viewportHeight) / rowHeight) + OVERSCAN_ROWS)
+    : rowCount;
+  const visibleRows = useMemo(
+    () => Array.from({ length: Math.max(0, windowEnd - windowStart) }, (_, offset) => windowStart + offset),
+    [windowEnd, windowStart],
+  );
   const format = createCellFormatter(sheet);
   const inRange = useCallback(
     (row: number, column: number): boolean =>
@@ -153,6 +170,16 @@ export function Preview({
       onDrop={onDrop}
     >
       <div className="sheet__bar" role="tablist" aria-label="시트">
+        <button
+          type="button"
+          className={`sheet__tab sheet__tab--density${dense ? ' sheet__tab--on' : ''}`}
+          onClick={() => setDense((value) => !value)}
+          data-testid="grid-density"
+          aria-pressed={dense}
+          title="행 높이를 바꿉니다(고밀도)"
+        >
+          {dense ? '촘촘' : '보통'}
+        </button>
         {sheets.map((item, index) => (
           <button
             key={item.name}
@@ -204,11 +231,18 @@ export function Preview({
       </div>
 
       <div
-        className="sheet__scroll"
+        className={`sheet__scroll${dense ? ' sheet__scroll--dense' : ''}`}
         tabIndex={0}
         onKeyDown={handleKeyDown}
-        style={{ '--zoom': zoom / 100 } as React.CSSProperties}
+        onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+        ref={(node) => {
+          if (node !== null && node.clientHeight > 0 && Math.abs(node.clientHeight - viewportHeight) > 24) {
+            setViewportHeight(node.clientHeight);
+          }
+        }}
+        style={{ '--zoom': zoom / 100, '--row-h': `${rowHeight}px` } as React.CSSProperties}
         aria-label={`${sheet?.name ?? ''} 시트 표`}
+        data-virtualized={virtual ? 'true' : 'false'}
       >
         {sheet === undefined ? (
           <p className="grid__empty">표시할 시트가 없습니다.</p>
@@ -231,8 +265,13 @@ export function Preview({
               </tr>
             </thead>
             <tbody>
-              {Array.from({ length: rowCount }, (_, rowIndex) => (
-                <tr key={rowIndex}>
+              {virtual && windowStart > 0 ? (
+                <tr aria-hidden="true" className="grid__spacer">
+                  <td colSpan={columnCount + 1} style={{ height: `${windowStart * rowHeight}px`, padding: 0, border: 0 }} />
+                </tr>
+              ) : null}
+              {visibleRows.map((rowIndex) => (
+                <tr key={rowIndex} data-row={rowIndex + 1}>
                   <th scope="row">{rowIndex + 1}</th>
                   {Array.from({ length: columnCount }, (_, column) => {
                     const key = `${rowIndex}:${column}`;
@@ -284,6 +323,11 @@ export function Preview({
                   })}
                 </tr>
               ))}
+              {virtual && windowEnd < rowCount ? (
+                <tr aria-hidden="true" className="grid__spacer">
+                  <td colSpan={columnCount + 1} style={{ height: `${(rowCount - windowEnd) * rowHeight}px`, padding: 0, border: 0 }} />
+                </tr>
+              ) : null}
             </tbody>
           </table>
         )}

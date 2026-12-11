@@ -253,10 +253,30 @@ test.describe('B208 — PPTX·DOCX 엔진 통합 (WO-0002A)', () => {
     await expect(page.getByTestId('tool-result')).toContainText('WO-0002B DOCX 삽입 문단');
   });
 
-  test('Undo/Redo는 엔진 Transaction 대기 상태로 비활성이다', async ({ page }) => {
+  test('Undo/Redo는 WO-0003A 엔진 히스토리에 연결된다 (B209 해제)', async ({ page }) => {
     await page.goto('/');
+    await page.getByTestId('file-input').setInputFiles(PPTX);
+    await expect(page.getByTestId('pane-preview')).toHaveAttribute('data-kind', 'pptx');
+
+    // 편집 전에는 되돌릴 것이 없다.
     await expect(page.getByTestId('btn-undo')).toBeDisabled();
-    await expect(page.getByTestId('btn-redo')).toBeDisabled();
-    await expect(page.getByTestId('undo-state')).toContainText('대기');
+    await expect(page.getByTestId('undo-state')).toContainText('되돌리기 0');
+
+    await page.getByTestId('tree-node-slide').first().click();
+    await page.getByTestId('tool-select').selectOption('slide-add');
+    await page.getByTestId('tool-run').click();
+    await expect(page.getByTestId('office-group-6')).toBeVisible();
+
+    await expect(page.getByTestId('btn-undo')).toBeEnabled();
+    await expect(page.getByTestId('undo-state')).toContainText('되돌리기 1');
+    await page.getByTestId('btn-undo').click();
+    await expect(page.getByTestId('office-group-6')).toHaveCount(0);
+    await expect(page.getByTestId('btn-redo')).toBeEnabled();
+    await expect(page.getByTestId('undo-state')).toContainText('다시 1');
+    await page.getByTestId('btn-redo').click();
+    await expect(page.getByTestId('office-group-6')).toBeVisible();
+
+    // 트랜잭션 컨트롤이 노출된다(B312).
+    await expect(page.getByTestId('transaction-begin')).toBeVisible();
   });
 });

@@ -28,7 +28,9 @@ import {
   openWorkbookPackage,
   withBaseFingerprints,
 } from '../packages/xlsx/src/browser/package.js';
-import { addSheet } from '../packages/xlsx/src/browser/edit.js';
+import { addSheet, setCellInput } from '../packages/xlsx/src/browser/edit.js';
+import { setChartTitle } from '../packages/xlsx/src/browser/objects.js';
+
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..');
@@ -57,6 +59,29 @@ async function buildEditedWorkbook(): Promise<Uint8Array> {
 }
 
 /** 패키지 증분 저장 산출물 — 시트를 추가하고 저장해 스키마 오라클로 검증한다. */
+/** B302·B303 — 고급 픽스처를 편집해 조건부 서식·개체가 남은 산출물을 스키마 검증한다. */
+async function buildAdvancedEditedWorkbook(): Promise<Uint8Array> {
+  const source = new Uint8Array(readFileSync(resolve(repoRoot, 'fixtures/xlsx/advanced-workbook.xlsx')));
+  const opened = await openWorkbook(source, 'advanced-workbook.xlsx');
+  const pkg = withBaseFingerprints(openWorkbookPackage(source, 'advanced-workbook.xlsx'), opened.workbook);
+  const edited = setCellInput(opened.workbook, '조건부', 'B7', '55');
+  const report = await exportWorkbookPackage(pkg, edited.workbook, { fileName: 'advanced-edited.xlsx' });
+  if (!report.verified) throw new Error(`고급 픽스처 저장 검증 실패: ${report.diffs.length}건`);
+  if (report.preservedFeatures.length === 0) throw new Error('보존 기능이 보고되지 않았다.');
+  return report.bytes;
+}
+
+/** B301 — 표·차트 파트를 바꾼 산출물의 스키마 검증. */
+async function buildAdvancedObjectWorkbook(): Promise<Uint8Array> {
+  const source = new Uint8Array(readFileSync(resolve(repoRoot, 'fixtures/xlsx/advanced-workbook.xlsx')));
+  const opened = await openWorkbook(source, 'advanced-workbook.xlsx');
+  let pkg = withBaseFingerprints(openWorkbookPackage(source, 'advanced-workbook.xlsx'), opened.workbook);
+  pkg = setChartTitle(pkg, 'xl/charts/chart1.xml', '오라클 차트').pkg;
+  const report = await exportWorkbookPackage(pkg, opened.workbook, { fileName: 'advanced-objects.xlsx' });
+  if (!report.verified) throw new Error(`객체 편집 저장 검증 실패: ${report.diffs.length}건`);
+  return report.bytes;
+}
+
 async function buildPackageEditedWorkbook(): Promise<Uint8Array> {
   const source = new Uint8Array(readFileSync(resolve(repoRoot, 'fixtures/xlsx/browser-workbook.xlsx')));
   const opened = await openWorkbook(source, 'browser-workbook.xlsx');
@@ -113,11 +138,15 @@ async function main(): Promise<void> {
   const editedPath = resolve(workDir, 'edited-session.xlsx');
   const packagePath = resolve(workDir, 'package-edited.xlsx');
   const corruptPath = resolve(workDir, 'negative-control.xlsx');
+  const advancedPath = resolve(workDir, 'advanced-edited.xlsx');
+  const advancedObjectsPath = resolve(workDir, 'advanced-objects.xlsx');
 
   const generated = writeXlsxBrowser(createDemoWorkbook());
   writeFileSync(generatedPath, generated);
   writeFileSync(editedPath, await buildEditedWorkbook());
   writeFileSync(packagePath, await buildPackageEditedWorkbook());
+  writeFileSync(advancedPath, await buildAdvancedEditedWorkbook());
+  writeFileSync(advancedObjectsPath, await buildAdvancedObjectWorkbook());
   writeFileSync(corruptPath, corrupt(generated));
 
   const cases: Case[] = [
@@ -134,6 +163,25 @@ async function main(): Promise<void> {
       expectValid: true,
       note: 'WO-0002B — 원본 파트 보존 경로의 스키마 검증',
     },
+    {
+      name: '고급 XLSX 픽스처 (조건부 서식·개체)',
+      path: resolve(repoRoot, 'fixtures/xlsx/advanced-workbook.xlsx'),
+      expectValid: true,
+      note: 'B304 — 조건부 서식·데이터 유효성·extLst·OLE·컨트롤 포함',
+    },
+    {
+      name: '고급 픽스처 편집 산출물 (보존 경로)',
+      path: advancedPath,
+      expectValid: true,
+      note: 'B302·B303 — 다시 쓴 시트에서 원본 기능 유지',
+    },
+    {
+      name: '고급 픽스처 객체 편집 산출물 (표·차트)',
+      path: advancedObjectsPath,
+      expectValid: true,
+      note: 'B301 — 차트 제목 패치 후 스키마',
+    },
+    { name: '대형 워크북 (B306)', path: resolve(repoRoot, 'fixtures/xlsx/large-workbook.xlsx'), expectValid: true },
     { name: 'PPTX 기본 덱 (A 픽스처)', path: resolve(repoRoot, 'fixtures/pptx/base-deck.pptx'), expectValid: true },
     { name: 'PPTX 복합 덱 (A 픽스처)', path: resolve(repoRoot, 'fixtures/pptx/complex-deck.pptx'), expectValid: true },
     { name: 'DOCX 기본 문서 (A 픽스처)', path: resolve(repoRoot, 'fixtures/docx/base-report.docx'), expectValid: true },
@@ -172,7 +220,14 @@ async function main(): Promise<void> {
 
   // 성공 시 임시 산출물을 지운다(부정 통제 입력 포함).
   if (failures === 0) {
-    for (const name of ['generated-demo.xlsx', 'edited-session.xlsx', 'package-edited.xlsx', 'negative-control.xlsx']) {
+    for (const name of [
+      'generated-demo.xlsx',
+      'edited-session.xlsx',
+      'package-edited.xlsx',
+      'advanced-edited.xlsx',
+      'advanced-objects.xlsx',
+      'negative-control.xlsx',
+    ]) {
       rmSync(resolve(workDir, name), { force: true });
     }
   }

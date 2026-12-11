@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import type { HistoryState } from '@pkpilot0026/contracts';
 import {
   BROWSER_XLSX_CAPABILITIES,
   addSheet,
@@ -9,6 +10,7 @@ import {
   createWorkbook,
   deleteSheetFromPackage,
   duplicateSheetInPackage,
+  inspectXlsxObjects,
   isFormula,
   mergeRange,
   openWorkbook,
@@ -32,10 +34,13 @@ import type {
   CellRange,
   CommandResult,
   WorkbookPackage,
+  StructureOp,
   Workbook,
+  XlsxObjectInventory,
 } from '@pkpilot0026/xlsx';
 import { createDemoWorkbook } from '@pkpilot0026/xlsx/demo';
 
+import { BatchPanel } from './components/BatchPanel';
 import { CommandPanel } from './components/CommandPanel';
 import { Explorer } from './components/Explorer';
 import type { SheetActions } from './components/Explorer';
@@ -48,6 +53,8 @@ import { RangeBar } from './components/RangeBar';
 import { Header } from './components/Header';
 import { StatusBar } from './components/StatusBar';
 import { Toolbar } from './components/Toolbar';
+import type { BatchAtomicity, BatchRunOutcome, BatchStep, BatchStepOutcome } from './lib/batch';
+import { argsRecord, parseJsonObject } from './lib/batch';
 import { panelCommands, runOfficeCommand } from './lib/commands';
 import type { PanelCommand } from './lib/commands';
 import { documentIdFor, newDocumentId } from './lib/document-id';
@@ -55,7 +62,11 @@ import { cellInputText, formatBytes } from './lib/format';
 import { describeTarget, xlsxCellModel, xlsxEngineCapabilities } from './lib/inspect';
 import type { InspectContext, InspectTarget } from './lib/inspect';
 import type { EngineView, ExportView, GateView } from './lib/inspector-view';
+import { emptyHistory, SnapshotHistory } from './lib/history';
+import type { XlsxSnapshot } from './lib/history';
+import type { InspectorExtras, ValidationView } from './components/Inspector';
 import { createDocument, createPresentation, openOfficeDocument } from './lib/office';
+import { readSlideSize } from './lib/preview';
 import type { OfficeCommandResult, OfficeDocument, OfficeRunView } from './lib/office';
 import { refForTarget, toolsFor } from './lib/object-tools';
 import type { ToolAction, ToolFile } from './lib/object-tools';
@@ -81,6 +92,32 @@ export interface FileInfo {
   readonly openedAt: string;
 }
 
+interface TransactionSession {
+  readonly id: string;
+  readonly staged: number;
+}
+
+const PANE_WIDTH_KEY = 'pkpilot0026.pane-widths';
+const PANE_LIMITS = { explorer: [168, 420], inspector: [220, 480] } as const;
+
+function loadPaneWidths(): { explorer: number; inspector: number } {
+  try {
+    const raw = localStorage.getItem(PANE_WIDTH_KEY);
+    if (raw === null) return { explorer: 232, inspector: 288 };
+    const parsed = JSON.parse(raw) as { explorer?: unknown; inspector?: unknown };
+    const clamp = (value: unknown, fallback: number, limits: readonly [number, number]): number =>
+      typeof value === 'number' && Number.isFinite(value)
+        ? Math.min(Math.max(value, limits[0]), limits[1])
+        : fallback;
+    return {
+      explorer: clamp(parsed.explorer, 232, PANE_LIMITS.explorer),
+      inspector: clamp(parsed.inspector, 288, PANE_LIMITS.inspector),
+    };
+  } catch {
+    return { explorer: 232, inspector: 288 };
+  }
+}
+
 const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -91,17 +128,20 @@ const INITIAL_SHEET_INDEX = Math.max(
   INITIAL_WORKBOOK.sheets.findIndex((sheet) => sheet.name === '매출 요약'),
 );
 
-const GATES_B2: readonly GateView[] = [
-  { id: 'B201', label: '범위 읽기/쓰기', state: 'PASS' },
-  { id: 'B202', label: '시트 추가/삭제/복제', state: 'PASS' },
-  { id: 'B203', label: '셀 서식·표시 형식', state: 'PASS' },
-  { id: 'B204', label: '수식·병합 제어', state: 'PASS' },
-  { id: 'B205', label: 'Workbook/Document 탐색기', state: 'PASS' },
-  { id: 'B206', label: '공통 객체 검사기', state: 'PASS' },
-  { id: 'B207', label: '형식 인식 명령 패널', state: 'PASS' },
-  { id: 'B208', label: 'DOCX 엔진 통합 (WO-0002A)', state: 'PASS' },
-  { id: 'B209', label: 'Undo/Redo UI 준비 · Transaction 대기', state: 'BLOCKED' },
-  { id: 'B210', label: 'Gate B2 검증·배포', state: 'PASS' },
+const GATES_B3: readonly GateView[] = [
+  { id: 'B301', label: '표·차트 객체 조회/편집', state: 'PASS' },
+  { id: 'B302', label: '조건부 서식·유효성·extLst 보존', state: 'PASS' },
+  { id: 'B303', label: '그림·OLE·컨트롤·관계 보존', state: 'PASS' },
+  { id: 'B304', label: 'XLSX 골든 픽스처', state: 'PASS' },
+  { id: 'B305', label: 'PPTX 슬라이드 프리뷰', state: 'PASS' },
+  { id: 'B306', label: 'XLSX 고밀도 그리드', state: 'PASS' },
+  { id: 'B307', label: 'DOCX 문서 프리뷰', state: 'PASS' },
+  { id: 'B308', label: 'Object Inspector', state: 'PASS' },
+  { id: 'B309', label: '동적 파라미터 폼', state: 'PASS' },
+  { id: 'B310', label: '실행 이력', state: 'PASS' },
+  { id: 'B311', label: '배치 명령 인터페이스', state: 'PASS' },
+  { id: 'B312', label: 'Transaction/Undo/Redo UI', state: 'PASS' },
+  { id: 'B313', label: '검증·미지원 명확화', state: 'PASS' },
 ];
 
 function countFormulas(workbook: Workbook): number {
@@ -138,6 +178,21 @@ function copySheet(sheet: Workbook['sheets'][number], name: string): Workbook['s
     ...(sheet.columns === undefined ? {} : { columns: [...sheet.columns] }),
     ...(sheet.merges === undefined ? {} : { merges: [...sheet.merges] }),
   };
+}
+
+/** 배치(XLSX)에서 시트 구조 변경을 패키지에 적용한다(실패 시 예외). */
+function applyStructureOp(pkg: WorkbookPackage | null, op: StructureOp): WorkbookPackage | null {
+  if (pkg === null) return null;
+  switch (op.kind) {
+    case 'add':
+      return addSheetToPackage(pkg, op.sheet).pkg;
+    case 'duplicate':
+      return duplicateSheetInPackage(pkg, op.source, op.sheet).pkg;
+    case 'delete':
+      return deleteSheetFromPackage(pkg, op.sheet);
+    case 'rename':
+      return renameSheetInPackage(pkg, op.from, op.to);
+  }
 }
 
 function exportViewFrom(
@@ -201,6 +256,24 @@ export function App(): React.JSX.Element {
   const [selectedNode, setSelectedNode] = useState<{ id: string; target?: InspectTarget } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  /* ── WO-0003B 상태 (B305~B313) ─────────────────────────────────── */
+  const [paneWidths, setPaneWidths] = useState(loadPaneWidths);
+  const historyRef = useRef<SnapshotHistory>(new SnapshotHistory());
+  const [xlsxHistory, setXlsxHistory] = useState<HistoryState>(emptyHistory());
+  const [officeHistory, setOfficeHistory] = useState<HistoryState | null>(null);
+  const [transaction, setTransaction] = useState<TransactionSession | null>(null);
+  const [slideSize, setSlideSize] = useState({ widthIn: 12191695 / 914400, heightIn: 6858000 / 914400 });
+  const [batchOutcome, setBatchOutcome] = useState<BatchRunOutcome | null>(null);
+  const [batchRunning, setBatchRunning] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PANE_WIDTH_KEY, JSON.stringify(paneWidths));
+    } catch {
+      /* 저장 불가 환경은 무시 */
+    }
+  }, [paneWidths]);
+
   const sheet = workbook.sheets[sheetIndex] ?? workbook.sheets[0];
   const summary = useMemo(() => workbookSummary(workbook), [workbook]);
   const formulas = useMemo(() => countFormulas(workbook), [workbook]);
@@ -233,6 +306,334 @@ export function App(): React.JSX.Element {
     [],
   );
 
+  /* ── 되돌리기(B312) · 배치(B311) ──────────────────────────────── */
+
+  const readOfficeHistory = useCallback(async (doc: OfficeDocument): Promise<void> => {
+    try {
+      const result = await doc.execute(`${doc.kind}.history.state`, {});
+      if (result.ok) setOfficeHistory(result.value as HistoryState);
+    } catch {
+      setOfficeHistory(null);
+    }
+  }, []);
+
+  const recordXlsxEdit = useCallback(
+    (label: string) => {
+      historyRef.current.push({ workbook, pkg, dirty, label });
+      setXlsxHistory(historyRef.current.state());
+    },
+    [dirty, pkg, workbook],
+  );
+
+  const applyOfficeEdit = useCallback(
+    async (functionId: string, request: unknown): Promise<Awaited<ReturnType<OfficeDocument['execute']>>> => {
+      if (officeDoc === null) throw new Error('문서가 열려 있지 않습니다.');
+      if (transaction === null) return officeDoc.execute(functionId, request);
+      const applied = await officeDoc.execute(`${officeDoc.kind}.transaction.apply`, {
+        transactionId: transaction.id,
+        functionId,
+        request,
+      });
+      if (!applied.ok) return applied;
+      const value = applied.value as {
+        readonly result?: Awaited<ReturnType<OfficeDocument['execute']>>;
+        readonly changedParts?: readonly string[];
+        readonly revision?: string;
+      };
+      const nested = value.result;
+      if (nested === undefined || !nested.ok) return nested ?? applied;
+      return {
+        ok: true,
+        value: nested.value,
+        meta: {
+          ...nested.meta,
+          changedParts: [...(value.changedParts ?? nested.meta.changedParts)],
+          revisionAfter: value.revision ?? nested.meta.revisionAfter,
+        },
+      };
+    },
+    [officeDoc, transaction],
+  );
+
+  const undoAction = useCallback(async (): Promise<void> => {
+    if (officeDoc === null) {
+      const result = historyRef.current.undo({ workbook, pkg, dirty, label: '현재' });
+      setXlsxHistory(result.history);
+      if (result.ok && result.snapshot !== undefined) {
+        const snapshot = result.snapshot;
+        setWorkbook(snapshot.workbook);
+        setPkg(snapshot.pkg);
+        setDirty(snapshot.dirty);
+        setSelectedNode(null);
+        setNotice({ kind: 'ok', text: `실행 취소 — ${snapshot.label}` });
+      } else {
+        setNotice({ kind: 'error', text: result.error?.message ?? '되돌릴 편집이 없습니다.' });
+      }
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await officeDoc.execute(`${officeDoc.kind}.history.undo`, {});
+      if (!result.ok) {
+        setNotice({ kind: 'error', text: `실행 취소 실패: ${result.error.code} — ${result.error.message}` });
+        return;
+      }
+      officeDoc.refresh();
+      setOfficeDirty(true);
+      setOfficeTick((tick) => tick + 1);
+      setNotice({ kind: 'ok', text: '실행 취소했습니다(엔진 히스토리).' });
+      void readOfficeHistory(officeDoc);
+    } finally {
+      setBusy(false);
+    }
+  }, [dirty, officeDoc, pkg, readOfficeHistory, workbook]);
+
+  const redoAction = useCallback(async (): Promise<void> => {
+    if (officeDoc === null) {
+      const result = historyRef.current.redo({ workbook, pkg, dirty, label: '현재' });
+      setXlsxHistory(result.history);
+      if (result.ok && result.snapshot !== undefined) {
+        const snapshot = result.snapshot;
+        setWorkbook(snapshot.workbook);
+        setPkg(snapshot.pkg);
+        setDirty(snapshot.dirty);
+        setSelectedNode(null);
+        setNotice({ kind: 'ok', text: `다시 실행 — ${snapshot.label}` });
+      } else {
+        setNotice({ kind: 'error', text: result.error?.message ?? '다시 실행할 편집이 없습니다.' });
+      }
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await officeDoc.execute(`${officeDoc.kind}.history.redo`, {});
+      if (!result.ok) {
+        setNotice({ kind: 'error', text: `다시 실행 실패: ${result.error.code} — ${result.error.message}` });
+        return;
+      }
+      officeDoc.refresh();
+      setOfficeDirty(true);
+      setOfficeTick((tick) => tick + 1);
+      setNotice({ kind: 'ok', text: '다시 실행했습니다(엔진 히스토리).' });
+      void readOfficeHistory(officeDoc);
+    } finally {
+      setBusy(false);
+    }
+  }, [dirty, officeDoc, pkg, readOfficeHistory, workbook]);
+
+  const beginTransaction = useCallback(async (): Promise<void> => {
+    if (officeDoc === null) return;
+    setBusy(true);
+    try {
+      const result = await officeDoc.execute(`${officeDoc.kind}.transaction.begin`, {});
+      if (!result.ok) {
+        setNotice({ kind: 'error', text: `트랜잭션 시작 실패: ${result.error.code} — ${result.error.message}` });
+        return;
+      }
+      const status = result.value as { transactionId: string };
+      setTransaction({ id: status.transactionId, staged: 0 });
+      setNotice({ kind: 'ok', text: `트랜잭션 시작 — 편집을 모아 한 번에 커밋합니다(${status.transactionId}).` });
+    } finally {
+      setBusy(false);
+    }
+  }, [officeDoc]);
+
+  const finishTransaction = useCallback(
+    async (commit: boolean): Promise<void> => {
+      if (officeDoc === null || transaction === null) return;
+      setBusy(true);
+      try {
+        const result = await officeDoc.execute(`${officeDoc.kind}.transaction.${commit ? 'commit' : 'abort'}`, {
+          transactionId: transaction.id,
+        });
+        if (!result.ok) {
+          setNotice({ kind: 'error', text: `트랜잭션 ${commit ? '커밋' : '취소'} 실패: ${result.error.code} — ${result.error.message}` });
+          return;
+        }
+        const value = result.value as { operations?: number; undoPointCreated?: boolean; changedParts?: readonly string[] };
+        setTransaction(null);
+        officeDoc.refresh();
+        setOfficeTick((tick) => tick + 1);
+        setOfficeDirty(true);
+        setNotice({
+          kind: 'ok',
+          text: commit
+            ? `트랜잭션 커밋 — ${value.operations ?? 0}개 명령 · ${value.changedParts?.length ?? 0}파트${value.undoPointCreated === false ? ' (변경 없음)' : ' · 되돌리기 1단계'}`
+            : '트랜잭션을 취소하고 시작 시점으로 되돌렸습니다.',
+        });
+        void readOfficeHistory(officeDoc);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [officeDoc, readOfficeHistory, transaction],
+  );
+
+  const startResize = useCallback(
+    (side: 'explorer' | 'inspector') => (event: React.PointerEvent<HTMLDivElement>): void => {
+      event.preventDefault();
+      const startX = event.clientX;
+      const startWidth = paneWidths[side];
+      const limits = PANE_LIMITS[side];
+      const move = (moveEvent: PointerEvent): void => {
+        const delta = side === 'explorer' ? moveEvent.clientX - startX : startX - moveEvent.clientX;
+        const next = Math.min(Math.max(startWidth + delta, limits[0]), limits[1]);
+        setPaneWidths((current) => ({ ...current, [side]: next }));
+      };
+      const up = (): void => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    },
+    [paneWidths],
+  );
+
+  const runBatch = useCallback(
+    async (steps: readonly BatchStep[], atomicity: BatchAtomicity): Promise<void> => {
+      setBatchRunning(true);
+      try {
+        if (officeDoc !== null) {
+          const operations = steps.map((step, index) => ({
+            operationId: `op-${index + 1}`,
+            functionId: step.command.trim(),
+            request: parseJsonObject(step.request, `단계 ${index + 1}`),
+          }));
+          const result = await officeDoc.execute(`${officeDoc.kind}.batch.execute`, {
+            operations,
+            atomicity,
+            conflictScope: 'object',
+          });
+          if (!result.ok) {
+            setBatchOutcome({
+              committed: false,
+              atomicity,
+              summary: `배치 실패 — ${result.error.code}: ${result.error.message}`,
+              steps: steps.map((step, index) => ({
+                id: step.id,
+                label: `${index + 1}. ${step.command}`,
+                ok: false,
+                skipped: false,
+                summary: `${result.error.code}: ${result.error.message}`,
+              })),
+            });
+            return;
+          }
+          const value = result.value as {
+            readonly committed: boolean;
+            readonly results: ReadonlyArray<{
+              readonly ok: boolean;
+              readonly error?: { readonly code: string; readonly message: string };
+              readonly meta: { readonly changedParts: readonly string[] };
+            }>;
+            readonly changedParts: readonly string[];
+            readonly revisionAfter: string;
+            readonly skipped?: readonly string[];
+          };
+          const skipped = new Set(value.skipped ?? []);
+          officeDoc.refresh();
+          setOfficeDirty(true);
+          setOfficeTick((tick) => tick + 1);
+          setBatchOutcome({
+            committed: value.committed,
+            atomicity,
+            revisionAfter: value.revisionAfter,
+            summary: `배치 ${value.committed ? '커밋' : '롤백'} · 파트 ${value.changedParts.length}개 · 리비전 ${value.revisionAfter.slice(0, 18)}…`,
+            steps: steps.map((step, index) => {
+              const entry = value.results[index];
+              const wasSkipped = skipped.has(`op-${index + 1}`);
+              return {
+                id: step.id,
+                label: `${index + 1}. ${step.command}`,
+                ok: entry?.ok === true,
+                skipped: wasSkipped,
+                summary: wasSkipped
+                  ? '원자성 실패로 실행하지 않음'
+                  : entry === undefined
+                    ? '결과 없음'
+                    : entry.ok
+                      ? `파트 ${entry.meta.changedParts.length}개 갱신`
+                      : `${entry.error?.code ?? 'ERROR'}: ${entry.error?.message ?? ''}`,
+              };
+            }),
+          });
+          void readOfficeHistory(officeDoc);
+          return;
+        }
+
+        const before: XlsxSnapshot = { workbook, pkg, dirty, label: '배치 실행 전' };
+        let currentWorkbook = workbook;
+        let currentPkg = pkg;
+        let failed = false;
+        const outcomes: BatchStepOutcome[] = [];
+        for (const [index, step] of steps.entries()) {
+          const label = `${index + 1}. ${step.command}`;
+          if (failed && atomicity === 'all-or-nothing') {
+            outcomes.push({ id: step.id, label, ok: false, skipped: true, summary: '앞 단계 실패로 실행하지 않음' });
+            continue;
+          }
+          try {
+            const args = argsRecord(step);
+            const outcome = await runCommand(step.command, args, {
+              workbook: currentWorkbook,
+              fileName,
+              currentSheet: currentWorkbook.sheets[sheetIndex]?.name ?? '',
+              ...(currentPkg === null ? {} : { package: currentPkg }),
+            });
+            if (outcome.structure !== undefined) {
+              currentPkg = applyStructureOp(currentPkg, outcome.structure);
+            }
+            if (outcome.package !== undefined) currentPkg = outcome.package;
+            if (outcome.workbook !== undefined) currentWorkbook = outcome.workbook;
+            const ok = outcome.result.status === 'ok';
+            if (!ok) failed = true;
+            outcomes.push({ id: step.id, label, ok, skipped: false, summary: outcome.result.summary });
+          } catch (cause) {
+            failed = true;
+            outcomes.push({
+              id: step.id,
+              label,
+              ok: false,
+              skipped: false,
+              summary: cause instanceof Error ? cause.message : String(cause),
+            });
+          }
+        }
+        const rolledBack = failed && atomicity === 'all-or-nothing';
+        if (rolledBack) {
+          setWorkbook(before.workbook);
+          setPkg(before.pkg);
+          setDirty(before.dirty);
+        } else if (!failed || currentWorkbook !== workbook || currentPkg !== pkg) {
+          historyRef.current.push(before);
+          setXlsxHistory(historyRef.current.state());
+          setWorkbook(currentWorkbook);
+          setPkg(currentPkg);
+          setDirty(true);
+        }
+        setBatchOutcome({
+          committed: !rolledBack,
+          atomicity,
+          summary: rolledBack
+            ? '배치 실패 — 원자성 설정에 따라 문서를 시작 상태로 되돌렸습니다.'
+            : `배치 ${outcomes.filter((entry) => entry.ok).length}/${steps.length}단계 성공`,
+          steps: outcomes,
+        });
+      } catch (cause) {
+        setBatchOutcome({
+          committed: false,
+          atomicity,
+          summary: `배치 실패 — ${cause instanceof Error ? cause.message : String(cause)}`,
+          steps: [],
+        });
+      } finally {
+        setBatchRunning(false);
+      }
+    },
+    [dirty, fileName, officeDoc, pkg, readOfficeHistory, sheetIndex, workbook],
+  );
+
   const selectSheet = useCallback((index: number) => {
     setSheetIndex(index);
     setSelection({ row: 1, column: 0 });
@@ -257,6 +658,7 @@ export function App(): React.JSX.Element {
       if (sheet === undefined) return;
       const reference = cellAddress(selection.row, selection.column);
       try {
+        recordXlsxEdit(`${sheet.name}!${reference} 값 변경`);
         const result = setCellInput(workbook, sheet.name, reference, input);
         applyWorkbook(result.workbook, { markDirty: true });
         setEditText(null);
@@ -268,7 +670,7 @@ export function App(): React.JSX.Element {
         setNotice({ kind: 'error', text: cause instanceof Error ? cause.message : String(cause) });
       }
     },
-    [applyWorkbook, selection.column, selection.row, sheet, workbook],
+    [applyWorkbook, recordXlsxEdit, selection.column, selection.row, sheet, workbook],
   );
 
   const submitHistory = useCallback((result: CommandResult) => {
@@ -310,6 +712,7 @@ export function App(): React.JSX.Element {
     async (name: string, args: Record<string, string>) => {
       if (sheet === undefined && officeDoc === null) return;
       setBusy(true);
+      const before = { workbook, pkg, dirty };
       try {
         const outcome = await runCommand(name, args, {
           workbook,
@@ -327,6 +730,11 @@ export function App(): React.JSX.Element {
           });
           setNotice({ kind: 'error', text: '패키지 갱신 실패 — 문서를 바꾸지 않았습니다.' });
           return;
+        }
+        if (outcome.package !== undefined) setPkg(outcome.package);
+        if (outcome.workbook !== undefined || outcome.package !== undefined || outcome.structure !== undefined) {
+          historyRef.current.push({ ...before, label: outcome.result.label });
+          setXlsxHistory(historyRef.current.state());
         }
         if (outcome.workbook !== undefined) {
           applyWorkbook(outcome.workbook, { markDirty: true });
@@ -382,6 +790,10 @@ export function App(): React.JSX.Element {
       setSelectedNode(null);
       setLastExport(null);
       setOfficeDoc(null);
+      setOfficeHistory(null);
+      setTransaction(null);
+      historyRef.current.clear();
+      setXlsxHistory(historyRef.current.state());
     },
     [applyWorkbook],
   );
@@ -397,6 +809,11 @@ export function App(): React.JSX.Element {
           const kind = probe.format;
           const doc = await openOfficeDocument(bytes, file.name, kind, documentIdFor(file.name, bytes));
           setOfficeDoc(doc);
+          setSlideSize(readSlideSize(bytes));
+          setTransaction(null);
+          historyRef.current.clear();
+          setXlsxHistory(historyRef.current.state());
+          void readOfficeHistory(doc);
           setOfficeGroup(doc.groups()[0]?.index ?? 0);
           setOfficeDirty(false);
           setOfficeSourceBytes(bytes.byteLength);
@@ -424,7 +841,7 @@ export function App(): React.JSX.Element {
         setBusy(false);
       }
     },
-    [loadWorkbookFile],
+    [loadWorkbookFile, readOfficeHistory],
   );
 
   const newWorkbook = useCallback(() => {
@@ -444,9 +861,12 @@ export function App(): React.JSX.Element {
     setLastExport(null);
     setSelectedNode(null);
     setDirty(true);
+    historyRef.current.clear();
+    setXlsxHistory(historyRef.current.state());
   }, [applyWorkbook]);
 
   const addSheetQuick = useCallback(() => {
+    recordXlsxEdit('시트 추가');
     const next = addSheet(workbook, 'Sheet');
     const addedIndex = next.sheets.length - 1;
     const addedName = next.sheets[addedIndex]?.name ?? 'Sheet';
@@ -461,10 +881,11 @@ export function App(): React.JSX.Element {
     setSheetIndex(addedIndex);
     setSelection({ row: 0, column: 0 });
     setRangeFocus(null);
-  }, [applyWorkbook, pkg, workbook]);
+  }, [applyWorkbook, pkg, recordXlsxEdit, workbook]);
 
   const duplicateSheetQuick = useCallback(() => {
     if (sheet === undefined) return;
+    recordXlsxEdit('시트 복제');
     const sourceName = sheet.name;
     const requested = `${sourceName} 복사본`;
     const withNew = addSheet(workbook, requested);
@@ -486,7 +907,7 @@ export function App(): React.JSX.Element {
     setSheetIndex(addedIndex);
     setSelection({ row: 0, column: 0 });
     setRangeFocus(null);
-  }, [applyWorkbook, pkg, sheet, workbook]);
+  }, [applyWorkbook, pkg, recordXlsxEdit, sheet, workbook]);
 
   const deleteSheetQuick = useCallback(() => {
     if (sheet === undefined) return;
@@ -495,6 +916,7 @@ export function App(): React.JSX.Element {
       return;
     }
     const target = sheet.name;
+    recordXlsxEdit('시트 삭제');
     if (pkg !== null) {
       try {
         setPkg(deleteSheetFromPackage(pkg, target));
@@ -509,13 +931,14 @@ export function App(): React.JSX.Element {
     setSelection({ row: 0, column: 0 });
     setRangeFocus(null);
     setSelectedNode(null);
-  }, [applyWorkbook, pkg, sheet, sheetIndex, workbook]);
+  }, [applyWorkbook, pkg, recordXlsxEdit, sheet, sheetIndex, workbook]);
 
   const renameSheetQuick = useCallback(
     (name: string) => {
       if (sheet === undefined) return;
       const from = sheet.name;
       try {
+        recordXlsxEdit('시트 이름 변경');
         const next = renameSheet(workbook, from, name.trim());
         if (pkg !== null) setPkg(renameSheetInPackage(pkg, from, name.trim()));
         applyWorkbook(next, { markDirty: true, notice: { kind: 'ok', text: `시트 "${from}" → "${name.trim()}"` } });
@@ -524,13 +947,14 @@ export function App(): React.JSX.Element {
         setNotice({ kind: 'error', text: cause instanceof Error ? cause.message : String(cause) });
       }
     },
-    [applyWorkbook, pkg, sheet, workbook],
+    [applyWorkbook, pkg, recordXlsxEdit, sheet, workbook],
   );
 
   const applyRangeStylePatch = useCallback(
     (patch: Parameters<typeof setRangeStyle>[3]) => {
       if (sheet === undefined) return;
       try {
+        recordXlsxEdit('범위 서식');
         const result = setRangeStyle(workbook, sheet.name, rangeText, patch);
         applyWorkbook(result.workbook, { markDirty: true });
         setNotice({
@@ -541,39 +965,42 @@ export function App(): React.JSX.Element {
         setNotice({ kind: 'error', text: cause instanceof Error ? cause.message : String(cause) });
       }
     },
-    [applyWorkbook, rangeText, sheet, workbook],
+    [applyWorkbook, rangeText, recordXlsxEdit, sheet, workbook],
   );
 
   const mergeSelection = useCallback(() => {
     if (sheet === undefined) return;
     try {
+      recordXlsxEdit('셀 병합');
       const result = mergeRange(workbook, sheet.name, rangeText);
       applyWorkbook(result.workbook, { markDirty: true, notice: { kind: 'ok', text: `${sheet.name}!${result.address} 병합` } });
       setRangeFocus(null);
     } catch (cause) {
       setNotice({ kind: 'error', text: cause instanceof Error ? cause.message : String(cause) });
     }
-  }, [applyWorkbook, rangeText, sheet, workbook]);
+  }, [applyWorkbook, rangeText, recordXlsxEdit, sheet, workbook]);
 
   const unmergeSelection = useCallback(() => {
     if (sheet === undefined) return;
     try {
+      recordXlsxEdit('병합 해제');
       const result = unmergeRange(workbook, sheet.name, rangeText);
       applyWorkbook(result.workbook, { markDirty: true, notice: { kind: 'ok', text: `${sheet.name}!${result.address} 병합 해제` } });
     } catch (cause) {
       setNotice({ kind: 'error', text: cause instanceof Error ? cause.message : String(cause) });
     }
-  }, [applyWorkbook, rangeText, sheet, workbook]);
+  }, [applyWorkbook, rangeText, recordXlsxEdit, sheet, workbook]);
 
   const clearSelection = useCallback(() => {
     if (sheet === undefined) return;
     try {
+      recordXlsxEdit('범위 지우기');
       const result = clearRange(workbook, sheet.name, rangeText);
       applyWorkbook(result.workbook, { markDirty: true, notice: { kind: 'ok', text: `${sheet.name}!${result.address} 값 ${result.cleared}셀 지움` } });
     } catch (cause) {
       setNotice({ kind: 'error', text: cause instanceof Error ? cause.message : String(cause) });
     }
-  }, [applyWorkbook, rangeText, sheet, workbook]);
+  }, [applyWorkbook, rangeText, recordXlsxEdit, sheet, workbook]);
 
   const openCreatedOffice = useCallback(async (kind: 'pptx' | 'docx', bytes: Uint8Array, name: string) => {
     const doc = await openOfficeDocument(bytes, name, kind, newDocumentId());
@@ -586,8 +1013,12 @@ export function App(): React.JSX.Element {
     setFileInfo({ name, bytes: bytes.byteLength, openedAt: new Date().toISOString() });
     setLastExport(null);
     setSelectedNode(null);
+    setTransaction(null);
+    historyRef.current.clear();
+    setXlsxHistory(historyRef.current.state());
+    void readOfficeHistory(doc);
     setNotice({ kind: 'ok', text: `${name} · ${kind.toUpperCase()} 새 문서` });
-  }, []);
+  }, [readOfficeHistory]);
 
   const newPresentation = useCallback(() => {
     setBusy(true);
@@ -620,7 +1051,8 @@ export function App(): React.JSX.Element {
   const editOfficeRun = useCallback(
     async (run: OfficeRunView, text: string): Promise<string | null> => {
       if (officeDoc === null) return '문서가 열려 있지 않습니다.';
-      const result = await officeDoc.setText(run, text);
+      const spec = officeDoc.textRequest(run, text);
+      const result = await applyOfficeEdit(spec.functionId, spec.request);
       if (!result.ok) return `${result.error.code}: ${result.error.message}`;
       setOfficeDirty(true);
       setOfficeTick((tick) => tick + 1);
@@ -632,9 +1064,10 @@ export function App(): React.JSX.Element {
             ? '같은 텍스트입니다 — 파트 변경 없음'
             : `${changed.length}개 파트 갱신 · 리비전 ${result.meta.revisionAfter.slice(0, 22)}…`,
       });
+      void readOfficeHistory(officeDoc);
       return null;
     },
-    [officeDoc],
+    [applyOfficeEdit, officeDoc, readOfficeHistory],
   );
 
   const exportOffice = useCallback(async () => {
@@ -818,6 +1251,7 @@ export function App(): React.JSX.Element {
           warnings: result.warnings ?? [],
         });
         setNotice({ kind: 'ok', text: result.summary });
+        void readOfficeHistory(officeDoc);
       } catch (cause) {
         const message = cause instanceof Error ? cause.message : String(cause);
         submitHistory({
@@ -838,7 +1272,7 @@ export function App(): React.JSX.Element {
         setBusy(false);
       }
     },
-    [commands, executeCommand, officeDoc, submitHistory],
+    [commands, executeCommand, officeDoc, readOfficeHistory, submitHistory],
   );
 
   const objectTools = useMemo(
@@ -851,7 +1285,7 @@ export function App(): React.JSX.Element {
       if (officeDoc === null) throw new Error('문서가 열려 있지 않습니다.');
       const ref = selectedNode?.target === undefined ? null : refForTarget(officeDoc, selectedNode.target);
       const request = action.build(values, file, ref);
-      const result = await officeDoc.execute(action.functionId, request);
+      const result = await applyOfficeEdit(action.functionId, request);
       officeDoc.refresh();
       setOfficeTick((tick) => tick + 1);
       if (!result.ok) {
@@ -870,13 +1304,14 @@ export function App(): React.JSX.Element {
         const slides = officeDoc.slides();
         if (slides.length > 0) setOfficeGroup(Math.min(officeGroup, slides.length - 1));
       }
+      void readOfficeHistory(officeDoc);
       return {
         ok: true,
         summary: `${action.label} · 파트 ${result.meta.changedParts.length}개 갱신`,
         data: { value: result.value, changedParts: result.meta.changedParts, unsupported: result.meta.unsupported },
       };
     },
-    [officeDoc, officeGroup, selectedNode],
+    [applyOfficeEdit, officeDoc, officeGroup, readOfficeHistory, selectedNode],
   );
 
   const editingValue = editText ?? cellInputText(selectedCell);
@@ -885,6 +1320,98 @@ export function App(): React.JSX.Element {
     officeDoc === null && sheet !== undefined
       ? { onAdd: addSheetQuick, onDuplicate: duplicateSheetQuick, onDelete: deleteSheetQuick, onRename: renameSheetQuick }
       : undefined;
+
+  const xlsxObjects = useMemo<XlsxObjectInventory | null>(() => {
+    if (officeDoc !== null || pkg === null) return null;
+    try {
+      return inspectXlsxObjects(pkg);
+    } catch {
+      return null;
+    }
+  }, [officeDoc, pkg]);
+
+  const historyState: HistoryState = officeDoc === null ? xlsxHistory : (officeHistory ?? emptyHistory());
+  const historyLabel =
+    officeDoc === null
+      ? `되돌리기 ${xlsxHistory.undoDepth} · 다시 ${xlsxHistory.redoDepth}`
+      : `엔진 ${officeDoc.kind.toUpperCase()} · 되돌리기 ${historyState.undoDepth} · 다시 ${historyState.redoDepth}`;
+  const historyTitle =
+    officeDoc === null
+      ? 'XLSX 문서 상태 스냅샷(깊이 100). 새 편집은 다시 실행 스택을 비웁니다.'
+      : 'Pickle A 엔진 HistoryState(A306) — 커밋 단위 되돌리기(깊이 100).';
+
+  const validationView: ValidationView =
+    officeDoc === null
+      ? {
+          ok: pkg === null || pkg.sheetParts.length === workbook.sheets.length,
+          structure:
+            pkg === null
+              ? '메모리 모델(패키지 없음) — 전체 재작성으로 저장'
+              : `패키지 증분 · 시트 ${pkg.sheetParts.length}개 · 바뀐 파트 ${lastExport?.rewrittenParts?.length ?? 0}개`,
+          checks: [
+            {
+              label: '패키지·모델 시트 정렬',
+              state: pkg === null ? 'warn' : pkg.sheetParts.length === workbook.sheets.length ? 'pass' : 'fail',
+            },
+            {
+              label: '내보내기 재개방 검증',
+              state: lastExport === null ? 'warn' : lastExport.verified ? 'pass' : 'fail',
+            },
+            {
+              label: '조건부 서식·개체 보존',
+              state: xlsxObjects === null ? 'warn' : 'pass',
+            },
+          ],
+          warnings: lastExport?.warnings ?? [],
+        }
+      : {
+          ok: officeDoc.inventory.validation.ok,
+          structure: `${officeDoc.kind.toUpperCase()} · 파트 ${officeDoc.inventory.validation.stats.parts}개 · 구조 오류 ${officeDoc.inventory.validation.errors.length}건`,
+          checks: [
+            { label: '패키지 구조', state: officeDoc.inventory.validation.ok ? 'pass' : 'fail' },
+            { label: '텍스트 런 읽기', state: officeDoc.groups().some((group) => group.runCount > 0) ? 'pass' : 'warn' },
+            { label: '되돌리기(엔진)', state: officeHistory === null ? 'warn' : 'pass' },
+          ],
+          warnings: officeDoc.inventory.validation.errors.slice(0, 6).map((error) => String(error)),
+        };
+
+  const extras: InspectorExtras = {
+    objects: xlsxObjects,
+    validation: validationView,
+    undo: {
+      source: officeDoc === null ? 'snapshot' : 'engine',
+      canUndo: historyState.canUndo,
+      canRedo: historyState.canRedo,
+      undoDepth: historyState.undoDepth,
+      redoDepth: historyState.redoDepth,
+    },
+    unsupported:
+      xlsxObjects === null
+        ? commands.filter((command) => command.status === 'unsupported').map((command) => command.label)
+        : xlsxObjects.unsupported,
+  };
+
+  const selectedShapeId =
+    officeDoc?.kind === 'pptx' && selectedNode?.target?.format === 'pptx' && selectedNode.target.kind === 'shape'
+      ? selectedNode.target.shapeId
+      : null;
+
+  const commandContext = {
+    sheets: workbook.sheets.map((item) => item.name),
+    cell: cellAddress(selection.row, selection.column),
+    range: rangeText,
+  };
+
+  const batchPanel = (
+    <BatchPanel
+      format={officeDoc === null ? 'xlsx' : officeDoc.kind}
+      commands={commands}
+      running={batchRunning}
+      outcome={batchOutcome}
+      onRun={runBatch}
+      onClearResult={() => setBatchOutcome(null)}
+    />
+  );
 
   return (
     <div className="app">
@@ -917,6 +1444,24 @@ export function App(): React.JSX.Element {
         sheetName={officeDoc === null ? (sheet?.name ?? '—') : ''}
         busy={busy}
         saveLabel={officeDoc === null ? '저장 .xlsx' : '저장'}
+        onUndo={() => void undoAction()}
+        onRedo={() => void redoAction()}
+        canUndo={historyState.canUndo}
+        canRedo={historyState.canRedo}
+        historyLabel={historyLabel}
+        historyTitle={historyTitle}
+        {...(officeDoc === null
+          ? {}
+          : {
+              transaction: {
+                active: transaction !== null,
+                canBegin: transaction === null,
+                busy,
+                onBegin: () => void beginTransaction(),
+                onCommit: () => void finishTransaction(true),
+                onAbort: () => void finishTransaction(false),
+              },
+            })}
       />
       <input
         ref={fileInputRef}
@@ -946,7 +1491,18 @@ export function App(): React.JSX.Element {
         />
       ) : null}
 
-      <div className="layout" data-pane={pane} data-testid="workbench-layout" data-format={officeDoc === null ? 'xlsx' : officeDoc.kind}>
+      <div
+        className="layout"
+        data-pane={pane}
+        data-testid="workbench-layout"
+        data-format={officeDoc === null ? 'xlsx' : officeDoc.kind}
+        style={
+          {
+            '--explorer-w': `${paneWidths.explorer}px`,
+            '--inspector-w': `${paneWidths.inspector}px`,
+          } as React.CSSProperties
+        }
+      >
         <Explorer
           tree={tree}
           selectedId={selectedNode?.id ?? null}
@@ -957,6 +1513,16 @@ export function App(): React.JSX.Element {
           format={officeDoc === null ? 'XLSX' : officeDoc.kind.toUpperCase()}
           activeSheetName={sheet?.name}
           {...(sheetActions === undefined ? {} : { sheetActions })}
+        />
+        <div
+          className="resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="탐색기 크기 조절"
+          data-testid="resizer-explorer"
+          onPointerDown={startResize('explorer')}
+          onDoubleClick={() => setPaneWidths((current) => ({ ...current, explorer: 232 }))}
+          title="끌어서 크기 조절 · 더블클릭 초기화"
         />
         {officeDoc === null ? (
           <Preview
@@ -990,6 +1556,17 @@ export function App(): React.JSX.Element {
               sourceBytes={officeSourceBytes}
               dirty={officeDirty}
               selectedRunKey={selectedNode?.target?.format === 'docx' || selectedNode?.target?.format === 'pptx' ? selectedNode.id : null}
+              zoom={zoom}
+              slideSize={slideSize}
+              selectedShapeId={selectedShapeId}
+              onSelectShape={(shapeId) => {
+                const slide = officeDoc.slides().find((candidate) => candidate.index === officeGroup);
+                if (slide === undefined) return;
+                setSelectedNode({
+                  id: `pptx:slide:${officeGroup}:shape:${shapeId}`,
+                  target: { format: 'pptx', kind: 'shape', index: officeGroup, shapeId },
+                });
+              }}
               onDrop={onDrop}
               dragging={dragging}
               onDragOver={(event) => {
@@ -1006,8 +1583,28 @@ export function App(): React.JSX.Element {
             />
           </div>
         )}
-        <Inspector model={shownInspectorModel} engine={engineView} exportView={lastExport} gates={GATES_B2} />
+        <div
+          className="resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="검사기 크기 조절"
+          data-testid="resizer-inspector"
+          onPointerDown={startResize('inspector')}
+          onDoubleClick={() => setPaneWidths((current) => ({ ...current, inspector: 288 }))}
+          title="끌어서 크기 조절 · 더블클릭 초기화"
+        />
+        <Inspector model={shownInspectorModel} engine={engineView} exportView={lastExport} gates={GATES_B3} extras={extras} />
       </div>
+
+      {pane === 'preview' ? null : (
+        <button
+          type="button"
+          className="drawer-backdrop"
+          aria-label="패널 닫기"
+          data-testid="drawer-backdrop"
+          onClick={() => setPane('preview')}
+        />
+      )}
 
       {commandOpen ? (
         <CommandPanel
@@ -1023,6 +1620,8 @@ export function App(): React.JSX.Element {
             setActiveResultId(null);
           }}
           busy={busy}
+          context={commandContext}
+          batchPanel={batchPanel}
         />
       ) : null}
 

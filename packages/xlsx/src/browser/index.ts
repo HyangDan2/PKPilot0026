@@ -131,6 +131,7 @@ export {
   exportWorkbookPackage,
   openWorkbookPackage,
   renameSheetInPackage,
+  replacePartInPackage,
   sheetFingerprint,
   withBaseFingerprints,
 } from './package.js';
@@ -141,5 +142,31 @@ export type {
   SheetPartRef,
   WorkbookPackage,
 } from './package.js';
-export { WORKSHEET_CONTENT_TYPE, emptyWorksheetXml, renderSheetsBlock, renderWorksheet } from './writer.js';
-export type { StringTableSink, WorksheetRenderDeps } from './writer.js';
+export {
+  WORKSHEET_CONTENT_TYPE,
+  emptyWorksheetXml,
+  renderSheetData,
+  renderSheetsBlock,
+  renderWorksheet,
+} from './writer.js';
+export type { PreservedSheetData, StringTableSink, WorksheetRenderDeps } from './writer.js';
+export {
+  PRESERVED_SHEET_FEATURES,
+  collectExtensionFeatures,
+  collectSheetFeatures,
+  patchWorksheetXml,
+} from './sheet-patch.js';
+export type { SheetFeatureCount, SheetPatchResult } from './sheet-patch.js';
+export {
+  listCharts,
+  listTables,
+  inspectXlsxObjects,
+  setChartTitle,
+  updateTable,
+} from './objects.js';
+export type {
+  XlsxChartInfo,
+  XlsxObjectEntry,
+  XlsxObjectInventory,
+  XlsxTableInfo,
+} from './objects.js';

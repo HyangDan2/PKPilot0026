@@ -1,6 +1,30 @@
+import type { XlsxObjectInventory } from '@pkpilot0026/xlsx';
+
 import type { CapabilityView } from '../lib/inspect';
 import type { EngineView, ExportView, GateView, InspectorPanelProps } from '../lib/inspector-view';
 import { formatBytes } from '../lib/format';
+
+export interface ValidationView {
+  readonly ok: boolean;
+  readonly structure: string;
+  readonly checks: readonly { readonly label: string; readonly state: 'pass' | 'warn' | 'fail' }[];
+  readonly warnings: readonly string[];
+}
+
+export interface UndoView {
+  readonly source: 'engine' | 'snapshot' | 'none';
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly undoDepth: number;
+  readonly redoDepth: number;
+}
+
+export interface InspectorExtras {
+  readonly objects?: XlsxObjectInventory | null;
+  readonly validation?: ValidationView | null;
+  readonly undo?: UndoView | null;
+  readonly unsupported?: readonly string[];
+}
 
 const STATE_LABEL: Readonly<Record<CapabilityView['state'], string>> = {
   supported: '지원',
@@ -95,10 +119,91 @@ function ExportCard({ exportView }: { readonly exportView: ExportView | null }):
   );
 }
 
+function ObjectsCard({ objects }: { readonly objects: XlsxObjectInventory }): React.JSX.Element {
+  const counts = Object.entries(objects.counts).filter(([, count]) => count > 0);
+  return (
+    <section className="card" aria-label="객체 인벤토리" data-testid="inspector-objects">
+      <h2 className="card__title">객체 인벤토리</h2>
+      {counts.length === 0 ? <p className="card__hint">시트에 붙은 표·차트·개체가 없습니다.</p> : null}
+      <span className="tag-row">
+        {counts.map(([kind, count]) => (
+          <span key={kind} className="tag">
+            {kind} {count}
+          </span>
+        ))}
+      </span>
+      <dl className="kv">
+        <dt>표</dt>
+        <dd data-testid="inspector-tables">
+          {objects.tables.length === 0 ? '없음' : objects.tables.map((table) => `${table.displayName} (${table.ref})`).join(' · ')}
+        </dd>
+        <dt>차트</dt>
+        <dd data-testid="inspector-charts">
+          {objects.charts.length === 0
+            ? '없음'
+            : objects.charts.map((chart) => `${chart.title ?? chart.chartTypes[0] ?? '차트'} (${chart.series.length}시리즈)`).join(' · ')}
+        </dd>
+        <dt>편집 가능</dt>
+        <dd>{objects.supportedEdits.join(' · ')}</dd>
+      </dl>
+      {objects.unsupported.length === 0 ? null : (
+        <ul className="command__warnings">
+          {objects.unsupported.map((entry) => (
+            <li key={entry}>{entry}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ValidationCard({ validation, undo, unsupported }: { readonly validation: ValidationView; readonly undo?: UndoView | null; readonly unsupported?: readonly string[] }): React.JSX.Element {
+  return (
+    <section className="card" aria-label="검증" data-testid="inspector-validation">
+      <h2 className="card__title">
+        검증
+        <span className={`tag${validation.ok ? '' : ' tag--warn'}`}>{validation.ok ? '통과' : '확인 필요'}</span>
+      </h2>
+      <dl className="kv">
+        <dt>구조</dt>
+        <dd>{validation.structure}</dd>
+        <dt>되돌리기</dt>
+        <dd data-testid="inspector-undo">
+          {undo === undefined || undo === null
+            ? '—'
+            : `${undo.canUndo ? `가능 ${undo.undoDepth}` : '없음'} · 다시 실행 ${undo.canRedo ? undo.redoDepth : 0} (${undo.source === 'engine' ? '엔진' : '스냅샷'})`}
+        </dd>
+      </dl>
+      <ul className="gate-list">
+        {validation.checks.map((check) => (
+          <li key={check.label} className="gate-list__item">
+            <span className="gate-list__id">{check.label}</span>
+            <span className={`gate-list__state${check.state === 'fail' ? ' gate-list__state--blocked' : ''}`}>
+              {check.state === 'pass' ? 'PASS' : check.state === 'warn' ? 'WARN' : 'FAIL'}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {validation.warnings.length === 0 ? null : (
+        <ul className="command__warnings">
+          {validation.warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      )}
+      {unsupported === undefined || unsupported.length === 0 ? null : (
+        <p className="card__hint" data-testid="inspector-unsupported">
+          미지원(데이터는 보존): {unsupported.join(' · ')}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function GatesCard({ gates }: { readonly gates: readonly GateView[] }): React.JSX.Element {
   return (
-    <section className="card" aria-label="Gate B2 검증">
-      <h2 className="card__title">Gate B2</h2>
+    <section className="card" aria-label="Gate B3 검증">
+      <h2 className="card__title">Gate B3</h2>
       <ul className="gate-list">
         {gates.map((gate) => (
           <li key={gate.id} className="gate-list__item">
@@ -114,8 +219,14 @@ function GatesCard({ gates }: { readonly gates: readonly GateView[] }): React.JS
   );
 }
 
-/** 형식 공통 객체 검사기 (B206). */
-export function Inspector({ model, engine, exportView, gates }: InspectorPanelProps): React.JSX.Element {
+/** 형식 공통 객체 검사기 (B206·B308·B313). */
+export function Inspector({
+  model,
+  engine,
+  exportView,
+  gates,
+  extras,
+}: InspectorPanelProps & { readonly extras?: InspectorExtras }): React.JSX.Element {
   return (
     <section className="panel panel--inspector" aria-label="검사기" data-testid="pane-inspector">
       <div className="panel__head">
@@ -154,6 +265,10 @@ export function Inspector({ model, engine, exportView, gates }: InspectorPanelPr
             <CapabilityList items={model.capabilities} />
           </section>
 
+          {extras?.objects === undefined || extras.objects === null ? null : <ObjectsCard objects={extras.objects} />}
+          {extras?.validation === undefined || extras.validation === null ? null : (
+            <ValidationCard validation={extras.validation} undo={extras.undo} unsupported={extras.unsupported} />
+          )}
           {engine === undefined ? null : <EngineCard engine={engine} />}
           <ExportCard exportView={exportView} />
           {gates === undefined ? null : <GatesCard gates={gates} />}

@@ -1553,3 +1553,456 @@ button {
   color: var(--muted);
   font-size: 10px;
 }
+
+/* ── WO-0003B: 고급 워크벤치 ───────────────────────────────────────── */
+
+/* B306 — 고밀도 그리드 */
+.sheet__scroll {
+  --row-h: 26px;
+}
+
+.grid td,
+.grid th {
+  height: var(--row-h);
+}
+
+.sheet__scroll--dense {
+  font-size: 12px;
+}
+
+.sheet__scroll--dense .grid td,
+.sheet__scroll--dense .grid th {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+
+.sheet__tab--density {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.sheet__tab--on {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.grid__spacer td {
+  background: transparent;
+}
+
+/* B305 — PPTX 슬라이드 프리뷰 */
+.office__preview {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--border) 55%, transparent) 1px, transparent 0)
+      0 0 / 16px 16px,
+    var(--background);
+}
+
+.slide-stage,
+.docx-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.slide {
+  position: relative;
+  flex: none;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 12%);
+  overflow: hidden;
+}
+
+.slide__empty,
+.docx-page__empty {
+  margin: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.slide__item {
+  position: absolute;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 2px 3px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #1f2430;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: left;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.slide__item:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.slide__item--selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+
+.slide__item--shape,
+.slide__item--group {
+  border-color: color-mix(in srgb, #94a3b8 55%, transparent);
+  background: #f8fafc;
+}
+
+.slide__item--picture,
+.slide__item--chart {
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed #94a3b8;
+  background: repeating-linear-gradient(135deg, #f1f5f9, #f1f5f9 8px, #e2e8f0 8px, #e2e8f0 16px);
+  color: #475569;
+  font-size: 10px;
+  text-align: center;
+}
+
+.slide__item--connector {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.slide__connector {
+  display: block;
+  width: 100%;
+  height: 2px;
+  margin-top: 50%;
+  background: #475569;
+}
+
+.slide__badge {
+  display: inline-block;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 80%);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.slide__text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: hidden;
+}
+
+.slide__table {
+  width: 100%;
+  height: 100%;
+  border-collapse: collapse;
+  font-size: 9px;
+}
+
+.slide__table td {
+  border: 1px solid #cbd5e1;
+  padding: 1px 3px;
+  vertical-align: top;
+}
+
+.preview__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+/* B307 — DOCX 문서 프리뷰 */
+.docx-page {
+  flex: none;
+  box-sizing: border-box;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 12%);
+  padding: 44px 48px;
+  color: #111827;
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.docx-paragraph {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.docx-paragraph--empty {
+  margin-bottom: 4px;
+}
+
+.docx-table {
+  width: 100%;
+  margin: 8px 0 14px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.docx-table td {
+  border: 1px solid #94a3b8;
+  padding: 4px 6px;
+  vertical-align: top;
+}
+
+.docx-table td:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+/* 텍스트 런 패널 접기 */
+.office__runs {
+  flex: none;
+  max-height: 34vh;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+}
+
+.office__runs--closed {
+  max-height: none;
+}
+
+.office__runs-toggle {
+  margin-left: 8px;
+}
+
+/* B312 — 되돌리기 상태 */
+.undo-state--active {
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--accent-soft);
+}
+
+/* B308·B309·B310·B311 — 검사기·파라미터·이력·배치 */
+
+.layout {
+  grid-template-columns: var(--explorer-w, 232px) 5px minmax(0, 1fr) 5px var(--inspector-w, 288px);
+}
+
+.resizer {
+  position: relative;
+  cursor: col-resize;
+  background: var(--background);
+  border-left: 1px solid var(--border-soft);
+  border-right: 1px solid var(--border-soft);
+  touch-action: none;
+}
+
+.resizer::after {
+  content: '';
+  position: absolute;
+  inset: 45% 1px auto 1px;
+  height: 10%;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.resizer:hover::after {
+  background: var(--accent);
+}
+
+.drawer-backdrop {
+  display: none;
+}
+
+.tag--warn {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
+}
+
+.field__inline-action {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.field__error {
+  color: var(--warn);
+  font-size: 10.5px;
+}
+
+.field__input--json {
+  width: 100%;
+  min-height: 54px;
+  resize: vertical;
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.field--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.toolbar__group--inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.command--batch {
+  overflow: auto;
+}
+
+.batch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  min-height: 0;
+}
+
+.batch__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.batch__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.batch__step {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.batch__step-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.batch__step-head .field__input {
+  flex: 1;
+}
+
+.batch__index {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.batch__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.batch__result {
+  border-top: 1px solid var(--border-soft);
+  padding-top: 8px;
+}
+
+.batch__result-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.batch__outcomes {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+}
+
+.batch__outcomes li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.batch__outcomes li[data-status='skipped'] {
+  opacity: 0.65;
+}
+
+/* 모바일: 탐색기·검사기를 드로어로 전환 */
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .resizer {
+    display: none;
+  }
+
+  .layout[data-pane='preview'] .panel--preview,
+  .layout[data-pane='explorer'] .panel--preview,
+  .layout[data-pane='inspector'] .panel--preview {
+    display: flex;
+  }
+
+  .layout[data-pane='explorer'] .panel--explorer,
+  .layout[data-pane='inspector'] .panel--inspector {
+    display: flex;
+    position: fixed;
+    top: var(--header-h);
+    bottom: var(--status-h);
+    z-index: 45;
+    width: min(86vw, 340px);
+    box-shadow: 0 12px 40px rgb(0 0 0 / 28%);
+    background: var(--surface);
+  }
+
+  .layout[data-pane='explorer'] .panel--explorer {
+    left: 0;
+  }
+
+  .layout[data-pane='inspector'] .panel--inspector {
+    right: 0;
+  }
+
+  .drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: var(--header-h) 0 var(--status-h) 0;
+    z-index: 40;
+    border: 0;
+    background: rgb(15 23 42 / 35%);
+    cursor: pointer;
+  }
+}
