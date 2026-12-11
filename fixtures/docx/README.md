@@ -1,5 +1,8 @@
 # fixtures/docx — DOCX 픽스처
 
+> 스키마 검증: `npx tsx docs/engineering-a/wo-0002/tools/validate-fixtures.ts` → 두 파일 모두 valid (ooxml-validate 0.0.5).
+> 그림 교체 테스트는 `fixtures/pptx/replacement.png`(2×2 PNG)를 쓴다.
+
 **소유: Pickle A (WO-0000A)**
 
 | 파일 | 파트 | 구성 | 쓰는 곳 |

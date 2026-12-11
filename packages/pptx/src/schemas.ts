@@ -3,6 +3,8 @@
  *
  * 함수 id 규칙: `<format>.<object>.<verb>`. 여기 없는 id는 실행되지 않는다.
  * 카탈로그는 빌드 타임 메타데이터이고, 실행 바인딩은 `PptxDocument`가 갖는다.
+ *
+ * WO-0002A에서 슬라이드·도형·표·노트·그림 제어 함수를 추가했다(A204~A207).
  */
 
 import type { FunctionRegistryEntry, JsonSchema } from '@pkpilot0026/contracts';
@@ -12,6 +14,21 @@ export const PPTX_TEXT_SET_BATCH_SCHEMA_ID = 'pptx.text.setBatch/input@1';
 export const PPTX_TEXT_FIND_SCHEMA_ID = 'pptx.text.find/input@1';
 export const PPTX_TEXT_REPLACE_SCHEMA_ID = 'pptx.text.replace/input@1';
 export const PPTX_SLIDE_INSPECT_SCHEMA_ID = 'pptx.slide.inspect/input@1';
+export const PPTX_SLIDE_ADD_SCHEMA_ID = 'pptx.slide.add/input@1';
+export const PPTX_SLIDE_DUPLICATE_SCHEMA_ID = 'pptx.slide.duplicate/input@1';
+export const PPTX_SLIDE_DELETE_SCHEMA_ID = 'pptx.slide.delete/input@1';
+export const PPTX_SLIDE_MOVE_SCHEMA_ID = 'pptx.slide.move/input@1';
+export const PPTX_SHAPE_ADD_TEXTBOX_SCHEMA_ID = 'pptx.shape.addTextBox/input@1';
+export const PPTX_SHAPE_DELETE_SCHEMA_ID = 'pptx.shape.delete/input@1';
+export const PPTX_SHAPE_SET_GEOMETRY_SCHEMA_ID = 'pptx.shape.setGeometry/input@1';
+export const PPTX_SHAPE_SET_TEXT_SCHEMA_ID = 'pptx.shape.setText/input@1';
+export const PPTX_TABLE_SET_CELL_TEXT_SCHEMA_ID = 'pptx.table.setCellText/input@1';
+export const PPTX_TABLE_INSERT_ROW_SCHEMA_ID = 'pptx.table.insertRow/input@1';
+export const PPTX_TABLE_DELETE_ROW_SCHEMA_ID = 'pptx.table.deleteRow/input@1';
+export const PPTX_NOTES_SET_TEXT_SCHEMA_ID = 'pptx.notes.setText/input@1';
+export const PPTX_NOTES_INSPECT_SCHEMA_ID = 'pptx.notes.inspect/input@1';
+export const PPTX_IMAGE_SET_ALT_TEXT_SCHEMA_ID = 'pptx.image.setAltText/input@1';
+export const PPTX_IMAGE_REPLACE_SCHEMA_ID = 'pptx.image.replace/input@1';
 export const PPTX_TEXT_SET_OUTPUT_SCHEMA_ID = 'pptx.text.set/output@1';
 export const PPTX_TEXT_SET_BATCH_OUTPUT_SCHEMA_ID = 'pptx.text.setBatch/output@1';
 export const PPTX_TEXT_FIND_OUTPUT_SCHEMA_ID = 'pptx.text.find/output@1';
@@ -25,6 +42,22 @@ const SLIDE_INDEX: JsonSchema = {
   minimum: 1,
   title: 'slideIndex',
   description: 'p:sldIdLst 기준 1부터 시작하는 위치',
+};
+
+const EMU: JsonSchema = { type: 'integer', minimum: 0, maximum: 2 ** 31 };
+
+/** 대상 지정 — 위치(slideIndex+shapeId) 또는 안정 참조(ref) 중 하나. */
+const SHAPE_TARGET_PROPERTIES: Record<string, JsonSchema> = {
+  slideIndex: SLIDE_INDEX,
+  shapeId: { type: 'string', description: 'p:cNvPr@id' },
+  ref: { type: 'string', description: 'Stable Object Reference (pkref1:pptx:shape:…)' },
+};
+
+const PARAGRAPHS: JsonSchema = {
+  type: 'array',
+  minItems: 1,
+  maxItems: 1000,
+  items: { type: 'string', maxLength: 32767 },
 };
 
 /** 런 하나의 텍스트 설정 요청. */
@@ -101,6 +134,177 @@ export const SLIDE_INSPECT_INPUT_SCHEMA: JsonSchema = {
   },
 };
 
+/** 슬라이드 추가. */
+export const SLIDE_ADD_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxSlideAddRequest',
+  additionalProperties: false,
+  properties: {
+    position: { type: 'integer', minimum: 1, description: '1부터. 없으면 끝에 붙는다' },
+    layoutPartName: { type: 'string', pattern: '^ppt/slideLayouts/[^/]+\\.xml$' },
+    layoutIndex: { type: 'integer', minimum: 1 },
+    title: { type: 'string', maxLength: 32767 },
+  },
+};
+
+/** 슬라이드 복제. */
+export const SLIDE_DUPLICATE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxSlideDuplicateRequest',
+  additionalProperties: false,
+  required: ['slideIndex'],
+  properties: {
+    slideIndex: SLIDE_INDEX,
+    position: { type: 'integer', minimum: 1, description: '없으면 원본 바로 뒤' },
+  },
+};
+
+export const SLIDE_DELETE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxSlideDeleteRequest',
+  additionalProperties: false,
+  required: ['slideIndex'],
+  properties: { slideIndex: SLIDE_INDEX },
+};
+
+export const SLIDE_MOVE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxSlideMoveRequest',
+  additionalProperties: false,
+  required: ['slideIndex', 'toIndex'],
+  properties: { slideIndex: SLIDE_INDEX, toIndex: { type: 'integer', minimum: 1 } },
+};
+
+/** 텍스트 상자 추가. 좌표·크기는 EMU. */
+export const SHAPE_ADD_TEXTBOX_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxShapeAddTextBoxRequest',
+  additionalProperties: false,
+  required: ['slideIndex', 'x', 'y', 'cx', 'cy'],
+  properties: {
+    slideIndex: SLIDE_INDEX,
+    x: { type: 'integer', description: 'a:off@x (EMU)' },
+    y: { type: 'integer', description: 'a:off@y (EMU)' },
+    cx: EMU,
+    cy: EMU,
+    rotation: { type: 'number', minimum: -360, maximum: 360, description: '도 단위' },
+    text: { type: 'string', maxLength: 32767 },
+    paragraphs: PARAGRAPHS,
+    name: { type: 'string', maxLength: 255 },
+  },
+};
+
+export const SHAPE_DELETE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxShapeDeleteRequest',
+  additionalProperties: false,
+  properties: { ...SHAPE_TARGET_PROPERTIES },
+};
+
+export const SHAPE_SET_GEOMETRY_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxShapeSetGeometryRequest',
+  additionalProperties: false,
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    x: { type: 'integer' },
+    y: { type: 'integer' },
+    cx: EMU,
+    cy: EMU,
+    rotation: { type: 'number', minimum: -360, maximum: 360 },
+  },
+};
+
+export const SHAPE_SET_TEXT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxShapeSetTextRequest',
+  additionalProperties: false,
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    text: { type: 'string', maxLength: 32767 },
+    paragraphs: PARAGRAPHS,
+  },
+};
+
+export const TABLE_SET_CELL_TEXT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxTableSetCellTextRequest',
+  additionalProperties: false,
+  required: ['row', 'col', 'text'],
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    table: { type: 'integer', minimum: 0, description: '도형 안 표 순서(기본 0)' },
+    row: { type: 'integer', minimum: 0 },
+    col: { type: 'integer', minimum: 0 },
+    text: { type: 'string', maxLength: 32767 },
+  },
+};
+
+export const TABLE_INSERT_ROW_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxTableInsertRowRequest',
+  additionalProperties: false,
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    table: { type: 'integer', minimum: 0 },
+    at: { type: 'integer', minimum: 0, description: '이 행 뒤에 넣는다. 없으면 마지막 행 뒤' },
+    templateRow: { type: 'integer', minimum: 0, description: '구조를 복제할 행. 없으면 마지막 행' },
+  },
+};
+
+export const TABLE_DELETE_ROW_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxTableDeleteRowRequest',
+  additionalProperties: false,
+  required: ['row'],
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    table: { type: 'integer', minimum: 0 },
+    row: { type: 'integer', minimum: 0 },
+  },
+};
+
+export const NOTES_SET_TEXT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxNotesSetTextRequest',
+  additionalProperties: false,
+  required: ['slideIndex'],
+  properties: {
+    slideIndex: SLIDE_INDEX,
+    text: { type: 'string', maxLength: 32767 },
+    paragraphs: PARAGRAPHS,
+  },
+};
+
+export const NOTES_INSPECT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxNotesInspectRequest',
+  additionalProperties: false,
+  properties: { slideIndex: SLIDE_INDEX },
+};
+
+export const IMAGE_SET_ALT_TEXT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxImageSetAltTextRequest',
+  additionalProperties: false,
+  required: ['description'],
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    description: { type: 'string', maxLength: 4096 },
+  },
+};
+
+export const IMAGE_REPLACE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxImageReplaceRequest',
+  additionalProperties: false,
+  required: ['dataBase64'],
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    dataBase64: { type: 'string', minLength: 1, maxLength: 48_000_000 },
+  },
+};
+
 export const TEXT_SET_OUTPUT_SCHEMA: JsonSchema = {
   type: 'object',
   title: 'PptxSetTextValue',
@@ -146,16 +350,23 @@ export const SLIDE_INSPECT_OUTPUT_SCHEMA: JsonSchema = {
 const ERROR_CODES = [
   'INVALID_PACKAGE',
   'INVALID_REQUEST',
+  'PART_NOT_FOUND',
   'TARGET_NOT_FOUND',
   'AMBIGUOUS_TARGET',
   'UNSUPPORTED_VALUE',
   'UNSUPPORTED_FEATURE',
   'BATCH_CONFLICT',
   'STALE_REVISION',
+  'LIMIT_EXCEEDED',
   'INTERNAL',
 ] as const;
 
 const NAMESPACE = 'pkpilot.core.pptx';
+
+const EDIT_EVIDENCE = [
+  'packages/pptx/test/structure.test.ts',
+  'packages/pptx/test/object-control.test.ts',
+];
 
 function entry(
   functionId: string,
@@ -164,6 +375,7 @@ function entry(
   inputSchemaId: string,
   outputSchemaId: string,
   evidence: string[],
+  options: { creates?: boolean; preservation?: 'byte-preserving' | 'part-preserving' | 'semantic' } = {},
 ): FunctionRegistryEntry {
   return {
     identity: { functionId, version: '1.0.0', namespace: NAMESPACE, displayName: { en, ko } },
@@ -171,8 +383,8 @@ function entry(
     inputSchemaId,
     outputSchemaId,
     errorCodes: [...ERROR_CODES],
-    preservation: 'byte-preserving',
-    creates: false,
+    preservation: options.preservation ?? 'byte-preserving',
+    creates: options.creates ?? false,
     evidence,
   };
 }
@@ -217,6 +429,127 @@ export const PPTX_FUNCTIONS: FunctionRegistryEntry[] = [
     PPTX_SLIDE_INSPECT_SCHEMA_ID,
     PPTX_SLIDE_INSPECT_OUTPUT_SCHEMA_ID,
     ['packages/pptx/test/inventory.test.ts'],
+  ),
+  entry(
+    'pptx.slide.add',
+    '슬라이드 추가',
+    'Add slide',
+    PPTX_SLIDE_ADD_SCHEMA_ID,
+    PPTX_SLIDE_ADD_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+  ),
+  entry(
+    'pptx.slide.duplicate',
+    '슬라이드 복제',
+    'Duplicate slide',
+    PPTX_SLIDE_DUPLICATE_SCHEMA_ID,
+    PPTX_SLIDE_DUPLICATE_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+  ),
+  entry(
+    'pptx.slide.delete',
+    '슬라이드 삭제',
+    'Delete slide',
+    PPTX_SLIDE_DELETE_SCHEMA_ID,
+    PPTX_SLIDE_DELETE_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+  ),
+  entry(
+    'pptx.slide.move',
+    '슬라이드 순서 변경',
+    'Move slide',
+    PPTX_SLIDE_MOVE_SCHEMA_ID,
+    PPTX_SLIDE_MOVE_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+  ),
+  entry(
+    'pptx.shape.addTextBox',
+    '텍스트 상자 추가',
+    'Add text box',
+    PPTX_SHAPE_ADD_TEXTBOX_SCHEMA_ID,
+    PPTX_SHAPE_ADD_TEXTBOX_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+    { creates: false },
+  ),
+  entry(
+    'pptx.shape.delete',
+    '도형 삭제',
+    'Delete shape',
+    PPTX_SHAPE_DELETE_SCHEMA_ID,
+    PPTX_SHAPE_DELETE_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+  ),
+  entry(
+    'pptx.shape.setGeometry',
+    '도형 위치·크기·회전',
+    'Set shape geometry',
+    PPTX_SHAPE_SET_GEOMETRY_SCHEMA_ID,
+    PPTX_SHAPE_SET_GEOMETRY_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+  ),
+  entry(
+    'pptx.shape.setText',
+    '도형 텍스트 설정',
+    'Set shape text',
+    PPTX_SHAPE_SET_TEXT_SCHEMA_ID,
+    PPTX_SHAPE_SET_TEXT_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+  ),
+  entry(
+    'pptx.table.setCellText',
+    '표 셀 텍스트 설정',
+    'Set table cell text',
+    PPTX_TABLE_SET_CELL_TEXT_SCHEMA_ID,
+    PPTX_TABLE_SET_CELL_TEXT_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+  ),
+  entry(
+    'pptx.table.insertRow',
+    '표 행 추가',
+    'Insert table row',
+    PPTX_TABLE_INSERT_ROW_SCHEMA_ID,
+    PPTX_TABLE_INSERT_ROW_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+  ),
+  entry(
+    'pptx.table.deleteRow',
+    '표 행 삭제',
+    'Delete table row',
+    PPTX_TABLE_DELETE_ROW_SCHEMA_ID,
+    PPTX_TABLE_DELETE_ROW_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+  ),
+  entry(
+    'pptx.notes.setText',
+    '발표자 노트 설정',
+    'Set speaker notes',
+    PPTX_NOTES_SET_TEXT_SCHEMA_ID,
+    PPTX_NOTES_SET_TEXT_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+  ),
+  entry(
+    'pptx.notes.inspect',
+    '발표자 노트 조회',
+    'Inspect speaker notes',
+    PPTX_NOTES_INSPECT_SCHEMA_ID,
+    PPTX_NOTES_INSPECT_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+  ),
+  entry(
+    'pptx.image.setAltText',
+    '그림 대체 텍스트',
+    'Set image alt text',
+    PPTX_IMAGE_SET_ALT_TEXT_SCHEMA_ID,
+    PPTX_IMAGE_SET_ALT_TEXT_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+  ),
+  entry(
+    'pptx.image.replace',
+    '그림 데이터 교체',
+    'Replace image data',
+    PPTX_IMAGE_REPLACE_SCHEMA_ID,
+    PPTX_IMAGE_REPLACE_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
   ),
   {
     identity: {

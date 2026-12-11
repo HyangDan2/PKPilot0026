@@ -39,7 +39,7 @@ const DOCX = new Uint8Array(readFileSync(fileURLToPath(new URL('../../fixtures/d
 
 describe('계약 v0.2 — 표면', () => {
   it('버전·포맷·오류 코드가 고정되어 있다', () => {
-    expect(CONTRACT_VERSION).toBe('0.2.1');
+    expect(CONTRACT_VERSION).toBe('0.3.0');
     expect(Object.keys(FORMAT_DESCRIPTORS).sort()).toEqual(['docx', 'pptx', 'xlsx']);
     expect(FORMAT_DESCRIPTORS.pptx.mainPart).toBe('ppt/presentation.xml');
     expect(isDocumentFormat('pptx')).toBe(true);

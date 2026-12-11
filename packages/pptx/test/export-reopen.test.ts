@@ -41,7 +41,7 @@ describe('PPTX 생성 → 열기 → 편집 → 재열기', () => {
     expect(doc.shapes(2).some((shape) => shape.table?.rows === 3)).toBe(true);
     expect(doc.slides()[1]!.notesPartName).toMatch(/notesSlide\d+\.xml$/);
     expect(doc.validate().ok).toBe(true);
-    expect(doc.unsupportedFeatures().map((entry) => entry.feature)).toContain('notes.text');
+    expect(doc.unsupportedFeatures().map((entry) => entry.feature)).toContain('notes.placeholder');
   });
 
   it('생성물 편집 → export → reopen에서 텍스트와 리비전이 일치한다', async () => {

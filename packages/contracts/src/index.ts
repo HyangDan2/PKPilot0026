@@ -25,6 +25,7 @@ export * from './schema.js';
 export * from './errors.js';
 export * from './capability.js';
 export * from './identity.js';
+export * from './reference.js';
 export * from './part-store.js';
 export * from './result.js';
 export * from './engine.js';

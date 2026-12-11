@@ -46,6 +46,8 @@ export interface DocumentBackend {
   readonly parts: Map<string, Uint8Array>;
   save(): Uint8Array;
   validate(): { ok: boolean; errors: string[] };
+  /** 스냅샷 복원 뒤 어댑터 인덱스(관계·콘텐츠 타입 캐시)를 다시 읽는다. */
+  afterRestore?: () => void;
 }
 
 /** 파트 다이제스트 — 변경 파트 계산의 단일 기준. */
@@ -236,6 +238,7 @@ export class DocumentKernel {
     for (const [name, data] of snapshot.parts) this.backend.parts.set(name, data);
     this.currentRevision = snapshot.revision;
     this.currentBytes = snapshot.bytes;
+    this.backend.afterRestore?.();
   }
 
   /** 변경이 없으면 원본 바이트를 그대로 돌려준다(No-op 보존). */

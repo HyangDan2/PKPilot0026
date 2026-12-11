@@ -289,7 +289,7 @@ describe('PPTX 보존 편집 — 인벤토리', () => {
     expect(runObjects.every((entry) => entry.object.partName.startsWith('ppt/slides/'))).toBe(true);
     const features = inventory.unsupported.map((entry) => entry.feature);
     expect(features).toEqual(
-      expect.arrayContaining(['chart.part', 'embedded.object', 'notes.text', 'customXml.item']),
+      expect.arrayContaining(['chart.part', 'embedded.object', 'notes.placeholder', 'customXml.item']),
     );
     expect(inventory.unsupported.every((entry) => entry.action === 'preserved')).toBe(true);
     expect(inventory.validation.ok).toBe(true);

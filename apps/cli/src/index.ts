@@ -1,22 +1,29 @@
 #!/usr/bin/env node
 /**
- * `hd2lab-office` — Office Engine 최소 CLI (WO-0001A A110 지원, WO-0005A에서 확장).
+ * `hd2lab-office` — Office Engine 최소 CLI (WO-0001A A110 → WO-0002A 확장).
  *
- * 문서 연산 로직은 여기에 없다. 전부 `@pkpilot0026/pptx`의 계약 함수로 위임하고,
- * 이 파일은 파일 읽기/쓰기와 JSON 출력·종료 코드만 담당한다(Node 전용 표면).
+ * 문서 연산 로직은 여기에 없다. 전부 `@pkpilot0026/pptx`·`@pkpilot0026/docx`의 계약 함수로
+ * 위임하고, 이 파일은 파일 읽기/쓰기와 JSON 출력·종료 코드만 담당한다(Node 전용 표면).
  *
  *   hd2lab-office catalog
- *   hd2lab-office inspect <file.pptx>
+ *   hd2lab-office inspect <file.pptx|file.docx>
  *   hd2lab-office slides <file.pptx> [--slide N]
  *   hd2lab-office find <file.pptx> <text> [--slide N] [--shape ID]
  *   hd2lab-office replace <file.pptx> <find> <replace> [--out FILE] [--slide N]
- *   hd2lab-office create <out.pptx> [--title T]
+ *   hd2lab-office exec <file> <functionId> [--request JSON | --request-file PATH] [--out FILE]
+ *   hd2lab-office refs <file> [--kind K]
+ *   hd2lab-office resolve <file> <ref>
+ *   hd2lab-office create <out> [--format pptx|docx] [--title T]
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
 
+import type { ResolvedObjectReference } from '@pkpilot0026/contracts';
 import { PPTX_CAPABILITY, PPTX_FUNCTIONS, PptxDocument } from '@pkpilot0026/pptx';
 import { createPptx } from '@pkpilot0026/pptx/create';
+import { DOCX_CAPABILITY, DOCX_FUNCTIONS, DocxDocument } from '@pkpilot0026/docx';
+import { createDocx } from '@pkpilot0026/docx/create';
+import { OoxmlPackage } from '@pkpilot0026/opc';
 
 export const EXIT = {
   ok: 0,
@@ -28,11 +35,14 @@ export const EXIT = {
 const USAGE = `hd2lab-office — Office Standalone CLI
 
   catalog                              계약 함수 카탈로그(JSON)
-  inspect <file.pptx>                  문서 인벤토리 요약(JSON)
+  inspect <file>                       문서 인벤토리 요약(JSON, pptx/docx 자동 판별)
   slides <file.pptx> [--slide N]       슬라이드·도형 조회(JSON)
   find <file.pptx> <text> [--slide N] [--shape ID]
   replace <file.pptx> <find> <replace> [--out FILE] [--slide N]
-  create <out.pptx> [--title T]        새 프레젠테이션 생성
+  exec <file> <functionId> [--request JSON | --request-file PATH] [--out FILE]
+  refs <file> [--kind K]               Stable Object Reference 목록
+  resolve <file> <ref>                 참조 해석(현재 문서 기준)
+  create <out> [--format pptx|docx] [--title T]
 `;
 
 interface Args {
@@ -72,6 +82,65 @@ function print(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 }
 
+type Session = PptxDocument | DocxDocument;
+
+function detectFormat(pkg: OoxmlPackage): 'pptx' | 'docx' | null {
+  const main = pkg.mainDocumentPart();
+  if (main === 'ppt/presentation.xml' || pkg.has('ppt/presentation.xml')) return 'pptx';
+  if (main === 'word/document.xml' || pkg.has('word/document.xml')) return 'docx';
+  return null;
+}
+
+function describeInventory(session: Session): Record<string, unknown> {
+  const inventory = session.inspect();
+  const counts: Record<string, number> = {};
+  for (const entry of inventory.objects) {
+    counts[entry.object.kind] = (counts[entry.object.kind] ?? 0) + 1;
+  }
+  return {
+    ok: true,
+    format: inventory.format,
+    documentId: inventory.identity.documentId,
+    revision: inventory.revision.revision,
+    bytes: inventory.identity.byteLength,
+    parts: inventory.parts.length,
+    objects: counts,
+    validation: { ok: inventory.validation.ok, errors: inventory.validation.errors, warnings: inventory.validation.warnings },
+    unsupported: inventory.unsupported.map((entry) => ({ feature: entry.feature, action: entry.action })),
+  };
+}
+
+function describeRefs(session: Session, kind: string | undefined): Array<Record<string, unknown>> {
+  return session
+    .inspect()
+    .objects.filter((entry) => (kind === undefined ? true : entry.object.kind === kind))
+    .filter((entry) => entry.ref !== undefined)
+    .map((entry) => ({
+      kind: entry.object.kind,
+      partName: entry.object.partName,
+      text: entry.text?.slice(0, 80) ?? null,
+      ref: entry.ref,
+    }));
+}
+
+async function openSession(file: string): Promise<{ session: Session; format: 'pptx' | 'docx' }> {
+  const bytes = new Uint8Array(await readFile(file));
+  const pkg = OoxmlPackage.open(bytes, { validate: false });
+  const format = detectFormat(pkg);
+  if (format === 'pptx') return { session: PptxDocument.open(bytes), format };
+  if (format === 'docx') return { session: DocxDocument.open(bytes), format };
+  throw Object.assign(new Error('PPTX도 DOCX도 아니다'), { code: 'INVALID_PACKAGE' });
+}
+
+function parseRequest(flags: Record<string, string>, raw: string | undefined): unknown {
+  const inline = flags['request'];
+  const file = flags['request-file'];
+  if (inline !== undefined) return JSON.parse(inline);
+  if (file !== undefined) return readFile(file, 'utf8').then((text) => JSON.parse(text));
+  if (raw !== undefined) return JSON.parse(raw);
+  return {};
+}
+
 export async function run(argv: string[]): Promise<number> {
   const { positional, flags } = parseArgs(argv);
   const [command, ...rest] = positional;
@@ -82,7 +151,11 @@ export async function run(argv: string[]): Promise<number> {
   }
 
   if (command === 'catalog') {
-    print({ contractCapability: PPTX_CAPABILITY, functions: PPTX_FUNCTIONS });
+    print({
+      contractVersion: '0.3.0',
+      capabilities: { pptx: PPTX_CAPABILITY, docx: DOCX_CAPABILITY },
+      functions: [...PPTX_FUNCTIONS, ...DOCX_FUNCTIONS],
+    });
     return EXIT.ok;
   }
 
@@ -92,16 +165,33 @@ export async function run(argv: string[]): Promise<number> {
       process.stderr.write('create: 출력 파일 경로가 필요하다\n');
       return EXIT.usage;
     }
+    const format = flags['format'] ?? (out.endsWith('.docx') ? 'docx' : 'pptx');
+    if (format === 'docx') {
+      const bytes = await createDocx({
+        ...(flags['title'] ? { title: flags['title'] } : {}),
+        paragraphs: [
+          { text: flags['title'] ?? 'Office Standalone', heading: true },
+          { text: '이 문서는 hd2lab-office가 생성했다.' },
+        ],
+      });
+      await writeFile(out, bytes);
+      print({ ok: true, format: 'docx', out, bytes: bytes.length });
+      return EXIT.ok;
+    }
+    if (format !== 'pptx') {
+      process.stderr.write(`create: 지원하지 않는 포맷 ${format}\n`);
+      return EXIT.usage;
+    }
     const bytes = await createPptx({
       ...(flags['title'] ? { title: flags['title'] } : {}),
       slides: [{ title: flags['title'] ?? 'Office Standalone', bullets: ['첫 번째 항목', '두 번째 항목'] }],
     });
     await writeFile(out, bytes);
-    print({ ok: true, out, bytes: bytes.length });
+    print({ ok: true, format: 'pptx', out, bytes: bytes.length });
     return EXIT.ok;
   }
 
-  if (!['inspect', 'slides', 'find', 'replace'].includes(command)) {
+  if (!['inspect', 'slides', 'find', 'replace', 'exec', 'refs', 'resolve'].includes(command)) {
     process.stderr.write(`알 수 없는 명령: ${command}\n${USAGE}`);
     return EXIT.usage;
   }
@@ -112,10 +202,12 @@ export async function run(argv: string[]): Promise<number> {
     return EXIT.usage;
   }
 
-  const bytes = new Uint8Array(await readFile(file));
-  let doc: PptxDocument;
+  let session: Session;
+  let format: 'pptx' | 'docx';
   try {
-    doc = PptxDocument.open(bytes);
+    const opened = await openSession(file);
+    session = opened.session;
+    format = opened.format;
   } catch (error) {
     print({
       ok: false,
@@ -127,43 +219,35 @@ export async function run(argv: string[]): Promise<number> {
     return EXIT.failure;
   }
 
-  const slideIndex = numberFlag(flags, 'slide');
-
   if (command === 'inspect') {
-    const inventory = doc.inspect();
-    print({
-      ok: true,
-      format: inventory.format,
-      documentId: inventory.identity.documentId,
-      revision: inventory.revision.revision,
-      bytes: inventory.identity.byteLength,
-      parts: inventory.parts.length,
-      slides: doc.slides().length,
-      objects: {
-        slides: inventory.objects.filter((entry) => entry.object.kind === 'slide').length,
-        shapes: inventory.objects.filter((entry) => entry.object.kind === 'shape').length,
-        tables: inventory.objects.filter((entry) => entry.object.kind === 'table').length,
-        runs: inventory.objects.filter((entry) => entry.object.kind === 'run').length,
-      },
-      validation: { ok: inventory.validation.ok, errors: inventory.validation.errors },
-      unsupported: inventory.unsupported.map((entry) => entry.feature),
-    });
-    return inventory.validation.ok ? EXIT.ok : EXIT.failure;
+    const summary = describeInventory(session);
+    print(summary);
+    return (summary['validation'] as { ok: boolean }).ok ? EXIT.ok : EXIT.failure;
   }
 
   if (command === 'slides') {
-    const result = doc.inspectSlides({ ...(slideIndex ? { slideIndex } : {}) });
+    if (format !== 'pptx') {
+      process.stderr.write('slides: PPTX 파일에만 쓸 수 있다\n');
+      return EXIT.usage;
+    }
+    const slideIndex = numberFlag(flags, 'slide');
+    const result = (session as PptxDocument).inspectSlides({ ...(slideIndex ? { slideIndex } : {}) });
     print(result.ok ? { ok: true, value: result.value } : { ok: false, error: result.error });
     return result.ok ? EXIT.ok : EXIT.failure;
   }
 
   if (command === 'find') {
+    if (format !== 'pptx') {
+      process.stderr.write('find: PPTX 파일에만 쓸 수 있다(현재 범위)\n');
+      return EXIT.usage;
+    }
     const text = rest[1];
     if (text === undefined) {
       process.stderr.write('find: 검색어가 필요하다\n');
       return EXIT.usage;
     }
-    const result = doc.findText({
+    const slideIndex = numberFlag(flags, 'slide');
+    const result = (session as PptxDocument).findText({
       text,
       ...(slideIndex ? { slideIndex } : {}),
       ...(flags['shape'] ? { shapeId: flags['shape'] } : {}),
@@ -172,28 +256,81 @@ export async function run(argv: string[]): Promise<number> {
     return result.ok ? EXIT.ok : EXIT.failure;
   }
 
-  const find = rest[1];
-  const replace = rest[2] ?? '';
-  if (find === undefined) {
-    process.stderr.write('replace: 찾을 문자열이 필요하다\n');
+  if (command === 'replace') {
+    if (format !== 'pptx') {
+      process.stderr.write('replace: PPTX 파일에만 쓸 수 있다(현재 범위)\n');
+      return EXIT.usage;
+    }
+    const find = rest[1];
+    const replace = rest[2] ?? '';
+    if (find === undefined) {
+      process.stderr.write('replace: 찾을 문자열이 필요하다\n');
+      return EXIT.usage;
+    }
+    const slideIndex = numberFlag(flags, 'slide');
+    const result = (session as PptxDocument).replaceText({
+      find,
+      replace,
+      ...(slideIndex ? { slideIndex } : {}),
+    });
+    if (!result.ok) {
+      print({ ok: false, error: result.error });
+      return EXIT.failure;
+    }
+    const out = flags['out'];
+    if (out) await writeFile(out, await session.export());
+    print({
+      ok: true,
+      replacements: result.value.replacements.length,
+      skipped: result.value.skipped.length,
+      partsChanged: result.meta.changedParts,
+      revision: result.meta.revisionAfter,
+      ...(out ? { out } : {}),
+    });
+    return EXIT.ok;
+  }
+
+  if (command === 'refs') {
+    print({ ok: true, refs: describeRefs(session, flags['kind']) });
+    return EXIT.ok;
+  }
+
+  if (command === 'resolve') {
+    const ref = rest[1];
+    if (ref === undefined) {
+      process.stderr.write('resolve: 참조 문자열이 필요하다\n');
+      return EXIT.usage;
+    }
+    const resolved: ResolvedObjectReference = (session as PptxDocument).resolveReference(ref);
+    print({ ok: resolved.found, value: resolved });
+    return resolved.found ? EXIT.ok : EXIT.failure;
+  }
+
+  // exec — 계약 함수 하나를 headless로 실행한다.
+  const functionId = rest[1];
+  if (functionId === undefined) {
+    process.stderr.write('exec: functionId가 필요하다\n');
     return EXIT.usage;
   }
-  const result = doc.replaceText({
-    find,
-    replace,
-    ...(slideIndex ? { slideIndex } : {}),
-  });
+  let request: unknown;
+  try {
+    request = await parseRequest(flags, rest[2]);
+  } catch (error) {
+    process.stderr.write(`exec: 요청 JSON을 읽을 수 없다: ${error instanceof Error ? error.message : String(error)}\n`);
+    return EXIT.usage;
+  }
+  const result = await session.execute({ functionId, request });
   if (!result.ok) {
-    print({ ok: false, error: result.error });
+    print({ ok: false, error: result.error, meta: { changedParts: result.meta.changedParts } });
     return EXIT.failure;
   }
   const out = flags['out'];
-  if (out) await writeFile(out, await doc.export());
+  if (out) await writeFile(out, await session.export());
   print({
     ok: true,
-    replacements: result.value.replacements.length,
-    skipped: result.value.skipped.length,
-    partsChanged: result.meta.changedParts,
+    functionId,
+    value: result.value,
+    changedParts: result.meta.changedParts,
     revision: result.meta.revisionAfter,
     ...(out ? { out } : {}),
   });

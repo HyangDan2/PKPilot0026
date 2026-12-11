@@ -5,19 +5,25 @@
  * `@pkpilot0026/contracts`의 `ErrorCode`다 — 문자열을 새로 만들지 않는다.
  */
 
-import type { ErrorCode } from '@pkpilot0026/contracts';
+import type { ErrorCode, OperationError } from '@pkpilot0026/contracts';
 
 export class PackageError extends Error {
   readonly code: ErrorCode;
   readonly partName: string | undefined;
   readonly details: Record<string, unknown> | undefined;
+  readonly object: OperationError['object'] | undefined;
 
-  constructor(code: ErrorCode, message: string, options: { partName?: string; details?: Record<string, unknown> } = {}) {
+  constructor(
+    code: ErrorCode,
+    message: string,
+    options: { partName?: string; details?: Record<string, unknown>; object?: OperationError['object'] } = {},
+  ) {
     super(message);
     this.name = 'PackageError';
     this.code = code;
     this.partName = options.partName;
     this.details = options.details;
+    this.object = options.object;
   }
 }
 
