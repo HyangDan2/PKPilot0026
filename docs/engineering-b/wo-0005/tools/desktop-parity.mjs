@@ -25,6 +25,9 @@ const repoRoot = resolve(here, '../../../..');
 const require = createRequire(join(repoRoot, 'package.json'));
 const esbuild = require('esbuild');
 
+// esbuild 엔트리에 넣는 경로는 JS 문자열이므로 Windows 구분자를 그대로 두면 이스케이프된다.
+const repoRootModule = repoRoot.replaceAll('\\', '/');
+
 const nodeOnly = process.argv.includes('--node-only');
 const outArgIndex = process.argv.indexOf('--out');
 const outPath =
@@ -65,9 +68,9 @@ async function runThrough(adapter, format, bytes, saveFile) {
 `;
 
 const webEntry = `
-import { createWebFileAccess } from '${repoRoot}/apps/workbench/src/lib/platform/file-access';
-import { sha256Hex } from '${repoRoot}/apps/workbench/src/lib/platform/file-access';
-import { PARITY_SCENARIOS } from '${repoRoot}/tests/core/parity/scenarios';
+import { createWebFileAccess } from '${repoRootModule}/apps/workbench/src/lib/platform/file-access';
+import { sha256Hex } from '${repoRootModule}/apps/workbench/src/lib/platform/file-access';
+import { PARITY_SCENARIOS } from '${repoRootModule}/tests/core/parity/scenarios';
 import { observeParity } from '@pkpilot0026/core';
 import { PptxDocument } from '@pkpilot0026/pptx';
 import { DocxDocument } from '@pkpilot0026/docx';
@@ -101,8 +104,8 @@ globalThis.B5WEB = { run };
 const nodeEntry = `
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { basenameOf, createDesktopFileAccess, sha256Hex } from '${repoRoot}/apps/workbench/src/lib/platform/file-access';
-import { PARITY_SCENARIOS } from '${repoRoot}/tests/core/parity/scenarios';
+import { basenameOf, createDesktopFileAccess, sha256Hex } from '${repoRootModule}/apps/workbench/src/lib/platform/file-access';
+import { PARITY_SCENARIOS } from '${repoRootModule}/tests/core/parity/scenarios';
 import { observeParity } from '@pkpilot0026/core';
 import { PptxDocument } from '@pkpilot0026/pptx';
 import { DocxDocument } from '@pkpilot0026/docx';
