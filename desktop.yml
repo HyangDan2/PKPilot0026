@@ -1,0 +1,115 @@
+name: Desktop (Tauri)
+
+# WO-0005B — Windows/macOS 실제 빌드 (B507·B508) + 데스크톱 파일 접근 패리티 (B509).
+# 이 워크플로는 GitHub App의 `workflows` 권한이 없어 사용자 웹 세션으로 커밋되었다.
+
+on:
+  pull_request:
+    branches: [main, beta]
+  push:
+    branches: [beta]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    name: 파일 접근 패리티 (web · desktop/Node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Web ↔ Desktop 파일 접근·exportDigest 패리티
+        run: node docs/engineering-b/wo-0005/tools/desktop-parity.mjs --out docs/engineering-b/wo-0005/evidence/desktop-parity.json
+
+      - name: Upload parity evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-parity-evidence
+          path: docs/engineering-b/wo-0005/evidence/desktop-parity.json
+          retention-days: 14
+
+  build:
+    name: ${{ matrix.name }} — tauri build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+            bundles: nsis,msi
+          - name: macos
+            os: macos-latest
+            bundles: app,dmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+
+      - name: Install
+        run: npm ci
+
+      - name: 파일 접근 패리티 (이 OS의 실제 파일 시스템)
+        run: node docs/engineering-b/wo-0005/tools/desktop-parity.mjs --node-only --out docs/engineering-b/wo-0005/evidence/desktop-parity-${{ matrix.name }}.json
+
+      - name: Tauri production build
+        working-directory: apps/desktop
+        run: npm run tauri -- build --bundles ${{ matrix.bundles }}
+
+      - name: 아티팩트 실측
+        run: node docs/engineering-b/wo-0005/tools/desktop-artifacts.mjs --bundle apps/desktop/src-tauri/target/release/bundle --out docs/engineering-b/wo-0005/evidence/desktop-artifacts-${{ matrix.name }}.json
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: hd2lab-office-${{ matrix.name }}
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+            apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            apps/desktop/src-tauri/target/release/bundle/macos/*.app
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload desktop evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-evidence-${{ matrix.name }}
+          path: docs/engineering-b/wo-0005/evidence/
+          retention-days: 14
