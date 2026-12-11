@@ -1,6 +1,6 @@
 # QA REPORT — WO-0003B (Gate B3)
 
-기준: `beta@a725e80` · 브랜치 `feat/wo-0003-b` · Node 20.19.5 · Chromium(Playwright)
+기준: `beta@a725e80` → 최종 `beta@a30401e` · 브랜치 `feat/wo-0003-b` · Node 20.19.5 · Chromium(Playwright)
 
 ## 1. 게이트 명령 결과
 
@@ -103,3 +103,16 @@ SDK 스키마를 통과했다. 오라클은 요소 순서·자식 요소·필수
 | B311 | PASS | XLSX·PPTX 배치 커밋/롤백 E2E |
 | B312 | PASS | 엔진 히스토리·트랜잭션 E2E + XLSX 스냅샷 E2E |
 | B313 | PASS | 검증·미지원 표기 E2E |
+
+## 8. 배포·최종 기록
+
+| 항목 | 값 |
+| --- | --- |
+| 코드 PR | **#22** `feat/wo-0003b` → `beta` 스쿼시 머지 `2345a4a` (WO-0004A `87e6664` 위) |
+| 후속 수정 | **#23** 검사기 지원 범위 문구 `5b0d2da` · **#24** 엔진 카드·검증 판정 `f53a544` · **#27** 헤더/상태바 기준선 `a30401e` |
+| 최종 `beta` | **`a30401e`** |
+| CI (beta push) | typecheck · test · build Node **20/24** PASS · Playwright smoke PASS · OOXML Schema Oracle PASS |
+| GitHub Pages | Deploy Workbench **success** |
+| 라이브 | `https://hyangdan2.github.io/PKPilot0026/` **HTTP 200** |
+| 스크린샷 | `downloads/pkpilot0026_wo0003b_workbench.png` (고급 픽스처를 연 라이브 화면 — 객체 인벤토리·보존 표기·Gate B3 카드) |
+| 머지 후 테스트 | `npm test` **439/439**(A5 포함) · E2E **48/48** · 오라클 긍정 12·부정 1 |
