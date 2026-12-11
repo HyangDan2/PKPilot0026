@@ -28,6 +28,8 @@ export * from './identity.js';
 export * from './reference.js';
 export * from './part-store.js';
 export * from './result.js';
+export * from './transaction.js';
+export * from './command.js';
 export * from './engine.js';
 export * from './registry.js';
 export * from './xlsx.js';

@@ -51,9 +51,14 @@ export interface DocumentIdentity {
  * 객체 종류 — 로케이터 키 집합을 결정한다.
  *
  * WO-0002A에서 `section`·`headerFooter`·`notes`를 추가했다(전부 추가 전용).
+ * WO-0003A에서 `layout`·`master`·`theme`·`chartSeries`를 추가했다(전부 추가 전용).
  *  - section      : `{ sectionIndex }` (docx)
  *  - headerFooter : `{ partName, role, type }` (docx)
  *  - notes        : `{ slideIndex }` (pptx notes 슬라이드 본문)
+ *  - layout       : `{ layoutIndex }` (pptx, 1부터. partName이 정본)
+ *  - master       : `{ masterIndex }` (pptx, 1부터)
+ *  - theme        : `{}` (pptx/docx — partName이 정본)
+ *  - chartSeries  : `{ slideIndex, shapeId, seriesIndex }` (pptx, seriesIndex는 0부터)
  */
 export type ObjectKind =
   | 'run'
@@ -62,12 +67,16 @@ export type ObjectKind =
   | 'shape'
   | 'slide'
   | 'chart'
+  | 'chartSeries'
   | 'image'
   | 'sheet'
   | 'table'
   | 'section'
   | 'headerFooter'
-  | 'notes';
+  | 'notes'
+  | 'layout'
+  | 'master'
+  | 'theme';
 
 /**
  * 객체 로케이터. 키는 종류별로 계약이 정한다.

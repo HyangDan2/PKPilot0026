@@ -86,4 +86,34 @@ export const CONFORMANCE_CHECKS: readonly ConformanceCheck[] = [
     assert:
       'XLSX 명령도 PPTX/DOCX와 같은 PartStore·ExecutionResult·정체성·리비전 타입을 쓴다.',
   },
+  {
+    id: 'CC-09',
+    description: '배치는 선언한 원자성을 지킨다',
+    assert:
+      'all-or-nothing 배치는 한 명령이라도 실패하면 커밋 전 파트·리비전을 복원하고, 건너뛴 명령을 skipped로 보고한다.',
+  },
+  {
+    id: 'CC-10',
+    description: '트랜잭션은 실패를 삼키지 않는다',
+    assert:
+      'apply 실패는 ok:false로 돌려주고 기존 스테이징을 훼손하지 않는다. commit은 성공한 변경만 반영하며 abort는 시작 상태를 복원한다.',
+  },
+  {
+    id: 'CC-11',
+    description: 'Undo/Redo는 유효한 상태를 복원한다',
+    assert:
+      'undo 뒤 내보낸 바이트·리비전·파트가 직전 커밋 상태와 같고, redo가 그 상태를 다시 만든다.',
+  },
+  {
+    id: 'CC-12',
+    description: '참조 수명주기는 명시적이다',
+    assert:
+      'ref.check는 valid/moved/invalidated 중 하나를 돌려주며, invalidated를 found:true로 바꾸지 않는다. moved는 canonicalRef를 준다.',
+  },
+  {
+    id: 'CC-13',
+    description: '명령 결과는 공용 봉투다',
+    assert:
+      'CommandResult는 id·command·label·status·startedAt·finishedAt·durationMs·summary·data·warnings를 갖고, 실패는 status:error + error.code다.',
+  },
 ];

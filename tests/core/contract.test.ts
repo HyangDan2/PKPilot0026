@@ -39,7 +39,7 @@ const DOCX = new Uint8Array(readFileSync(fileURLToPath(new URL('../../fixtures/d
 
 describe('계약 v0.2 — 표면', () => {
   it('버전·포맷·오류 코드가 고정되어 있다', () => {
-    expect(CONTRACT_VERSION).toBe('0.3.0');
+    expect(CONTRACT_VERSION).toBe('0.4.0');
     expect(Object.keys(FORMAT_DESCRIPTORS).sort()).toEqual(['docx', 'pptx', 'xlsx']);
     expect(FORMAT_DESCRIPTORS.pptx.mainPart).toBe('ppt/presentation.xml');
     expect(isDocumentFormat('pptx')).toBe(true);
@@ -67,7 +67,7 @@ describe('계약 v0.2 — 표면', () => {
     expect(ERROR_INVARIANTS.length).toBeGreaterThanOrEqual(4);
   });
 
-  it('적합성 검사 CC-01~CC-08이 계약에 선언되어 있다', () => {
+  it('적합성 검사 CC-01~CC-13이 계약에 선언되어 있다', () => {
     expect(CONFORMANCE_CHECKS.map((check) => check.id)).toEqual([
       'CC-01',
       'CC-02',
@@ -77,6 +77,11 @@ describe('계약 v0.2 — 표면', () => {
       'CC-06',
       'CC-07',
       'CC-08',
+      'CC-09',
+      'CC-10',
+      'CC-11',
+      'CC-12',
+      'CC-13',
     ]);
   });
 

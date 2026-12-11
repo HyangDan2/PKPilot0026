@@ -29,7 +29,7 @@ function check(value: unknown, schema: JsonSchema, path: string, out: SchemaViol
     out.push({ path: where, message: 'oneOf 후보 중 어느 것도 만족하지 않는다' });
     return;
   }
-  if (!matchesType(value, schema.type)) {
+  if (schema.type !== undefined && !matchesType(value, schema.type)) {
     out.push({ path: where, message: `${schema.type} 타입이어야 한다` });
     return;
   }

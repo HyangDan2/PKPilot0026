@@ -10,6 +10,11 @@ import type { DocumentType } from './format.js';
 import type { DocumentRevision } from './identity.js';
 import type { ErrorCode, OperationError } from './errors.js';
 import type { UnsupportedFeatureReport } from './capability.js';
+import type {
+  TransactionCommitResult,
+  TransactionState,
+  TransactionStatus,
+} from './transaction.js';
 
 export interface ExecutionMeta {
   functionId: string;
@@ -58,6 +63,8 @@ export interface BatchResult<Res> {
   revisionBefore: string;
   revisionAfter: string;
   changedParts: string[];
+  /** WO-0003A: 원자성 실패로 실행하지 않은 operationId. */
+  skipped?: string[];
 }
 
 /* ------------------------------------------------------------------------- */
@@ -68,17 +75,25 @@ export interface TransactionCommit {
   ok: boolean;
   revision: string;
   changedParts: string[];
+  /** WO-0003A: 커밋 상세(있으면). */
+  detail?: TransactionCommitResult;
 }
 
 /**
  * 스테이징 → 커밋/중단. `apply`는 문서에 쓰지 않고 스테이징만 한다.
  * 실패한 명령은 기존 리비전을 훼손하지 않고, `abort()`는 원본 바이트를 복원한다.
+ *
+ * WO-0003A에서 `state`·`status()`를 **선택** 멤버로 추가했다 — 기존 구현은 그대로 동작한다.
  */
 export interface Transaction {
   transactionId: string;
+  readonly state?: TransactionState;
   apply<Req, Res>(operationId: string, request: Req): Promise<ExecutionResult<Res>>;
+  /** `apply`의 별칭 — 스테이징만 한다는 의미를 드러내는 이름. */
+  stage?<Req, Res>(operationId: string, request: Req): Promise<ExecutionResult<Res>>;
   commit(): Promise<TransactionCommit>;
   abort(): Promise<void>;
+  status?(): TransactionStatus;
 }
 
 /** 리비전 비교 도우미 — 문자열 비교로 충분하도록 형식을 고정했다. */
