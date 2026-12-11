@@ -5,7 +5,7 @@ HD2Lab Office Standalone: 브라우저·데스크톱(Tauri)에서 동작하는 �
 - 제품 트랙: **Office Standalone R1.0**
 - 저장소 역할: 모노레포 (npm workspaces)
 - 기본 브랜치: `main` (PO 승인 전까지 `beta`만 사용)
-- 현재 기준선: `WO-0005B — Tauri Desktop Standalone` (`beta` `dc4533e` = WO-0006A 계약 v1.0.0·G04 PASS `29541ed` 위)
+- 현재 기준선: `WO-0005B — Tauri Desktop Standalone` (`beta` `dc4533e` = WO-0006A 계약 v1.0.0·G04 PASS `29541ed` 위) + Muse QA 후속 수정 QF-001(`4365884` — 파일 선택 취소 판정)·QF-003(`3ce60e9` — 이 문서), 문서 `a84bf2c`
 - 이전 기준선: `WO-0004B — Reliability, Fidelity & Performance` (`103a2d9`) · `WO-0003B — Advanced Workbench`
 - 이전 기준선: `WO-0002B — Object Control & Inspector` · `WO-0001B — XLSX Engine & Static Workbench` · `WO-0000B — Repository Bootstrap & Product Foundation`
 
@@ -164,6 +164,11 @@ A의 계약 함수를 실행한다. 엔진 인벤토리는 **PPTX 40 · DOCX 34*
 - DOCX: 문단 목록/삽입/삭제/교체, 섹션 페이지 설정, 표 셀·행, 머리글/바닥글 텍스트, 그림 조회·교체.
 - 탐색기·검사기는 `pkref1:` 안정 객체 참조를 표시하고, 편집 요청에 `{ ref }`로 넘긴다.
 - 변경이 없으면 저장은 **입력 바이트 그대로**이며, 생성(`/create`)은 별도 청크로 분리된다.
+
+R1.0 계약 v1.0.0의 함수 인벤토리 **총계는 77개**(PPTX 40 · DOCX 34 · XLSX 3)이며, 이는
+`docs/release/CAPABILITY_MATRIX.md`·`docs/release/RELEASE_MANIFEST.json`과 같은 수치다. XLSX 3개
+(`xlsx.sheet.list`·`xlsx.sheet.read`·`xlsx.cell.set`)는 B의 XLSX 엔진 `ContractSession`이 실행하고
+(`packages/xlsx/src/session.ts`), 워크벤치의 XLSX 화면은 같은 엔진의 브라우저 API를 직접 쓴다.
 
 ## 라이선스
 
