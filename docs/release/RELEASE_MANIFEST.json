@@ -74,10 +74,15 @@
     }
   ],
   "source": {
-    "branch": "feat/wo-0006-a",
-    "commit": "PENDING",
-    "betaHead": "PENDING_BETA",
-    "recordedAt": null
+    "branch": "beta",
+    "commit": "27327f01afcde3c6014bffc1cef1ef58562d61cf",
+    "betaHead": "27327f01afcde3c6014bffc1cef1ef58562d61cf",
+    "recordedAt": "2026-12-12T03:40:00+09:00",
+    "pr": 29,
+    "prUrl": "https://github.com/HyangDan2/PKPilot0026/pull/29",
+    "mergeMethod": "squash",
+    "baseline": "b7dd229a68ee0175e6d4171a00eb341ac6df45bc",
+    "verifiedHead": "2e66b5d087983f6ba3f798ec51a1a008bbd33c55"
   },
   "gates": [
     {
@@ -211,7 +216,7 @@
     },
     {
       "path": "docs/release/ENGINE_CLOSURE_REPORT.md",
-      "sha256": "8c65323e9c76333ab4950fa0e0cc021033e5c2a93e0039e65a4f0c7bc8b23e20",
+      "sha256": "db83cb3e92145a899c085ee1b937719981d1a3b4c4e77107117c2e08caa4a5b8",
       "present": true
     },
     {
@@ -222,25 +227,25 @@
     },
     {
       "path": "docs/engineering-a/wo-0006/ENGINEERING_REPORT.md",
-      "sha256": "ec25288c021b25811ea05a9af9e5ec5ff94cd3d6755a71b3f1fbb4977b1e96c2",
+      "sha256": "d140867e9d7309a065f6d2b6ddd0326f53b81b4584bb2c14587845c209fcfdb2",
       "present": true
     },
     {
       "path": "docs/engineering-a/wo-0006/QA_REPORT.md",
-      "sha256": "4201415e82bfc51d5f40deff33f8cd30481b3fd5689e34a6404c0cbe99701023",
+      "sha256": "93e93347b37c67eedba80b9c97b3d4c1e6026ba2773b7a720377878a48d4dc4e",
       "present": true
     },
     {
       "path": "docs/engineering-a/wo-0006/HANDOFF_TO_B.md",
-      "sha256": "14837da0ed7d8bf2d090b878457017fe6b99dcd9fd8390876d7a87a6432167ca",
+      "sha256": "67ea33dd4761f9285eb09e839feb0aa540cae6ff18aa04f45643306761394166",
       "present": true
     }
   ],
   "verification": {
-    "ranAt": "2026-12-11T18:22:49.954Z",
-    "baseline": "b7dd229a68ee0175e6d4171a00eb341ac6df45bc",
-    "head": "b7dd229a68ee0175e6d4171a00eb341ac6df45bc",
-    "dirty": true,
+    "ranAt": "2026-12-11T18:40:01.231Z",
+    "baseline": "27327f01afcde3c6014bffc1cef1ef58562d61cf",
+    "head": "2e66b5d087983f6ba3f798ec51a1a008bbd33c55",
+    "dirty": false,
     "node": "v22.20.0",
     "platform": "linux-x64",
     "suites": [
@@ -250,19 +255,19 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "498 tests / 43 files",
-        "durationMs": 50611,
+        "durationMs": 51322,
         "exitCode": 0,
         "tail": [
-          "✓ functions가 manifest 기반 함수 인벤토리를 낸다(파일 불필요)  1620ms",
-          "✓ manifest가 두 포맷의 JSON Schema를 파일로 내고 digest를 보고한다  1557ms",
-          "✓ schema가 함수 스키마와 요청 검증 결과를 낸다  2366ms",
-          "✓ export가 변경 없는 문서를 원본 바이트 그대로 쓴다  1120ms",
-          "✓ tools가 manifest에서 생성한 도구 목록을 낸다  1109ms",
-          "✓ 사용법 오류는 구조화 JSON과 종료 코드 64로 끝난다  1100ms",
+          "✓ functions가 manifest 기반 함수 인벤토리를 낸다(파일 불필요)  1351ms",
+          "✓ manifest가 두 포맷의 JSON Schema를 파일로 내고 digest를 보고한다  1360ms",
+          "✓ schema가 함수 스키마와 요청 검증 결과를 낸다  2301ms",
+          "✓ export가 변경 없는 문서를 원본 바이트 그대로 쓴다  1062ms",
+          "✓ tools가 manifest에서 생성한 도구 목록을 낸다  1074ms",
+          "✓ 사용법 오류는 구조화 JSON과 종료 코드 64로 끝난다  1023ms",
           "Test Files  43 passed (43)",
           "Tests  498 passed (498)",
-          "Start at  03:22:52",
-          "Duration  47.73s (transform 4.00s, setup 0ms, import 21.78s, tests 92.96s, environment 3ms)"
+          "Start at  03:40:04",
+          "Duration  48.20s (transform 4.00s, setup 0ms, import 23.53s, tests 93.39s, environment 4ms)"
         ]
       },
       {
@@ -271,7 +276,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "tsc -b packages · node · workbench · adapters · cli",
-        "durationMs": 19191,
+        "durationMs": 20025,
         "exitCode": 0,
         "tail": [
           "> pkpilot0026@0.1.0 typecheck:packages",
@@ -292,7 +297,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "workbench production build",
-        "durationMs": 4947,
+        "durationMs": 5562,
         "exitCode": 0,
         "tail": [
           "dist/assets/zip-DrQq_nbI.js                        4.19 kB │ gzip:   1.89 kB │ map:    23.76 kB",
@@ -304,7 +309,7 @@
           "dist/assets/create-ySreLUFh.js                   216.93 kB │ gzip:  64.79 kB │ map: 1,415.18 kB",
           "dist/assets/create-k2w0boSL.js                   369.67 kB │ gzip: 123.96 kB │ map:   913.02 kB",
           "dist/assets/index-BYTl_xFy.js                    537.10 kB │ gzip: 168.51 kB │ map: 2,345.86 kB",
-          "✓ built in 1.49s"
+          "✓ built in 1.54s"
         ]
       },
       {
@@ -313,19 +318,19 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "48 Playwright tests",
-        "durationMs": 36591,
+        "durationMs": 36763,
         "exitCode": 0,
         "tail": [
-          "✓  40 [chromium] › tests/e2e/workbench-xlsx.spec.ts:139:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 형식이 아닌 파일은 거부하고 원본 문서를 유지한다 (540ms)",
-          "✓  42 [chromium] › tests/e2e/workbench-xlsx.spec.ts:197:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 처리 중 외부 요청이 한 건도 없다 (1.1s)",
-          "✓  43 [chromium] › tests/e2e/workbench.spec.ts:8:3 › 워크벤치 스모크 (WO-0000B / B008) › 헤더·툴바·3단 패널·그리드가 렌더된다 (365ms)",
-          "✓  44 [chromium] › tests/e2e/workbench.spec.ts:23:3 › 워크벤치 스모크 (WO-0000B / B008) › 시트 탭 4개를 오가며 내용이 바뀐다 (411ms)",
-          "✓  41 [chromium] › tests/e2e/workbench-xlsx.spec.ts:155:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 명령 실행 패널이 명령·이력·결과 구조를 보여준다 (2.6s)",
-          "✓  45 [chromium] › tests/e2e/workbench.spec.ts:34:3 › 워크벤치 스모크 (WO-0000B / B008) › 셀 선택이 검사기에 반영되고 수식이 보인다 (508ms)",
-          "✓  46 [chromium] › tests/e2e/workbench.spec.ts:47:3 › 워크벤치 스모크 (WO-0000B / B008) › 테마 토글이 유지된다 (723ms)",
-          "✓  47 [chromium] › tests/e2e/workbench.spec.ts:57:3 › 워크벤치 스모크 (WO-0000B / B008) › 확대/축소와 CSV 내보내기가 동작한다 (544ms)",
-          "✓  48 [chromium] › tests/e2e/workbench.spec.ts:68:3 › 워크벤치 스모크 (WO-0000B / B008) › 좁은 화면에서는 탐색기·검사기가 드로어로 열린다 (726ms)",
-          "48 passed (34.3s)"
+          "✓  40 [chromium] › tests/e2e/workbench-xlsx.spec.ts:139:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 형식이 아닌 파일은 거부하고 원본 문서를 유지한다 (519ms)",
+          "✓  42 [chromium] › tests/e2e/workbench-xlsx.spec.ts:197:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 처리 중 외부 요청이 한 건도 없다 (887ms)",
+          "✓  43 [chromium] › tests/e2e/workbench.spec.ts:8:3 › 워크벤치 스모크 (WO-0000B / B008) › 헤더·툴바·3단 패널·그리드가 렌더된다 (429ms)",
+          "✓  44 [chromium] › tests/e2e/workbench.spec.ts:23:3 › 워크벤치 스모크 (WO-0000B / B008) › 시트 탭 4개를 오가며 내용이 바뀐다 (457ms)",
+          "✓  41 [chromium] › tests/e2e/workbench-xlsx.spec.ts:155:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 명령 실행 패널이 명령·이력·결과 구조를 보여준다 (2.5s)",
+          "✓  45 [chromium] › tests/e2e/workbench.spec.ts:34:3 › 워크벤치 스모크 (WO-0000B / B008) › 셀 선택이 검사기에 반영되고 수식이 보인다 (481ms)",
+          "✓  46 [chromium] › tests/e2e/workbench.spec.ts:47:3 › 워크벤치 스모크 (WO-0000B / B008) › 테마 토글이 유지된다 (711ms)",
+          "✓  47 [chromium] › tests/e2e/workbench.spec.ts:57:3 › 워크벤치 스모크 (WO-0000B / B008) › 확대/축소와 CSV 내보내기가 동작한다 (577ms)",
+          "✓  48 [chromium] › tests/e2e/workbench.spec.ts:68:3 › 워크벤치 스모크 (WO-0000B / B008) › 좁은 화면에서는 탐색기·검사기가 드로어로 열린다 (851ms)",
+          "48 passed (34.0s)"
         ]
       },
       {
@@ -334,7 +339,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "보존 계측 픽스처 35종",
-        "durationMs": 15416,
+        "durationMs": 15690,
         "exitCode": 0,
         "tail": [
           "> pkpilot0026@0.1.0 qa:preservation",
@@ -351,7 +356,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "Open XML SDK 오라클",
-        "durationMs": 8386,
+        "durationMs": 8707,
         "exitCode": 0,
         "tail": [
           "✓ 고급 픽스처 객체 편집 산출물 (표·차트): valid (기대: valid) — B301 — 차트 제목 패치 후 스키마",
@@ -372,7 +377,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "4런타임 패리티 pass=true",
-        "durationMs": 6673,
+        "durationMs": 6591,
         "exitCode": 0,
         "tail": [
           "\"pptx\": {",
@@ -393,7 +398,7 @@
         "attempts": 2,
         "status": "FAIL",
         "summary": "G04 13/14 checks",
-        "durationMs": 3097,
+        "durationMs": 2589,
         "exitCode": 1,
         "tail": [
           "G04 XLSX 계약 호환성: 13/14 PASS → FAIL",
@@ -407,7 +412,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "G12 OSS 라이선스 보고서",
-        "durationMs": 294,
+        "durationMs": 252,
         "exitCode": 0,
         "tail": [
           "OSS 라이선스: 런타임 200개(웹 34 · Node 전용 166), dev 제외 4개",
@@ -424,7 +429,7 @@
       "failedTracked": [
         "xlsx-contract"
       ],
-      "durationMs": 145206
+      "durationMs": 147501
     }
   },
   "knownLimitations": [

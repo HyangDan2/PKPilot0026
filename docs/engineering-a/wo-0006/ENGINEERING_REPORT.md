@@ -2,7 +2,8 @@
 
 **PKPilot0026 — Office Standalone** · Core & Document Engineering / Pickle A
 작성 2026-12-12 · 분기 기준 `origin/beta` = **`b7dd229`** (B의 WO-0003B 통합 완료 지점)
-브랜치 `feat/wo-0006-a` → PR → `beta` 스쿼시 머지 (SHA는 `docs/release/RELEASE_MANIFEST.json`의 `source{}`에 고정)
+브랜치 `feat/wo-0006-a` → PR **#29** → `beta` 스쿼시 머지 **`27327f0`** (2026-12-11T18:33Z)
+β 머지 위에서 문서 후속 커밋으로 최종 SHA·증빙 헤드를 고정했다(`RELEASE_MANIFEST.json` `source{}`).
 범위: **WO-0006A — Engine Closure & Integrated Release Handoff (A601~A610, Gate G01~G15)**
 
 ## 1. 요약
@@ -106,10 +107,18 @@ export const CONTRACT_FREEZE = { version, status: 'rc-frozen', releaseCandidate:
 
 ## 8. A608 — Final Engine SHA
 
-- 이 보고서와 릴리스 문서는 `feat/wo-0006-a`의 마지막 커밋에서 생성된다.
-- `beta` 스쿼시 머지 뒤 **머지 커밋 SHA를 `evidence/final-sha.json`에 적고 문서를 다시 생성**하는
-  후속 docs 커밋으로 고정한다(WO-0005A의 PR #26과 같은 절차). 머지 전 값은 `PENDING`이며,
-  매니페스트 형식 검사는 `PENDING*` 또는 40hex만 허용한다.
+| 항목 | 값 |
+| --- | --- |
+| 엔진 최종 SHA (`beta`) | **`27327f01afcde3c6014bffc1cef1ef58562d61cf`** |
+| PR | **#29** — https://github.com/HyangDan2/PKPilot0026/pull/29 |
+| 머지 방식·시각 | squash · 2026-12-11T18:33:20Z |
+| 분기 기준 | `b7dd229a68ee0175e6d4171a00eb341ac6df45bc` |
+| 증빙 실행 커밋 | `docs/engineering-a/wo-0006/evidence/regression.json`의 `head` (문서 후속 커밋) |
+
+절차: 브랜치 검증 → PR #29 CI(Node 20·24 test, E2E, schema oracle) 통과 → 스쿼시 머지 → 머지 커밋에서
+회귀를 한 번 더 실행해 `regression.json`을 갱신하고, `evidence/final-sha.json`에 머지 SHA를 적어
+`RELEASE_MANIFEST.json`을 다시 생성했다. 매니페스트 검사는 `PENDING*` 또는 40hex만 허용하므로
+거짓 SHA가 들어갈 자리가 없다.
 
 ## 9. A609/A610 — B 인계와 통합 결함 교정
 

@@ -59,6 +59,10 @@ interface FinalShaFile {
   commit: string;
   betaHead: string;
   recordedAt: string;
+  pr?: number;
+  prUrl?: string;
+  mergeMethod?: string;
+  baseline?: string;
 }
 
 function readJson<T>(path: string): T | null {
@@ -298,6 +302,12 @@ const manifest = {
     commit: finalSha?.commit ?? 'PENDING',
     betaHead: finalSha?.betaHead ?? 'PENDING_BETA',
     recordedAt: finalSha?.recordedAt ?? null,
+    pr: finalSha?.pr ?? null,
+    prUrl: finalSha?.prUrl ?? null,
+    mergeMethod: finalSha?.mergeMethod ?? null,
+    baseline: finalSha?.baseline ?? null,
+    /** 증빙(regression.json)을 실제로 실행한 커밋 — 엔진 커밋과 다를 수 있다(문서 후속 커밋). */
+    verifiedHead: verification?.head ?? 'NOT_RUN',
   },
   gates: gateVerdicts,
   gateSummary: {

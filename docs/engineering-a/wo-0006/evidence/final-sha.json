@@ -1,0 +1,12 @@
+{
+  "branch": "beta",
+  "commit": "27327f01afcde3c6014bffc1cef1ef58562d61cf",
+  "betaHead": "27327f01afcde3c6014bffc1cef1ef58562d61cf",
+  "pr": 29,
+  "prUrl": "https://github.com/HyangDan2/PKPilot0026/pull/29",
+  "mergedAt": "2026-12-11T18:33:20Z",
+  "mergeMethod": "squash",
+  "baseline": "b7dd229a68ee0175e6d4171a00eb341ac6df45bc",
+  "note": "R1.0 RC 엔진 최종 SHA = PR #29의 스쿼시 머지 커밋. main 병합·정식 태그는 PO 승인 후.",
+  "recordedAt": "2026-12-12T03:40:00+09:00"
+}

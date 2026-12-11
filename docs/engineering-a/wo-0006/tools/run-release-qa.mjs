@@ -100,6 +100,15 @@ async function run(suite) {
   return result;
 }
 
+/** 실행 전 워크트리 상태 — 검사 자체가 증빙 파일을 다시 쓰므로 시작 시점에 잰다. */
+const git = (args) =>
+  new Promise((resolveGit) => {
+    execFile('git', args, { cwd: repoRoot }, (error, stdout) => resolveGit(error ? '' : stdout.trim()));
+  });
+const headAtStart = (await git(['rev-parse', 'HEAD'])) || 'UNKNOWN';
+const baseline = (await git(['merge-base', 'HEAD', 'origin/beta'])) || headAtStart;
+const dirtyAtStart = (await git(['status', '--porcelain'])) !== '';
+
 const startedAt = new Date().toISOString();
 const results = [];
 for (const suite of suites) {
@@ -109,13 +118,7 @@ for (const suite of suites) {
   process.stdout.write(`  ${result.status} (${Math.round(result.durationMs / 1000)}s) ${result.summary}\n`);
 }
 
-const git = (args) =>
-  new Promise((resolveGit) => {
-    execFile('git', args, { cwd: repoRoot }, (error, stdout) => resolveGit(error ? '' : stdout.trim()));
-  });
-const head = (await git(['rev-parse', 'HEAD'])) || 'UNKNOWN';
-const baseline = (await git(['merge-base', 'HEAD', 'origin/beta'])) || head;
-const dirty = (await git(['status', '--porcelain'])) !== '';
+
 
 const failed = results.filter((result) => result.status === 'FAIL');
 const hardFailed = failed.filter((result) => !suites.find((suite) => suite.name === result.name)?.allowFailure);
@@ -123,9 +126,9 @@ const hardFailed = failed.filter((result) => !suites.find((suite) => suite.name 
 const report = {
   ranAt: startedAt,
   baseline,
-  head,
-  /** 실행 시점 워크트리에 커밋되지 않은 변경이 있었는가(브랜치 작업 중이면 true). */
-  dirty,
+  head: headAtStart,
+  /** 실행 시작 시점에 커밋되지 않은 변경이 있었는가. */
+  dirty: dirtyAtStart,
   node: process.version,
   platform: `${process.platform}-${process.arch}`,
   suites: results,

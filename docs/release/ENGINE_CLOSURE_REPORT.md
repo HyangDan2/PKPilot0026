@@ -1,7 +1,8 @@
 # ENGINE CLOSURE REPORT — R1.0 RC
 
 **PKPilot0026 — Office Standalone** · WO-0006A Engine Closure & Integrated Release Handoff
-계약 **v1.0.0 (rc-frozen)** · 엔진 함수 **77개** · 판정 표는 `RELEASE_MANIFEST.json`의 `gates[]`와 1:1이다.
+계약 **v1.0.0 (rc-frozen)** · 엔진 함수 **77개** · 엔진 최종 SHA **`27327f0`**(PR #29, `beta`)
+판정 표는 `RELEASE_MANIFEST.json`의 `gates[]`와 1:1이다.
 
 이 문서는 **"릴리스 후보로 닫을 수 있는가"** 에 대한 답이다. 각 Gate는 증거 파일을 가리키며,
 증거 없이 PASS로 적은 항목은 없다. 미완 항목은 `PENDING_B`로 남겼다.

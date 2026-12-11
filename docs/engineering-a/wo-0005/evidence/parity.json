@@ -1,7 +1,7 @@
 {
   "workOrder": "WO-0005A",
   "gate": "A5",
-  "generatedAt": "2026-12-11T18:25:11.704Z",
+  "generatedAt": "2026-12-11T18:42:25.826Z",
   "bundle": {
     "bytes": 587363,
     "nodeBuiltins": []
@@ -213,7 +213,7 @@
           ],
           "exportDigest": "14b0fc78bb33b8885e0ba35b68b721c5370a91bf5e22da2d3c483d8c0341b0b3",
           "nonDeterministic": {
-            "durationMs": 409,
+            "durationMs": 429,
             "zipTimestamp": "fixed"
           }
         },
@@ -316,7 +316,7 @@
           ],
           "exportDigest": "fadf6cc411ea38000c886da01e2c6b46fde86d162327024d3043caab35af6345",
           "nonDeterministic": {
-            "durationMs": 169,
+            "durationMs": 163,
             "zipTimestamp": "fixed"
           }
         }
@@ -425,7 +425,7 @@
           ],
           "exportDigest": "fe5878d7c4733c8b5fa7b3e2650498acb192d177a045093b4073062d519faf59",
           "nonDeterministic": {
-            "durationMs": 92,
+            "durationMs": 99,
             "zipTimestamp": "fixed"
           }
         },
@@ -506,7 +506,7 @@
           ],
           "exportDigest": "9b68a49caf8633e437d96ad2fbb406547ab79a674306839a7abb518b35d210d0",
           "nonDeterministic": {
-            "durationMs": 50,
+            "durationMs": 51,
             "zipTimestamp": "fixed"
           }
         }
@@ -668,7 +668,7 @@
           ],
           "exportDigest": "14b0fc78bb33b8885e0ba35b68b721c5370a91bf5e22da2d3c483d8c0341b0b3",
           "nonDeterministic": {
-            "durationMs": 386,
+            "durationMs": 377,
             "zipTimestamp": "fixed"
           }
         },
@@ -773,7 +773,7 @@
           ],
           "exportDigest": "fadf6cc411ea38000c886da01e2c6b46fde86d162327024d3043caab35af6345",
           "nonDeterministic": {
-            "durationMs": 149,
+            "durationMs": 146,
             "zipTimestamp": "fixed"
           }
         }
@@ -884,7 +884,7 @@
           ],
           "exportDigest": "fe5878d7c4733c8b5fa7b3e2650498acb192d177a045093b4073062d519faf59",
           "nonDeterministic": {
-            "durationMs": 89,
+            "durationMs": 79,
             "zipTimestamp": "fixed"
           }
         },
@@ -967,7 +967,7 @@
           ],
           "exportDigest": "9b68a49caf8633e437d96ad2fbb406547ab79a674306839a7abb518b35d210d0",
           "nonDeterministic": {
-            "durationMs": 43,
+            "durationMs": 50,
             "zipTimestamp": "fixed"
           }
         }
@@ -1127,7 +1127,7 @@
           ],
           "exportDigest": "14b0fc78bb33b8885e0ba35b68b721c5370a91bf5e22da2d3c483d8c0341b0b3",
           "nonDeterministic": {
-            "durationMs": 382,
+            "durationMs": 370,
             "zipTimestamp": "fixed"
           }
         },
@@ -1230,7 +1230,7 @@
           ],
           "exportDigest": "fadf6cc411ea38000c886da01e2c6b46fde86d162327024d3043caab35af6345",
           "nonDeterministic": {
-            "durationMs": 143,
+            "durationMs": 141,
             "zipTimestamp": "fixed"
           }
         }
@@ -1339,7 +1339,7 @@
           ],
           "exportDigest": "fe5878d7c4733c8b5fa7b3e2650498acb192d177a045093b4073062d519faf59",
           "nonDeterministic": {
-            "durationMs": 83,
+            "durationMs": 81,
             "zipTimestamp": "fixed"
           }
         },
@@ -1420,7 +1420,7 @@
           ],
           "exportDigest": "9b68a49caf8633e437d96ad2fbb406547ab79a674306839a7abb518b35d210d0",
           "nonDeterministic": {
-            "durationMs": 42,
+            "durationMs": 44,
             "zipTimestamp": "fixed"
           }
         }
@@ -1581,7 +1581,7 @@
           ],
           "exportDigest": "14b0fc78bb33b8885e0ba35b68b721c5370a91bf5e22da2d3c483d8c0341b0b3",
           "nonDeterministic": {
-            "durationMs": 404,
+            "durationMs": 388,
             "zipTimestamp": "fixed"
           }
         },
@@ -1685,7 +1685,7 @@
           ],
           "exportDigest": "fadf6cc411ea38000c886da01e2c6b46fde86d162327024d3043caab35af6345",
           "nonDeterministic": {
-            "durationMs": 141,
+            "durationMs": 140,
             "zipTimestamp": "fixed"
           }
         }
@@ -1795,7 +1795,7 @@
           ],
           "exportDigest": "fe5878d7c4733c8b5fa7b3e2650498acb192d177a045093b4073062d519faf59",
           "nonDeterministic": {
-            "durationMs": 100,
+            "durationMs": 102,
             "zipTimestamp": "fixed"
           }
         },
@@ -1877,7 +1877,7 @@
           ],
           "exportDigest": "9b68a49caf8633e437d96ad2fbb406547ab79a674306839a7abb518b35d210d0",
           "nonDeterministic": {
-            "durationMs": 42,
+            "durationMs": 46,
             "zipTimestamp": "fixed"
           }
         }
