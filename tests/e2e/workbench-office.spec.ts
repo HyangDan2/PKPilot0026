@@ -37,8 +37,8 @@ test.describe('B108 — PPTX·DOCX 엔진 연동', () => {
     await page.goto('/');
     await page.getByTestId('file-input').setInputFiles(PPTX);
 
-    await expect(page.getByTestId('office-view')).toBeVisible();
-    await expect(page.getByTestId('office-view')).toHaveAttribute('data-kind', 'pptx');
+    await expect(page.getByTestId('pane-preview')).toBeVisible();
+    await expect(page.getByTestId('pane-preview')).toHaveAttribute('data-kind', 'pptx');
     await expect(page.getByTestId('office-group-1')).toBeVisible();
     await expect(page.getByTestId('office-group-5')).toBeVisible();
     await expect(page.getByTestId('office-validation')).toContainText('구조 정상');
@@ -72,7 +72,7 @@ test.describe('B108 — PPTX·DOCX 엔진 연동', () => {
   test('변경 없이 저장하면 원본 바이트와 완전히 같다', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('file-input').setInputFiles(PPTX);
-    await expect(page.getByTestId('office-view')).toBeVisible();
+    await expect(page.getByTestId('pane-preview')).toBeVisible();
 
     const saved = await download(page, () => page.getByTestId('btn-export').click());
     expect(sha256(saved.bytes)).toBe(sha256(readFileSync(PPTX)));
@@ -82,7 +82,7 @@ test.describe('B108 — PPTX·DOCX 엔진 연동', () => {
   test('새 PPTX를 만들어 열고 저장한다', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('btn-new-pptx').click();
-    await expect(page.getByTestId('office-view')).toHaveAttribute('data-kind', 'pptx');
+    await expect(page.getByTestId('pane-preview')).toHaveAttribute('data-kind', 'pptx');
     await expect(page.getByTestId('office-group-2')).toBeVisible();
     await page.getByTestId('office-group-2').click();
     await expect(page.getByTestId('office-run-input').nth(1)).toHaveValue('첫 번째 항목');
@@ -95,7 +95,7 @@ test.describe('B108 — PPTX·DOCX 엔진 연동', () => {
   test('DOCX도 열고 런을 편집해 저장한다', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('file-input').setInputFiles(DOCX);
-    await expect(page.getByTestId('office-view')).toHaveAttribute('data-kind', 'docx');
+    await expect(page.getByTestId('pane-preview')).toHaveAttribute('data-kind', 'docx');
     await expect(page.getByTestId('office-run-input').nth(1)).toHaveValue('This paragraph mixes ');
 
     const input = page.getByTestId('office-run-input').nth(1);
@@ -115,7 +115,7 @@ test.describe('B108 — PPTX·DOCX 엔진 연동', () => {
     page.on('request', (request) => requests.push(`${request.method()} ${request.url()}`));
     await page.goto('/');
     await page.getByTestId('file-input').setInputFiles(PPTX);
-    await expect(page.getByTestId('office-view')).toBeVisible();
+    await expect(page.getByTestId('pane-preview')).toBeVisible();
     await download(page, () => page.getByTestId('btn-export').click());
 
     for (const entry of requests) {

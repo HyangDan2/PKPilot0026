@@ -97,6 +97,17 @@ const OFFICE_COMMANDS: Readonly<Record<OfficeKind, readonly PanelCommand[]>> = {
       params: [],
     },
     {
+      name: 'execute-function',
+      label: '계약 함수 직접 실행',
+      description: 'functionId와 JSON 요청으로 PPTX 엔진 함수 15종을 그대로 실행한다.',
+      format: 'pptx',
+      status: 'supported',
+      params: [
+        { name: 'functionId', label: 'functionId', kind: 'text', placeholder: '예: pptx.slide.add' },
+        { name: 'request', label: '요청 JSON', kind: 'text', defaultValue: '{}' },
+      ],
+    },
+    {
       name: 'edit-chart',
       label: '차트 편집',
       description: '차트 편집은 이 엔진이 지원하지 않는다.',
@@ -133,6 +144,17 @@ const OFFICE_COMMANDS: Readonly<Record<OfficeKind, readonly PanelCommand[]>> = {
       params: [
         { name: 'find', label: '찾을 텍스트', kind: 'text' },
         { name: 'replace', label: '바꿀 텍스트', kind: 'text' },
+      ],
+    },
+    {
+      name: 'execute-function',
+      label: '계약 함수 직접 실행',
+      description: 'functionId와 JSON 요청으로 DOCX 엔진 함수 13종을 그대로 실행한다.',
+      format: 'docx',
+      status: 'supported',
+      params: [
+        { name: 'functionId', label: 'functionId', kind: 'text', placeholder: '예: docx.paragraph.insert' },
+        { name: 'request', label: '요청 JSON', kind: 'text', defaultValue: '{}' },
       ],
     },
     {
@@ -175,6 +197,27 @@ export async function runOfficeCommand(
   }
   const text = (key: string): string => (args[key] ?? '').trim();
 
+  if (name === 'execute-function') {
+    const functionId = text('functionId');
+    if (functionId === '') throw new Error('functionId를 입력하세요.');
+    let request: unknown = {};
+    try {
+      request = JSON.parse(args['request'] ?? '{}') as unknown;
+    } catch {
+      throw new Error('요청 JSON을 해석할 수 없습니다.');
+    }
+    const result = await doc.execute(functionId, request);
+    if (!result.ok) {
+      return {
+        summary: `${functionId} 실패: ${result.error.code} — ${result.error.message}`,
+        data: { error: result.error, unsupported: result.meta.unsupported },
+      };
+    }
+    return {
+      summary: `${functionId} · 파트 ${result.meta.changedParts.length}개 갱신 · 리비전 ${result.meta.revisionAfter.slice(0, 22)}…`,
+      data: { value: result.value, changedParts: result.meta.changedParts, unsupported: result.meta.unsupported },
+    };
+  }
   if (name === 'list-slides') {
     const slides = doc.slides();
     return {

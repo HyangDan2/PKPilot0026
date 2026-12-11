@@ -21,6 +21,14 @@ import { sha256Hex } from '@pkpilot0026/core';
 import { XlsxDocument } from '../packages/xlsx/src/session.js';
 import { writeXlsxBrowser } from '../packages/xlsx/src/browser/writer.js';
 import { createDemoWorkbook } from '../packages/xlsx/src/demo.js';
+import { openWorkbook } from '../packages/xlsx/src/browser/engine.js';
+import {
+  addSheetToPackage,
+  exportWorkbookPackage,
+  openWorkbookPackage,
+  withBaseFingerprints,
+} from '../packages/xlsx/src/browser/package.js';
+import { addSheet } from '../packages/xlsx/src/browser/edit.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..');
@@ -46,6 +54,18 @@ async function buildEditedWorkbook(): Promise<Uint8Array> {
   );
   if (!result.ok) throw new Error(`편집 실패: ${result.error.code} ${result.error.message}`);
   return doc.export();
+}
+
+/** 패키지 증분 저장 산출물 — 시트를 추가하고 저장해 스키마 오라클로 검증한다. */
+async function buildPackageEditedWorkbook(): Promise<Uint8Array> {
+  const source = new Uint8Array(readFileSync(resolve(repoRoot, 'fixtures/xlsx/browser-workbook.xlsx')));
+  const opened = await openWorkbook(source, 'browser-workbook.xlsx');
+  const pkg = withBaseFingerprints(openWorkbookPackage(source, 'browser-workbook.xlsx'), opened.workbook);
+  const added = addSheetToPackage(pkg, '오라클 검증');
+  const model = addSheet(opened.workbook, '오라클 검증');
+  const report = await exportWorkbookPackage(added.pkg, model, { fileName: 'package-edited.xlsx' });
+  if (!report.verified) throw new Error(`패키지 저장 검증 실패: ${report.diffs.length}건 차이`);
+  return report.bytes;
 }
 
 function corrupt(bytes: Uint8Array): Uint8Array {
@@ -91,11 +111,13 @@ async function main(): Promise<void> {
 
   const generatedPath = resolve(workDir, 'generated-demo.xlsx');
   const editedPath = resolve(workDir, 'edited-session.xlsx');
+  const packagePath = resolve(workDir, 'package-edited.xlsx');
   const corruptPath = resolve(workDir, 'negative-control.xlsx');
 
   const generated = writeXlsxBrowser(createDemoWorkbook());
   writeFileSync(generatedPath, generated);
   writeFileSync(editedPath, await buildEditedWorkbook());
+  writeFileSync(packagePath, await buildPackageEditedWorkbook());
   writeFileSync(corruptPath, corrupt(generated));
 
   const cases: Case[] = [
@@ -106,6 +128,16 @@ async function main(): Promise<void> {
     },
     { name: '브라우저 엔진 생성(데모)', path: generatedPath, expectValid: true },
     { name: '세션 편집 후 내보내기', path: editedPath, expectValid: true },
+    {
+      name: '패키지 증분 저장(시트 추가)',
+      path: packagePath,
+      expectValid: true,
+      note: 'WO-0002B — 원본 파트 보존 경로의 스키마 검증',
+    },
+    { name: 'PPTX 기본 덱 (A 픽스처)', path: resolve(repoRoot, 'fixtures/pptx/base-deck.pptx'), expectValid: true },
+    { name: 'PPTX 복합 덱 (A 픽스처)', path: resolve(repoRoot, 'fixtures/pptx/complex-deck.pptx'), expectValid: true },
+    { name: 'DOCX 기본 문서 (A 픽스처)', path: resolve(repoRoot, 'fixtures/docx/base-report.docx'), expectValid: true },
+    { name: 'DOCX 복합 문서 (A 픽스처)', path: resolve(repoRoot, 'fixtures/docx/complex-report.docx'), expectValid: true },
     {
       name: '부정 통제 — [Content_Types].xml 제거',
       path: corruptPath,
@@ -140,7 +172,7 @@ async function main(): Promise<void> {
 
   // 성공 시 임시 산출물을 지운다(부정 통제 입력 포함).
   if (failures === 0) {
-    for (const name of ['generated-demo.xlsx', 'edited-session.xlsx', 'negative-control.xlsx']) {
+    for (const name of ['generated-demo.xlsx', 'edited-session.xlsx', 'package-edited.xlsx', 'negative-control.xlsx']) {
       rmSync(resolve(workDir, name), { force: true });
     }
   }
@@ -149,7 +181,7 @@ async function main(): Promise<void> {
     console.error(`✗ 오라클 불일치 ${failures}건`);
     process.exit(1);
   }
-  console.log('✓ 오라클 통과 (긍정 통제 3건 · 부정 통제 1건)');
+  console.log(`✓ 오라클 통과 (긍정 통제 ${cases.filter((entry) => entry.expectValid).length}건 · 부정 통제 1건)`);
 }
 
 await main();

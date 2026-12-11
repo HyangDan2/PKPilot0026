@@ -35,6 +35,8 @@ export interface TreeNode {
   readonly kind: TreeNodeKind;
   readonly meta?: string;
   readonly hint?: string;
+  /** `pkref1:` 안정 객체 참조(엔진 인벤토리에서). */
+  readonly ref?: string;
   readonly target?: InspectTarget;
   /** 클릭 시 그 시트를 연다(XLSX). */
   readonly sheetIndex?: number;
@@ -213,21 +215,38 @@ function tablesOf(doc: OfficeDocument, groupIndex: number): TreeNode[] {
 
 export function buildOfficeTree(doc: OfficeDocument): TreeNode[] {
   if (doc.kind === 'pptx') {
-    const slides: TreeNode[] = doc.slides().slice(0, MAX_CHILDREN).map((slide) => ({
-      id: `pptx:slide:${slide.index}`,
-      label: slide.label,
-      kind: 'slide',
-      meta: `도형 ${slide.shapeCount} · 런 ${slide.runCount}`,
-      target: { format: 'pptx', kind: 'slide', index: slide.index },
-      children: doc.shapes(slide.index).slice(0, MAX_CHILDREN).map((shape) => ({
-        id: `pptx:slide:${slide.index}:shape:${shape.shapeId}`,
-        label: shape.name ?? `도형 ${shape.shapeId}`,
-        kind: shape.table !== null ? 'table' : shape.elementKind === 'picture' ? 'picture' : shape.elementKind === 'graphicFrame' ? 'chart' : 'shape',
-        meta: shape.table !== null ? `${shape.table.rows}×${shape.table.cols} 표` : shape.elementKind,
-        ...(shape.text === '' ? {} : { hint: shape.text.slice(0, 24) }),
-        target: { format: 'pptx', kind: 'shape', index: slide.index, shapeId: shape.shapeId },
-      })),
-    }));
+    const objects = doc.objects();
+    const refOf = (kind: string, locator: Record<string, unknown>): string | undefined =>
+      objects.find(
+        (object) =>
+          object.object.kind === kind &&
+          (locator['slideIndex'] === undefined || Number(object.object.locator['slideIndex']) === Number(locator['slideIndex'])) &&
+          (locator['shapeId'] === undefined ||
+            String(object.object.locator['shapeId'] ?? object.object.objectId ?? '') === String(locator['shapeId'] ?? '')),
+      )?.ref ?? undefined;
+    const slides: TreeNode[] = doc.slides().slice(0, MAX_CHILDREN).map((slide) => {
+      const slideRef = refOf('slide', { slideIndex: slide.index });
+      return {
+        id: `pptx:slide:${slide.index}`,
+        label: slide.label,
+        kind: 'slide',
+        meta: `도형 ${slide.shapeCount} · 런 ${slide.runCount}`,
+        ...(slideRef === undefined ? {} : { ref: slideRef }),
+        target: { format: 'pptx', kind: 'slide', index: slide.index },
+        children: doc.shapes(slide.index).slice(0, MAX_CHILDREN).map((shape) => {
+          const ref = refOf('shape', { slideIndex: slide.index, shapeId: shape.shapeId });
+          return {
+            id: `pptx:slide:${slide.index}:shape:${shape.shapeId}`,
+            label: shape.name ?? `도형 ${shape.shapeId}`,
+            kind: shape.table !== null ? 'table' : shape.elementKind === 'picture' ? 'picture' : shape.elementKind === 'graphicFrame' ? 'chart' : 'shape',
+            meta: shape.table !== null ? `${shape.table.rows}×${shape.table.cols} 표` : shape.elementKind,
+            ...(shape.text === '' ? {} : { hint: shape.text.slice(0, 24) }),
+            ...(ref === undefined ? {} : { ref }),
+            target: { format: 'pptx', kind: 'shape', index: slide.index, shapeId: shape.shapeId },
+          };
+        }),
+      };
+    });
     return [
       {
         id: 'pptx:root',
@@ -259,13 +278,32 @@ export function buildOfficeTree(doc: OfficeDocument): TreeNode[] {
       target: { format: 'docx', kind: 'image', partName: part.partName },
     }));
 
+  const headerFooters: TreeNode[] = doc
+    .objects()
+    .filter((object) => object.object.kind === 'headerFooter')
+    .slice(0, 10)
+    .map((object) => ({
+      id: `docx:hf:${object.object.partName}`,
+      label: object.object.partName.split('/').pop() ?? object.object.partName,
+      kind: 'part' as const,
+      meta: '머리글/바닥글',
+      ...(object.ref === undefined ? {} : { ref: object.ref }),
+      target: { format: 'docx' as const, kind: 'part' as const, partName: object.object.partName },
+    }));
+
   return [
     {
       id: 'docx:root',
       label: '문서',
       kind: 'workbook',
       meta: `${doc.groups().length}구역`,
-      children: [...groups, ...(images.length === 0 ? [] : [{ id: 'docx:images', label: '그림', kind: 'group' as const, meta: `${images.length}개 · 보존`, children: images }])],
+      children: [
+        ...groups,
+        ...(headerFooters.length === 0
+          ? []
+          : [{ id: 'docx:hf', label: '머리글/바닥글', kind: 'group' as const, meta: `${headerFooters.length}개`, children: headerFooters }]),
+        ...(images.length === 0 ? [] : [{ id: 'docx:images', label: '그림', kind: 'group' as const, meta: `${images.length}개 · 보존`, children: images }]),
+      ],
     },
   ];
 }

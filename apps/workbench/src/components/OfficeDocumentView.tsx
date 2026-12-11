@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
 import type { OfficeRunView } from '../lib/office';
 
@@ -33,8 +33,9 @@ export function OfficeDocumentView({
   onDragLeave,
   onDrop,
 }: OfficeDocumentViewProps): React.JSX.Element {
-  const groups = useMemo(() => doc.groups(), [doc]);
-  const runs = useMemo(() => doc.runs(groupIndex), [doc, groupIndex]);
+  // 편집 후 엔진 상태가 바뀌므로 캐시하지 않는다(슬라이드 추가·삭제가 즉시 보여야 한다).
+  const groups = doc.groups();
+  const runs = doc.runs(groupIndex);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [applied, setApplied] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -156,10 +157,12 @@ export function OfficeDocumentView({
       <div className="office__footer">
         <span className="chip">{doc.kind.toUpperCase()}</span>
         <span className="chip">{(sourceBytes / 1024).toFixed(1)} kB</span>
-        <span className="chip">{dirty ? '편집됨' : '원본'}</span>
+        <span className="chip" data-testid="office-dirty">{dirty ? '편집됨' : '원본'}</span>
         <span className="chip chip--wide" data-testid="office-document-id">{doc.identity.documentId}</span>
         <span className="chip chip--wide" data-testid="office-revision">{doc.revision().slice(0, 26)}…</span>
-        <span className="chip">{doc.inventory.validation.ok ? '패키지 정상' : `오류 ${doc.inventory.validation.errors.length}`}</span>
+        <span className="chip" data-testid="office-validation">
+          {doc.inventory.validation.ok ? '구조 정상' : `오류 ${doc.inventory.validation.errors.length}`}
+        </span>
       </div>
     </section>
   );

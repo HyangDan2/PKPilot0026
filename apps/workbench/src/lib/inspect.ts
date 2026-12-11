@@ -16,6 +16,7 @@ import {
 } from '@pkpilot0026/xlsx';
 import type { Cell, Sheet, Workbook, WorkbookPackage, WorkbookSummary } from '@pkpilot0026/xlsx';
 
+import { formulaDisplay } from './format';
 import type { OfficeDocument } from './office';
 
 export type InspectTarget =
@@ -101,11 +102,12 @@ function usedRange(sheet: Sheet): string {
   return rangeAddress({ from: { row: 0, column: 0 }, to: { row: lastRow, column: lastColumn } });
 }
 
-function cellRows(cell: Cell | undefined, address: string): InspectorRow[] {
+function cellRows(cell: Cell | undefined, address: string, sheet: Sheet | undefined): InspectorRow[] {
   const formula = cell !== undefined && isFormula(cell.value) ? cell.value.formula : undefined;
+  const display = cell === undefined ? { text: '', computed: false } : formulaDisplay(cell, sheet);
   return [
     { label: '주소', value: address, mono: true, testId: 'inspector-address' },
-    { label: '값', value: cell === undefined || cellText(cell.value) === '' ? '—' : cellText(cell.value), testId: 'inspector-value' },
+    { label: '값', value: display.text === '' ? '—' : display.text, testId: 'inspector-value' },
     { label: '수식', value: formula === undefined ? '없음' : `=${formula}`, mono: true, testId: 'inspector-formula' },
     { label: '서식', value: styleTags(cell?.style).join(' · ') || '기본' },
   ];
@@ -409,7 +411,17 @@ export function xlsxCellModel(
     title: '선택 셀',
     kindLabel: sheet?.name ?? '—',
     subtitle: address,
-    rows: cellRows(cell, address),
+    rows: [
+      ...cellRows(cell, address, sheet),
+      { label: '시트 병합', value: sheet?.merges?.join(', ') || '없음' },
+      {
+        label: '틀 고정',
+        value:
+          sheet?.frozen === undefined
+            ? '없음'
+            : `행 ${sheet.frozen.rows} · 열 ${sheet.frozen.columns}`,
+      },
+    ],
     tags,
     capabilities: DATA_CAPABILITIES,
   };

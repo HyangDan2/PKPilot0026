@@ -4,7 +4,13 @@
  * 생성 엔트리(`/create`, pptxgenjs·docx 의존)는 **지연 로딩**한다(HANDOFF_TO_B 2.1).
  * 엔진 본체도 포맷별로 `import()`해서, XLSX만 쓰는 사용자의 초기 번들에 싣지 않는다.
  */
-import type { DocumentIdentity, DocumentInventory, ExecutionResult } from '@pkpilot0026/contracts';
+import type {
+  DocumentIdentity,
+  DocumentInventory,
+  ExecutionResult,
+  ObjectSummary,
+  ResolvedObjectReference,
+} from '@pkpilot0026/contracts';
 
 export type OfficeKind = 'pptx' | 'docx';
 
@@ -57,8 +63,10 @@ export interface OfficeDocument {
   readonly kind: OfficeKind;
   readonly fileName: string;
   readonly identity: DocumentIdentity;
-  readonly inventory: DocumentInventory;
+  inventory: DocumentInventory;
   revision(): string;
+  /** 편집 후 인벤토리(참조·파트 목록)를 다시 읽는다. */
+  refresh(): void;
   groups(): OfficeGroupView[];
   runs(groupIndex: number): OfficeRunView[];
   /** 슬라이드(PPTX) 또는 구역(DOCX) 요약. */
@@ -67,6 +75,12 @@ export interface OfficeDocument {
   shapes(slideIndex: number): OfficeShapeView[];
   /** 지정한 런의 텍스트만 바꾼다(엔진의 외과적 치환). */
   setText(run: OfficeRunView, text: string): Promise<ExecutionResult<unknown>>;
+  /** 계약 함수 실행 — PPTX 15종·DOCX 13종 표면을 그대로 호출한다(B208). */
+  execute(functionId: string, request: unknown): Promise<ExecutionResult<unknown>>;
+  /** `pkref1:` 참조 해석 — 저장·재개방 후에도 같은 객체인지 확인한다. */
+  resolveReference(ref: string): ResolvedObjectReference;
+  /** 객체 인벤토리(참조 포함) — 탐색기·검사기가 쓴다. */
+  objects(): readonly ObjectSummary[];
   /** 텍스트 찾기·바꾸기(엔진 표면). */
   findText(text: string): OfficeRunView[];
   replaceText(find: string, replace: string): Promise<{ readonly replacements: number; readonly skipped: number; readonly partsChanged: readonly string[] }>;
@@ -81,7 +95,7 @@ function runKey(groupIndex: number, partName: string, paragraphIndex: number, ru
 class PptxAdapter implements OfficeDocument {
   readonly kind = 'pptx' as const;
   readonly identity: DocumentIdentity;
-  readonly inventory: DocumentInventory;
+  inventory: DocumentInventory;
   readonly #doc: import('@pkpilot0026/pptx').PptxDocument;
 
   constructor(doc: import('@pkpilot0026/pptx').PptxDocument, fileName: string) {
@@ -95,6 +109,10 @@ class PptxAdapter implements OfficeDocument {
 
   revision(): string {
     return this.#doc.revision.revision;
+  }
+
+  refresh(): void {
+    this.inventory = this.#doc.inspect();
   }
 
   groups(): OfficeGroupView[] {
@@ -149,6 +167,18 @@ class PptxAdapter implements OfficeDocument {
     }));
   }
 
+  async execute(functionId: string, request: unknown): Promise<ExecutionResult<unknown>> {
+    return (await this.#doc.execute({ functionId, request })) as ExecutionResult<unknown>;
+  }
+
+  resolveReference(ref: string): ResolvedObjectReference {
+    return this.#doc.resolveReference(ref);
+  }
+
+  objects(): readonly ObjectSummary[] {
+    return this.inventory.objects;
+  }
+
   findText(text: string): OfficeRunView[] {
     const groupOf = new Map(this.#doc.slides().map((slide) => [slide.partName, slide.position]));
     return this.#doc.findRuns(text, { exact: false }).map((run) => {
@@ -195,7 +225,7 @@ class PptxAdapter implements OfficeDocument {
 class DocxAdapter implements OfficeDocument {
   readonly kind = 'docx' as const;
   readonly identity: DocumentIdentity;
-  readonly inventory: DocumentInventory;
+  inventory: DocumentInventory;
   readonly #doc: import('@pkpilot0026/docx').DocxDocument;
 
   constructor(doc: import('@pkpilot0026/docx').DocxDocument, fileName: string) {
@@ -209,6 +239,10 @@ class DocxAdapter implements OfficeDocument {
 
   revision(): string {
     return this.#doc.revision.revision;
+  }
+
+  refresh(): void {
+    this.inventory = this.#doc.inspect();
   }
 
   groups(): OfficeGroupView[] {
@@ -249,6 +283,18 @@ class DocxAdapter implements OfficeDocument {
 
   shapes(_slideIndex: number): OfficeShapeView[] {
     return [];
+  }
+
+  async execute(functionId: string, request: unknown): Promise<ExecutionResult<unknown>> {
+    return (await this.#doc.execute({ functionId, request })) as ExecutionResult<unknown>;
+  }
+
+  resolveReference(ref: string): ResolvedObjectReference {
+    return this.#doc.resolveReference(ref);
+  }
+
+  objects(): readonly ObjectSummary[] {
+    return this.inventory.objects;
   }
 
   findText(text: string): OfficeRunView[] {

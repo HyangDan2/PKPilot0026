@@ -250,7 +250,8 @@ export function Preview({
                         rowSpan={span?.rowSpan}
                         style={cell === undefined ? undefined : cellStyle(cell)}
                         data-in-range={inRange(rowIndex, column)}
-                        onMouseDown={() => {
+                        onMouseDown={(event) => {
+                          if (event.shiftKey) return; // Shift 클릭은 앵커를 유지하고 범위만 넓힌다.
                           draggingRef.current = true;
                           onSelectCell({ row: rowIndex, column });
                         }}

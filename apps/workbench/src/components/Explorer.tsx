@@ -80,6 +80,11 @@ function NodeList({
                 {hasChildren ? (isCollapsed ? '+' : '−') : (KIND_ICON[node.kind] ?? '·')}
               </span>
               <span className="tree__label">{node.label}</span>
+              {node.ref === undefined ? null : (
+                <span className="tag tag--ref" title={node.ref} data-testid="tree-ref">
+                  pkref
+                </span>
+              )}
               {node.meta === undefined ? null : <span className="tree__meta">{node.meta}</span>}
             </button>
             {node.hint === undefined ? null : <span className="tree__hint">{node.hint}</span>}

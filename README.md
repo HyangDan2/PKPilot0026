@@ -5,8 +5,8 @@ HD2Lab Office Standalone: 브라우저·데스크톱(Tauri)에서 동작하는 �
 - 제품 트랙: **Office Standalone R1.0**
 - 저장소 역할: 모노레포 (npm workspaces)
 - 기본 브랜치: `main` (PO 승인 전까지 `beta`만 사용)
-- 현재 기준선: `WO-0001B — XLSX Engine & Static Workbench` (`beta`, WO-0000A Gate A0 위)
-- 이전 기준선: `WO-0000B — Repository Bootstrap & Product Foundation`
+- 현재 기준선: `WO-0002B — Object Control & Inspector` (`beta`, WO-0002A Gate A2 위)
+- 이전 기준선: `WO-0001B — XLSX Engine & Static Workbench` · `WO-0000B — Repository Bootstrap & Product Foundation`
 
 ## 구성
 
@@ -17,8 +17,8 @@ HD2Lab Office Standalone: 브라우저·데스크톱(Tauri)에서 동작하는 �
 | `packages/opc` | Pickle A | OPC(ZIP/관계) 계층(placeholder) |
 | `packages/pptx` | Pickle A | PPTX 리더/라이터(placeholder) |
 | `packages/docx` | Pickle A | DOCX 리더/라이터(placeholder) |
-| `packages/xlsx` | Pickle B | XLSX 리더/라이터 · **브라우저 엔진**(`src/browser`) · **계약 세션**(`src/session.ts`) · ExcelJS(Node) 드라이버 |
-| `apps/workbench` | Pickle B | React + Vite 정적 워크벤치 — XLSX 실동작 + PPTX/DOCX 인벤토리·런 편집 |
+| `packages/xlsx` | Pickle B | XLSX 리더/라이터 · **브라우저 엔진**(`src/browser`) · **범위/서식/병합**(`range.ts`·`styles-patch.ts`) · **패키지 증분 저장**(`package.ts`) · **계약 세션**(`src/session.ts`) · ExcelJS(Node) 드라이버 |
+| `apps/workbench` | Pickle B | React + Vite 정적 워크벤치 — XLSX 실동작, PPTX/DOCX 엔진 28함수, 공통 탐색기·검사기·명령 패널 |
 | `apps/desktop` | Pickle B | Tauri v2 준비 스캐폴드 |
 | `apps/cli` | Pickle A | CLI 스캐폴드 |
 | `adapters/mcp` | Pickle A | MCP 어댑터 스캐폴드 |
@@ -66,12 +66,40 @@ const report = await exportWorkbook(opened.workbook);     // 쓰기 → 형식 �
 - 계약 v0.2.0 정렬: `@pkpilot0026/xlsx/session`의 `XlsxDocument`가 `DocumentSession` + `XlsxEngineSurface`를
   구현하고 Pickle A의 `PackagePartStore`·`ExecutionResult`·`documentId`/리비전 규약을 그대로 쓴다
 
-## PPTX · DOCX (Pickle A 엔진 배선)
+## WO-0002B 객체 제어 · 공통 검사기
 
-워크벤치는 `@pkpilot0026/pptx`·`@pkpilot0026/docx`를 **지연 로딩**으로 불러 `.pptx`/`.docx`를 열고
-슬라이드·구역 인벤토리와 텍스트 런을 편집한다. 변경이 없으면 저장은 **입력 바이트 그대로**이며,
-생성(`/create`, pptxgenjs·docx)은 별도 청크로 분리되어 초기 번들에 들어가지 않는다.
-현재 버전의 편집 범위는 A 엔진이 지원하는 **텍스트 런 치환**이다(차트·이미지·슬라이드 삭제는 미지원).
+```ts
+import { openWorkbookPackage, withBaseFingerprints, addSheetToPackage, exportWorkbookPackage } from '@pkpilot0026/xlsx';
+
+const opened = await openWorkbook(bytes, 'sales.xlsx');
+const pkg = withBaseFingerprints(openWorkbookPackage(bytes, 'sales.xlsx'), opened.workbook);
+const added = addSheetToPackage(pkg, '신규');            // 실제 시트 파트 + 관계
+const report = await exportWorkbookPackage(added.pkg, model);
+// report.preservedSheetParts: 원본 바이트 그대로 쓴 시트
+// report.rewrittenParts: 내용이 바뀌어 다시 쓴 시트
+// report.verified: 형식 검증 + 재개방 모델 비교 + 보존 파트 바이트 재확인
+```
+
+- **범위**: `A1:C3` 읽기/쓰기/지우기, 서식 패치(굵게·색·채움·표시 형식·정렬), 병합/해제.
+- **시트**: 추가·삭제·복제·이름 변경이 `workbook.xml`·관계·ContentTypes·app.xml까지 갱신되고,
+  손대지 않은 시트 파트는 **바이트 그대로** 보존된다.
+- **서식**: 기존 `styles.xml`에 새 xf만 덧붙여 다른 시트의 `s="N"` 인덱스를 깨지 않는다.
+- **수식 계약**: 9개 함수 부분집합만 계산하고, 미지원 수식은 **기존 캐시 값을 보존**한다
+  (결과를 만들어 내지 않는다). 저장 시 `fullCalcOnLoad`로 Excel 재계산을 유도한다.
+- **공통 UI**: 탐색기(Workbook/Slide/Document 계층), 검사기(속성 + 실제 Capability),
+  명령 패널(형식별 명령 + 미지원 이유 표시).
+- **Undo/Redo**: 계약 `Transaction`(WO-0003A A306) 대기 — 툴바에 비활성 상태로 표시한다.
+
+## PPTX · DOCX (Pickle A 엔진 — 28함수 통합)
+
+워크벤치는 `@pkpilot0026/pptx`·`@pkpilot0026/docx`를 **지연 로딩**으로 불러 `.pptx`/`.docx`를 열고,
+선택 객체 도구로 A의 계약 함수를 실행한다(PPTX 15 · DOCX 13).
+
+- PPTX: 슬라이드 추가/복제/삭제/이동, 도형 위치·크기(EMU)·텍스트·삭제, 표 셀·행, 발표자 노트,
+  그림 대체 텍스트·교체(같은 포맷).
+- DOCX: 문단 목록/삽입/삭제/교체, 섹션 페이지 설정, 표 셀·행, 머리글/바닥글 텍스트, 그림 조회·교체.
+- 탐색기·검사기는 `pkref1:` 안정 객체 참조를 표시하고, 편집 요청에 `{ ref }`로 넘긴다.
+- 변경이 없으면 저장은 **입력 바이트 그대로**이며, 생성(`/create`)은 별도 청크로 분리된다.
 
 ## 라이선스
 

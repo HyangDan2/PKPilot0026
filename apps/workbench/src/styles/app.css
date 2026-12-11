@@ -37,7 +37,7 @@ button {
 
 .app {
   display: grid;
-  grid-template-rows: var(--header-h) var(--toolbar-h) minmax(0, 1fr) auto var(--status-h);
+  grid-template-rows: var(--header-h) var(--toolbar-h) auto minmax(0, 1fr) auto var(--status-h);
   height: 100dvh;
   min-height: 0;
   background: var(--background);
@@ -281,6 +281,7 @@ button {
 /* ── three-pane layout ─────────────────────────────────────────────── */
 
 .layout {
+  grid-row: 4;
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr) 288px;
   min-height: 0;
@@ -712,6 +713,7 @@ button {
 /* ── status bar ────────────────────────────────────────────────────── */
 
 .status {
+  grid-row: 6;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -957,6 +959,7 @@ button {
 /* ── 명령 실행 패널 ────────────────────────────────────────────────── */
 
 .panel--command {
+  grid-row: 5;
   border-top: 1px solid var(--border);
   max-height: 44vh;
   background: var(--surface);
@@ -1315,6 +1318,7 @@ button {
 /* ── WO-0002B: 범위 도구 · 공통 탐색기/검사기/명령 패널 ───────────── */
 
 .range-bar {
+  grid-row: 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1473,4 +1477,79 @@ button {
   .office__footer {
     display: none;
   }
+}
+
+/* ── B208: 선택 객체 도구 · 안정 참조 ───────────────────────────── */
+
+.center {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.center > .office {
+  flex: 1;
+  min-height: 0;
+}
+
+.tag--ref {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.02em;
+}
+
+.object-tools {
+  display: flex;
+  flex-direction: column;
+  max-height: 38%;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  overflow: auto;
+}
+
+.object-tools__body {
+  padding: 8px 12px 12px;
+}
+
+.object-tools__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-soft);
+  margin-bottom: 6px;
+}
+
+.object-tools__form .field {
+  min-width: 140px;
+}
+
+.object-tools__result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 11.5px;
+}
+
+.object-tools__result pre {
+  flex-basis: 100%;
+  max-height: 120px;
+  margin: 0;
+}
+
+.object-tools__result--error {
+  color: var(--danger);
+}
+
+.field__hint {
+  color: var(--muted);
+  font-size: 10px;
 }

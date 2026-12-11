@@ -40,6 +40,8 @@ import { CommandPanel } from './components/CommandPanel';
 import { Explorer } from './components/Explorer';
 import type { SheetActions } from './components/Explorer';
 import { Inspector } from './components/Inspector';
+import { ObjectTools } from './components/ObjectTools';
+import type { ToolRunResult } from './components/ObjectTools';
 import { OfficeDocumentView } from './components/OfficeDocumentView';
 import { Preview } from './components/Preview';
 import { RangeBar } from './components/RangeBar';
@@ -55,6 +57,8 @@ import type { InspectContext, InspectTarget } from './lib/inspect';
 import type { EngineView, ExportView, GateView } from './lib/inspector-view';
 import { createDocument, createPresentation, openOfficeDocument } from './lib/office';
 import type { OfficeCommandResult, OfficeDocument, OfficeRunView } from './lib/office';
+import { refForTarget, toolsFor } from './lib/object-tools';
+import type { ToolAction, ToolFile } from './lib/object-tools';
 import { buildOfficeTree, buildXlsxTree } from './lib/tree';
 import type { TreeNode } from './lib/tree';
 import { useTheme } from './lib/theme';
@@ -95,8 +99,8 @@ const GATES_B2: readonly GateView[] = [
   { id: 'B205', label: 'Workbook/Document 탐색기', state: 'PASS' },
   { id: 'B206', label: '공통 객체 검사기', state: 'PASS' },
   { id: 'B207', label: '형식 인식 명령 패널', state: 'PASS' },
-  { id: 'B208', label: 'DOCX 엔진 통합 (WO-0002A 대기)', state: 'BLOCKED' },
-  { id: 'B209', label: 'Undo/Redo UI 연동 (WO-0002A 대기)', state: 'BLOCKED' },
+  { id: 'B208', label: 'DOCX 엔진 통합 (WO-0002A)', state: 'PASS' },
+  { id: 'B209', label: 'Undo/Redo UI 준비 · Transaction 대기', state: 'BLOCKED' },
   { id: 'B210', label: 'Gate B2 검증·배포', state: 'PASS' },
 ];
 
@@ -193,7 +197,7 @@ export function App(): React.JSX.Element {
   const [officeGroup, setOfficeGroup] = useState(0);
   const [officeDirty, setOfficeDirty] = useState(false);
   const [officeSourceBytes, setOfficeSourceBytes] = useState(0);
-  const [, setOfficeTick] = useState(0);
+  const [officeTick, setOfficeTick] = useState(0);
   const [selectedNode, setSelectedNode] = useState<{ id: string; target?: InspectTarget } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -684,7 +688,8 @@ export function App(): React.JSX.Element {
 
   const tree: readonly TreeNode[] = useMemo(
     () => (officeDoc === null ? buildXlsxTree(workbook, pkg, sheetIndex) : buildOfficeTree(officeDoc)),
-    [officeDoc, pkg, sheetIndex, workbook],
+    // officeTick: 엔진 편집 후 트리(슬라이드·문단)를 다시 만든다.
+    [officeDoc, officeTick, pkg, sheetIndex, workbook],
   );
 
   const inspectContext: InspectContext = useMemo(
@@ -703,6 +708,29 @@ export function App(): React.JSX.Element {
     }
     return xlsxCellModel(sheet, selection, selectedCell);
   }, [inspectContext, officeDoc, officeGroup, selectedCell, selectedNode, selection, sheet]);
+
+  const selectedRef = useMemo(() => {
+    if (officeDoc === null || selectedNode?.target === undefined) return null;
+    try {
+      return refForTarget(officeDoc, selectedNode.target);
+    } catch {
+      return null;
+    }
+  }, [officeDoc, selectedNode]);
+
+  const shownInspectorModel = useMemo(
+    () =>
+      selectedRef === null
+        ? inspectorModel
+        : {
+            ...inspectorModel,
+            rows: [
+              ...inspectorModel.rows,
+              { label: '참조(pkref1)', value: selectedRef, mono: true, testId: 'inspector-ref' },
+            ],
+          },
+    [inspectorModel, selectedRef],
+  );
 
   const onSelectNode = useCallback(
     (node: TreeNode) => {
@@ -760,6 +788,7 @@ export function App(): React.JSX.Element {
       setBusy(true);
       try {
         const result: OfficeCommandResult = await runOfficeCommand(officeDoc, name, args);
+        officeDoc.refresh();
         setOfficeDirty(true);
         setOfficeTick((tick) => tick + 1);
         submitHistory({
@@ -796,6 +825,44 @@ export function App(): React.JSX.Element {
       }
     },
     [commands, executeCommand, officeDoc, submitHistory],
+  );
+
+  const objectTools = useMemo(
+    () => (officeDoc === null ? [] : toolsFor(officeDoc, selectedNode?.target ?? null)),
+    [officeDoc, selectedNode],
+  );
+
+  const runObjectTool = useCallback(
+    async (action: ToolAction, values: Record<string, string>, file: ToolFile | null): Promise<ToolRunResult> => {
+      if (officeDoc === null) throw new Error('문서가 열려 있지 않습니다.');
+      const ref = selectedNode?.target === undefined ? null : refForTarget(officeDoc, selectedNode.target);
+      const request = action.build(values, file, ref);
+      const result = await officeDoc.execute(action.functionId, request);
+      officeDoc.refresh();
+      setOfficeTick((tick) => tick + 1);
+      if (!result.ok) {
+        return {
+          ok: false,
+          summary: `${action.label} 실패: ${result.error.code} — ${result.error.message}`,
+          data: { error: result.error, unsupported: result.meta.unsupported },
+        };
+      }
+      setOfficeDirty(true);
+      setNotice({
+        kind: 'ok',
+        text: `${action.label} · 파트 ${result.meta.changedParts.length}개 갱신 · 리비전 ${result.meta.revisionAfter.slice(0, 22)}…`,
+      });
+      if (action.refreshStructure) {
+        const slides = officeDoc.slides();
+        if (slides.length > 0) setOfficeGroup(Math.min(officeGroup, slides.length - 1));
+      }
+      return {
+        ok: true,
+        summary: `${action.label} · 파트 ${result.meta.changedParts.length}개 갱신`,
+        data: { value: result.value, changedParts: result.meta.changedParts, unsupported: result.meta.unsupported },
+      };
+    },
+    [officeDoc, officeGroup, selectedNode],
   );
 
   const editingValue = editText ?? cellInputText(selectedCell);
@@ -900,24 +967,32 @@ export function App(): React.JSX.Element {
             onDrop={onDrop}
           />
         ) : (
-          <OfficeDocumentView
-            doc={officeDoc}
-            groupIndex={officeGroup}
-            onSelectGroup={setOfficeGroup}
-            onEditRun={editOfficeRun}
-            sourceBytes={officeSourceBytes}
-            dirty={officeDirty}
-            selectedRunKey={selectedNode?.target?.format === 'docx' || selectedNode?.target?.format === 'pptx' ? selectedNode.id : null}
-            onDrop={onDrop}
-            dragging={dragging}
-            onDragOver={(event) => {
-              event.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-          />
+          <div className="center">
+            <OfficeDocumentView
+              doc={officeDoc}
+              groupIndex={officeGroup}
+              onSelectGroup={setOfficeGroup}
+              onEditRun={editOfficeRun}
+              sourceBytes={officeSourceBytes}
+              dirty={officeDirty}
+              selectedRunKey={selectedNode?.target?.format === 'docx' || selectedNode?.target?.format === 'pptx' ? selectedNode.id : null}
+              onDrop={onDrop}
+              dragging={dragging}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+            />
+            <ObjectTools
+              target={selectedNode?.target ?? null}
+              tools={objectTools}
+              busy={busy}
+              onRun={runObjectTool}
+            />
+          </div>
         )}
-        <Inspector model={inspectorModel} engine={engineView} exportView={lastExport} gates={GATES_B2} />
+        <Inspector model={shownInspectorModel} engine={engineView} exportView={lastExport} gates={GATES_B2} />
       </div>
 
       {commandOpen ? (
