@@ -2,6 +2,8 @@
 
 **PKPilot0026 — Office Standalone** · Core & Document Engineering / Pickle A
 작성 2026-12-12 · 분기 기준 `origin/beta` = `87e6664` (WO-0004A 머지 완료)
+브랜치 `feat/wo-0005-a` → PR **#25** → 스쿼시 머지 **`100bc9a`** (2026-12-11T17:24:21Z)
+beta 통합 HEAD = **`f53a544`** (B의 WO-0003B 머지 포함) — 이 HEAD에서 464 테스트·E2E 48·패리티 16/16 재확인
 범위: **WO-0005A — Runtime Parity & Headless Execution (A501~A506, Gate A5)**
 
 ## 1. 요약
@@ -14,8 +16,9 @@
 | Node 실행 | `adapters/node` 신규 · 경로 IO·포맷 판별·headless 호출·구조화 오류 (`RUNTIME_*` 6종) |
 | Headless CLI | `functions`·`manifest`·`schema`·`tools`·`export` 추가 (총 20명령) |
 | Agent/MCP 경로 | manifest → 도구 기술자 **74개 자동 생성**, 호출은 엔진 `execute()` 직행 |
-| 단위 테스트 | **455/455 PASS** (41파일) — WO-0005A 신규 **25건** (Gate A5 19 + CLI 6) |
-| typecheck / build / E2E | **PASS** / **PASS** / **Playwright 32/32 PASS** |
+| 단위 테스트 | 브랜치 **455/455**(41파일) · **beta 통합 464/464**(42파일, B의 B3 포함) — WO-0005A 신규 **25건** (Gate A5 19 + CLI 6) |
+| typecheck / build / E2E | **PASS** / **PASS** / 브랜치 **32/32** · **beta 통합 48/48** |
+| beta 통합 재검증 | `100bc9a`(PR #25) 위에 B의 `2345a4a`·`5b0d2da`·`f53a544`가 올라간 **`f53a544`**에서 테스트·타입·빌드·E2E·패리티 전부 재실행 PASS |
 | Gate A5 | **PASS** (미검증 항목은 §9에 UNVERIFIED로 분리) |
 
 핵심 결론: 엔진 코드는 한 줄도 런타임을 분기하지 않는다. Node·브라우저 페이지·Worker·
