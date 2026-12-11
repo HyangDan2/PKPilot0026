@@ -4,29 +4,51 @@
   "version": "1.0.0",
   "identifier": "io.hd2lab.office",
   "build": {
-    "beforeDevCommand": "npm run dev --workspace @pkpilot0026/workbench",
-    "beforeBuildCommand": "npm run build --workspace @pkpilot0026/workbench",
+    "beforeDevCommand": "npm run dev:frontend",
+    "beforeBuildCommand": "npm run build:frontend",
     "devUrl": "http://localhost:5173/",
-    "frontendDist": "../../apps/workbench/dist"
+    "frontendDist": "../../workbench/dist"
   },
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "HD2Lab Office",
         "width": 1440,
         "height": 900,
         "minWidth": 960,
         "minHeight": 600,
-        "resizable": true
+        "resizable": true,
+        "center": true,
+        "dragDropEnabled": true
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'"
+      "csp": "default-src 'self'; img-src 'self' asset: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
     "targets": "all",
-    "icon": []
+    "category": "Productivity",
+    "shortDescription": "HD2Lab Office — 오프라인 Office 문서 워크벤치",
+    "longDescription": "HD2Lab Office Standalone: XLSX·PPTX·DOCX를 인터넷 연결 없이 열고, 편집하고, 같은 바이트로 내보내는 데스크톱 워크벤치.",
+    "copyright": "© 2026 HD2Lab",
+    "publisher": "HD2Lab",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.15"
+    }
   }
 }

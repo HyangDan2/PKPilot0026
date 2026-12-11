@@ -31,7 +31,7 @@ export function Header({
         </div>
       </div>
 
-      <span className="chip chip--accent">WO-0004B</span>
+      <span className="chip chip--accent">WO-0005B</span>
       <span className="chip chip--wide">
         <span className="chip__dot" aria-hidden="true" />
         {metrics ?? `시트 ${sheetCount} · 수식 ${formulaCount}`}

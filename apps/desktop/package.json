@@ -1,12 +1,20 @@
 {
   "name": "@pkpilot0026/desktop",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Tauri v2 desktop shell — PREP ONLY (owned by Pickle B)",
+  "description": "HD2Lab Office — Tauri v2 데스크톱 셸 (오프라인 실행, 웹과 같은 Workbench 번들)",
   "scripts": {
+    "dev:frontend": "npm --prefix ../.. run dev --workspace @pkpilot0026/workbench",
+    "build:frontend": "npm --prefix ../.. run build --workspace @pkpilot0026/workbench",
     "tauri": "tauri",
     "dev": "tauri dev",
-    "build": "tauri build"
+    "build": "tauri build",
+    "build:windows": "tauri build --bundles nsis,msi",
+    "build:macos": "tauri build --bundles app,dmg",
+    "icon": "tauri icon"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
   }
 }

@@ -5,9 +5,19 @@ import { defineConfig } from 'vite';
 
 const pkgSource = (path: string): string => fileURLToPath(new URL(`../../packages/${path}`, import.meta.url));
 
+// `vite.config.ts`는 Node에서 실행된다 — 앱 코드의 타입 환경(브라우저)을 오염시키지 않도록
+// `process`만 지역 선언한다.
+declare const process: { env: Record<string, string | undefined> };
+
+/**
+ * 데스크톱(Tauri) 빌드는 WebView가 `tauri://localhost/` 루트에서 자산을 읽으므로 상대 경로를,
+ * 웹 배포(GitHub Pages)는 기존 `/PKPilot0026/` 절대 경로를 쓴다(WO-0005B B501).
+ */
+const desktopBuild = process.env['TAURI_ENV_PLATFORM'] !== undefined;
+
 export default defineConfig({
   // GitHub Pages: https://hyangdan2.github.io/PKPilot0026/
-  base: '/PKPilot0026/',
+  base: desktopBuild ? './' : '/PKPilot0026/',
   plugins: [react()],
   resolve: {
     alias: [
