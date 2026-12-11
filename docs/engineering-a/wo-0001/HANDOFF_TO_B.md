@@ -4,6 +4,7 @@
 | --- | --- |
 | 작성 | Pickle A → Pickle B |
 | 기준 | `beta` `950abd641edcc64e6802af670deb8056b33abf59`에서 분기한 `feat/wo-0001-a` |
+| **Final SHA (`beta`)** | **`79411313728d51fbe19ff2a07b449c460df2d452`** (PR #6) — WO-0002A는 이 SHA에서 시작 |
 | 계약 버전 | **`0.2.1`** (`@pkpilot0026/contracts`) — 0.2.0에서 **추가만** |
 | Gate | **A1 PASS** (B Static Workbench UI 배선 1항목 이관) |
 | A 소유 변경 | `packages/{contracts,core,opc,pptx}`, `apps/cli`, `tests/core`, `docs/engineering-a`, `fixtures/pptx` |

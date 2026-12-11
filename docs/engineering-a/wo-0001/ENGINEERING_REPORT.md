@@ -7,7 +7,8 @@
 | --- | --- |
 | Baseline (`beta`) | `950abd641edcc64e6802af670deb8056b33abf59` |
 | 작업 브랜치 | `feat/wo-0001-a` (baseline에서 분기) |
-| 병합 대상 | `beta` (PR) · `main`은 PO 승인 전 불변 |
+| **Final SHA (`beta`)** | **`79411313728d51fbe19ff2a07b449c460df2d452`** (PR #6 스쿼시 머지) |
+| 병합 대상 | `beta` (PR #6) · `main`은 PO 승인 전 불변 |
 | 테스트 | **148/148 PASS** (19 파일 · A0 80 + A1 68) |
 | 타입체크 | `typecheck:packages` · `typecheck:node` · `typecheck:apps` · CLI(`apps/cli`) 전부 PASS |
 | 워크벤치 빌드 | PASS (`apps/workbench/dist`, 239.46 kB / gzip 75.04 kB) |
