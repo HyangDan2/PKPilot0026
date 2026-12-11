@@ -20,7 +20,7 @@ HD2Lab Office Standalone: 브라우저·데스크톱(Tauri)에서 동작하는 �
 | `packages/docx` | Pickle A | DOCX 리더/라이터(placeholder) |
 | `packages/xlsx` | Pickle B | XLSX 리더/라이터 · **브라우저 엔진**(`src/browser`) · **범위/서식/병합**(`range.ts`·`styles-patch.ts`) · **패키지 증분 저장**(`package.ts`) · **계약 세션**(`src/session.ts`) · ExcelJS(Node) 드라이버 |
 | `apps/workbench` | Pickle B | React + Vite 정적 워크벤치 — XLSX 실동작, PPTX/DOCX 엔진 28함수, 공통 탐색기·검사기·명령 패널 |
-| `apps/desktop` | Pickle B | Tauri v2 준비 스캐폴드 |
+| `apps/desktop` | Pickle B | Tauri v2 데스크톱 셸(웹과 같은 번들, 네이티브 대화상자·FS 플러그인) |
 | `apps/cli` | Pickle A | CLI 스캐폴드 |
 | `adapters/mcp` | Pickle A | MCP 어댑터 스캐폴드 |
 | `tests/core` | 공용 | Vitest 단위 테스트 |
@@ -45,6 +45,8 @@ npm run build       # apps/workbench Vite production build
 npm run test:e2e    # Playwright 스모크 + XLSX 실동작 E2E (build 결과물 대상)
 npm run poc:xlsx:browser  # 브라우저 엔진으로 fixtures/xlsx/browser-workbook.xlsx 재생성
 npm run qa:ooxml          # Open XML SDK 스키마 오라클(긍정 3 · 부정 통제 1)
+npm run qa:desktop-parity # 웹 ↔ 데스크톱 파일 접근/exportDigest 패리티
+npm run tauri --workspace @pkpilot0026/desktop -- build  # Tauri v2 데스크톱 패키징(.msi/.exe · .dmg/.app)
 ```
 
 ## 브라우저 XLSX 엔진 (WO-0001B)

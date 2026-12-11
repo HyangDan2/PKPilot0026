@@ -1,7 +1,21 @@
 {
   "$schema": "https://schema.tauri.app/config/2/capability",
   "identifier": "default",
-  "description": "WO-0000B 기본 capability — 파일 대화상자·셸은 Gate B2에서 연다.",
+  "description": "HD2Lab Office 메인 창 — 네이티브 열기/저장 대화상자와 사용자가 고른 경로의 읽기·쓰기만 허용한다.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "fs:allow-read-file",
+    "fs:allow-write-file",
+    {
+      "identifier": "fs:scope",
+      "allow": [
+        { "path": "$DOCUMENT/**" },
+        { "path": "$DESKTOP/**" },
+        { "path": "$DOWNLOAD/**" }
+      ]
+    }
+  ]
 }

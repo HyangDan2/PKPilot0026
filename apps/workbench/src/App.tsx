@@ -58,6 +58,13 @@ import { argsRecord, parseJsonObject } from './lib/batch';
 import { panelCommands, runOfficeCommand } from './lib/commands';
 import type { PanelCommand } from './lib/commands';
 import { documentIdFor, newDocumentId } from './lib/document-id';
+import {
+  createLazyDesktopFileAccess,
+  createWebFileAccess,
+  filtersFor,
+  isTauriRuntime,
+} from './lib/platform';
+import type { FileAccessAdapter, SaveOutcome } from './lib/platform';
 import { recordPerf } from './lib/perf';
 
 /** 이 크기(압축 바이트)를 넘는 XLSX는 워커에서 연다 — 작은 파일은 워커 시작 비용이 더 크다. */
@@ -262,6 +269,18 @@ export function App(): React.JSX.Element {
   const [officeTick, setOfficeTick] = useState(0);
   const [selectedNode, setSelectedNode] = useState<{ id: string; target?: InspectTarget } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  /**
+   * 플랫폼별 파일 접근 (WO-0005B B505) — 웹(다운로드·input)과 데스크톱(네이티브 대화상자·FS
+   * 플러그인)의 **유일한 분기**다. 엔진·UI·명령 실행 경로는 두 런타임이 같다.
+   */
+  const fileAccess = useMemo<FileAccessAdapter>(
+    () =>
+      isTauriRuntime()
+        ? createLazyDesktopFileAccess(async () => (await import('./lib/platform/tauri-bridge')).loadTauriFileAccess())
+        : createWebFileAccess({ download: downloadBytes }),
+    [],
+  );
 
   /* ── WO-0003B 상태 (B305~B313) ─────────────────────────────────── */
   const [paneWidths, setPaneWidths] = useState(loadPaneWidths);
@@ -788,7 +807,7 @@ export function App(): React.JSX.Element {
           }
         }
         for (const artifact of outcome.artifacts) {
-          downloadBytes(artifact.bytes, artifact.fileName, artifact.mediaType);
+          await saveBytes(artifact.bytes, artifact.fileName, artifact.mediaType);
           if (artifact.fileName.toLowerCase().endsWith('.xlsx')) {
             setDirty(false);
             setLastExport(exportViewFrom(outcome.result.data, artifact.fileName, artifact.bytes.byteLength, outcome.result.warnings));
@@ -865,16 +884,15 @@ export function App(): React.JSX.Element {
     [applyWorkbook],
   );
 
-  const openFile = useCallback(
-    async (file: File) => {
+  const openBytes = useCallback(
+    async (name: string, bytes: Uint8Array) => {
       setBusy(true);
       try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const probe = probeFormat(bytes, file.name);
+        const probe = probeFormat(bytes, name);
 
         if (probe.format === 'pptx' || probe.format === 'docx') {
           const kind = probe.format;
-          const doc = await openOfficeDocument(bytes, file.name, kind, documentIdFor(file.name, bytes));
+          const doc = await openOfficeDocument(bytes, name, kind, documentIdFor(name, bytes));
           setOfficeDoc(doc);
           setSlideSize(readSlideSize(bytes));
           setTransaction(null);
@@ -885,19 +903,19 @@ export function App(): React.JSX.Element {
           setOfficeDirty(false);
           setOfficeSourceBytes(bytes.byteLength);
           setPkg(null);
-          setFileName(file.name);
-          setFileInfo({ name: file.name, bytes: bytes.byteLength, openedAt: new Date().toISOString() });
+          setFileName(name);
+          setFileInfo({ name, bytes: bytes.byteLength, openedAt: new Date().toISOString() });
           setDirty(false);
           setLastExport(null);
           setSelectedNode(null);
           setNotice({
             kind: 'ok',
-            text: `${file.name} · ${kind.toUpperCase()} · ${formatBytes(bytes.byteLength)} · ${doc.inventory.validation.stats.parts}파트`,
+            text: `${name} · ${kind.toUpperCase()} · ${formatBytes(bytes.byteLength)} · ${doc.inventory.validation.stats.parts}파트`,
           });
           return;
         }
 
-        await loadWorkbookFile(bytes, file.name);
+        await loadWorkbookFile(bytes, name);
       } catch (cause) {
         // 원본 문서는 그대로 둔다 — 열기 실패는 현재 워크북에 영향을 주지 않는다.
         setNotice({
@@ -910,6 +928,51 @@ export function App(): React.JSX.Element {
     },
     [loadWorkbookFile, readOfficeHistory],
   );
+
+  /** 브라우저 DOM 드롭·`data-testid=file-input`이 준 File — 웹 경로의 기존 진입점. */
+  const openFile = useCallback(
+    async (file: File) => openBytes(file.name, new Uint8Array(await file.arrayBuffer())),
+    [openBytes],
+  );
+
+  /** 플랫폼 대화상자(웹: 파일 input, 데스크톱: 네이티브)로 문서를 연다. */
+  const openViaDialog = useCallback(async () => {
+    try {
+      const picked = await fileAccess.open();
+      if (picked === null) return;
+      await openBytes(picked.fileName, picked.bytes);
+    } catch (cause) {
+      setNotice({ kind: 'error', text: `열기 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
+    }
+  }, [fileAccess, openBytes]);
+
+  /** 내보내기 — 웹은 다운로드, 데스크톱은 저장 대화상자 + FS 플러그인 쓰기. */
+  const saveBytes = useCallback(
+    async (bytes: Uint8Array, name: string, mediaType: string): Promise<SaveOutcome | null> => {
+      try {
+        const outcome = await fileAccess.save({ bytes, fileName: name, mediaType, filters: filtersFor(name) });
+        if (!outcome.saved) setNotice({ kind: 'ok', text: '내보내기를 취소했습니다.' });
+        return outcome;
+      } catch (cause) {
+        setNotice({ kind: 'error', text: `내보내기 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
+        return null;
+      }
+    },
+    [fileAccess],
+  );
+
+  // 데스크톱: OS가 준 경로로 드롭된 문서를 연다(웹은 dropzone이 처리한다).
+  useEffect(() => {
+    const unsubscribe = fileAccess.onDrop(
+      (dropped) => void openBytes(dropped.fileName, dropped.bytes),
+      (cause) =>
+        setNotice({
+          kind: 'error',
+          text: `드롭한 파일을 읽지 못했습니다: ${cause instanceof Error ? cause.message : String(cause)}`,
+        }),
+    );
+    return () => unsubscribe?.();
+  }, [fileAccess, openBytes]);
 
   const newWorkbook = useCallback(() => {
     const next = createWorkbook({
@@ -1143,11 +1206,12 @@ export function App(): React.JSX.Element {
     try {
       const bytes = await officeDoc.export();
       const unchanged = bytes.byteLength === officeSourceBytes && !officeDirty;
-      downloadBytes(
+      const saved = await saveBytes(
         bytes,
         officeDoc.fileName,
         officeDoc.kind === 'pptx' ? PPTX_MIME : DOCX_MIME,
       );
+      if (saved === null || !saved.saved) return;
       setOfficeDirty(false);
       setLastExport({
         fileName: officeDoc.fileName,
@@ -1170,7 +1234,7 @@ export function App(): React.JSX.Element {
     } finally {
       setBusy(false);
     }
-  }, [officeDirty, officeDoc, officeSourceBytes]);
+  }, [officeDirty, officeDoc, officeSourceBytes, saveBytes]);
 
   const exportXlsx = useCallback(() => {
     if (officeDoc !== null) {
@@ -1183,19 +1247,22 @@ export function App(): React.JSX.Element {
   const exportCsv = useCallback(() => {
     if (sheet === undefined) return;
     const csv = sheetToCsv(sheet, { bom: true });
-    downloadBytes(new TextEncoder().encode(csv), `${sheet.name}.csv`, 'text/csv;charset=utf-8');
-    setNotice({ kind: 'ok', text: `"${sheet.name}.csv"를 내보냈습니다.` });
-  }, [sheet]);
+    void saveBytes(new TextEncoder().encode(csv), `${sheet.name}.csv`, 'text/csv;charset=utf-8').then((outcome) => {
+      if (outcome?.saved === true) setNotice({ kind: 'ok', text: `"${sheet.name}.csv"를 내보냈습니다.` });
+    });
+  }, [saveBytes, sheet]);
 
   const onDrop = useCallback(
     (event: React.DragEvent<HTMLElement>) => {
       event.preventDefault();
       setDragging(false);
+      // 데스크톱은 Tauri 네이티브 드롭(경로)이 열기를 맡는다 — DOM 이벤트는 오지 않는다.
+      if (fileAccess.kind === 'desktop') return;
       const file = event.dataTransfer.files?.[0];
       if (file === undefined) return;
       void openFile(file);
     },
-    [openFile],
+    [fileAccess.kind, openFile],
   );
 
   /* ── 공통 탐색기·검사기 (B205·B206) ─────────────────────────────── */
@@ -1503,7 +1570,7 @@ export function App(): React.JSX.Element {
         onNewWorkbook={newWorkbook}
         onNewPresentation={newPresentation}
         onNewDocument={newDocument}
-        onOpen={() => fileInputRef.current?.click()}
+        onOpen={() => void openViaDialog()}
         onExportXlsx={exportXlsx}
         onExportCsv={exportCsv}
         onToggleCommands={() => setCommandOpen((open) => !open)}

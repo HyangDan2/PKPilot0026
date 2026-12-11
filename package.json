@@ -35,7 +35,10 @@
     "fixtures:xlsx": "python3 scripts/build-xlsx-golden-fixtures.py",
     "qa:preservation:b": "tsx docs/engineering-b/wo-0004/tools/xlsx-preservation.ts",
     "qa:perf:b": "tsx docs/engineering-b/wo-0004/tools/perf-harness.ts",
-    "qa:ooxml:b": "tsx docs/engineering-b/wo-0004/tools/ooxml-sweep.ts"
+    "qa:ooxml:b": "tsx docs/engineering-b/wo-0004/tools/ooxml-sweep.ts",
+    "qa:desktop-parity": "node docs/engineering-b/wo-0005/tools/desktop-parity.mjs",
+    "qa:desktop-artifacts": "node docs/engineering-b/wo-0005/tools/desktop-artifacts.mjs",
+    "build:desktop": "npm run tauri --workspace @pkpilot0026/desktop -- build"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

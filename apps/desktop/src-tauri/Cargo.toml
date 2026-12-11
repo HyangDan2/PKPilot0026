@@ -1,17 +1,21 @@
 [package]
 name = "hd2lab-office"
-version = "0.0.0"
-description = "HD2Lab Office Standalone desktop shell (Tauri v2, prep only)"
+version = "1.0.0"
+description = "HD2Lab Office Standalone desktop shell (Tauri v2)"
 edition = "2021"
 publish = false
 
-[lib]
-name = "hd2lab_office_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
-
 [build-dependencies]
-# Gate B2에서 확정한다 — 이번 Gate는 스캐폴드만.
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
