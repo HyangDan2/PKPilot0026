@@ -1,0 +1,58 @@
+{
+  "file": "fixtures/xlsx/advanced-workbook.xlsx",
+  "largeFile": "fixtures/xlsx/large-workbook.xlsx",
+  "largeRows": 1200,
+  "byteLength": 9355,
+  "sheets": [
+    {
+      "name": "조건부",
+      "part": "xl/worksheets/sheet1.xml",
+      "features": {
+        "conditionalFormatting": 2,
+        "dataValidations": 1,
+        "extLst": 1,
+        "x14:conditionalFormattings": 1,
+        "autoFilter": 1,
+        "hyperlinks": 1
+      },
+      "rowHeight": {
+        "row": 2,
+        "ht": 20
+      },
+      "hiddenRow": 6
+    },
+    {
+      "name": "표",
+      "part": "xl/worksheets/sheet2.xml",
+      "features": {
+        "tableParts": 1
+      }
+    },
+    {
+      "name": "개체",
+      "part": "xl/worksheets/sheet3.xml",
+      "features": {
+        "drawing": 1,
+        "oleObjects": 1,
+        "controls": 1
+      }
+    }
+  ],
+  "objects": {
+    "table": {
+      "part": "xl/tables/table1.xml",
+      "name": "SalesTable",
+      "ref": "A1:C4",
+      "totalsRowCount": 1
+    },
+    "chart": {
+      "part": "xl/charts/chart1.xml",
+      "title": "매출 차트",
+      "chartType": "barChart",
+      "series": 1
+    },
+    "ole": "xl/embeddings/oleObject1.bin",
+    "control": "xl/ctrlProps/ctrlProp1.xml",
+    "media": "xl/media/pixel.png"
+  }
+}

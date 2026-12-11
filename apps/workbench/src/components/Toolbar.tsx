@@ -1,5 +1,14 @@
 import type { Pane } from '../App';
 
+export interface TransactionControls {
+  readonly active: boolean;
+  readonly canBegin: boolean;
+  readonly busy: boolean;
+  readonly onBegin: () => void;
+  readonly onCommit: () => void;
+  readonly onAbort: () => void;
+}
+
 interface ToolbarProps {
   readonly pane: Pane;
   readonly onPaneChange: (pane: Pane) => void;
@@ -16,8 +25,15 @@ interface ToolbarProps {
   readonly sheetName: string;
   readonly busy: boolean;
   readonly saveLabel?: string;
-  /** Undo/Redo — WO-0003A Transaction(A306) 전까지 비활성. */
-  readonly undoReason?: string;
+  /** B312 — 되돌리기/다시 실행. */
+  readonly onUndo: () => void;
+  readonly onRedo: () => void;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly historyLabel: string;
+  readonly historyTitle: string;
+  /** B312 — PPTX·DOCX 트랜잭션 제어. */
+  readonly transaction?: TransactionControls;
 }
 
 const ZOOM_STEPS = [80, 100, 120] as const;
@@ -44,7 +60,13 @@ export function Toolbar({
   sheetName,
   busy,
   saveLabel = '저장 .xlsx',
-  undoReason = '엔진 Transaction(WO-0003A A306) 대기 — 실행 취소는 아직 지원하지 않습니다.',
+  onUndo,
+  onRedo,
+  canUndo,
+  canRedo,
+  historyLabel,
+  historyTitle,
+  transaction,
 }: ToolbarProps): React.JSX.Element {
   const zoomIndex = ZOOM_STEPS.indexOf(zoom as (typeof ZOOM_STEPS)[number]);
 
@@ -74,25 +96,58 @@ export function Toolbar({
         <button
           type="button"
           className="btn"
-          disabled
-          title={undoReason}
+          disabled={busy || !canUndo}
+          title={canUndo ? '실행 취소' : '되돌릴 편집이 없습니다.'}
           data-testid="btn-undo"
           aria-describedby="undo-state"
+          onClick={onUndo}
         >
           ↶ 실행 취소
         </button>
         <button
           type="button"
           className="btn"
-          disabled
-          title={undoReason}
+          disabled={busy || !canRedo}
+          title={canRedo ? '다시 실행' : '다시 실행할 편집이 없습니다.'}
           data-testid="btn-redo"
+          onClick={onRedo}
         >
           ↷ 다시 실행
         </button>
-        <span className="chip chip--wide" id="undo-state" data-testid="undo-state" title={undoReason}>
-          Undo/Redo · 대기
+        <span
+          className={`chip chip--wide${canUndo || canRedo ? ' undo-state--active' : ''}`}
+          id="undo-state"
+          data-testid="undo-state"
+          title={historyTitle}
+        >
+          {historyLabel}
         </span>
+        {transaction === undefined ? null : (
+          <span className="toolbar__group toolbar__group--inline" data-testid="transaction-controls" data-active={transaction.active ? 'true' : 'false'}>
+            {transaction.active ? (
+              <>
+                <span className="chip chip--accent" data-testid="transaction-state">트랜잭션 열림</span>
+                <button type="button" className="btn btn--tiny" disabled={transaction.busy} onClick={transaction.onCommit} data-testid="transaction-commit">
+                  커밋
+                </button>
+                <button type="button" className="btn btn--tiny" disabled={transaction.busy} onClick={transaction.onAbort} data-testid="transaction-abort">
+                  취소
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn btn--tiny"
+                disabled={transaction.busy || !transaction.canBegin}
+                onClick={transaction.onBegin}
+                data-testid="transaction-begin"
+                title="여러 편집을 한 번의 되돌리기 단위로 묶습니다."
+              >
+                트랜잭션 시작
+              </button>
+            )}
+          </span>
+        )}
       </div>
 
       <span className="divider desktop-only" aria-hidden="true" />
@@ -124,6 +179,7 @@ export function Toolbar({
             aria-selected={pane === item.id}
             aria-pressed={pane === item.id}
             onClick={() => onPaneChange(item.id)}
+            data-testid={`pane-switch-${item.id}`}
           >
             {item.label}
           </button>

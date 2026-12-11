@@ -105,10 +105,11 @@ function cellXml(
   row: number,
   column: number,
   deps: WorksheetRenderDeps,
+  extraAttributes = '',
 ): string {
   const reference = cellAddress(row, column);
   const styleIndex = deps.styleIndex(cell.style);
-  const styleAttr = styleIndex === undefined ? '' : ` s="${styleIndex}"`;
+  const styleAttr = `${styleIndex === undefined ? '' : ` s="${styleIndex}"`}${extraAttributes}`;
   const value = cell.value;
   const strings = deps.strings;
 
@@ -145,13 +146,26 @@ function cellXml(
   return `<c r="${reference}"${styleAttr} t="s"><v>${index}</v></c>`;
 }
 
-/** 워크시트 파트 XML — 모델 시트 → SpreadsheetML (공개: 패키지 증분 저장이 쓴다). */
-export function renderWorksheet(sheet: Sheet, deps: WorksheetRenderDeps): string {
-  const columnCount = sheet.rows.reduce((max, row) => Math.max(max, row.length), 0);
-  const rowCount = sheet.rows.length;
-  const dimension =
-    columnCount === 0 || rowCount === 0 ? 'A1' : `A1:${cellAddress(rowCount - 1, columnCount - 1)}`;
+/** 원래 시트 XML에서 보존한 행·셀 속성(높이·숨김·개요 수준 등 모델에 없는 값). */
+export interface PreservedSheetData {
+  /** 0부터 시작하는 행 번호 → `<row>`에 그대로 다시 붙일 속성 문자열(`r` 제외). */
+  readonly rowAttributes?: ReadonlyMap<number, string>;
+  /** `A1` 셀 주소 → `<c>`에 그대로 다시 붙일 속성 문자열(`r`·`s`·`t` 제외). */
+  readonly cellAttributes?: ReadonlyMap<string, string>;
+}
 
+/**
+ * `<sheetData>` 블록 — 모델 행/셀을 렌더링한다.
+ *
+ * `preserved`를 주면 원본 행 높이(`ht`)·숨김·개요 수준 같은 모델 밖 속성을 잃지 않는다.
+ * 패키지 증분 저장(시트 외과적 갱신)이 이 경로를 쓴다.
+ */
+export function renderSheetData(
+  sheet: Sheet,
+  deps: WorksheetRenderDeps,
+  preserved: PreservedSheetData = {},
+): string {
+  const rowCount = sheet.rows.length;
   const rows: string[] = [];
   for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
     const row = sheet.rows[rowIndex];
@@ -160,12 +174,23 @@ export function renderWorksheet(sheet: Sheet, deps: WorksheetRenderDeps): string
     for (let column = 0; column < row.length; column += 1) {
       const cell = row[column];
       if (cell === undefined) continue;
-      const xml = cellXml(cell, rowIndex, column, deps);
+      const extra = preserved.cellAttributes?.get(cellAddress(rowIndex, column)) ?? '';
+      const xml = cellXml(cell, rowIndex, column, deps, extra);
       if (xml !== '') cells.push(xml);
     }
     if (cells.length === 0) continue;
-    rows.push(`<row r="${rowIndex + 1}">${cells.join('')}</row>`);
+    const attributes = preserved.rowAttributes?.get(rowIndex) ?? '';
+    rows.push(`<row r="${rowIndex + 1}"${attributes}>${cells.join('')}</row>`);
   }
+  return `<sheetData>${rows.join('')}</sheetData>`;
+}
+
+/** 워크시트 파트 XML — 모델 시트 → SpreadsheetML (공개: 패키지 증분 저장이 쓴다). */
+export function renderWorksheet(sheet: Sheet, deps: WorksheetRenderDeps): string {
+  const columnCount = sheet.rows.reduce((max, row) => Math.max(max, row.length), 0);
+  const rowCount = sheet.rows.length;
+  const dimension =
+    columnCount === 0 || rowCount === 0 ? 'A1' : `A1:${cellAddress(rowCount - 1, columnCount - 1)}`;
 
   const cols: string[] = [];
   sheet.columns?.forEach((column, index) => {
@@ -200,7 +225,7 @@ export function renderWorksheet(sheet: Sheet, deps: WorksheetRenderDeps): string
     `<sheetViews>${views.join('')}</sheetViews>`,
     '<sheetFormatPr defaultRowHeight="15"/>',
     cols.length === 0 ? '' : `<cols>${cols.join('')}</cols>`,
-    `<sheetData>${rows.join('')}</sheetData>`,
+    renderSheetData(sheet, deps),
     merges.length === 0
       ? ''
       : `<mergeCells count="${merges.length}">${merges.map((ref) => `<mergeCell ref="${escapeXmlAttr(ref)}"/>`).join('')}</mergeCells>`,

@@ -1,6 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import type { OfficeRunView } from '../lib/office';
+import { buildDocxPreview, buildSlidePreview } from '../lib/preview';
+import { DocxPreview } from './DocxPreview';
+import { PptxPreview } from './PptxPreview';
 
 interface OfficeDocumentViewProps {
   readonly doc: import('../lib/office').OfficeDocument;
@@ -10,6 +13,10 @@ interface OfficeDocumentViewProps {
   readonly sourceBytes: number;
   readonly dirty: boolean;
   readonly selectedRunKey: string | null;
+  readonly zoom: number;
+  readonly slideSize: { widthIn: number; heightIn: number };
+  readonly selectedShapeId: string | null;
+  readonly onSelectShape: (shapeId: string) => void;
   readonly dragging: boolean;
   readonly onDragOver: (event: React.DragEvent<HTMLElement>) => void;
   readonly onDragLeave: () => void;
@@ -17,8 +24,8 @@ interface OfficeDocumentViewProps {
 }
 
 /**
- * PPTX·DOCX 가운데 화면 — 구역 탭 + 텍스트 런 표 (B108 · WO-0002 탐색기 연계).
- * 객체 계층·속성은 왼쪽 공통 탐색기(B205)와 오른쪽 공통 검사기(B206)가 맡는다.
+ * PPTX·DOCX 가운데 화면 — 구역 탭 + **실제 문서 프리뷰**(B305·B307) + 텍스트 런 편집.
+ * 객체 계층·속성은 왼쪽 공통 탐색기(B305)와 오른쪽 공통 검사기(B308)가 맡는다.
  */
 export function OfficeDocumentView({
   doc,
@@ -28,6 +35,10 @@ export function OfficeDocumentView({
   sourceBytes,
   dirty,
   selectedRunKey,
+  zoom,
+  slideSize,
+  selectedShapeId,
+  onSelectShape,
   dragging,
   onDragOver,
   onDragLeave,
@@ -40,6 +51,27 @@ export function OfficeDocumentView({
   const [applied, setApplied] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [showRuns, setShowRuns] = useState(true);
+
+  // 리비전이 바뀌면 프리뷰 모델을 다시 만든다(편집 반영).
+  const revision = doc.revision();
+
+  // 되돌리기·트랜잭션 취소처럼 **엔진 상태가 밖에서** 바뀌면 입력 초안을 버린다.
+  useEffect(() => {
+    setDrafts({});
+    setApplied({});
+    setErrors({});
+  }, [revision]);
+  const slidePreview = useMemo(
+    () => (doc.kind === 'pptx' ? buildSlidePreview(doc, groupIndex, slideSize) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [doc, groupIndex, revision, slideSize.widthIn, slideSize.heightIn],
+  );
+  const docxPreview = useMemo(
+    () => (doc.kind === 'docx' ? buildDocxPreview(doc, groupIndex) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [doc, groupIndex, revision],
+  );
 
   const apply = async (run: OfficeRunView): Promise<void> => {
     const next = drafts[run.key] ?? run.text;
@@ -60,6 +92,8 @@ export function OfficeDocumentView({
     }
   };
 
+  const group = groups[groupIndex];
+
   return (
     <section
       className={`panel panel--preview office${dragging ? ' sheet--dragging' : ''}`}
@@ -71,87 +105,114 @@ export function OfficeDocumentView({
       onDrop={onDrop}
     >
       <div className="sheet__bar" role="tablist" aria-label={doc.kind === 'pptx' ? '슬라이드' : '구역'}>
-        {groups.map((group) => (
+        {groups.map((item) => (
           <button
-            key={group.partName}
+            key={item.partName}
             type="button"
             role="tab"
             className="sheet__tab"
-            aria-selected={group.index === groupIndex}
-            onClick={() => onSelectGroup(group.index)}
-            data-testid={`office-group-${group.index}`}
+            aria-selected={item.index === groupIndex}
+            onClick={() => onSelectGroup(item.index)}
+            data-testid={`office-group-${item.index}`}
           >
             <span className="sheet__tab-dot" aria-hidden="true" />
-            {group.label}
-            <span className="tree__meta">{group.runCount}런</span>
+            {item.label}
+            <span className="tree__meta">{item.runCount}런</span>
           </button>
         ))}
       </div>
 
-      <div className="office__runs" data-testid="office-runs">
+      <div className="office__preview" data-testid="office-preview">
+        {slidePreview === null ? null : (
+          <PptxPreview
+            preview={slidePreview}
+            zoom={zoom}
+            selectedShapeId={selectedShapeId}
+            onSelectShape={onSelectShape}
+          />
+        )}
+        {docxPreview === null ? null : (
+          <DocxPreview preview={docxPreview} zoom={zoom} partLabel={group?.label ?? ''} />
+        )}
+      </div>
+
+      <div className={`office__runs${showRuns ? '' : ' office__runs--closed'}`} data-testid="office-runs">
         <div className="panel__head">
           <span>텍스트 런</span>
-          <span className="panel__count">{runs.length}개 · Enter로 적용</span>
+          <span className="panel__count">
+            {runs.length}개 · Enter로 적용
+            <button
+              type="button"
+              className="btn btn--tiny office__runs-toggle"
+              onClick={() => setShowRuns((open) => !open)}
+              data-testid="toggle-runs"
+              aria-expanded={showRuns}
+            >
+              {showRuns ? '접기' : '펼치기'}
+            </button>
+          </span>
         </div>
-        <div className="office__body">
-          {runs.length === 0 ? (
-            <p className="card__hint">이 구역에는 편집 가능한 텍스트 런이 없습니다.</p>
-          ) : (
-            <table className="runs">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>주소</th>
-                  <th>텍스트</th>
-                  <th aria-label="적용" />
-                </tr>
-              </thead>
-              <tbody key={groupIndex}>
-                {runs.map((run, index) => (
-                  <tr
-                    key={`${groupIndex}:${index}:${run.key}`}
-                    data-testid="office-run"
-                    data-selected={run.key === selectedRunKey}
-                    className={run.key === selectedRunKey ? 'runs__row--selected' : undefined}
-                  >
-                    <td className="runs__index">{index + 1}</td>
-                    <td className="runs__addr">
-                      {run.shapeId === undefined ? '' : `shape ${run.shapeId} · `}
-                      {`p${run.paragraphIndex + 1}/r${run.runIndex + 1}`}
-                    </td>
-                    <td>
-                      <input
-                        className="runs__input"
-                        data-testid="office-run-input"
-                        value={drafts[run.key] ?? applied[run.key] ?? run.text}
-                        onChange={(event) => setDrafts((current) => ({ ...current, [run.key]: event.target.value }))}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') {
-                            event.preventDefault();
-                            void apply(run);
-                          }
-                        }}
-                        aria-label={`런 ${index + 1} 텍스트`}
-                      />
-                      {errors[run.key] ? <span className="runs__error">{errors[run.key]}</span> : null}
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn btn--tiny"
-                        disabled={busyKey === run.key}
-                        onClick={() => void apply(run)}
-                        data-testid="office-run-apply"
-                      >
-                        적용
-                      </button>
-                    </td>
+        {showRuns ? (
+          <div className="office__body">
+            {runs.length === 0 ? (
+              <p className="card__hint">이 구역에는 편집 가능한 텍스트 런이 없습니다.</p>
+            ) : (
+              <table className="runs">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>주소</th>
+                    <th>텍스트</th>
+                    <th aria-label="적용" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+                </thead>
+                <tbody key={groupIndex}>
+                  {runs.map((run, index) => (
+                    <tr
+                      key={`${groupIndex}:${index}:${run.key}`}
+                      data-testid="office-run"
+                      data-selected={run.key === selectedRunKey}
+                      className={run.key === selectedRunKey ? 'runs__row--selected' : undefined}
+                    >
+                      <td className="runs__index">{index + 1}</td>
+                      <td className="runs__addr">
+                        {run.shapeId === undefined ? '' : `shape ${run.shapeId} · `}
+                        {`p${run.paragraphIndex + 1}/r${run.runIndex + 1}`}
+                      </td>
+                      <td>
+                        <input
+                          className="runs__input"
+                          data-testid="office-run-input"
+                          value={drafts[run.key] ?? applied[run.key] ?? run.text}
+                          onChange={(event) => setDrafts((current) => ({ ...current, [run.key]: event.target.value }))}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              event.preventDefault();
+                              void apply(run);
+                            }
+                          }}
+                          aria-label={`런 ${index + 1} 텍스트`}
+                        />
+                        {errors[run.key] ? <span className="runs__error">{errors[run.key]}</span> : null}
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn btn--tiny"
+                          disabled={busyKey === run.key}
+                          onClick={() => void apply(run)}
+                          data-testid="office-run-apply"
+                        >
+                          적용
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        ) : null}
       </div>
 
       <div className="office__footer">

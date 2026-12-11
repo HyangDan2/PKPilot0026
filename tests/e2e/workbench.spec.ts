@@ -65,13 +65,22 @@ test.describe('워크벤치 스모크 (WO-0000B / B008)', () => {
     expect(download.suggestedFilename()).toBe('매출 요약.csv');
   });
 
-  test('좁은 화면에서 패널 전환이 된다', async ({ page }) => {
+  test('좁은 화면에서는 탐색기·검사기가 드로어로 열린다', async ({ page }) => {
     await page.setViewportSize({ width: 430, height: 900 });
     await expect(page.getByTestId('pane-preview')).toBeVisible();
     await expect(page.getByTestId('pane-explorer')).toBeHidden();
 
-    await page.getByRole('tab', { name: '검사기' }).click();
+    // WO-0003B — 드로어 전환: 미리보기를 위에 두고 선택 패널만 겹쳐 연다.
+    await page.getByTestId('pane-switch-explorer').click();
+    await expect(page.getByTestId('pane-explorer')).toBeVisible();
+    await expect(page.getByTestId('pane-preview')).toBeVisible();
+    await expect(page.getByTestId('drawer-backdrop')).toBeVisible();
+
+    await page.getByTestId('drawer-backdrop').click({ position: { x: 410, y: 300 } });
+    await expect(page.getByTestId('pane-explorer')).toBeHidden();
+
+    await page.getByTestId('pane-switch-inspector').click();
     await expect(page.getByTestId('pane-inspector')).toBeVisible();
-    await expect(page.getByTestId('pane-preview')).toBeHidden();
+    await expect(page.getByTestId('drawer-backdrop')).toBeVisible();
   });
 });

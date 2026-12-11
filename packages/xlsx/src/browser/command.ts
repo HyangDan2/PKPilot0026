@@ -23,6 +23,7 @@ import { probeFormat } from './detect.js';
 import type { FormatProbe } from './detect.js';
 import { exportWorkbookPackage } from './package.js';
 import type { WorkbookPackage } from './package.js';
+import { XlsxObjectError, inspectXlsxObjects, listCharts, listTables, setChartTitle, updateTable } from './objects.js';
 import {
   RangeInputError,
   clearRange,
@@ -59,6 +60,8 @@ export interface CommandOutcome {
   readonly result: CommandResult;
   readonly artifacts: readonly CommandArtifact[];
   readonly workbook?: Workbook;
+  /** 패키지 상태 교체(표·차트 파트 편집 등 — B301). */
+  readonly package?: WorkbookPackage;
   /** 시트 구조 변경 — 호출자(워크벤치)가 패키지 상태에 같은 변경을 적용한다. */
   readonly structure?: StructureOp;
 }
@@ -85,6 +88,8 @@ export interface CommandRunResult {
   readonly data: Record<string, unknown>;
   readonly warnings?: readonly string[];
   readonly workbook?: Workbook;
+  /** 갱신된 패키지 — 호출자가 그대로 보관해야 다음 저장에 반영된다(B301). */
+  readonly package?: WorkbookPackage;
   readonly artifacts?: readonly CommandArtifact[];
   readonly structure?: StructureOp;
 }
@@ -557,20 +562,143 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
     },
   },
   {
+    name: 'list-objects',
+    label: '객체 목록 (표·차트·개체)',
+    description: '시트에 붙은 표·차트·그림·OLE·컨트롤과 조건부 서식·유효성 검사를 해석해 나열한다.',
+    params: [],
+    run: (context) => {
+      if (context.package === undefined) {
+        throw new CommandInputError('no-package', '객체 탐색은 실제 .xlsx를 열었을 때만 가능합니다(패키지 없음).');
+      }
+      const inventory = inspectXlsxObjects(context.package);
+      return {
+        summary: `객체 ${inventory.objects.length}개 · 표 ${inventory.tables.length} · 차트 ${inventory.charts.length}`,
+        data: {
+          counts: inventory.counts,
+          tables: inventory.tables,
+          charts: inventory.charts,
+          objects: inventory.objects,
+          supportedEdits: inventory.supportedEdits,
+          unsupported: inventory.unsupported,
+        },
+      };
+    },
+  },
+  {
+    name: 'table-update',
+    label: '표 속성 편집',
+    description: '표 이름·표시 이름·머리글/합계 행·스타일을 바꾼다. 표 파트만 고치고 시트는 건드리지 않는다.',
+    status: 'partial',
+    statusNote: '열 구조(추가·삭제)와 범위 크기 변경은 지원하지 않는다 — 표 정의를 깨지 않기 위해서다.',
+    params: [
+      {
+        name: 'table',
+        label: '표(파트 또는 이름)',
+        kind: 'text',
+        placeholder: '예: Table1 또는 xl/tables/table1.xml',
+      },
+      { name: 'name', label: '새 이름', kind: 'text', placeholder: '비우면 유지' },
+      { name: 'headerRowCount', label: '머리글 행', kind: 'values-one-of', options: ['', '0', '1'], defaultValue: '' },
+      { name: 'totalsRowCount', label: '합계 행', kind: 'values-one-of', options: ['', '0', '1'], defaultValue: '' },
+      { name: 'styleName', label: '표 스타일', kind: 'text', placeholder: '예: TableStyleMedium2' },
+    ],
+    run: (context, args) => {
+      if (context.package === undefined) {
+        throw new CommandInputError('no-package', '표 편집은 실제 .xlsx를 열었을 때만 가능합니다(패키지 없음).');
+      }
+      const selector = arg(args, 'table', '');
+      if (selector === '') throw new CommandInputError('no-table', '표를 지정하세요(이름 또는 파트).');
+      const table = listTables(context.package).find(
+        (candidate) => candidate.name === selector || candidate.displayName === selector || candidate.partName === selector,
+      );
+      if (table === undefined) throw new CommandInputError('no-table', `표를 찾을 수 없습니다: ${selector}`);
+      const numberFlag = (key: string): number | undefined => {
+        const value = arg(args, key, '');
+        if (value === '') return undefined;
+        const parsed = Number(value);
+        if (parsed !== 0 && parsed !== 1) throw new CommandInputError('bad-flag', `${key}는 0 또는 1이어야 합니다.`);
+        return parsed;
+      };
+      const headerRowCount = numberFlag('headerRowCount');
+      const totalsRowCount = numberFlag('totalsRowCount');
+      const result = updateTable(context.package, table.partName, {
+        ...(arg(args, 'name', '') === '' ? {} : { name: arg(args, 'name', '') }),
+        ...(arg(args, 'styleName', '') === '' ? {} : { styleName: arg(args, 'styleName', '') }),
+        ...(headerRowCount === undefined ? {} : { headerRowCount }),
+        ...(totalsRowCount === undefined ? {} : { totalsRowCount }),
+      });
+      return {
+        summary: `표 ${result.before.displayName} → ${result.after.displayName} · ${result.after.ref}${result.after.totalsRowCount > 0 ? ' · 합계 행' : ''}`,
+        data: { before: result.before, after: result.after },
+        package: result.pkg,
+      };
+    },
+  },
+  {
+    name: 'chart-title',
+    label: '차트 제목 편집',
+    description: '차트 XML의 제목만 바꾼다(종류·시리즈·축은 그대로).',
+    status: 'partial',
+    statusNote: '지원 범위는 제목뿐이다 — 차트 종류·축·데이터 레이블·시리즈 값은 미지원(파트 보존).',
+    params: [
+      {
+        name: 'chart',
+        label: '차트(파트 또는 제목)',
+        kind: 'text',
+        placeholder: '예: xl/charts/chart1.xml',
+      },
+      { name: 'title', label: '새 제목', kind: 'text' },
+    ],
+    run: (context, args) => {
+      if (context.package === undefined) {
+        throw new CommandInputError('no-package', '차트 편집은 실제 .xlsx를 열었을 때만 가능합니다(패키지 없음).');
+      }
+      const selector = arg(args, 'chart', '');
+      const charts = listCharts(context.package);
+      const chart = charts.find(
+        (candidate) => candidate.partName === selector || candidate.title === selector || (selector === '' && charts.length === 1),
+      );
+      if (chart === undefined) throw new CommandInputError('no-chart', `차트를 찾을 수 없습니다: ${selector || '(지정 없음)'}`);
+      const title = arg(args, 'title', '');
+      if (title === '') throw new CommandInputError('empty-title', '새 제목을 입력하세요.');
+      const result = setChartTitle(context.package, chart.partName, title);
+      return {
+        summary: `차트 제목 ${result.before === null ? '(없음)' : `"${result.before}"`} → "${result.after}"`,
+        data: { chart: chart.partName, before: result.before, after: result.after },
+        package: result.pkg,
+      };
+    },
+  },
+  {
     name: 'edit-chart',
-    label: '차트 편집',
-    description: '차트 파트는 이 엔진이 편집하지 않는다.',
+    label: '차트 편집(범위 밖)',
+    description: '차트 종류·축·시리즈 값 편집은 이 엔진이 지원하지 않는다.',
     status: 'unsupported',
-    statusNote: '차트는 원본 파트로 보존되지만 시리즈·축 편집 API가 없다(Gate B3 후보).',
+    statusNote: '제목은 `chart-title` 명령으로 바꿀 수 있다. 종류·축·데이터 레이블·시리즈 값은 파트 보존만.',
     params: [],
   },
   {
     name: 'conditional-format',
-    label: '조건부 서식',
-    description: '조건부 서식은 이 엔진이 모델링하지 않는다.',
-    status: 'unsupported',
-    statusNote: '다시 쓴 시트에서는 조건부 서식이 사라질 수 있다 — 원본 시트를 건드리지 않으면 보존된다.',
+    label: '조건부 서식 (보존)',
+    description: '조건부 서식은 모델링하지 않고 원본 XML 그대로 보존한다(B302).',
+    status: 'partial',
+    statusNote: '조회·보존은 되지만 규칙 추가·편집 API는 없다 — 시트를 다시 써도 원본 규칙·extLst가 유지된다.',
     params: [],
+    run: (context) => {
+      if (context.package === undefined) {
+        throw new CommandInputError('no-package', '조건부 서식 조회는 실제 .xlsx를 열었을 때만 가능합니다.');
+      }
+      const inventory = inspectXlsxObjects(context.package);
+      return {
+        summary: `조건부 서식 ${inventory.counts['conditionalFormatting'] ?? 0}블록 · 데이터 유효성 ${inventory.counts['dataValidation'] ?? 0}개 — 저장 시 원본 유지`,
+        data: {
+          counts: inventory.counts,
+          objects: inventory.objects.filter(
+            (entry) => entry.kind === 'conditionalFormatting' || entry.kind === 'dataValidation',
+          ),
+        },
+      };
+    },
   },
   {
     name: 'list-cells',
@@ -795,6 +923,7 @@ export async function runCommand(
     return {
       artifacts: outcome.artifacts ?? [],
       ...(outcome.workbook === undefined ? {} : { workbook: outcome.workbook }),
+      ...(outcome.package === undefined ? {} : { package: outcome.package }),
       ...(outcome.structure === undefined ? {} : { structure: outcome.structure }),
       result: {
         id,
@@ -813,11 +942,14 @@ export async function runCommand(
     const finishedAtMs = nowOf(context);
     const inputError = cause instanceof CommandInputError;
     const rangeError = cause instanceof RangeInputError;
+    const objectError = cause instanceof XlsxObjectError;
     const message = cause instanceof Error ? cause.message : String(cause);
     const code = inputError
       ? (cause as CommandInputError).code
       : rangeError
         ? (cause as RangeInputError).code
+        : objectError
+          ? (cause as XlsxObjectError).code
         : cause instanceof Error
           ? cause.name
           : 'command-failed';

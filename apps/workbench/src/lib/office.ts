@@ -75,6 +75,8 @@ export interface OfficeDocument {
   shapes(slideIndex: number): OfficeShapeView[];
   /** 지정한 런의 텍스트만 바꾼다(엔진의 외과적 치환). */
   setText(run: OfficeRunView, text: string): Promise<ExecutionResult<unknown>>;
+  /** 런 텍스트 편집의 계약 함수 요청 — 트랜잭션 apply에 그대로 넘긴다(B312). */
+  textRequest(run: OfficeRunView, text: string): { readonly functionId: string; readonly request: unknown };
   /** 계약 함수 실행 — PPTX 15종·DOCX 13종 표면을 그대로 호출한다(B208). */
   execute(functionId: string, request: unknown): Promise<ExecutionResult<unknown>>;
   /** `pkref1:` 참조 해석 — 저장·재개방 후에도 같은 객체인지 확인한다. */
@@ -206,15 +208,22 @@ class PptxAdapter implements OfficeDocument {
     };
   }
 
+  textRequest(run: OfficeRunView, text: string): { readonly functionId: string; readonly request: unknown } {
+    return {
+      functionId: 'pptx.text.set',
+      request: {
+        slideIndex: run.groupIndex,
+        ...(run.shapeId === undefined ? {} : { shapeId: run.shapeId }),
+        paragraphIndex: run.paragraphIndex,
+        runIndex: run.runIndex,
+        text,
+        expectedText: run.text,
+      },
+    };
+  }
+
   async setText(run: OfficeRunView, text: string): Promise<ExecutionResult<unknown>> {
-    return this.#doc.setText({
-      slideIndex: run.groupIndex,
-      ...(run.shapeId === undefined ? {} : { shapeId: run.shapeId }),
-      paragraphIndex: run.paragraphIndex,
-      runIndex: run.runIndex,
-      text,
-      expectedText: run.text,
-    }) as ExecutionResult<unknown>;
+    return this.#doc.setText(this.textRequest(run, text).request as never) as ExecutionResult<unknown>;
   }
 
   async export(): Promise<Uint8Array> {
@@ -334,27 +343,38 @@ class DocxAdapter implements OfficeDocument {
     return { replacements, skipped: 0, partsChanged: [...changed] };
   }
 
-  async setText(run: OfficeRunView, text: string): Promise<ExecutionResult<unknown>> {
+  textRequest(run: OfficeRunView, text: string): { readonly functionId: string; readonly request: unknown } {
     if (run.cell !== null && run.cell !== undefined) {
-      return this.#doc.setText({
-        kind: 'tableCell',
+      return {
+        functionId: 'docx.text.set',
+        request: {
+          kind: 'tableCell',
+          partName: run.partName,
+          table: run.cell.table,
+          row: run.cell.row,
+          col: run.cell.col,
+          runIndex: run.runIndex,
+          text,
+          expectedText: run.text,
+        },
+      };
+    }
+    return {
+      functionId: 'docx.text.set',
+      request: {
+        kind: 'paragraph',
         partName: run.partName,
-        table: run.cell.table,
-        row: run.cell.row,
-        col: run.cell.col,
+        paragraphIndex: run.paragraphIndex,
         runIndex: run.runIndex,
         text,
         expectedText: run.text,
-      }) as ExecutionResult<unknown>;
-    }
-    return this.#doc.setText({
-      kind: 'paragraph',
-      partName: run.partName,
-      paragraphIndex: run.paragraphIndex,
-      runIndex: run.runIndex,
-      text,
-      expectedText: run.text,
-    }) as ExecutionResult<unknown>;
+      },
+    };
+  }
+
+  async setText(run: OfficeRunView, text: string): Promise<ExecutionResult<unknown>> {
+    const spec = this.textRequest(run, text);
+    return this.#doc.setText(spec.request as never) as ExecutionResult<unknown>;
   }
 
   async export(): Promise<Uint8Array> {

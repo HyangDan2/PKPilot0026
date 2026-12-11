@@ -23,6 +23,8 @@ import { findMainPart, probeFormat } from './detect.js';
 import type { FormatProbe } from './detect.js';
 import { recalculateWorkbook } from './formula.js';
 import { readXlsxBrowser } from './reader.js';
+import { patchWorksheetXml } from './sheet-patch.js';
+import type { SheetFeatureCount } from './sheet-patch.js';
 import { StylesPatcher } from './styles-patch.js';
 import { emptyWorksheetXml, WORKSHEET_CONTENT_TYPE, renderSheetsBlock, renderWorksheet } from './writer.js';
 import { readZip, writeZip } from './zip.js';
@@ -56,6 +58,11 @@ export interface WorkbookPackage {
   readonly sheetParts: readonly SheetPartRef[];
   /** 이 패키지가 만든 파트(빈 시트·복제본). */
   readonly created: ReadonlyMap<string, Uint8Array>;
+  /**
+   * 원본 파트를 **같은 이름으로 교체**한 바이트(B301 표·차트 편집 등).
+   * `created`는 새 파트만 담으므로 기존 파트 수정은 이 맵으로 넘긴다.
+   */
+  readonly patched: ReadonlyMap<string, Uint8Array>;
   /** 이 패키지가 지운 파트. */
   readonly removed: readonly string[];
   /** partName → 열 때의 시트 지문(내용이 바뀐 시트만 다시 쓰기 위한 기준). */
@@ -190,6 +197,7 @@ export function openWorkbookPackage(bytes: Uint8Array, fileName = 'workbook.xlsx
     entries: archive.entries,
     sheetParts,
     created: new Map(),
+    patched: new Map(),
     removed: [],
     baseFingerprints: new Map(),
     warnings: [],
@@ -255,9 +263,22 @@ function nextSheetId(pkg: WorkbookPackage): number {
 }
 
 function dataOf(pkg: WorkbookPackage, partName: string): Uint8Array | undefined {
+  const patched = pkg.patched.get(partName);
+  if (patched !== undefined) return patched;
   const created = pkg.created.get(partName);
   if (created !== undefined) return created;
   return pkg.entries.find((entry) => entry.name === partName)?.data;
+}
+
+/** 기존 파트를 같은 이름으로 교체한다(B301 — 표·차트 파트 직접 편집). */
+export function replacePartInPackage(
+  pkg: WorkbookPackage,
+  partName: string,
+  bytes: Uint8Array,
+): WorkbookPackage {
+  const patched = new Map(pkg.patched);
+  patched.set(partName, bytes);
+  return { ...pkg, patched };
 }
 
 /** 빈 시트를 실제 시트 파트로 추가한다. */
@@ -466,11 +487,59 @@ export interface PackageExportReport {
   readonly preservedSheetParts: readonly string[];
   readonly stylesPatched: boolean;
   readonly styleAddedXfs: number;
+  /** B302·B303 — 다시 쓴 시트에서 원본 그대로 남긴 기능(조건부 서식·유효성·개체·확장). */
+  readonly preservedFeatures: readonly (SheetFeatureCount & { readonly partName: string })[];
+  readonly patchedParts: readonly string[];
   readonly warnings: readonly string[];
   readonly verification: {
     readonly reopenedSheets: number;
     readonly preservedBytesChecked: number;
+    readonly preservedFeaturesChecked: number;
+    readonly preservedRelationshipTargets: number;
   };
+}
+
+/** 시트 XML에서 `r:id`가 가리키는 관계 대상을 해석해 실제 파트 존재를 확인한다. */
+function checkFeatureRelationships(
+  entries: ReadonlyMap<string, Uint8Array>,
+  partName: string,
+  sheetXml: string,
+): { readonly checked: number; readonly missing: readonly string[] } {
+  const featureIds = new Set<string>();
+  for (const feature of [
+    'drawing',
+    'legacyDrawing',
+    'legacyDrawingHF',
+    'picture',
+    'oleObject',
+    'oleObjects',
+    'control',
+    'controls',
+    'tablePart',
+    'tableParts',
+  ]) {
+    const pattern = new RegExp(`<${feature}\\b[^>]*>`, 'g');
+    for (const match of sheetXml.matchAll(pattern)) {
+      for (const id of match[0].matchAll(/r:id="([^"]+)"/g)) featureIds.add(id[1] as string);
+    }
+  }
+  if (featureIds.size === 0) return { checked: 0, missing: [] };
+  const relsName = relsPartOf(partName);
+  const relsBytes = entries.get(relsName);
+  const rels = readRelationships(relsBytes === undefined ? undefined : strFromU8(relsBytes));
+  const missing: string[] = [];
+  let checked = 0;
+  for (const id of featureIds) {
+    const rel = rels.find((candidate) => candidate.id === id);
+    if (rel === undefined) {
+      missing.push(`${id} 관계를 ${relsName}에서 찾을 수 없음`);
+      continue;
+    }
+    const target = resolveTarget(dirOf(partName), rel.target);
+    checked += 1;
+    if (!entries.has(target)) missing.push(`${id} → ${target} 파트 없음`);
+  }
+  return { checked, missing };
 }
 
 function arraysEqual(a: Uint8Array, b: Uint8Array): boolean {
@@ -496,12 +565,14 @@ export async function exportWorkbookPackage(
   const entries = new Map<string, Uint8Array>();
   for (const entry of pkg.entries) entries.set(entry.name, entry.data);
   for (const [name, data] of pkg.created) if (!entries.has(name)) entries.set(name, data);
+  for (const [name, data] of pkg.patched) entries.set(name, data);
   for (const name of pkg.removed) entries.delete(name);
 
   const stylesBefore = entries.get('xl/styles.xml');
   const patcher = StylesPatcher.from(stylesBefore === undefined ? undefined : strFromU8(stylesBefore));
   const rewrittenParts: string[] = [];
   const preservedSheetParts: string[] = [];
+  const preservedFeatures: Array<SheetFeatureCount & { partName: string }> = [];
   const expectedSheets: Sheet[] = [];
   let formulaSheetsRewritten = false;
   // 수식 캐시는 저장 시점에 부분집합 계산기로 채운다 — 계산할 수 없는 수식은 기존 캐시를 유지한다.
@@ -521,7 +592,22 @@ export async function exportWorkbookPackage(
       continue;
     }
     const effective = recalculated.sheets[index] ?? sheet;
-    const xml = renderWorksheet(effective, { styleIndex: (style) => patcher.styleIndex(style) });
+    const renderDeps = { styleIndex: (style: Parameters<StylesPatcher['styleIndex']>[0]) => patcher.styleIndex(style) };
+    const originalXml = existing === undefined ? undefined : strFromU8(existing);
+    let xml: string;
+    if (originalXml === undefined) {
+      xml = renderWorksheet(effective, renderDeps);
+    } else {
+      const patchedXml = patchWorksheetXml(originalXml, effective, renderDeps);
+      if (patchedXml === null) {
+        warnings.push(`${ref.partName}: 원본 시트 XML을 해석하지 못해 통째로 다시 썼습니다 — 조건부 서식·개체가 사라질 수 있습니다.`);
+        xml = renderWorksheet(effective, renderDeps);
+      } else {
+        xml = patchedXml.xml;
+        for (const warning of patchedXml.warnings) warnings.push(`${ref.partName}: ${warning}`);
+        for (const entry of patchedXml.preserved) preservedFeatures.push({ partName: ref.partName, ...entry });
+      }
+    }
     entries.set(ref.partName, strToU8(xml));
     rewrittenParts.push(ref.partName);
     expectedSheets.push(effective);
@@ -657,6 +743,8 @@ export async function exportWorkbookPackage(
   let diffs: readonly WorkbookDiff[] = [];
   let reopenedSheets = 0;
   let preservedBytesChecked = 0;
+  let preservedFeaturesChecked = 0;
+  let preservedRelationshipTargets = 0;
   if (options.verify !== false) {
     const parsed = await readXlsxBrowser(bytes);
     reopenedSheets = parsed.sheets.length;
@@ -675,6 +763,36 @@ export async function exportWorkbookPackage(
             { path: `${partName}#bytes`, expected: `${before.byteLength} bytes`, actual: `${after.byteLength} bytes` },
           ];
         }
+      }
+    }
+
+    // B302·B303 — 다시 쓴 시트에서 보존했다고 보고한 기능이 실제 출력에도 있는지 확인한다.
+    const reopenedXml = new Map<string, string>();
+    for (const entry of preservedFeatures) {
+      if (!reopenedXml.has(entry.partName)) {
+        const data = reopenedEntries.get(entry.partName);
+        if (data !== undefined) reopenedXml.set(entry.partName, strFromU8(data));
+      }
+      const xml = reopenedXml.get(entry.partName);
+      if (xml === undefined) {
+        diffs = [...diffs, { path: `${entry.partName}#missing`, expected: entry.feature, actual: '파트 없음' }];
+        continue;
+      }
+      const count = (xml.match(new RegExp(`<${entry.feature}\\b`, 'g')) ?? []).length;
+      preservedFeaturesChecked += 1;
+      if (count < entry.count) {
+        diffs = [
+          ...diffs,
+          { path: `${entry.partName}#${entry.feature}`, expected: `${entry.count}개`, actual: `${count}개` },
+        ];
+      }
+    }
+    for (const partName of new Set(rewrittenParts)) {
+      const xml = reopenedXml.get(partName) ?? (entries.get(partName) === undefined ? '' : strFromU8(entries.get(partName) as Uint8Array));
+      const check = checkFeatureRelationships(entries, partName, xml);
+      preservedRelationshipTargets += check.checked;
+      for (const message of check.missing) {
+        diffs = [...diffs, { path: `${partName}#relationship`, expected: '관계 대상 존재', actual: message }];
       }
     }
   }
@@ -696,8 +814,10 @@ export async function exportWorkbookPackage(
     preservedSheetParts,
     stylesPatched: patcher.changed,
     styleAddedXfs: patcher.addedXfCount,
+    preservedFeatures,
+    patchedParts: [...pkg.patched.keys()],
     warnings,
-    verification: { reopenedSheets, preservedBytesChecked },
+    verification: { reopenedSheets, preservedBytesChecked, preservedFeaturesChecked, preservedRelationshipTargets },
   };
 }
 

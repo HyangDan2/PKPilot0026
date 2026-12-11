@@ -13,7 +13,7 @@ export type PanelFormat = 'xlsx' | 'pptx' | 'docx';
 export interface PanelParam {
   readonly name: string;
   readonly label: string;
-  readonly kind: 'text' | 'number' | 'range' | 'sheet' | 'values-one-of';
+  readonly kind: 'text' | 'number' | 'cell' | 'range' | 'sheet' | 'values-one-of';
   readonly placeholder?: string;
   readonly defaultValue?: string;
   readonly options?: readonly string[];
@@ -41,7 +41,7 @@ export function xlsxPanelCommands(): PanelCommand[] {
     params: spec.params.map((param) => ({
       name: param.name,
       label: param.label,
-      kind: param.kind === 'cell' ? 'text' : param.kind,
+      kind: param.kind,
       ...(param.placeholder === undefined ? {} : { placeholder: param.placeholder }),
       ...(param.defaultValue === undefined ? {} : { defaultValue: param.defaultValue }),
       ...(param.options === undefined ? {} : { options: param.options }),
