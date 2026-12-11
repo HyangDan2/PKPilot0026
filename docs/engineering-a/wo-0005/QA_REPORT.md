@@ -2,6 +2,7 @@
 
 **PKPilot0026 — Office Standalone** · Core & Document Engineering / Pickle A
 작성 2026-12-12 · 기준 `origin/beta` = `87e6664` · 계약 `v0.5.0`
+PR **#25** → 스쿼시 머지 **`100bc9a`** · beta 통합 HEAD **`f53a544`**
 
 ## 1. 실행 결과
 
@@ -12,6 +13,7 @@
 | 빌드 | `npm run build` | **PASS** (Workbench, 1.38s) |
 | 브라우저 E2E | `npm run test:e2e` | **32/32 PASS** (23.3s) |
 | 런타임 패리티 | `npm run qa:parity` | **PASS** — 4런타임 × 4시나리오, 차이 0 |
+| **beta 통합 재검증** (`f53a544`) | 위 5종 재실행 | **464/464 · typecheck PASS · build PASS · E2E 48/48 · 패리티 16/16** |
 | 패키지 경계 | `tests/core/purity.test.ts` | **PASS** — `packages/*`에 DOM/Node 전역 0 |
 | 보존 회귀 (WO-0004A) | `npm test` 내 하드닝 25건 | **PASS** (회귀 없음) |
 

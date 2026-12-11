@@ -7,7 +7,9 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 브랜치 | `feat/wo-0005-a` |
+| 브랜치 | `feat/wo-0005-a` (머지 후 삭제) |
+| PR / 머지 | **#25** `https://github.com/HyangDan2/PKPilot0026/pull/25` → 스쿼시 **`100bc9a`** |
+| beta 통합 HEAD | **`f53a544`** — 이 HEAD에서 464 테스트·E2E 48·패리티 16/16 재확인 |
 | Gate A5 | **PASS** (Desktop WebView 실행만 UNVERIFIED — §3) |
 | 계약 | `0.4.0` → **`0.5.0`**, 기존 함수 시그니처·입력 스키마 변경 **0** |
 | 신규 패키지 | `adapters/node`(`@pkpilot0026/node-adapter`) — 워크스페이스·lockfile 등록 1건 |
