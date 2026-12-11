@@ -24,11 +24,11 @@ const PACKAGE_GROUPS: ReadonlyArray<{ owner: string; items: readonly { name: str
   {
     owner: 'A',
     items: [
-      { name: 'contracts', note: 'placeholder' },
-      { name: 'core', note: 'placeholder' },
-      { name: 'opc', note: 'placeholder' },
-      { name: 'pptx', note: 'placeholder' },
-      { name: 'docx', note: 'placeholder' },
+      { name: 'contracts', note: 'v0.2.1' },
+      { name: 'core', note: '실행 봉투' },
+      { name: 'opc', note: 'PartStore' },
+      { name: 'pptx', note: '엔진 연결' },
+      { name: 'docx', note: '엔진 연결' },
     ],
   },
 ];

@@ -463,7 +463,7 @@ export function App(): React.JSX.Element {
         onExportCsv={exportCsv}
         onToggleCommands={() => setCommandOpen((open) => !open)}
         commandOpen={commandOpen}
-        sheetName={sheet?.name ?? '—'}
+        sheetName={officeDoc === null ? (sheet?.name ?? '—') : ''}
         busy={busy}
         saveLabel={officeDoc === null ? '저장 .xlsx' : '저장'}
       />
