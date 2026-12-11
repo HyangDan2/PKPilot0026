@@ -18,4 +18,5 @@
 
 export * from './document.js';
 export * from './engine.js';
+export * from './inventory.js';
 export * from './schemas.js';

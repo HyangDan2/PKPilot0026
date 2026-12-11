@@ -18,6 +18,10 @@ import { PackageError } from '@pkpilot0026/opc';
 export interface CreateSlideSpec {
   title?: string;
   bullets?: string[];
+  /** 표 데이터. 첫 행은 헤더로 렌더된다(셀 문자열 그대로). */
+  table?: string[][];
+  /** 발표자 노트 본문. 생성 후에는 읽기 전용으로 보존된다. */
+  notes?: string;
 }
 
 export interface CreatePptxSpec {
@@ -64,6 +68,22 @@ export async function createPptx(spec: CreatePptxSpec = {}): Promise<Uint8Array>
         { x: 0.8, y: 1.4, w: 8.4, h: 4 },
       );
     }
+    if (slideSpec.table && slideSpec.table.length > 0) {
+      const rows = slideSpec.table.map((row, rowIndex) =>
+        row.map((cell) => ({
+          text: cell,
+          options: rowIndex === 0 ? { bold: true, fill: { color: 'E8EDF5' } } : {},
+        })),
+      );
+      slide.addTable(rows, {
+        x: 0.6,
+        y: 1.4,
+        w: 8.8,
+        fontSize: 12,
+        border: { type: 'solid', color: 'C7CFDB', pt: 1 },
+      });
+    }
+    if (slideSpec.notes) slide.addNotes(slideSpec.notes);
   }
 
   const output = await deck.write({ outputType: 'uint8array' });
