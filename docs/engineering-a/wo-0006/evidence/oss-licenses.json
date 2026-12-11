@@ -1,14 +1,14 @@
 {
   "generator": "docs/engineering-a/wo-0006/tools/oss-license-report.mjs",
   "lockfileVersion": 3,
-  "runtimePackages": 200,
-  "webRuntimePackages": 34,
+  "runtimePackages": 203,
+  "webRuntimePackages": 37,
   "nodeOnlyRuntimePackages": 166,
-  "devOnlyPackages": 4,
+  "devOnlyPackages": 5,
   "staticBundle": {
     "present": true,
-    "assetFiles": 12,
-    "sourceMaps": 12,
+    "assetFiles": 13,
+    "sourceMaps": 13,
     "packages": [
       "@nodable/entities",
       "anynum",
@@ -27,11 +27,13 @@
     ]
   },
   "byCategory": {
-    "permissive": 199,
+    "permissive": 202,
     "unknown": 1
   },
   "byLicense": {
     "MIT": 177,
+    "Apache-2.0 OR MIT": 1,
+    "MIT OR Apache-2.0": 2,
     "Unlicense": 1,
     "(none)": 1,
     "MIT/X11": 1,
@@ -72,11 +74,14 @@
     {
       "path": "apps/desktop",
       "runtime": [],
-      "dev": 0
+      "dev": 1
     },
     {
       "path": "apps/workbench",
       "runtime": [
+        "@tauri-apps/api",
+        "@tauri-apps/plugin-dialog",
+        "@tauri-apps/plugin-fs",
         "react",
         "react-dom"
       ],
@@ -193,6 +198,46 @@
       "channel": "web",
       "path": "node_modules/@rolldown/pluginutils",
       "dependencies": [],
+      "category": "permissive"
+    },
+    {
+      "name": "@tauri-apps/api",
+      "version": "2.13.0",
+      "license": "Apache-2.0 OR MIT",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/api/-/api-2.13.0.tgz",
+      "integrity": "sha512-O0uLpOZcFxbHMtkSv8sE6WNTuoUu4pOHtKQn0R6GPAFNJaOgaFa+LrR3emw1jRWA9ebVC8PZUS3Q2p881yFNrA==",
+      "dev": false,
+      "channel": "web",
+      "path": "node_modules/@tauri-apps/api",
+      "dependencies": [],
+      "category": "permissive"
+    },
+    {
+      "name": "@tauri-apps/plugin-dialog",
+      "version": "2.9.0",
+      "license": "MIT OR Apache-2.0",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/plugin-dialog/-/plugin-dialog-2.9.0.tgz",
+      "integrity": "sha512-2IMHbcnBGurmEEe88uPd3/okUZdL9RgAkQem7N1lNWDnegsnQufHyeu79sIm+A20GeN34jZlxj5KEckAQIWk6w==",
+      "dev": false,
+      "channel": "web",
+      "path": "node_modules/@tauri-apps/plugin-dialog",
+      "dependencies": [
+        "@tauri-apps/api"
+      ],
+      "category": "permissive"
+    },
+    {
+      "name": "@tauri-apps/plugin-fs",
+      "version": "2.8.0",
+      "license": "MIT OR Apache-2.0",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/plugin-fs/-/plugin-fs-2.8.0.tgz",
+      "integrity": "sha512-CapOJxFvXx9hguQ0dOERgoHlpy6RwmEqafXZHWULWCkxYWSLmJOjLt5WZtyirbpMQVDWhYdHQUH4jSUoJ3oOow==",
+      "dev": false,
+      "channel": "web",
+      "path": "node_modules/@tauri-apps/plugin-fs",
+      "dependencies": [
+        "@tauri-apps/api"
+      ],
       "category": "permissive"
     },
     {
