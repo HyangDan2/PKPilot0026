@@ -11,6 +11,8 @@ interface StatusBarProps {
   readonly fileName: string;
   readonly dirty: boolean;
   readonly notice: Notice | null;
+  /** XLSX 화면에서만 셀 주소를 보여 준다. */
+  readonly showCell?: boolean;
 }
 
 export function StatusBar({
@@ -22,6 +24,7 @@ export function StatusBar({
   fileName,
   dirty,
   notice,
+  showCell = true,
 }: StatusBarProps): React.JSX.Element {
   return (
     <footer className="status" data-testid="status-bar">
@@ -35,9 +38,11 @@ export function StatusBar({
           시트 {sheetIndex + 1}/{sheetCount}
         </span>
       </span>
-      <span className="status__item">
-        셀 <span className="status__strong">{cellAddress(selection.row, selection.column)}</span>
-      </span>
+      {showCell ? (
+        <span className="status__item">
+          셀 <span className="status__strong">{cellAddress(selection.row, selection.column)}</span>
+        </span>
+      ) : null}
       <span className="status__spacer" />
       {notice === null ? null : (
         <span

@@ -26,6 +26,15 @@ export function OfficeDocumentView({
 }: OfficeDocumentViewProps): React.JSX.Element {
   const groups = useMemo(() => doc.groups(), [doc]);
   const runs = useMemo(() => doc.runs(groupIndex), [doc, groupIndex]);
+  // A1 인벤토리(도형·표)를 현재 구역 기준으로 보여 준다 — 탐색기의 하위 트리.
+  const shapes = useMemo(
+    () =>
+      doc.inventory.objects
+        .filter((entry) => entry.object.kind === 'shape' || entry.object.kind === 'table')
+        .filter((entry) => Number(entry.object.locator['slideIndex'] ?? -1) === groupIndex && groupIndex > 0)
+        .slice(0, 40),
+    [doc, groupIndex],
+  );
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [applied, setApplied] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -85,6 +94,22 @@ export function OfficeDocumentView({
               </li>
             ))}
           </ul>
+          {shapes.length === 0 ? null : (
+            <ul className="tree" aria-label="도형" data-testid="office-shapes">
+              <li className="tree__group">도형 · 표</li>
+              {shapes.map((entry) => (
+                <li key={`${entry.object.partName}:${String(entry.object.locator['shapeId'] ?? '')}`}>
+                  <span className="tree__item tree__item--static">
+                    <span className="tree__dot" aria-hidden="true" />
+                    <span className="office__group-label">
+                      {entry.object.kind === 'table' ? '표' : '도형'} {String(entry.object.locator['shapeId'] ?? '')}
+                      <span className="office__group-part">{entry.text ?? ''}</span>
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </aside>
 

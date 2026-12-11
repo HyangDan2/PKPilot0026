@@ -15,6 +15,7 @@ interface ToolbarProps {
   readonly commandOpen: boolean;
   readonly sheetName: string;
   readonly busy: boolean;
+  readonly saveLabel?: string;
 }
 
 const ZOOM_STEPS = [80, 100, 120] as const;
@@ -40,6 +41,7 @@ export function Toolbar({
   commandOpen,
   sheetName,
   busy,
+  saveLabel = '저장 .xlsx',
 }: ToolbarProps): React.JSX.Element {
   const zoomIndex = ZOOM_STEPS.indexOf(zoom as (typeof ZOOM_STEPS)[number]);
 
@@ -59,7 +61,7 @@ export function Toolbar({
           열기
         </button>
         <button type="button" className="btn btn--accent" onClick={onExportXlsx} disabled={busy} data-testid="btn-export">
-          저장 .xlsx
+          {saveLabel}
         </button>
       </div>
 

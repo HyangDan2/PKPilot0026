@@ -4,7 +4,7 @@
 | --- | --- |
 | 저장소 | `https://github.com/HyangDan2/PKPilot0026` |
 | PR | 기록 예정 |
-| 베이스 / 헤드 | `beta` `7941131` ← `feat/wo-0001-b` |
+| 베이스 / 헤드 | `beta` `2bd5d91` ← `feat/wo-0001-b` |
 | 머지 방식 | Squash |
 | 배포 | GitHub Pages, `beta` 푸시 트리거 |
 
@@ -17,7 +17,8 @@ main    e3992cc  (불변)
   └─ beta  136361f  WO-0000B 마감
         └─ 950abd6  WO-0000A Gate A0 (Pickle A) — 계약 v0.2.0 · OPC · PPTX/DOCX
              └─ 7941131  WO-0001A Gate A1 (Pickle A) — 계약 0.2.1 · 도형 인벤토리 · text.replace
-                  └─ feat/wo-0001-b  (7941131 위로 리베이스)
+                  └─ 2bd5d91  WO-0001A 최종 SHA 기록 (#7)
+                       └─ feat/wo-0001-b  (2bd5d91 위로 동기화)
                   1) feat(xlsx): 브라우저 XLSX 엔진 — OPC 리더/라이터·스타일·수식·탐지·명령 계층
                   2) feat(workbench): 새 워크북·열기(파일/드롭)·셀 편집·저장·명령 패널
                   3) test(xlsx): 픽스처·단위 테스트·오프라인 가드·Playwright E2E
@@ -30,8 +31,8 @@ main    e3992cc  (불변)
 
 ## 2. 리베이스 (A 머지 2회)
 
-- A가 `beta`에 `950abd6`(WO-0000A A0)을, 이어 `7941131`(WO-0001A A1)을 머지해 작업 브랜치를
-  두 번 리베이스했다. A1은 계약에 **추가만** 했고(`CONTRACT_VERSION 0.2.1`, `ObjectKind 'table'` 등)
+- A가 `beta`에 `950abd6`(A0), `7941131`(A1), `2bd5d91`(A1 최종 SHA)을 머지해 작업 브랜치를
+  세 번 동기화했다. A1은 계약에 **추가만** 했고(`CONTRACT_VERSION 0.2.1`, `ObjectKind 'table'` 등)
   B 코드 수정 없이 typecheck·210 테스트·18 E2E·오라클이 그대로 통과했다.
 - 충돌 1건: `fixtures/README.md`(A의 pptx/docx 픽스처 표 vs B의 xlsx 픽스처 행) — 양쪽을 합쳐 해소.
 - `package-lock.json`은 리베이스 후 `npm install`로 재생성, 이어 `npm ci` 클린 설치 확인.

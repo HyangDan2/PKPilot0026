@@ -48,7 +48,7 @@ A 몫 123건: `tests/core/{contract,cli}.test.ts`, `packages/core/test/*`, `pack
 | --- | --- | --- |
 | `workbench.spec.ts`(6) | 헤더·3단·그리드 / 시트 탭 / 셀 선택 / 테마 / 확대·CSV / 모바일 | WO-0000B 회귀 없음 |
 | `workbench-xlsx.spec.ts`(6) | 새 워크북→입력→저장 / 열기→편집→저장→**재개방** / 드롭 / 형식 거부 / 명령 패널 / 외부 요청 0건 | B101–B107 |
-| `workbench-office.spec.ts`(6) | PPTX 인벤토리 / 런 편집→저장→재개방 / **변경 없는 저장 = 원본 SHA-256 동일** / 새 PPTX / DOCX 편집 / 외부 요청 0건 | B108 |
+| `workbench-office.spec.ts`(6) | PPTX 인벤토리(슬라이드·도형 트리·객체) / 런 편집→저장→재개방 / **변경 없는 저장 = 원본 SHA-256 동일** / 새 PPTX / DOCX 편집 / 외부 요청 0건 | B108 |
 
 ## 2. 결함과 조치
 

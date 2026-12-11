@@ -465,6 +465,7 @@ export function App(): React.JSX.Element {
         commandOpen={commandOpen}
         sheetName={sheet?.name ?? '—'}
         busy={busy}
+        saveLabel={officeDoc === null ? '저장 .xlsx' : '저장'}
       />
       <input
         ref={fileInputRef}
@@ -552,6 +553,7 @@ export function App(): React.JSX.Element {
         selection={selection}
         sheetIndex={officeDoc === null ? sheetIndex : 0}
         sheetCount={officeDoc === null ? workbook.sheets.length : 1}
+        showCell={officeDoc === null}
         zoom={zoom}
         fileName={fileName}
         dirty={officeDoc === null ? dirty : officeDirty}
