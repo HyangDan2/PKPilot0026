@@ -1,12 +1,12 @@
 {
   "branch": "beta",
-  "commit": "27327f01afcde3c6014bffc1cef1ef58562d61cf",
-  "betaHead": "27327f01afcde3c6014bffc1cef1ef58562d61cf",
-  "pr": 29,
-  "prUrl": "https://github.com/HyangDan2/PKPilot0026/pull/29",
-  "mergedAt": "2026-12-11T18:33:20Z",
+  "commit": "13ec0864910e0e5082959bd8c309d8dce6bfffab",
+  "betaHead": "13ec0864910e0e5082959bd8c309d8dce6bfffab",
+  "pr": null,
+  "prUrl": null,
+  "mergedAt": null,
   "mergeMethod": "squash",
-  "baseline": "b7dd229a68ee0175e6d4171a00eb341ac6df45bc",
-  "note": "R1.0 RC 엔진 최종 SHA = PR #29의 스쿼시 머지 커밋. main 병합·정식 태그는 PO 승인 후.",
-  "recordedAt": "2026-12-12T03:40:00+09:00"
+  "baseline": "27327f01afcde3c6014bffc1cef1ef58562d61cf",
+  "note": "G04 PASS 재판정·릴리스 문서 재생성의 기준 beta 헤드. B의 WO-0004B XC-07 수정(469c814)을 포함한 지점이며, G04 증빙은 이 코드로 14/14 PASS를 냈다. 이 문서 변경 자체의 PR 번호·스쿼시 머지 SHA는 머지 직후 후속 docs 커밋에서 이 자리에 기록한다(WO-0006A §8 절차).",
+  "recordedAt": "2026-12-12T04:37:36+09:00"
 }

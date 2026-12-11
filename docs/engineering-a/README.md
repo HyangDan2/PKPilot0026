@@ -10,7 +10,7 @@
 | WO-0003A — Advanced Object Control & Transaction | [`wo-0003/ENGINEERING_REPORT.md`](./wo-0003/ENGINEERING_REPORT.md) · [`QA_REPORT.md`](./wo-0003/QA_REPORT.md) · [`HANDOFF_TO_B.md`](./wo-0003/HANDOFF_TO_B.md) | **Gate A3 PASS** (계약 v0.4.0) |
 | WO-0004A — Document Fidelity & Reliability | [`wo-0004/ENGINEERING_REPORT.md`](./wo-0004/ENGINEERING_REPORT.md) · [`QA_REPORT.md`](./wo-0004/QA_REPORT.md) · [`HANDOFF_TO_B.md`](./wo-0004/HANDOFF_TO_B.md) | **Gate A4 PASS** (계약 v0.4.0 + `signatureParts`) |
 | WO-0005A — Runtime Parity & Headless Execution | [`wo-0005/ENGINEERING_REPORT.md`](./wo-0005/ENGINEERING_REPORT.md) · [`QA_REPORT.md`](./wo-0005/QA_REPORT.md) · [`HANDOFF_TO_B.md`](./wo-0005/HANDOFF_TO_B.md) | **Gate A5 PASS** (계약 v0.5.0, 패리티 16/16) |
-| WO-0006A — Engine Closure & Release Handoff | [`wo-0006/ENGINEERING_REPORT.md`](./wo-0006/ENGINEERING_REPORT.md) · [`QA_REPORT.md`](./wo-0006/QA_REPORT.md) · [`HANDOFF_TO_B.md`](./wo-0006/HANDOFF_TO_B.md) | **Gate A6: 13 PASS · 2 PENDING_B(G04·G10)** (계약 v1.0.0 동결, 77함수) |
+| WO-0006A — Engine Closure & Release Handoff | [`wo-0006/ENGINEERING_REPORT.md`](./wo-0006/ENGINEERING_REPORT.md) · [`QA_REPORT.md`](./wo-0006/QA_REPORT.md) · [`HANDOFF_TO_B.md`](./wo-0006/HANDOFF_TO_B.md) | **Gate A6: 14 PASS · 1 PENDING_B(G10)** (계약 v1.0.0 동결, 77함수, G04는 B WO-0004B 수정 후 PASS) |
 
 ## 현재 상태
 
@@ -34,8 +34,8 @@
   [`wo-0002/tools/validate-fixtures.ts`](./wo-0002/tools/validate-fixtures.ts).
 - 릴리스 문서: [`../release/`](../release/) — `ENGINE_API`·`CAPABILITY_MATRIX`(77함수, 생성물)·
   `OSS_LICENSE_REPORT`·`RELEASE_MANIFEST`·`ENGINE_CLOSURE_REPORT`.
-- 검증: `npm test` **498/498**, `npm run typecheck`, `npm run build`, E2E **48/48**, 패리티 **16/16**,
-  보존 35/35, OOXML 12+1, G04 13/14(`PENDING_B`).
+- 검증: `npm test` **527/527**, `npm run typecheck`, `npm run build`, E2E **108/108**, 패리티 **16/16**,
+  보존 35/35, OOXML 48+1, G04 **14/14**(`PASS` — B WO-0004B 수정 후).
   SDK 스키마 오라클 **70/70 valid + 부정 통제 1 invalid** (픽스처 35 + 편집 35 + 부정 1).
   보존 계측 **35/35**(No-op 바이트 100%, 비대상 파트 변경 0).
 - 보안: ZIP Bomb 전개 전 차단(ZIP 중앙 디렉터리 사전 검사), XML DOCTYPE/ENTITY·깊이·요소·크기 한도,

@@ -7,8 +7,8 @@
   "devOnlyPackages": 4,
   "staticBundle": {
     "present": true,
-    "assetFiles": 11,
-    "sourceMaps": 11,
+    "assetFiles": 12,
+    "sourceMaps": 12,
     "packages": [
       "@nodable/entities",
       "anynum",

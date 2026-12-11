@@ -26,9 +26,9 @@
     {
       "id": "G04",
       "title": "B의 XLSX Engine 계약 호환",
-      "verdict": "PENDING_B",
-      "evidence": "tests/support/xlsx-contract.ts · evidence/xlsx-contract.json (14검사 중 13 PASS)",
-      "note": "XC-07 결함: sharedStrings 파트를 새로 만들 때 [Content_Types].xml이 changedParts에 보고되지 않는다(CC-03 위반). B 수정 필요 — HANDOFF_TO_B.md §3.1에 위치·수정안."
+      "verdict": "PASS",
+      "evidence": "tests/support/xlsx-contract.ts · evidence/xlsx-contract.json (14/14 PASS) · tests/core/gate-a6.test.ts",
+      "note": "WO-0006A가 보고한 XC-07(sharedStrings 파트를 새로 만들 때 [Content_Types].xml이 changedParts에 빠짐, CC-03 위반)을 B가 WO-0004B에서 packages/xlsx/src/session.ts에서 수정했다. beta 13ec086 코드로 14/14 PASS — changed=4=실제 4, 누락 0. 테스트는 이제 예외 없이 14검사를 단언한다."
     },
     {
       "id": "G05",
