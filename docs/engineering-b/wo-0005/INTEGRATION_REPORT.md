@@ -45,7 +45,7 @@ qa:desktop-parity  4/4 webSame=true
 | `CI` (push) | 48873016235 **success** |
 | `OOXML Schema Oracle` | 48873016032 **success** |
 | `Deploy Workbench (GitHub Pages)` | 48873016030 **success** |
-| `Desktop (Tauri)` (push) | 48873016114 — 패리티 success · Windows/macOS 재빌드 진행 |
+| `Desktop (Tauri)` (push) | 48873016114 **success** — 패리티 · Windows · macOS 재빌드 전부 통과 |
 
 ## 4. 라이브 배포 (GitHub Pages)
 
