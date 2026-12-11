@@ -7,7 +7,7 @@
 | --- | --- |
 | Baseline (`beta`) | `1bf4f749bbbc75fee3dcba9b51d8a7f3d62cb3e7` (B1 통합 후 — `origin/beta`를 `feat/wo-0002-a`로 병합) |
 | 작업 브랜치 | `feat/wo-0002-a` (`1bf4f74` + WO-0002A 구현) |
-| **Final SHA (`beta`)** | PR 머지 커밋 — 후속 `docs/wo-0002-a-final-sha` PR에서 기록(WO-0001A와 같은 절차) |
+| **Final SHA (`beta`)** | **`b9d387210887ce842ae4601bf94e7c7683e65c59`** (PR #11 스쿼시 머지) |
 | 병합 대상 | `beta` (PR) · `main`은 PO 승인 전 불변 |
 | 테스트 | **298/298 PASS** (29 파일) — WO-0002A 신규 **88건** |
 | 타입체크 | `typecheck:packages` · `typecheck:node` · `typecheck:apps` · CLI PASS |

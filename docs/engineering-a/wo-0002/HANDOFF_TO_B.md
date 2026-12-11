@@ -5,6 +5,7 @@
 | 작성 | Pickle A → Pickle B |
 | 기준 (`beta`) | `1bf4f749bbbc75fee3dcba9b51d8a7f3d62cb3e7` (WO-0001B Gate B1 통합 후) |
 | 작업 브랜치 | `feat/wo-0002-a` (기준 병합 `e2cceec`, 계약 구현 `bd76abb`) |
+| **Final SHA (`beta`)** | **`b9d387210887ce842ae4601bf94e7c7683e65c59`** (PR #11 스쿼시 머지) |
 | 계약 버전 | **`0.3.0`** (`@pkpilot0026/contracts`) — 0.2.1에서 **추가만** |
 | Gate | **A2 PASS** |
 | A 소유 변경 | `packages/{contracts,core,opc,pptx,docx}` 일부, `apps/cli`, `tests/core`, `docs/engineering-a`, `fixtures/pptx` |
