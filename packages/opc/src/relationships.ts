@@ -84,3 +84,67 @@ export function relationshipKind(type: string): string {
   const slash = type.lastIndexOf('/');
   return slash >= 0 ? type.slice(slash + 1) : type;
 }
+
+/* ------------------------------------------------------------------------- */
+/* 쓰기 — 기존 Relationship 요소의 바이트를 가능한 한 그대로 유지한다         */
+/* ------------------------------------------------------------------------- */
+
+const RELATIONSHIPS_ROOT = /<Relationships\b[^>]*>/;
+
+function escapeAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/** 새 관계 요소를 직렬화한다. `Id`/`Type`/`Target` 순서를 고정해 결정론적으로 만든다. */
+export function serializeRelationship(rel: Relationship): string {
+  const targetMode = rel.targetMode === 'External' ? ' TargetMode="External"' : '';
+  return `<Relationship Id="${escapeAttr(rel.id)}" Type="${escapeAttr(rel.type)}" Target="${escapeAttr(rel.target)}"${targetMode}/>`;
+}
+
+/**
+ * 관계 파트 XML에 요소 하나를 추가한다. 기존 요소의 텍스트는 건드리지 않고
+ * `</Relationships>` 바로 앞에만 삽입한다.
+ */
+export function addRelationshipXml(xml: string, rel: Relationship): string {
+  if (new RegExp(`<Relationship\\b[^>]*Id="${escapeRegExp(rel.id)}"`).test(xml)) {
+    throw new Error(`관계 Id ${rel.id}가 이미 있다`);
+  }
+  const closeAt = xml.lastIndexOf('</Relationships>');
+  if (closeAt < 0) throw new Error('관계 파트에 Relationships 루트가 없다');
+  return `${xml.slice(0, closeAt)}${serializeRelationship(rel)}${xml.slice(closeAt)}`;
+}
+
+/** 관계 파트 XML에서 요소 하나를 제거한다. 나머지는 바이트 그대로 남는다. */
+export function removeRelationshipXml(xml: string, id: string): { xml: string; removed: boolean } {
+  const pattern = new RegExp(`<Relationship\\b[^>]*Id="${escapeRegExp(id)}"[^>]*\\/>\\s*`, 'g');
+  const next = xml.replace(pattern, '');
+  return { xml: next, removed: next !== xml };
+}
+
+/** 관계 파트가 없을 때 쓰는 최소 뼈대. */
+export function emptyRelationshipsXml(): string {
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+}
+
+/** 관계 파트의 루트 요소가 있는지. */
+export function hasRelationshipsRoot(xml: string): boolean {
+  return RELATIONSHIPS_ROOT.test(xml);
+}
+
+/** 관계 파트에서 다음에 쓸 `rIdN`을 고른다. */
+export function nextRelationshipId(rels: readonly Relationship[]): string {
+  let max = 0;
+  for (const rel of rels) {
+    const match = /^rId(\d+)$/.exec(rel.id);
+    if (match) max = Math.max(max, Number(match[1]));
+  }
+  return `rId${max + 1}`;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

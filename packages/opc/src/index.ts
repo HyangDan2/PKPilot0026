@@ -16,6 +16,7 @@ export * from './zip.js';
 export * from './xml.js';
 export * from './content-types.js';
 export * from './relationships.js';
+export * from './shapes.js';
 export * from './package.js';
 export * from './part-store.js';
 

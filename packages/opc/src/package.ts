@@ -24,9 +24,15 @@ import {
 } from './content-types.js';
 import { PackageError } from './errors.js';
 import {
+  RELS_CONTENT_TYPE,
+  addRelationshipXml,
+  emptyRelationshipsXml,
+  hasRelationshipsRoot,
+  nextRelationshipId,
   readAllRelationships,
   readRelationships,
   relsPartFor,
+  removeRelationshipXml,
   resolveTarget,
   type Relationship,
 } from './relationships.js';
@@ -107,19 +113,98 @@ export class OoxmlPackage {
   /** 파트를 만들거나 교체하고 콘텐츠 타입 표를 맞춘다. */
   setPart(name: string, data: Uint8Array, contentType?: string): void {
     this.parts.set(name, data);
-    if (contentType) {
-      this.contentTypes.overrides.set(`/${name}`, contentType);
-      this.rebuildContentTypes();
+    if (contentType) this.ensureContentType(name, contentType);
+  }
+
+  /**
+   * 파트의 콘텐츠 타입을 보장한다. 이미 같은 타입이면 `[Content_Types].xml`을 다시 쓰지
+   * 않는다(불필요한 changed part를 만들지 않는다).
+   */
+  ensureContentType(partName: string, mediaType: string): boolean {
+    if (contentTypeOf(this.contentTypes, partName) === mediaType) return false;
+    this.contentTypes.overrides.set(`/${partName}`, mediaType);
+    this.rebuildContentTypes();
+    return true;
+  }
+
+  /** 확장자 기본 타입을 등록한다. 없을 때만 `[Content_Types].xml`을 쓴다. */
+  registerDefault(extension: string, mediaType: string): boolean {
+    const key = extension.replace(/^\./, '').toLowerCase();
+    if (this.contentTypes.defaults.get(key) === mediaType) return false;
+    this.contentTypes.defaults.set(key, mediaType);
+    this.rebuildContentTypes();
+    return true;
+  }
+
+  /** 파트의 관계 파트 이름. 없으면 새로 만들 이름을 돌려준다. */
+  relationshipsPartOf(sourcePart: string): string {
+    return relsPartFor(sourcePart);
+  }
+
+  /**
+   * 관계를 추가한다. 관계 파트가 없으면 만든다. 기존 Relationship 요소의 바이트는
+   * 그대로 두고 새 요소만 `</Relationships>` 앞에 삽입한다.
+   */
+  addRelationship(
+    sourcePart: string,
+    input: { type: string; target: string; targetMode?: 'Internal' | 'External'; id?: string },
+  ): Relationship {
+    const relsPart = relsPartFor(sourcePart);
+    if (!this.parts.has(relsPart)) this.registerDefault('rels', RELS_CONTENT_TYPE);
+    const xml = this.parts.has(relsPart) ? this.xml(relsPart) : emptyRelationshipsXml();
+    if (!hasRelationshipsRoot(xml)) {
+      throw new PackageError('INVALID_PACKAGE', `${relsPart}에 Relationships 루트가 없다`, { partName: relsPart });
     }
+    const existing = readRelationships(this.parts, relsPart);
+    const rel: Relationship = {
+      id: input.id ?? nextRelationshipId(existing),
+      type: input.type,
+      target: input.target,
+      targetMode: input.targetMode ?? 'Internal',
+    };
+    let next: string;
+    try {
+      next = addRelationshipXml(xml, rel);
+    } catch (error) {
+      throw new PackageError('INVALID_REQUEST', error instanceof Error ? error.message : String(error), {
+        partName: relsPart,
+      });
+    }
+    this.setXml(relsPart, next);
+    this.refreshRelationships();
+    return rel;
+  }
+
+  /** 관계 하나를 제거한다. 다른 요소는 바이트 그대로 남는다. */
+  removeRelationship(sourcePart: string, id: string): boolean {
+    const relsPart = relsPartFor(sourcePart);
+    if (!this.parts.has(relsPart)) return false;
+    const result = removeRelationshipXml(this.xml(relsPart), id);
+    if (!result.removed) return false;
+    this.setXml(relsPart, result.xml);
+    this.refreshRelationships();
+    return true;
+  }
+
+  /** 이 파트를 가리키는 관계를 모두 제거한다(파트 삭제 전 정합성 유지). */
+  removeIncomingRelationships(targetPart: string): number {
+    let removed = 0;
+    for (const [source, rels] of [...this.relationships.entries()]) {
+      for (const rel of rels) {
+        if (rel.targetMode === 'External') continue;
+        if (resolveTarget(source, rel) !== targetPart) continue;
+        if (this.removeRelationship(source, rel.id)) removed += 1;
+      }
+    }
+    return removed;
   }
 
   removePart(name: string): void {
     this.parts.delete(name);
     this.contentTypes.overrides.delete(`/${name}`);
     this.relationships.delete(name);
-    const relsPart = relsPartFor(name);
-    this.parts.delete(relsPart);
-    this.relationships.delete(name);
+    this.parts.delete(relsPartFor(name));
+    this.removeIncomingRelationships(name);
     this.rebuildContentTypes();
   }
 
@@ -241,6 +326,8 @@ export function diffManifests(before: readonly PartRecord[], after: readonly Par
 export interface PackageValidation {
   ok: boolean;
   errors: string[];
+  /** 구조를 깨뜨리지는 않지만 고쳐야 할 항목(예: pptxgenjs가 남기는 고아 Override). */
+  warnings: string[];
   stats: {
     parts: number;
     xmlParts: number;
@@ -250,6 +337,10 @@ export interface PackageValidation {
     danglingRelationships: string[];
     partsWithoutContentType: string[];
     xmlNotWellFormed: string[];
+    duplicateRelationshipIds: string[];
+    orphanOverrides: string[];
+    macroParts: string[];
+    encrypted: boolean;
   };
 }
 
@@ -281,17 +372,28 @@ export function validatePackage(pkg: OoxmlPackage): PackageValidation {
     }
   }
 
+  const duplicateRelationshipIds = findDuplicateRelationshipIds(pkg.parts);
   const missingContentType = partsWithoutContentType(pkg.contentTypes, pkg.parts.keys());
+  const orphanOverrides = [...pkg.contentTypes.overrides.keys()]
+    .filter((partName) => !pkg.parts.has(partName.replace(/^\//, '')))
+    .sort();
+  const macroParts = [...pkg.parts.keys()].filter((name) => name.toLowerCase().endsWith('vbaproject.bin'));
+  const encrypted = pkg.parts.has('EncryptedPackage') || pkg.parts.has('EncryptionInfo');
   const manifest = buildManifest(pkg.parts);
   const errors: string[] = [
     ...dangling.map((entry) => `DANGLING_RELATIONSHIP ${entry}`),
     ...missingContentType.map((part) => `MISSING_CONTENT_TYPE ${part}`),
     ...badXml.map((entry) => `MALFORMED_XML ${entry}`),
+    ...duplicateRelationshipIds.map((entry) => `DUPLICATE_RELATIONSHIP_ID ${entry}`),
   ];
+  // 고아 Override는 스펙 위반이지만 실제 생성 라이브러리(pptxgenjs)가 남기고 Office도 연다.
+  // 구조 오류로 올리면 정상 문서를 거부하게 되므로 경고로 보고한다.
+  const warnings: string[] = orphanOverrides.map((part) => `ORPHAN_CONTENT_TYPE_OVERRIDE ${part}`);
 
   return {
     ok: errors.length === 0,
     errors,
+    warnings,
     stats: {
       parts: pkg.parts.size,
       xmlParts: manifest.filter((record) => record.kind === 'xml').length,
@@ -301,8 +403,28 @@ export function validatePackage(pkg: OoxmlPackage): PackageValidation {
       danglingRelationships: dangling,
       partsWithoutContentType: missingContentType,
       xmlNotWellFormed: badXml,
+      duplicateRelationshipIds,
+      orphanOverrides,
+      macroParts,
+      encrypted,
     },
   };
+}
+
+/** 관계 파트 안에서 Id가 중복된 항목 — OPC 위반이며 참조 해석이 불가능해진다. */
+export function findDuplicateRelationshipIds(parts: Map<string, Uint8Array>): string[] {
+  const duplicates: string[] = [];
+  for (const [name, data] of parts) {
+    if (!name.endsWith('.rels') || !name.includes('_rels/')) continue;
+    const counts = new Map<string, number>();
+    for (const tag of partText(data).matchAll(/<Relationship\b[^>]*\/?>/g)) {
+      const id = /\bId="([^"]*)"/.exec(tag[0])?.[1];
+      if (!id) continue;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    for (const [id, count] of counts) if (count > 1) duplicates.push(`${name}#${id}×${count}`);
+  }
+  return duplicates;
 }
 
 export { readRelationships, relsPartFor };
