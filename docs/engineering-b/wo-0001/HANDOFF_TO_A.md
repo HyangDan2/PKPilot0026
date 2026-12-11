@@ -3,167 +3,113 @@
 | 항목 | 값 |
 | --- | --- |
 | 작성 | Pickle B → Pickle A |
-| 기준 커밋 | `beta` (WO-0001B 머지 후) |
-| 범위 | B가 확정한 브라우저 XLSX 엔진 표면, A가 올릴 계약·OPC와의 접점, B108(PPTX) 대기 조건 |
-| 수정 금지 영역 | `packages/{contracts,core,opc,pptx,docx}`, `apps/cli`, `adapters/mcp` (B는 건드리지 않았다) |
+| 기준 커밋 | `beta` (`950abd6`, WO-0000A Gate A0 머지 후) |
+| 범위 | B가 확정한 XLSX 계약 세션, A 계약·OPC와의 접점, PPTX/DOCX 배선 결과, 오라클 연동, 남은 요청 |
+| 수정 금지 영역 | `packages/{contracts,core,opc,pptx,docx}`, `apps/cli`, `adapters/mcp` — B는 한 줄도 수정하지 않았다 |
 
 ---
 
-## 1. B가 확정한 것 (A가 그대로 위에 얹으면 되는 것)
+## 1. 요청 6건 처리 결과
 
-### 1.1 XLSX 엔진 공개 표면 — `packages/xlsx/src/browser`
-
-| export | 시그니처 | 비고 |
+| # | A의 요청 | B의 처리 |
 | --- | --- | --- |
-| `openWorkbook` | `(bytes: Uint8Array, fileName: string) => Promise<{ workbook, probe, bytes, durationMs }>` | 실패는 `WorkbookOpenError(code)` |
-| `exportWorkbook` | `(workbook, { fileName?, verify? }) => Promise<ExportReport>` | 쓰기→검증→재개방 비교. 실패는 `WorkbookExportError(stage)` |
-| `readXlsxBrowser` / `writeXlsxBrowser` | `Uint8Array ↔ Workbook` | 순수·동기(쓰기), DOM/fs 비의존 |
-| `probeFormat` / `assertXlsx` | `(bytes, fileName?) => FormatProbe` / throw `XlsxFormatError` | 코드 `not-zip`·`not-opc`·`not-xlsx`·`extension-mismatch` |
-| `browserXlsxCodec` | `XlsxCodec`(기존 계약) | 저장 시 캐시 수식 재계산 |
-| `runCommand` / `COMMAND_SPECS` | 명령 실행 + `CommandResult` | UI 비의존, 부수 효과는 `artifacts` |
+| 1 | `feat/wo-0000-a` → `beta` 병합 후 SHA 통지 | `beta` = **`950abd6`** (`feat/wo-0001-b`를 이 커밋으로 리베이스) |
+| 2 | 워크벤치 `@pkpilot0026/{pptx,docx}`(+`/create`) alias·지연 로딩 | 완료 — `vite.config.ts`·`tsconfig.json` alias, `import()` 지연(create 청크 216/369 kB 분리), PPTX/DOCX 화면·편집·저장 E2E 6건 |
+| 3 | CI 야간 잡(Node 24) `ooxml-validate` + 음성 통제 | 완료 — `npm run qa:ooxml`(긍정 3·부정 1), `ci.yml` `ooxml` 잡 + `ooxml-nightly.yml`(KST 03:10) |
+| 4 | XLSX를 `PartStore`/`ExecutionResult`로 이행, `PackagePartStore` 재사용 | 완료 — `XlsxDocument`가 A의 `PackagePartStore`·`identityFor`·`revisionOf`·`metaFor`·`validateSchema`를 그대로 사용 |
+| 5 | `package-lock.json` 변경 검토 | 완료 — A OSS 4종 추가 후 `npm install` → `npm ci` 클린 설치 확인. B는 새 OSS 없음(fflate·fast-xml-parser는 A와 같은 버전 재사용) |
+| 6 | `docs/release/` OSS 라이선스 표 | B 범위에서 정리(ENGINEERING_REPORT 7절). `docs/release/`는 A/PO 소유라 손대지 않았다 — 7절 표를 그대로 옮겨 쓰면 된다 |
 
-모델(`src/model.ts`)과 `XlsxCodec`(`src/codec.ts`) 계약은 WO-0000B 그대로다 — A의 계약이
-와도 B의 모델 변경은 필요 없다.
+## 2. B가 확정한 XLSX 표면 (A가 위에 얹을 것)
 
-### 1.2 읽기/쓰기 규약 (A가 리더를 만들 때 맞춰야 하는 것)
-
-1. 병합 슬레이브 셀은 모델에서 비운다(앵커만 값).
-2. 행은 `<dimension>` 마지막 열까지 `null`로 채운다(사각형).
-3. 공유 수식은 마스터 기준 상대 참조 이동으로 셀별 수식으로 푼다.
-4. 날짜는 시리얼 숫자 유지 + `numFmt` 보존(모델에 날짜 타입 없음).
-5. 셀 메모는 읽지 않는다(저장 시 경고).
-6. 저장 시 `calcPr fullCalcOnLoad="1"`.
-
-## 2. A의 Gate A0 산출물에 요청하는 계약(제안)
-
-B가 `packages/xlsx/src/browser`에 임시로 둔 타입들이다. A가 `packages/contracts`에 올리면
-B는 그 타입으로 교체하고 import 경로만 바꾼다.
-
-### 2.1 형식 탐지 결과
+### 2.1 계약 세션 — `@pkpilot0026/xlsx/session`
 
 ```ts
-// packages/contracts (제안)
-export type ProbeFormat = 'xlsx' | 'pptx' | 'docx' | 'zip' | 'unknown';
+import { XlsxDocument, xlsxEngine, XLSX_CAPABILITY } from '@pkpilot0026/xlsx/session';
 
-export interface FormatProbe {
-  readonly format: ProbeFormat;
-  readonly extension: string | null;
-  readonly extensionMatches: boolean | null;
-  readonly isZip: boolean;
-  readonly hasContentTypes: boolean;
-  readonly mainPart: string | null;      // 'xl/workbook.xml' | 'ppt/presentation.xml' | 'word/document.xml'
-  readonly contentType: string | null;
-  readonly reason: string;
-}
+const doc = XlsxDocument.open(bytes, { documentId: 'doc:caller-issued' });
+doc.inspect();                                        // DocumentInventory
+const r1 = await doc.readUsedRange(doc.context(), '매출 요약');   // ExecutionResult<RangeView>
+const r2 = await doc.setCellValue(doc.context(),       // ExecutionResult<CellRef>
+  { sheet: '매출 요약', address: 'B2' }, { kind: 'number', value: 123 });
+await doc.export();                                    // 변경 없으면 입력 바이트 그대로
 ```
 
-### 2.2 공용 실행 결과 구조 (Command Execution Test Panel)
+- `DocumentSession` + `XlsxEngineSurface` 구현. `xlsxEngine`은 `OfficeEngine` 바인딩(`format: 'xlsx'`).
+- 함수 id: `xlsx.sheet.list` · `xlsx.sheet.read` · `xlsx.cell.set` (입력 스키마: `packages/xlsx/src/schemas.ts`).
+- 지원: `readUsedRange` · `setCellValue` · `preservedParts` · `execute` · `inspect` · `export`.
+- `meta.changedParts`는 **파트 매니페스트 diff**에서만 나온다. `revisionAfter` === `sha256(export bytes)`
+  (CC-05 테스트 있음). 실패 시 문서 바이트를 싣지 않고, `export()`는 입력 바이트를 유지한다(CC-06).
+- `CancellationSignal`은 협조적: `ctx.signal.aborted`면 쓰기 전에 `recoverable: true` 실패.
 
-```ts
-// packages/contracts (제안) — 현재 packages/xlsx/src/browser/command.ts의 타입과 동일
-export interface CommandResult {
-  readonly id: string;
-  readonly command: string;
-  readonly label: string;
-  readonly status: 'ok' | 'error';
-  readonly startedAt: string;      // ISO-8601
-  readonly finishedAt: string;
-  readonly durationMs: number;
-  readonly summary: string;
-  readonly data: Record<string, unknown>;   // JSON 직렬화 가능
-  readonly warnings: readonly string[];
-  readonly error?: { readonly code: string; readonly message: string };
-}
+### 2.2 `PartStore` 사용 방식
 
-export interface CommandArtifact {
-  readonly fileName: string;
-  readonly bytes: Uint8Array;
-  readonly mediaType: string;
-}
-```
+- 열기: `OoxmlPackage.open()` → `PackagePartStore` (A 구현 그대로).
+- 쓰기: **바뀐 시트 파트 + 필요 시 styles/sharedStrings/workbook만** `writePart`.
+  테마·차트·이미지·customXml·docProps는 건드리지 않는다(단위 테스트로 테마 파트 바이트 동일 확인).
+- `preservedParts()` = 열 때 매니페스트 대비 unchanged 목록.
+- 시트 파트는 모델 수준 재작성이므로 그 안의 조건부 서식·데이터 유효성은 보존되지 않는다 →
+  `meta.unsupported`에 `conditionalFormatting`/`dataValidation` (action `ignored`).
 
-워크벤치 `CommandPanel`은 이 구조만 알기 때문에, 계약이 바뀌어도 UI 수정 없이 맞출 수 있다.
+### 2.3 표기·정체성
 
-### 2.3 문서 엔진 일반화 (B108 착수 시 필요)
+- `partName` 표기 통일 반영: `writeXlsxParts().partNames`, 명령 결과 `partNames`, 감사 `partName`.
+- `documentId`는 호출자 발급·영속. 워크벤치는 `파일명+contentHash → id`를 localStorage에 남겨
+  재개방에서도 같은 id를 쓴다(엔진은 `contentHash` 검증만).
 
-B는 PPTX를 붙일 때 XLSX와 같은 명령·같은 화면을 쓰려고 아래 형태를 가정하고 있다.
+## 3. PPTX/DOCX 배선 결과 (B108 = PASS)
 
-```ts
-export interface DocumentEngine<TDocument> {
-  readonly format: 'xlsx' | 'pptx' | 'docx';
-  readonly capabilities: CodecCapabilities;
-  probe(bytes: Uint8Array, fileName?: string): FormatProbe;
-  read(bytes: Uint8Array, options?: { fileName?: string }): Promise<TDocument>;
-  write(document: TDocument): Promise<Uint8Array>;
-}
-```
+- 열기: `PptxDocument.open`/`DocxDocument.open` (엔진은 **지연 로딩**).
+- 화면: 슬라이드/구역 목록 · 런 표(텍스트 편집, Enter 적용) · 정체성(documentId·리비전) ·
+  패키지 검증 · 미지원 기능 카드.
+- 저장: `session.export()` 그대로. 변경이 없으면 **입력 바이트 동일**(E2E가 SHA-256 비교).
+- 생성: `@pkpilot0026/pptx/create`·`docx/create` 지연 로드 후 즉시 같은 세션으로 열어 편집.
+- 하지 않은 것: `pptx-preview`/`docx-preview` 렌더, 슬라이드 삭제/이동(엔진 미지원), 차트/이미지 편집.
 
-A가 `PptxEngineSurface`를 올릴 때 위 형태로 감쌀 수 있는지만 보장해 주면, B는
-`apps/workbench`에 `engineRegistry`(포맷별 엔진)를 추가하고 명령 세트만 확장한다.
+## 4. 오라클 연동 (요청 3)
 
-## 3. A의 `PartStore`·`opc`와 만나는 지점
+`scripts/ooxml-oracle.ts` → `npm run qa:ooxml`.
 
-B의 라이터는 지금 **12개 파트를 직접 조립**한다. 즉 원본 파일에 있던 비대상 파트(테마·차트·
-이미지·메모·조건부 서식)는 저장 시 **버려진다**(Gate B1 범위). A의 `PartStore`가 들어오면
-다음처럼 바꾼다.
+- 긍정: `fixtures/xlsx/browser-workbook.xlsx`, 브라우저 엔진 생성 데모, 세션 편집 후 내보내기 → **valid**
+- 부정: `[Content_Types].xml` 제거본 → **invalid**(필수 파트 누락)
+- 환경: `OOXML_VALIDATE_SKIP_ATTESTATION=1`(CI에서 gh 인증 없음), libicu 없는 환경은
+  `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1`(스크립트 기본값).
+- CI: `ci.yml` `ooxml` 잡(Node 24, `quality` 이후) + `ooxml-nightly.yml`(schedule `10 18 * * *`).
+  워크플로 파일은 GitHub App에 `workflows` 권한이 없어 **웹 세션 커밋**으로 올렸다.
 
-1. 읽기: `readZip()` 결과(모든 파트)를 `PartStore`에 넣고, 모델은 표현 계층만 담는다.
-2. 쓰기: B가 생성/수정한 파트만 `PartStore`에 덮어쓰고, 나머지는 **원본 바이트 그대로** 다시 쓴다
-   → A의 "비대상 OPC 파트 페이로드 바이트 동일" 기준을 만족.
-3. `[Content_Types].xml`·`_rels`는 파트 증감에 맞춰 A의 OPC 계층이 갱신한다.
+### 4.1 오라클이 찾은 기준 픽스처 결함 (A 확인 요청)
 
-B는 `zip.ts`·`writer.ts`를 `PartStore` 위에서 다시 얇게 감쌀 준비가 되어 있다
-(`writeXlsxParts`가 파트 목록을 그대로 돌려주므로 매핑이 단순하다).
-
-## 4. B108 — PPTX 통합 대기 조건 (BLOCKED 기록)
-
-`beta` `136361f` 시점 확인 결과:
-
-| 확인 | 결과 |
-| --- | --- |
-| `packages/pptx/src/index.ts` | 상수 2개(`PPTX_SCAFFOLD_VERSION`, `PPTX_PRESENTATION_PART`) + 주석뿐 |
-| `packages/contracts` | `DocumentFormat`·`FORMAT_DESCRIPTORS`·`CONTRACTS_SCAFFOLD_VERSION`뿐 |
-| `fixtures/pptx` | README 예약만 |
-
-그래서 B108은 **BLOCKED (awaiting Pickle A PPTX Engine)**로 QA·엔지니어링 리포트에 기록했고,
-워크벤치 검사기에도 `B108 BLOCKED`로 표시했다. Stub이나 허위 PASS는 만들지 않았다.
-
-### B가 B108을 받을 준비 목록
-
-- [ ] `packages/pptx`에 실제 리더/라이터(슬라이드 트리·도형·텍스트 런) + `fixtures/pptx/*.pptx`
-- [ ] `FormatProbe.mainPart`가 `ppt/presentation.xml`로 판정되는지(현재 탐지기는 이미 pptx ContentType을 인식)
-- [ ] `PptxEngineSurface`(또는 위 `DocumentEngine` 호환 래퍼)
-- [ ] 슬라이드 썸네일/프리뷰 경로(워크벤치가 쓸 중간 모델)
-- [ ] 계약에 `CommandResult`·`CommandArtifact`가 올라오면 B가 import 경로 교체
-
-B 몫(대기 중 미리 준비 가능): 워크벤치 `engineRegistry`, 툴바 포맷 전환, PPTX용 명령 세트
-(`list-slides`·`read-shape`·`export-pptx`), E2E 시나리오.
-
-## 5. 테스트·경계 (A도 같은 규칙을 지켜야 한다)
-
-1. `packages/*/src`는 DOM·Node API 비의존(`tests/core/purity.test.ts`가 강제).
-2. Node 전용 코드는 `src/<driver>`에 두고 패키지 `tsconfig.json`의 `exclude` + `tsconfig.node.json`의 `include`로 분리.
-3. 입출력은 `Uint8Array`만.
-4. 네트워크 호출 금지(`tests/core/offline.test.ts`) — 엔진·워크벤치 소스 스캔.
-5. CI는 Node 20·24 매트릭스. 새 패키지가 Node 24 전용 API를 쓰면 20 잡이 깨진다.
-
-## 6. B가 남긴 알려진 한계 (A가 이어받을 것)
-
-| 항목 | 현재 | 필요 시점 |
+| 파일 | 결과 | 내용 |
 | --- | --- | --- |
-| 원본 파트 보존(테마·차트·이미지·메모) | 버려짐 | A `PartStore` + Gate B2 |
-| 차트·조건부 서식·이미지·데이터 유효성 모델 | 없음 | Gate B2 |
-| 셀 메모 저장 | 읽기만 | Gate B2 |
-| 날짜 타입 | 시리얼 숫자 | 모델 확장 시 |
-| 수식 전체 재계산 | 부분집합(10함수) | Gate A0 코어 재계산 엔진 |
-| 되돌리기 | 없음(모델 불변이라 스냅샷으로 추가 가능) | Gate B2 |
-| Excel/LibreOffice 실물 대조 | NOT TESTED(컨테이너에 오피스 없음) | 배포 후 수동 확인 |
+| `fixtures/pptx/base-deck.pptx` | **invalid (6)** | python-pptx가 만든 차트 `c:axId val="-2068027336"` — `UInt32` 위반. 실제 PowerPoint도 복구 대상으로 볼 수 있다 |
+| `fixtures/xlsx/demo-workbook.xlsx` | **invalid (1)** | ExcelJS의 `CT_Font` 자식 순서(`color → family → scheme → sz → name`) |
+| B 산출물 3종 | **valid** | 위 폰트 순서를 `b·i·u → sz → color → name → family`로 고정 |
+
+B108 QA에서 A 엔진의 왕복은 "변경 파트만"이라 이 결함을 **보존**한다(즉, 원본이 invalid면 결과도 invalid).
+A 쪽에서 (a) 픽스처를 SDK valid로 재생성하거나 (b) 알려진 기준선 결함으로 문서화하는 것을 권한다.
+
+## 5. 남은 접점·요청
+
+1. **`docs/release/` OSS 표**: ENGINEERING_REPORT 7절 표(fflate·fast-xml-parser·pptxgenjs·docx, 모두 MIT)를
+   A605 산출물에 반영.
+2. **`CommandResult` 계약화**: 워크벤치 명령 패널은 `packages/xlsx/src/browser/command.ts`의
+   `CommandResult`(id·status·duration·summary·data·warnings·error)를 쓴다. 계약에 올리면 import만 바꾼다.
+3. **렌더 프리뷰**: Gate B2에서 `pptx-preview`/`docx-preview` 채택 시 "엔진 왕복 결과 vs 프리뷰 렌더" 대조 QA 필요.
+4. **미지원 기능 보존**: 차트·이미지 편집이 필요해지면 XLSX도 `PartStore` 위 파트 단위 편집으로 확장한다
+   (현재는 시트 파트 재작성).
+
+## 6. 테스트·경계 (A도 같은 규칙)
+
+1. `packages/*/src`는 DOM·Node API 비의존(`tests/core/purity.test.ts`).
+2. 입출력은 `Uint8Array`만.
+3. 네트워크 호출 금지(`tests/core/offline.test.ts`) — E2E도 같은 오리진 GET만 허용.
+4. CI는 Node 20·24 매트릭스 + ooxml 잡(Node 24).
+5. B는 A 소유 파일을 수정하지 않았다 — `git diff --stat origin/beta -- packages/contracts packages/core packages/opc packages/pptx packages/docx apps/cli adapters/mcp` 결과 비어 있음.
 
 ## 7. 인수 체크리스트
 
-- [ ] `npm ci && npm run typecheck && npm test && npm run build` 통과 (Node 20/24)
-- [ ] `packages/xlsx/src/browser/command.ts`의 `CommandResult`를 `packages/contracts`로 옮기고 B에 알려 주기
-- [ ] `PartStore` 공개 타입 확정(파트 열거·원본 바이트·쓰기 보존 정책)
-- [ ] `XlsxEngineSurface`/`PptxEngineSurface` 시그니처 확정
-- [ ] `fixtures/pptx` 실물 파일 추가 + `tests/core/scaffold.test.ts` 갱신
+- [ ] `npm ci && npm run typecheck && npm test && npm run build` (Node 20/24)
+- [ ] `npm run qa:ooxml` 통과(바이너리 최초 1회 다운로드 ~40 MB)
+- [ ] `fixtures/pptx/base-deck.pptx` 스키마 결함(차트 axId) 처리 방침 결정
+- [ ] `docs/release/` OSS 표 반영
 - [ ] `main` 병합은 PO 승인 후에만

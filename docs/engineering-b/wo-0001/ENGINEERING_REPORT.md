@@ -7,7 +7,7 @@
 | Gate | **B1** (B101–B110) |
 | 작성 | Pickle B |
 | 작성 시각 | 2026-12-11 (KST) |
-| 기준 브랜치 | `beta` `136361f` |
+| 기준 브랜치 | `beta` `950abd6` (WO-0000A Gate A0 머지 후) |
 | 작업 브랜치 | `feat/wo-0001-b` → PR → `beta` 스쿼시 머지 → Pages 재배포 |
 
 ---
@@ -15,200 +15,194 @@
 ## 1. 목표와 결과 요약
 
 WO-0000B에서 "Node 전용 ExcelJS 드라이버 + 골격 워크벤치"로 끝났던 XLSX 경로를
-**브라우저에서 실제로 동작하는 엔진**으로 바꾸고, 워크벤치에서 파일을 만들고·열고·고치고·저장하는
-전 과정을 실동작으로 연결했다.
+**브라우저에서 실제로 동작하는 엔진**으로 바꾸고, 이어서 Pickle A의 WO-0000A 산출물
+(계약 v0.2.0, OPC, PPTX/DOCX 엔진) 위에 워크벤치를 배선했다.
 
 | WP | 요구 | 상태 | 근거 |
 | --- | --- | --- | --- |
-| B101 | 브라우저에서 `.xlsx` 바이너리 생성 | **PASS** | `src/browser/writer.ts`, 12파트 OPC, ExcelJS·openpyxl이 읽음 |
-| B102 | 실제 `.xlsx` 열기 · 원본 보호 | **PASS** | `reader.ts`·`engine.ts`, 실패 경로가 원본을 건드리지 않음(단위·E2E) |
-| B103 | Workbook/Sheet/Cell 목록·읽기/쓰기 | **PASS** | `edit.ts`(불변 편집)·`listCells`·`listFormulas`, 왕복 차이 0 |
-| B104 | 수식·서식 보존, 재개방 | **PASS** | 수식·캐시·numFmt·글꼴/채움·병합·틀 고정·열 너비·탭 색, `exportWorkbook` 자기 검증 |
-| B105 | 정적 워크벤치 연동 | **PASS** | 새 워크북/열기(파일·드래그)/셀 편집/저장, 명령 실행·이력 패널 |
-| B106 | 형식 탐지(확장자 + ZIP/OPC 검증) | **PASS** | `detect.ts` — 확장자·시그니처·ContentTypes·주 파트·불일치 4단 판정 |
-| B107 | Command Execution Test Panel | **PASS** | `command.ts` + `CommandPanel.tsx`, 10개 명령, `CommandResult` 이력 |
-| B108 | PPTX 엔진 통합 | **BLOCKED** | `packages/pptx`는 여전히 placeholder(14줄 상수) — 13.1 정책에 따라 차단 기록 |
-| B109 | Fixture · 단위 · E2E | **PASS** | `fixtures/xlsx/browser-workbook.*`, Vitest 69, Playwright 12 |
-| B110 | Pages 배포 확인 | **PASS** | `beta` 머지 후 배포, HTTP 200 + 스크린샷(통합 리포트 4절) |
+| B101 | 브라우저에서 `.xlsx` 바이너리 생성 | **PASS** | `src/browser/writer.ts` — 12파트 OPC, **Open XML SDK 스키마 valid**, ExcelJS·openpyxl이 같은 모델로 읽음 |
+| B102 | 실제 `.xlsx` 열기 · 원본 보호 | **PASS** | `reader.ts`·`engine.ts`·`session.ts`, 실패 경로가 원본·현재 문서를 바꾸지 않음(단위·E2E) |
+| B103 | Workbook/Sheet/Cell 목록·읽기/쓰기 | **PASS** | `edit.ts`(불변)·`listCells`·`listFormulas`, 왕복 차이 0건 |
+| B104 | 수식·서식 보존, 재개방 | **PASS** | 수식·캐시·numFmt·글꼴/채움·병합·틀 고정·열 너비·탭 색 + `exportWorkbook` 자기 검증 |
+| B105 | 정적 워크벤치 연동 | **PASS** | 새 워크북/열기(파일·드롭)/셀 편집/저장, 명령 실행·이력 패널 |
+| B106 | 형식 탐지(확장자 + ZIP/OPC 검증) | **PASS** | `detect.ts` — 시그니처·ContentTypes·주 파트·확장자 불일치 4단 판정 |
+| B107 | Command Execution Test Panel | **PASS** | `command.ts` + `CommandPanel.tsx`, 명령 10종, `CommandResult` 이력 |
+| B108 | PPTX 엔진 통합 | **PASS** | A의 `@pkpilot0026/pptx`·`docx`를 지연 로딩으로 배선 — 열기/인벤토리/런 텍스트 편집/저장, E2E 6건 |
+| B109 | Fixture · 단위 · E2E | **PASS** | `fixtures/xlsx/browser-workbook.*`, Vitest 142, Playwright 18 |
+| B110 | Pages 배포 확인 | **PASS** | `beta` 머지 후 배포, HTTP 200 + 스크린샷(통합 리포트 6절) |
 
 ## 2. 아키텍처
 
 ```
 packages/xlsx/src/
-  browser/
-    zip.ts      fflate(ZIP) 래퍼 — 시그니처 판정, 엔트리 읽기/쓰기(순서 보존)
-    xml.ts      fast-xml-parser 트리 헬퍼 + OOXML 문자열 이스케이프
-    detect.ts   형식 탐지(확장자 × ZIP/OPC 구조) + XlsxFormatError
-    styles.ts   xl/styles.xml ↔ CellStyle, StyleWriter(폰트/채움/numFmt/xf 중복 제거)
-    reader.ts   SpreadsheetML → Workbook (공유 문자열, 공유 수식 이동, 병합 정규화)
-    writer.ts   Workbook → OPC 12파트(ContentTypes·rels·docProps·workbook·styles·sst·sheets)
-    formula.ts  수식 부분집합 파서/평가기, 시트 컨텍스트(순환 감지), 캐시 재계산
-    edit.ts     불변 편집(셀/서식/시트) — 원본 보호의 토대
-    engine.ts   open/export 파사드, 자기 검증, 역량 선언, 코덱 등록
-    command.ts  명령 실행 계층(공용 실행 결과 구조) — UI 비의존
-    index.ts    공개 표면
-  exceljs/      (기존) Node 전용 교차 검증 드라이버
+  browser/            브라우저 실행 XLSX 엔진 (순수 TS, DOM/fs 비의존)
+    zip.ts            fflate ZIP 래퍼 — 시그니처 판정, 엔트리 순서 보존
+    xml.ts            fast-xml-parser 트리 헬퍼 + OOXML 문자열 이스케이프
+    detect.ts         형식 탐지 + XlsxFormatError(4개 코드)
+    styles.ts         xl/styles.xml ↔ CellStyle, StyleWriter(중복 제거)
+    reader.ts         SpreadsheetML → Workbook (공유 문자열·공유 수식·병합·dimension)
+    writer.ts         Workbook → OPC 12파트 (CT_Font 스키마 순서 준수)
+    formula.ts        수식 부분집합 파서/평가기, 시트 컨텍스트(순환 감지)
+    edit.ts           불변 편집(셀/서식/시트)
+    engine.ts         open/export 파사드 + 자기 검증 + 역량 선언
+    command.ts        명령 실행 계층(CommandResult) — DOM 비의존
+  session.ts          계약 v0.2.0 세션: XlsxDocument(DocumentSession + XlsxEngineSurface)
+  schemas.ts          함수 입출력 JSON Schema (xlsx.cell.set / sheet.read / sheet.list)
 apps/workbench/src/
-  App.tsx       문서 상태·명령 실행·파일 입출력 오케스트레이션
-  components/   Toolbar(새/열기/저장/명령) · Explorer · Preview(수식 입력줄·그리드·드롭)
-                · Inspector(엔진·내보내기 검증) · CommandPanel(실행·이력·JSON) · StatusBar
-  lib/format.ts 수식 계산 결과 표시 포매터(셀 1개 컨텍스트 공유)
+  App.tsx             문서 상태·명령 실행·파일 입출력 오케스트레이션
+  lib/office.ts       PPTX/DOCX 어댑터 + 생성 엔트리 지연 로딩
+  lib/document-id.ts  documentId 호출자 발급·영속(localStorage)
+  components/         Toolbar · Explorer · Preview(수식줄·그리드·드롭) · Inspector
+                      · CommandPanel · OfficeDocumentView · StatusBar
 ```
 
-모델 경계는 WO-0000B 그대로다: `packages/*`는 DOM·Node API 비의존, 입출력은 `Uint8Array`.
-브라우저 엔진은 `src/browser`에만 있고 ExcelJS 드라이버는 `src/exceljs`에 남아 교차 검증에 쓰인다.
+## 3. 브라우저 XLSX 엔진
 
-## 3. OPC/SpreadsheetML 구현
+### 3.1 OPC 패키지(12파트)
 
-### 3.1 쓰기 파트(12개)
-
-`[Content_Types].xml`(첫 엔트리) · `_rels/.rels` · `docProps/core.xml` · `docProps/app.xml` ·
+`[Content_Types].xml`(첫 엔트리) · `_rels/.rels` · `docProps/{core,app}.xml` ·
 `xl/workbook.xml` · `xl/_rels/workbook.xml.rels` · `xl/styles.xml` · `xl/sharedStrings.xml` ·
 `xl/worksheets/sheetN.xml`
 
-- ZIP은 `fflate`(stored/deflate), 엔트리 순서를 그대로 유지하고 `mtime`을 문서 생성 시각으로 고정한다
-  (같은 모델 → 같은 바이트, 테스트 재현성).
-- 공유 문자열은 값 기준 중복 제거(`count`/`uniqueCount` 분리).
-- 스타일 표는 폰트/채움/numFmt/xf 4단 중복 제거. 폰트 0번·채움 0/1(none, gray125)은 OOXML 관례 고정.
-- `calcPr fullCalcOnLoad="1"` — Excel/LibreOffice가 열 때 재계산하도록 유도(캐시 값 불일치 방지).
+- ZIP은 `fflate`(deflate), 엔트리 순서 유지, `mtime`을 문서 생성 시각으로 고정(결정론적 출력).
+- 공유 문자열 중복 제거(`count`/`uniqueCount` 분리), 스타일은 폰트/채움/numFmt/xf 4단 중복 제거.
+- `calcPr fullCalcOnLoad="1"` — Excel/LibreOffice가 열 때 재계산하도록 유도.
 
 ### 3.2 읽기 규약
 
-| 항목 | 규약 | 이유 |
-| --- | --- | --- |
-| 열 폭 | `<dimension>`의 마지막 열까지 행을 `null` 셀로 채운다 | 빈 셀로 끝나는 행의 폭을 잃지 않음(ExcelJS와 동일) |
-| 병합 | 슬레이브 셀은 `{ value: null }`로 비운다 | 앵커만 값 보유 — 왕복 비교 성립 |
-| 공유 수식 | 마스터의 상대 참조만 (행/열) 오프셋 이동, `$` 고정 유지 | Excel이 채운 열에서도 셀별 수식 복원 |
-| 문자열 | `t="s"`(공유)·`t="inlineStr"`·`t="str"`·rich text 런 연결 | ExcelJS·Excel 산출물 모두 수용 |
-| 날짜 | 시리얼 숫자 유지, 표시 형식만 보존 | R1.0 모델에 날짜 타입이 없음(상위 계층 변환) |
-| 메모 | 읽지 않음 | Gate B1 범위 밖, 저장 시 경고 |
+| 항목 | 규약 |
+| --- | --- |
+| 열 폭 | `<dimension>` 마지막 열까지 `null` 셀로 채운다(ExcelJS와 동일) |
+| 병합 | 슬레이브 셀은 `{ value: null }` — 앵커만 값 보유 |
+| 공유 수식 | 마스터 기준 상대 참조만 이동, `$` 고정 유지 |
+| 문자열 | `t="s"`·`t="inlineStr"`·`t="str"`·rich text 런 연결 |
+| 날짜 | 시리얼 숫자 유지 + `numFmt` 보존 |
+| 메모 | 읽지 않음(저장 시 경고) |
 
-## 4. 수식 계산(부분집합)
+### 3.3 수식 계산(부분집합)
 
-`formula.ts`는 토크나이저 + 재귀 하강 파서로 다음을 지원한다.
+`+ - * / ^ % &`, 비교(`= <> < > <= >=`), `SUM AVERAGE COUNT COUNTA MIN MAX PRODUCT ABS ROUND`,
+`A1`/`$B$2`/`A1:B3` 참조, 괄호. 순환 참조는 `circular`, 미지원 함수는 `unsupported`로 구분하고,
+저장 시에는 계산 가능한 수식의 캐시 결과를 다시 채운다.
 
-- 연산자: `+ - * / ^ % &`, 비교 `= <> < > <= >=`, 단항 부호, 괄호
-- 함수: `SUM AVERAGE COUNT COUNTA MIN MAX PRODUCT ABS ROUND`
-- 참조: `A1`, `$B$2`, 범위 `A1:B3`(함수 인자)
-- 셀 값 조회는 시트 컨텍스트가 재귀 계산하고 `visiting` 집합으로 순환을 감지한다.
+### 3.4 안전
 
-계산 불가(미지원 함수·0 나눗셈·순환·문법)는 `{ ok: false, error }`로 돌려주고, 저장 시에는
-기존 캐시 값을 유지한다. 워크벤치는 화면 표시와 저장 직전 캐시 채우기에 같은 평가기를 쓴다.
+1. 모델 불변 — 편집은 새 워크북을 만들고, 실패한 경로는 새 객체만 버린다.
+2. 저장은 `쓰기 → assertXlsx → 재개방 → diffWorkbooks(캐시 포함)` 통과가 성공 조건.
+3. 열기 실패는 `WorkbookOpenError(code)`로 끝나고 현재 문서를 바꾸지 않는다.
+4. 네트워크 API 없음(`tests/core/offline.test.ts` + E2E 요청 수집).
 
-## 5. 안전 설계 (B102)
+## 4. 계약 v0.2.0 정렬 (HANDOFF_TO_B 요청 1·4)
 
-1. **불변 모델**: 편집 함수는 새 `Workbook`을 돌려준다. 실패한 경로는 새 객체만 버린다.
-2. **자기 검증 저장**: `exportWorkbook`은 `쓰기 → assertXlsx → 다시 읽기 → diffWorkbooks(수식 캐시 포함)`
-   순서로 확인하고, 어느 단계든 실패하면 `WorkbookExportError(stage)`를 던진다.
-   워크벤치는 아티팩트가 없으면 다운로드를 만들지 않는다(부분 파일 없음).
-3. **열기 실패 격리**: `openWorkbook`은 `WorkbookOpenError(code)`만 던지고 현재 문서 상태를 바꾸지 않는다.
-4. **외부 전송 0건**: 엔진·워크벤치 소스에 `fetch`/XHR/WebSocket/EventSource/sendBeacon이 없고
-   (`tests/core/offline.test.ts`), E2E가 브라우저 요청을 수집해 모두 같은 오리진 GET임을 확인한다.
+| 요청 | 반영 |
+| --- | --- |
+| `PartStore` 공용화 | `XlsxDocument`가 A의 **`PackagePartStore`를 그대로** 쓴다(중복 구현 없음). `context().parts`가 그 객체다 |
+| `XlsxEngineSurface` | `readUsedRange`·`setCellValue`·`preservedParts` 구현. 반환은 전부 `ExecutionResult` |
+| `partName` 표기 통일 | `writeXlsxParts().partNames`, 명령 결과 `partNames`, 감사 항목 `partName` |
+| `documentId` 호출자 발급·영속 | `XlsxDocument.open(bytes, { documentId })`. 워크벤치는 `lib/document-id.ts`가 `파일명+contentHash → id`를 localStorage에 영속해 재개방에서도 같은 id를 쓴다 |
+| `CancellationSignal` | `ctx.signal.aborted`면 쓰기 전에 `recoverable: true` 실패(문서 무변경). 단위 테스트 포함 |
+| `ExecutionResult`·리비전 | `meta.changedParts`는 **파트 매니페스트 diff**에서만 나온다. `revisionAfter`는 내보낸 바이트의 `sha256:<12hex>:<len>`과 일치(CC-05 테스트) |
 
-## 6. 형식 탐지 (B106)
+### 4.1 바이트 보존 범위
 
-`probeFormat(bytes, 파일명?)`은 순서대로 판정한다.
+`setCellValue`는 **바뀐 시트 파트 + (필요 시) styles/sharedStrings/workbook**만 다시 쓴다.
+테마·차트·이미지·customXml·docProps는 원본 바이트 그대로다(테마 파트 동일성을 테스트로 확인).
+시트 파트는 모델 수준 편집이므로 그 파트 안의 미지원 기능(조건부 서식·데이터 유효성)은
+사라질 수 있고, `meta.unsupported`로 보고한다 — `preservation: 'part-preserving'`.
 
-1. ZIP 시그니처(`PK\x03\x04`) — 없으면 `unknown`(텍스트 파일은 "CSV/TSV는 XLSX가 아님" 사유)
-2. ZIP 해석 실패(잘림·손상) — `zip` + 사유
-3. `[Content_Types].xml` 존재 — 없으면 `zip`
-4. `Override`의 주 파트 ContentType → `xlsx`/`pptx`/`docx`/`zip`
-5. 확장자 일치 여부(`extensionMatches`) — `.docx` 내용을 `.xlsx`로 열면 `extension-mismatch`
+## 5. PPTX·DOCX 배선 (B108)
 
-`assertXlsx`가 위 결과를 코드(`not-zip`/`not-opc`/`not-xlsx`/`extension-mismatch`)로 바꿔 던진다.
+- `apps/workbench/vite.config.ts`·`tsconfig.json`: `@pkpilot0026/{pptx,docx}`와 `/create` 서브패스,
+  `opc`·`core`·`contracts`, `xlsx/session` alias 추가(A 소유 파일은 건드리지 않았다).
+- **지연 로딩**: 엔진 본체는 `import('@pkpilot0026/pptx')`, 생성은 `import('@pkpilot0026/pptx/create')`.
+  번들 청크: `create-*.js` 216 kB(gzip 64) / 369 kB(gzip 124)는 초기 번들에서 분리됨.
+- 화면(`OfficeDocumentView`): 슬라이드/구역 목록 · 런 표(텍스트 입력, Enter 적용) · 정체성/검증/미지원 카드.
+- 편집은 A 엔진의 `setText`(외과적 치환)만 쓴다. 변경 없는 저장은 **입력 바이트를 그대로** 돌려주며,
+  E2E가 파일 해시 동일성을 확인한다.
+- 생성: `새 PPTX`·`새 DOCX` 버튼. 생성 산출물은 즉시 같은 세션으로 열려 이어서 편집·저장할 수 있다.
+- 한계: A 엔진은 렌더러가 아니므로 워크벤치 화면은 "인벤토리 + 런 편집"이다. `pptx-preview`/`docx-preview`
+  슬라이드 렌더는 Gate B2 후보로 남긴다.
 
-## 7. 명령 실행 계층 (B105·B107)
+## 6. 스키마 오라클 (HANDOFF_TO_B 요청 3)
 
-```ts
-interface CommandResult {
-  id: string; command: string; label: string;
-  status: 'ok' | 'error';
-  startedAt: string; finishedAt: string; durationMs: number;
-  summary: string;
-  data: Record<string, unknown>;
-  warnings: string[];
-  error?: { code: string; message: string };
-}
-```
+`npm run qa:ooxml`(= `scripts/ooxml-oracle.ts`)이 Open XML SDK 3.5.1(`ooxml-validate 0.0.5`, MIT)로
+실제 산출물을 재검증한다.
 
-- 명령 10종: `describe-engine` `list-sheets` `read-cell` `write-cell` `add-sheet` `list-cells`
-  `evaluate-formula` `probe-package` `export-xlsx` `bench-write-read`
-- 실행 결과는 항상 위 구조로 정규화되고(예외도 `status: 'error'`), 워크벤치는 이력을 최대 30건 보관하며
-  선택한 결과의 JSON을 그대로 보여준다.
-- 부수 효과(다운로드)는 `artifacts`로 분리해 UI가 처리한다 — 엔진/명령 계층은 DOM을 모른다.
-- 이 구조는 Pickle A가 `packages/contracts`에 공용 실행 결과 타입을 올리면 그 타입으로 교체한다
-  (`HANDOFF_TO_A.md` 3절).
+| 통제 | 대상 | 기대 | 결과 |
+| --- | --- | --- | --- |
+| 긍정 1 | `fixtures/xlsx/browser-workbook.xlsx` | valid | **valid** |
+| 긍정 2 | 브라우저 엔진 생성(데모 4시트) | valid | **valid** |
+| 긍정 3 | 세션 편집 후 내보내기 | valid | **valid** |
+| 부정 | `[Content_Types].xml` 제거본 | invalid | **invalid**(필수 파트 누락 검출) |
 
-## 8. 의존성 결정
+- 오라클이 **실제 결함을 잡았다**: 처음 산출물은 `xl/styles.xml`의 `<font>` 자식 순서가
+  `b → color → sz → name → family`여서 `Sch_UnexpectedElementContentExpectingComplex`가 났다.
+  `CT_Font` 순서(`b·i·u → sz → color → name → family`)로 고쳐 전부 valid가 됐다.
+- 같은 오라클로 A의 기준 픽스처도 확인했다(참고): `fixtures/pptx/base-deck.pptx`는 python-pptx가 만든
+  차트 `c:axId val`이 음수(UInt32 위반)라 6건 실패, `fixtures/xlsx/demo-workbook.xlsx`는 ExcelJS의
+  폰트 순서로 1건 실패. **B 산출물만 clean**하다는 뜻이므로, 야간 잡은 B 산출물 + 부정 통제를 대상으로 한다.
+- CI: `ci.yml`에 `ooxml` 잡(Node 24, quality 이후) 추가, `ooxml-nightly.yml`로 KST 03:10 야간 실행.
+  (워크플로 파일은 GitHub App 권한에 `workflows`가 없어 **웹 세션 커밋**으로 올렸다 — 12절)
 
-| 후보 | 결정 | 근거 |
-| --- | --- | --- |
-| ExcelJS 4.4.0 in browser | **미채택** | Buffer 폴리필·번들 크기(수백 KB+) 부담. Node 교차 검증용으로 유지 |
-| fflate 0.8.4 (MIT) | **채택** | ZIP 읽기/쓰기, 브라우저·Node 동일 코드, 의존성 0 |
-| fast-xml-parser 5.12.1 (MIT) | **채택** | OOXML 파트 파싱. `parseTagValue:false`로 값 해석을 직접 제어 |
-| 자체 XML 파서 | 미채택 | Excel·ExcelJS 산출물의 네임스페이스·속성 편차를 라이브러리로 흡수 |
+## 7. 의존성·락파일 (요청 4)
 
-워크벤치 번들: **JS 378.9 kB (gzip 122.5 kB)**, CSS 18.8 kB (gzip 4.35 kB).
-WO-0000B(JS 239 kB / gzip 75 kB) 대비 +140 kB — 엔진 2종 의존성과 명령 계층을 포함한 값이다.
+| 패키지 | 버전 | 라이선스 | 도입 | 비고 |
+| --- | --- | --- | --- | --- |
+| `fflate` | 0.8.4 | MIT | A(`opc`) + B(`xlsx`) | 같은 버전 하나로 hoist, 중복 설치 없음 |
+| `fast-xml-parser` | 5.12.1 | MIT | A(`opc`) + B(`xlsx`) | 동일 |
+| `pptxgenjs` | 4.0.1 | MIT | A(`pptx/create`) | 지연 청크에서만 로드 |
+| `docx` | 9.16.2 | MIT | A(`docx/create`) | 지연 청크에서만 로드 |
+
+`beta`(`950abd6`)로 리베이스한 뒤 `npm install`로 락파일을 재생성했고, 이어 `npm ci`로
+클린 설치를 확인했다. B는 새 OSS를 추가하지 않았다(둘 다 A가 이미 도입한 버전 재사용).
+
+## 8. 워크벤치 UI
+
+- 툴바: 새 워크북 · 새 PPTX · 새 DOCX · 열기(파일) · 저장 · CSV · 명령 패널 · 확대 80/100/120
+- XLSX: 수식 입력줄(Enter 반영·Esc 취소·더블클릭 편집), 병합 `colspan/rowSpan`, 열 너비 반영,
+  수식 결과 실시간 계산, 검사기(엔진·내보내기 검증·Gate B1), 명령 패널(이력·JSON)
+- PPTX/DOCX: 슬라이드/구역 목록, 런 편집 표, 정체성(documentId·리비전)/패키지 검증/미지원 기능 카드
+- 드래그&드롭: 미리보기 패널에 `.xlsx/.pptx/.docx`를 떨어뜨리면 연다
+- 모바일(≤860px): 패널 세그먼트 전환, office 화면 단일 열, 390px 가로 넘침 0
 
 ## 9. 실측 (로컬, Node 24.11.0 / Linux x64)
 
 | 시나리오 | 값 |
 | --- | --- |
-| 데모 4시트(131셀·수식 15·병합 1) 쓰기 | 7,635 bytes (gzip 6,814) · **12.3 ms** |
+| 데모 4시트(131셀·수식 15·병합 1) 쓰기 | 7,635 bytes(gzip 6,814) · **12.3 ms** |
 | 데모 읽기 | **15.2 ms** |
-| 파트/공유 문자열/xf | 12 · 61 · 11 |
-| 브라우저 픽스처(2시트·36셀·수식 4) | 5,281 bytes, 왕복 차이 0 |
-| 2,001행 × 6열 쓰기 | 84,645 bytes (gzip 68,341) · **40.1 ms** |
+| 브라우저 픽스처(2시트·36셀·수식 4) | 5,281 bytes · 왕복 차이 0 · **SDK valid** |
+| 2,001행 × 6열 쓰기 | 84,645 bytes(gzip 68,341) · **40.1 ms** |
 | 2,001행 × 6열 읽기 | **187.9 ms** |
-| 2,001행 왕복(테스트) | 249–342 ms (예산 20초) |
-| ExcelJS 산출물 → 브라우저 리더 | 차이 0건 |
-| 브라우저 산출물 → ExcelJS 리더 | 차이 0건 |
-| 브라우저 산출물 → openpyxl 3.1.5 | 값·수식·캐시·서식·병합·틀 고정 일치 |
+| 세션 편집(데모 파일) | 시트 파트 1개만 변경, 테마 파트 바이트 동일 |
+| PPTX 열기(base-deck 58파트) | 5슬라이드 · 구조 검증 ok · 즉시 인벤토리 |
+| PPTX 변경 없는 저장 | 입력 바이트와 SHA-256 동일(E2E) |
+| 워크벤치 번들 | 초기 JS 396.8 kB(gzip 128.2), CSS 20.4 kB(gzip 4.6), PPTX create 216 kB·DOCX create 369 kB(지연) |
+| 오라클 | 긍정 3건 valid · 부정 1건 invalid (약 3초) |
 
-## 10. 워크벤치 UI
+## 10. 한계와 다음 Gate
 
-- 툴바: 새 워크북 · 열기(숨은 파일 입력) · 저장 `.xlsx` · CSV 내보내기 · 명령 패널 · 확대 80/100/120
-- 수식 입력줄: 선택 셀 주소 + 값/수식 입력(Enter 반영, Esc 취소, 더블클릭으로 편집 시작)
-- 그리드: 병합 `colspan/rowspan` 렌더, 파일의 열 너비 반영, 수식 결과 실시간 계산, ƒ 배지
-- 드래그&드롭: 미리보기 패널에 `.xlsx`를 떨어뜨리면 열림(오버레이 표시)
-- 검사기: 셀 값/수식/서식, 시트 구조, 문서 요약, **엔진**, **내보내기 검증**(바이트·파트·차이·소요), Gate B1 표
-- 상태바: 파일명·저장 여부·시트 위치·셀·결과 알림(6초/오류 12초)
-- 모바일(≤860px): 패널 세그먼트 전환, 명령 패널 단일 열, 390px에서 가로 넘침 0
+1. **XLSX 시트 파트의 미지원 기능** — 조건부 서식·데이터 유효성은 편집한 시트 파트에서 사라질 수 있다(보고됨).
+   차트·이미지·테마·customXml은 파트 단위로 보존된다.
+2. **수식 전체 재계산** — 10개 함수 부분집합(배열 수식·교차 시트·휘발성 함수 없음).
+3. **날짜 타입** — 시리얼 숫자 + 표시 형식 보존.
+4. **셀 메모 저장** — 읽기만.
+5. **PPTX/DOCX 렌더 프리뷰** — 인벤토리·런 편집만. `pptx-preview`/`docx-preview`는 Gate B2 후보.
+6. **대용량** — 2,001행까지 측정. 10만 행·가상화는 Gate B2.
+7. **Excel/LibreOffice 실물 대조** — 컨테이너에 오피스 앱이 없어 **NOT TESTED**. 대신 Open XML SDK
+   스키마 오라클(긍정·부정 통제)과 ExcelJS·openpyxl 독립 구현으로 대체 검증했다.
 
-## 11. 한계와 다음 Gate
-
-1. **차트·조건부 서식·이미지·데이터 유효성** — 모델에 없음(Gate B2).
-2. **셀 메모 저장** — 읽기만, 저장 시 경고.
-3. **날짜 타입** — 시리얼 숫자로만 다룬다(표시 형식 보존).
-4. **대용량** — 2,001행 확인. 10만 행·가상화는 Gate B2(B007 Grid 후보 확정 후).
-5. **되돌리기** — 미구현(모델 불변이라 스냅샷 스택으로 붙일 수 있음).
-6. **Excel/LibreOffice 실물 대조** — 컨테이너에 오피스 앱이 없어 **NOT TESTED**.
-   대신 ExcelJS·openpyxl 두 독립 구현으로 양방향 확인했다.
-
-## 12. B108 — PPTX 엔진 통합 차단 기록
-
-13.1 정책에 따라 `beta` `136361f` 시점의 Pickle A 산출물을 확인했다.
-
-| 경로 | 상태 |
-| --- | --- |
-| `packages/pptx/src/index.ts` | `PPTX_SCAFFOLD_VERSION`·`PPTX_PRESENTATION_PART` 상수만 (placeholder) |
-| `packages/contracts/src/index.ts` | `DocumentFormat`·`FORMAT_DESCRIPTORS`·스캐폴드 버전뿐 — 실행 결과·`PartStore` 계약 없음 |
-| `packages/opc` · `packages/core` | 스캐폴드 상수만 |
-| `fixtures/pptx` | README 예약만 |
-
-따라서 **B108 = BLOCKED (awaiting Pickle A PPTX Engine)**. 허위 PASS/Stub을 만들지 않았고,
-워크벤치 검사기에도 `B108 BLOCKED`로 표시한다. 통합에 필요한 계약·접점은 `HANDOFF_TO_A.md`에 정리했다.
-
-## 13. 산출물
+## 11. 산출물
 
 | 경로 | 내용 |
 | --- | --- |
-| `packages/xlsx/src/browser/*` | 브라우저 엔진 11개 모듈 |
-| `packages/xlsx/test/browser-codec.test.ts` · `browser-engine.test.ts` | 단위 테스트 41건 |
+| `packages/xlsx/src/browser/*` | 브라우저 엔진 11모듈 |
+| `packages/xlsx/src/session.ts` · `schemas.ts` | 계약 v0.2.0 세션·JSON Schema |
+| `packages/xlsx/test/*` | 단위 테스트 87건(B 몫) |
 | `packages/xlsx/poc/generate-browser-fixtures.ts` | 픽스처 생성(`npm run poc:xlsx:browser`) |
-| `fixtures/xlsx/browser-workbook.xlsx` · `.json` | E2E·단위 테스트 기준 파일 |
-| `apps/workbench/src/**` | 워크벤치 실동작 UI(툴바·수식줄·명령 패널 등) |
-| `tests/core/offline.test.ts` | 외부 전송 0건 강제 |
-| `tests/e2e/workbench-xlsx.spec.ts` | 실동작 E2E 6건 |
+| `fixtures/xlsx/browser-workbook.{xlsx,json}` | E2E·단위 테스트 기준 파일(SDK valid) |
+| `apps/workbench/src/**` | XLSX 실동작 UI + PPTX/DOCX 화면 |
+| `scripts/ooxml-oracle.ts` | 스키마 오라클(`npm run qa:ooxml`) |
+| `tests/core/offline.test.ts` · `tests/e2e/*` | 외부 전송 0건 · E2E 18건 |
+| `.github/workflows/{ci,ooxml-nightly}.yml` | 오라클 잡 + 야간 실행 |
 | `docs/engineering-b/wo-0001/*` | 본 문서 4종 |
