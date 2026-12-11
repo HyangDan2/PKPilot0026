@@ -436,12 +436,8 @@ export function xlsxEngineCapabilities(): CapabilityView[] {
     { feature: '병합', state: BROWSER_XLSX_CAPABILITIES.merges ? 'supported' : 'unsupported' },
     { feature: '틀 고정', state: BROWSER_XLSX_CAPABILITIES.frozenPanes ? 'supported' : 'unsupported' },
     { feature: '열 너비', state: BROWSER_XLSX_CAPABILITIES.columnWidths ? 'supported' : 'unsupported' },
-    { feature: '차트', state: BROWSER_XLSX_CAPABILITIES.charts ? 'partial' : 'unsupported', note: '제목만 편집 · 나머지 보존' },
-    { feature: '이미지', state: BROWSER_XLSX_CAPABILITIES.images ? 'preserved' : 'unsupported', note: '파트 보존' },
-    {
-      feature: '조건부 서식',
-      state: BROWSER_XLSX_CAPABILITIES.conditionalFormatting ? 'preserved' : 'unsupported',
-      note: '원본 유지',
-    },
+    { feature: '차트', state: 'preserved', note: '제목만 편집 · 나머지 원본 보존' },
+    { feature: '이미지', state: 'preserved', note: '파트 보존' },
+    { feature: '조건부 서식', state: 'preserved', note: '원본 유지 · 편집 API 없음' },
   ];
 }
