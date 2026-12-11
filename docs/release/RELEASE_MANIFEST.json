@@ -82,7 +82,7 @@
     "prUrl": null,
     "mergeMethod": "squash",
     "baseline": "27327f01afcde3c6014bffc1cef1ef58562d61cf",
-    "verifiedHead": "13ec0864910e0e5082959bd8c309d8dce6bfffab"
+    "verifiedHead": "0262fe823668611a81407c36f7419582b6277ef2"
   },
   "gates": [
     {
@@ -242,32 +242,32 @@
     }
   ],
   "verification": {
-    "ranAt": "2026-12-11T19:37:57.622Z",
+    "ranAt": "2026-12-11T19:52:42.975Z",
     "baseline": "13ec0864910e0e5082959bd8c309d8dce6bfffab",
-    "head": "13ec0864910e0e5082959bd8c309d8dce6bfffab",
-    "dirty": true,
+    "head": "0262fe823668611a81407c36f7419582b6277ef2",
+    "dirty": false,
     "node": "v22.14.0",
     "platform": "linux-x64",
     "suites": [
       {
         "name": "unit",
         "command": "npm test",
-        "attempts": 2,
-        "status": "FAIL",
-        "summary": "? tests / ? files",
-        "durationMs": 59160,
-        "exitCode": 1,
+        "attempts": 1,
+        "status": "PASS",
+        "summary": "527 tests / 47 files",
+        "durationMs": 60922,
+        "exitCode": 0,
         "tail": [
-          "Expected: \"db83cb3e92145a899c085ee1b937719981d1a3b4c4e77107117c2e08caa4a5b8\"",
-          "Received: \"3662eae6980a9cc323a7ab691731a11c57e1a98b56fd726bbff0650667df7e8e\"",
-          "❯ tests/core/gate-a6.test.ts:760:53",
-          "758|       expect(existsSync(join(repoRoot, doc.path)), doc.path).toBe(true…",
-          "759|       if (doc.sha256 !== null) {",
-          "760|         expect(sha256(bytesOf(doc.path)), doc.path).toBe(doc.sha256);",
-          "|                                                     ^",
-          "761|       }",
-          "762|     }",
-          "⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯"
+          "✓ manifest가 두 포맷의 JSON Schema를 파일로 내고 digest를 보고한다  1982ms",
+          "✓ schema가 함수 스키마와 요청 검증 결과를 낸다  3688ms",
+          "✓ export가 변경 없는 문서를 원본 바이트 그대로 쓴다  1793ms",
+          "✓ tools가 manifest에서 생성한 도구 목록을 낸다  1605ms",
+          "✓ 사용법 오류는 구조화 JSON과 종료 코드 64로 끝난다  1624ms",
+          "✓ packages/xlsx/test/b408-preservation.test.ts (2 tests) 8ms",
+          "Test Files  47 passed (47)",
+          "Tests  527 passed (527)",
+          "Start at  04:52:46",
+          "Duration  57.36s (transform 5.58s, setup 0ms, import 31.58s, tests 108.77s, environment 5ms)"
         ]
       },
       {
@@ -276,7 +276,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "tsc -b packages · node · workbench · adapters · cli",
-        "durationMs": 35096,
+        "durationMs": 27713,
         "exitCode": 0,
         "tail": [
           "> pkpilot0026@0.1.0 typecheck:packages",
@@ -297,7 +297,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "workbench production build",
-        "durationMs": 7779,
+        "durationMs": 7860,
         "exitCode": 0,
         "tail": [
           "dist/assets/zip-BSsybLA2.js                        4.19 kB │ gzip:   1.89 kB │ map:    23.76 kB",
@@ -309,28 +309,28 @@
           "dist/assets/create-rwLdULW3.js                   216.93 kB │ gzip:  64.79 kB │ map: 1,415.18 kB",
           "dist/assets/create-kNb35mE2.js                   369.67 kB │ gzip: 123.96 kB │ map:   913.02 kB",
           "dist/assets/index-e4xq9uUO.js                    548.95 kB │ gzip: 172.69 kB │ map: 2,395.76 kB",
-          "✓ built in 2.31s"
+          "✓ built in 1.74s"
         ]
       },
       {
         "name": "e2e",
         "command": "npm run test:e2e",
-        "attempts": 2,
-        "status": "FAIL",
-        "summary": "? Playwright tests",
-        "durationMs": 11448,
-        "exitCode": 1,
+        "attempts": 1,
+        "status": "PASS",
+        "summary": "108 Playwright tests",
+        "durationMs": 75524,
+        "exitCode": 0,
         "tail": [
-          "[WebServer] npm notice",
-          "[WebServer] npm notice New major version of npm available! 10.9.2 -> 12.2.3",
-          "[WebServer] npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3",
-          "[WebServer] npm notice To update run: npm install -g npm@12.2.3",
-          "[WebServer] npm notice",
-          "[WebServer] npm notice",
-          "[WebServer] npm notice New major version of npm available! 10.9.2 -> 12.2.3",
-          "[WebServer] npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3",
-          "[WebServer] npm notice To update run: npm install -g npm@12.2.3",
-          "[WebServer] npm notice"
+          "✓  100 [chromium] › tests/e2e/workbench-xlsx.spec.ts:139:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 형식이 아닌 파일은 거부하고 원본 문서를 유지한다 (577ms)",
+          "✓  102 [chromium] › tests/e2e/workbench-xlsx.spec.ts:197:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 처리 중 외부 요청이 한 건도 없다 (1.2s)",
+          "✓  103 [chromium] › tests/e2e/workbench.spec.ts:8:3 › 워크벤치 스모크 (WO-0000B / B008) › 헤더·툴바·3단 패널·그리드가 렌더된다 (475ms)",
+          "✓  104 [chromium] › tests/e2e/workbench.spec.ts:23:3 › 워크벤치 스모크 (WO-0000B / B008) › 시트 탭 4개를 오가며 내용이 바뀐다 (473ms)",
+          "✓  105 [chromium] › tests/e2e/workbench.spec.ts:34:3 › 워크벤치 스모크 (WO-0000B / B008) › 셀 선택이 검사기에 반영되고 수식이 보인다 (469ms)",
+          "✓  101 [chromium] › tests/e2e/workbench-xlsx.spec.ts:155:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 명령 실행 패널이 명령·이력·결과 구조를 보여준다 (3.5s)",
+          "✓  107 [chromium] › tests/e2e/workbench.spec.ts:57:3 › 워크벤치 스모크 (WO-0000B / B008) › 확대/축소와 CSV 내보내기가 동작한다 (669ms)",
+          "✓  106 [chromium] › tests/e2e/workbench.spec.ts:47:3 › 워크벤치 스모크 (WO-0000B / B008) › 테마 토글이 유지된다 (827ms)",
+          "✓  108 [chromium] › tests/e2e/workbench.spec.ts:68:3 › 워크벤치 스모크 (WO-0000B / B008) › 좁은 화면에서는 탐색기·검사기가 드로어로 열린다 (912ms)",
+          "108 passed (1.2m)"
         ]
       },
       {
@@ -339,7 +339,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "보존 계측 픽스처 35종",
-        "durationMs": 16361,
+        "durationMs": 18064,
         "exitCode": 0,
         "tail": [
           "> pkpilot0026@0.1.0 qa:preservation",
@@ -356,7 +356,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "Open XML SDK 오라클",
-        "durationMs": 14885,
+        "durationMs": 11854,
         "exitCode": 0,
         "tail": [
           "✓ 고급 픽스처 객체 편집 산출물 (표·차트): valid (기대: valid) — B301 — 차트 제목 패치 후 스키마",
@@ -374,22 +374,22 @@
       {
         "name": "parity",
         "command": "npm run qa:parity",
-        "attempts": 2,
-        "status": "FAIL",
-        "summary": "runtime parity",
-        "durationMs": 4217,
-        "exitCode": 1,
+        "attempts": 1,
+        "status": "PASS",
+        "summary": "4런타임 패리티 pass=true",
+        "durationMs": 7978,
+        "exitCode": 0,
         "tail": [
-          "'  - [pid=4608] <kill>',",
-          "'  - [pid=4608] <will force kill>',",
-          "'  - [pid=4608] exception while trying to kill process: Error: kill ESRCH',",
-          "'  - [pid=4608] <process did exit: exitCode=127, signal=null>',",
-          "'  - [pid=4608] starting temporary directories cleanup',",
-          "'  - [pid=4608] finished temporary directories cleanup',",
-          "'  - [pid=4608] <gracefully close end>'",
-          "]",
+          "\"pptx\": {",
+          "\"pptx-inspect-edit-transaction-export\": \"PASS\",",
+          "\"pptx-error-contract\": \"PASS\"",
+          "},",
+          "\"docx\": {",
+          "\"docx-inspect-edit-export\": \"PASS\",",
+          "\"docx-error-contract\": \"PASS\"",
           "}",
-          "Node.js v22.14.0"
+          "}",
+          "}"
         ]
       },
       {
@@ -398,7 +398,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "G04 14/14 checks",
-        "durationMs": 4743,
+        "durationMs": 3796,
         "exitCode": 0,
         "tail": [
           "G04 XLSX 계약 호환성: 14/14 PASS → PASS",
@@ -411,7 +411,7 @@
         "attempts": 1,
         "status": "PASS",
         "summary": "G12 OSS 라이선스 보고서",
-        "durationMs": 389,
+        "durationMs": 294,
         "exitCode": 0,
         "tail": [
           "OSS 라이선스: 런타임 200개(웹 34 · Node 전용 166), dev 제외 4개",
@@ -423,10 +423,10 @@
     ],
     "totals": {
       "suites": 9,
-      "passed": 6,
-      "failed": 3,
+      "passed": 9,
+      "failed": 0,
       "failedTracked": [],
-      "durationMs": 154078
+      "durationMs": 214005
     }
   },
   "knownLimitations": [
