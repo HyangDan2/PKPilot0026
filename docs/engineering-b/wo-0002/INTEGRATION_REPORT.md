@@ -4,6 +4,7 @@
 | --- | --- |
 | B 브랜치 | `feat/wo-0002-b` |
 | 기준 `beta` | `6de8789` (`b9d3872` WO-0002A 스쿼시 머지 + 문서 커밋) |
+| 머지 결과 | PR #13 스쿼시 머지 → `beta` **`e8bd8c1`** |
 | 계약 | `@pkpilot0026/contracts` **0.3.0** |
 | A 소유 파일 변경 | **0줄** — `git diff 6de8789 -- packages/{contracts,core,opc,pptx,docx} apps/cli adapters/mcp docs/engineering-a fixtures` 결과 없음 |
 | 병합 방식 | `git merge FETCH_HEAD` — 충돌 0건(B는 `packages/xlsx`·`apps/workbench`·`scripts`·`tests/e2e`만 수정) |
