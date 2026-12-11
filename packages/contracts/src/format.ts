@@ -48,9 +48,12 @@ export const FORMAT_DESCRIPTORS: Readonly<Record<DocumentFormat, FormatDescripto
  *
  * 0.4.0(WO-0003A): 전부 **추가**다 — `CommandResult`, Transaction/History 타입,
  * `ObjectKind` 4종, 참조 수명주기 상태, 배치 요약, 적합성 검사 4건.
+ * 0.5.0(WO-0005A): 전부 **추가**다 — 런타임 어댑터 계약(`RuntimeAdapter`·`RuntimeErrorReport`),
+ * Headless 실행 보고(`HeadlessInvocationResult`·`HeadlessPlanResult`), 패리티 관측
+ * (`ParityObservation`), 함수 스키마 manifest(`FormatFunctionManifest`).
  * 기존 함수 시그니처·입력 스키마는 변하지 않았다.
  */
-export const CONTRACT_VERSION = '0.4.0' as const;
+export const CONTRACT_VERSION = '0.5.0' as const;
 
 /** 문자열이 R1.0 지원 포맷인지 좁힌다. */
 export function isDocumentFormat(value: string): value is DocumentFormat {

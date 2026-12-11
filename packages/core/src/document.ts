@@ -116,6 +116,11 @@ export interface KernelOperation<Req, Res> extends OperationMetaSource {
   checkRequest?: (request: unknown) => SchemaValidationResult;
   /** 이 호출의 성공 응답에 실을 미지원 기능 보고. */
   unsupported?: () => UnsupportedFeatureReport[];
+  /**
+   * 카탈로그가 선언한 입력 스키마 id (WO-0005A A502/A504).
+   * 엔진이 실제로 검증에 쓰는 스키마와 카탈로그의 id를 같은 자리에서 묶는다.
+   */
+  schemaId?: string;
   /** 도메인 실행. 실패는 `code`를 가진 예외를 던진다(예: `PackageError`). */
   run: (request: Req, context: ExecutionContext) => Res;
 }

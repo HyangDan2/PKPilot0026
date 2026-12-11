@@ -38,25 +38,26 @@ interface TransactionStateRecord {
   changedParts: Set<string>;
 }
 
-let transactionCounter = 0;
-
 /**
  * 문서 하나의 트랜잭션 관리자. 엔진 세션이 하나씩 소유한다.
  *
- * `transactionId`는 리비전 앞부분 + 일련번호로 만든다(감사 로그에서 문서와 상관 가능).
+ * `transactionId`는 리비전 앞부분 + **문서별** 일련번호로 만든다(감사 로그에서 문서와 상관
+ * 가능). 일련번호를 모듈 전역에 두면 같은 문서를 같은 순서로 다뤄도 프로세스가 몇 개의
+ * 문서를 열었는지에 따라 id가 달라져 런타임 패리티(A503)가 깨진다 — 문서 단위로 센다.
  */
 export class TransactionManager {
   private readonly kernel: DocumentKernel;
   private readonly records = new Map<string, TransactionStateRecord>();
+  private counter = 0;
 
   constructor(kernel: DocumentKernel) {
     this.kernel = kernel;
   }
 
   begin(): TransactionStatus {
-    transactionCounter += 1;
+    this.counter += 1;
     const base = this.kernel.snapshot();
-    const id = `tx:${this.kernel.revision.revision.slice('sha256:'.length, 'sha256:'.length + 12)}:${transactionCounter}`;
+    const id = `tx:${this.kernel.revision.revision.slice('sha256:'.length, 'sha256:'.length + 12)}:${this.counter}`;
     const record: TransactionStateRecord = {
       id,
       state: 'open',

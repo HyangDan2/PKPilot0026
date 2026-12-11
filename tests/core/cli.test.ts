@@ -42,7 +42,7 @@ describe('hd2lab-office CLI', () => {
       functions: Array<{ identity: { functionId: string } }>;
     };
     const ids = parsed.functions.map((entry) => entry.identity.functionId);
-    expect(parsed.contractVersion).toBe('0.4.0');
+    expect(parsed.contractVersion).toBe('0.5.0');
     expect(ids).toEqual(
       expect.arrayContaining([
         'pptx.text.set',
@@ -341,5 +341,83 @@ describe('hd2lab-office CLI', () => {
     const parsed = JSON.parse(result.stdout) as { ok: boolean; error: { code: string } };
     expect(parsed.ok).toBe(false);
     expect(parsed.error.code).toBe('TARGET_NOT_FOUND');
+  });
+});
+
+describe('hd2lab-office CLI — WO-0005A (함수 인벤토리·스키마 export·export)', () => {
+  it('functions가 manifest 기반 함수 인벤토리를 낸다(파일 불필요)', async () => {
+    const { code, stdout } = await runCli(['functions', '--format', 'pptx']);
+    expect(code).toBe(0);
+    const parsed = JSON.parse(stdout) as {
+      ok: boolean;
+      format: string;
+      manifestDigest: string;
+      functions: Array<{ functionId: string; inputSchemaId: string; outputKind: string }>;
+    };
+    expect(parsed.format).toBe('pptx');
+    expect(parsed.manifestDigest).toMatch(/^[0-9a-f]{64}$/);
+    expect(parsed.functions).toHaveLength(40);
+    const setText = parsed.functions.find((entry) => entry.functionId === 'pptx.text.set')!;
+    expect(setText.inputSchemaId).toBe('pptx.text.set/input@1');
+    expect(setText.outputKind).toBe('execution-result');
+    expect(parsed.functions.find((entry) => entry.functionId === 'pptx.presentation.create')!.outputKind).toBe('document-bytes');
+  });
+
+  it('manifest가 두 포맷의 JSON Schema를 파일로 내고 digest를 보고한다', async () => {
+    const dir = await tmpDir();
+    const out = join(dir, 'manifest.json');
+    const { code, stdout } = await runCli(['manifest', '--out', out]);
+    expect(code).toBe(0);
+    const parsed = JSON.parse(stdout) as { ok: boolean; out: string; digest: string; formats: Record<string, { count: number }>; validation: { pptx: boolean; docx: boolean } };
+    expect(parsed.validation).toEqual({ pptx: true, docx: true });
+    expect(parsed.formats['pptx']!.count).toBe(40);
+    expect(parsed.formats['docx']!.count).toBe(34);
+    const written = JSON.parse(await readFile(out, 'utf8')) as { documents: Array<{ format: string; functions: unknown[] }> };
+    expect(written.documents.map((entry) => entry.format)).toEqual(['docx', 'pptx']);
+    expect(written.documents[1]!.functions).toHaveLength(40);
+  });
+
+  it('schema가 함수 스키마와 요청 검증 결과를 낸다', async () => {
+    const ok = await runCli(['schema', 'pptx.text.set', '--request', '{"slideIndex":1,"paragraphIndex":0,"runIndex":0,"text":"x"}']);
+    expect(ok.code).toBe(0);
+    const okParsed = JSON.parse(ok.stdout) as { ok: boolean; requestValidation: { ok: boolean } };
+    expect(okParsed.requestValidation.ok).toBe(true);
+
+    const bad = await runCli(['schema', 'pptx.text.set', '--request', '{"slideIndex":"one"}']);
+    expect(bad.code).toBe(65);
+    const badParsed = JSON.parse(bad.stdout) as { ok: boolean; requestValidation: { ok: boolean; violations: Array<{ path: string }> } };
+    expect(badParsed.ok).toBe(false);
+    expect(badParsed.requestValidation.violations.map((entry) => entry.path)).toContain('slideIndex');
+  });
+
+  it('export가 변경 없는 문서를 원본 바이트 그대로 쓴다', async () => {
+    const dir = await tmpDir();
+    const out = join(dir, 'copy.pptx');
+    const { code, stdout } = await runCli(['export', 'fixtures/pptx/complex-deck.pptx', '--out', out]);
+    expect(code).toBe(0);
+    const parsed = JSON.parse(stdout) as { ok: boolean; bytes: number; changed: boolean };
+    expect(parsed.changed).toBe(false);
+    const original = await readFile('fixtures/pptx/complex-deck.pptx');
+    const copy = await readFile(out);
+    expect(copy.length).toBe(original.length);
+    expect(copy.equals(original)).toBe(true);
+  });
+
+  it('tools가 manifest에서 생성한 도구 목록을 낸다', async () => {
+    const { code, stdout } = await runCli(['tools']);
+    expect(code).toBe(0);
+    const parsed = JSON.parse(stdout) as { toolCount: number; tools: Array<{ name: string; annotations: { destructive: boolean } }> };
+    expect(parsed.toolCount).toBe(74);
+    expect(parsed.tools.find((tool) => tool.name === 'pptx.text.set')!.annotations.destructive).toBe(true);
+    expect(parsed.tools.find((tool) => tool.name === 'pptx.slide.inspect')!.annotations.destructive).toBe(false);
+  });
+
+  it('사용법 오류는 구조화 JSON과 종료 코드 64로 끝난다', async () => {
+    const { code, stdout } = await runCli(['schema']);
+    expect(code).toBe(64);
+    const parsed = JSON.parse(stdout) as { ok: boolean; error: { code: string; stage: string } };
+    expect(parsed.ok).toBe(false);
+    expect(parsed.error.code).toBe('CLI_USAGE');
+    expect(parsed.error.stage).toBe('request');
   });
 });

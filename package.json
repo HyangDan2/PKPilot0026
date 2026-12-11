@@ -13,7 +13,7 @@
     "adapters/*"
   ],
   "scripts": {
-    "typecheck": "npm run typecheck:packages && npm run typecheck:node && npm run typecheck:apps",
+    "typecheck": "npm run typecheck:packages && npm run typecheck:node && npm run typecheck:apps && npm run typecheck:adapters && npm run typecheck:cli",
     "typecheck:packages": "tsc -b packages/tsconfig.json",
     "typecheck:node": "tsc -p packages/xlsx/tsconfig.node.json",
     "typecheck:apps": "tsc -p apps/workbench/tsconfig.json --noEmit",
@@ -27,7 +27,10 @@
     "fixtures:golden": "python3 scripts/build-golden-fixtures.py",
     "qa:preservation": "tsx docs/engineering-a/wo-0004/tools/preservation-metrics.ts",
     "qa:ooxml": "tsx scripts/ooxml-oracle.ts",
-    "qa:ooxml:a": "tsx docs/engineering-a/wo-0004/tools/validate-ooxml.ts"
+    "qa:ooxml:a": "tsx docs/engineering-a/wo-0004/tools/validate-ooxml.ts",
+    "typecheck:adapters": "tsc -p adapters/tsconfig.json",
+    "typecheck:cli": "tsc -p apps/cli/tsconfig.json",
+    "qa:parity": "node docs/engineering-a/wo-0005/tools/parity-harness.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

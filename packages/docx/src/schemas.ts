@@ -730,4 +730,76 @@ export const DOCX_FUNCTIONS: FunctionRegistryEntry[] = [
   },
 ];
 
+
+/**
+ * 생성 요청 스키마 (A504) — 생성 경로도 계약 함수이므로 입력 스키마를 갖는다.
+ * `createDocx()`가 이 스키마로 검증한 뒤에만 라이브러리를 부른다.
+ */
+export const DOCX_CREATE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'CreateDocxRequest',
+  additionalProperties: false,
+  properties: {
+    title: { type: 'string', maxLength: 200 },
+    author: { type: 'string', maxLength: 200 },
+    createdAt: { type: 'string', maxLength: 40 },
+    paragraphs: {
+      type: 'array',
+      maxItems: 5000,
+      items: {
+        type: 'object',
+        title: 'CreateParagraphSpec',
+        required: ['text'],
+        additionalProperties: false,
+        properties: {
+          text: { type: 'string', maxLength: 32767 },
+          heading: { type: 'boolean' },
+          bold: { type: 'boolean' },
+        },
+      },
+    },
+  },
+};
+
+/**
+ * 입력 스키마 레지스트리 — 카탈로그의 `inputSchemaId`를 실제 스키마 객체로 푼다.
+ * 엔진이 검증에 쓰는 그 객체를 담는다(A504 manifest의 단일 소스).
+ */
+export const DOCX_INPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
+  'docx.text.set/input@1': DOCX_SET_TEXT_INPUT_SCHEMA,
+  'docx.paragraph.list/input@1': DOCX_PARAGRAPH_LIST_INPUT_SCHEMA,
+  'docx.paragraph.insert/input@1': DOCX_PARAGRAPH_INSERT_INPUT_SCHEMA,
+  'docx.paragraph.delete/input@1': DOCX_PARAGRAPH_DELETE_INPUT_SCHEMA,
+  'docx.paragraph.setText/input@1': DOCX_PARAGRAPH_SET_TEXT_INPUT_SCHEMA,
+  'docx.section.inspect/input@1': DOCX_SECTION_INSPECT_INPUT_SCHEMA,
+  'docx.section.setPage/input@1': DOCX_SECTION_SET_PAGE_INPUT_SCHEMA,
+  'docx.table.setCellText/input@1': DOCX_TABLE_SET_CELL_TEXT_INPUT_SCHEMA,
+  'docx.table.insertRow/input@1': DOCX_TABLE_INSERT_ROW_INPUT_SCHEMA,
+  'docx.table.deleteRow/input@1': DOCX_TABLE_DELETE_ROW_INPUT_SCHEMA,
+  'docx.headerFooter.inspect/input@1': DOCX_HEADER_FOOTER_INSPECT_INPUT_SCHEMA,
+  'docx.headerFooter.setText/input@1': DOCX_HEADER_FOOTER_SET_TEXT_INPUT_SCHEMA,
+  'docx.image.inspect/input@1': DOCX_IMAGE_INSPECT_INPUT_SCHEMA,
+  'docx.image.replace/input@1': DOCX_IMAGE_REPLACE_INPUT_SCHEMA,
+  'docx.headerFooter.create/input@1': DOCX_HEADER_FOOTER_CREATE_INPUT_SCHEMA,
+  'docx.headerFooter.remove/input@1': DOCX_HEADER_FOOTER_REMOVE_INPUT_SCHEMA,
+  'docx.section.setColumns/input@1': DOCX_SECTION_COLUMNS_INPUT_SCHEMA,
+  'docx.section.setPageNumbering/input@1': DOCX_SECTION_PAGE_NUMBERING_INPUT_SCHEMA,
+  'docx.template.inspect/input@1': DOCX_TEMPLATE_INSPECT_INPUT_SCHEMA,
+  'docx.template.fill/input@1': DOCX_TEMPLATE_FILL_INPUT_SCHEMA,
+  'docx.text.replaceCrossRun/input@1': DOCX_CROSS_RUN_REPLACE_INPUT_SCHEMA,
+  'docx.batch.execute/input@1': BATCH_EXECUTE_INPUT_SCHEMA,
+  'docx.history.state/input@1': EMPTY_INPUT_SCHEMA,
+  'docx.transaction.apply/input@1': TRANSACTION_APPLY_INPUT_SCHEMA,
+  'docx.transaction.commit/input@1': TRANSACTION_ID_INPUT_SCHEMA,
+  'docx.transaction.status/input@1': TRANSACTION_STATUS_INPUT_SCHEMA,
+  'docx.ref.check/input@1': REF_CHECK_INPUT_SCHEMA,
+  'docx.capability.inventory/input@1': CAPABILITY_INVENTORY_INPUT_SCHEMA,
+  [DOCX_CREATE_SCHEMA_ID]: DOCX_CREATE_INPUT_SCHEMA,
+};
+
+/** 값 스키마가 물질화된 출력 — manifest가 `materialized:true`로 표시한다. */
+export const DOCX_OUTPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
+  [DOCX_TEXT_SET_OUTPUT_SCHEMA_ID]: DOCX_TEXT_SET_OUTPUT_SCHEMA,
+};
+
 export const DOCX_FUNCTION_IDS = DOCX_FUNCTIONS.map((entryValue) => entryValue.identity.functionId);

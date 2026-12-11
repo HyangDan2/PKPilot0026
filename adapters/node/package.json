@@ -1,0 +1,18 @@
+{
+  "name": "@pkpilot0026/node-adapter",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Node.js runtime adapter for Office Standalone — WO-0005A A501 (owned by Pickle A)",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@pkpilot0026/contracts": "0.0.0",
+    "@pkpilot0026/core": "0.0.0",
+    "@pkpilot0026/docx": "0.0.0",
+    "@pkpilot0026/opc": "0.0.0",
+    "@pkpilot0026/pptx": "0.0.0"
+  }
+}
