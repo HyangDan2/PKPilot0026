@@ -15,3 +15,6 @@ export * from './address.js';
 export * from './csv.js';
 export * from './verify.js';
 export type { XlsxCodec, CodecCapabilities } from './codec.js';
+
+// 브라우저 실행 엔진(순수 TS + fflate/fast-xml-parser) — 작업 브랜치 WO-0001B
+export * from './browser/index.js';

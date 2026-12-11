@@ -6,7 +6,8 @@
   "description": "XLSX reader/writer model + ExcelJS driver (owned by Pickle B)",
   "sideEffects": false,
   "scripts": {
-    "poc": "tsx poc/generate-fixtures.ts"
+    "poc": "tsx poc/generate-fixtures.ts",
+    "poc:browser": "tsx poc/generate-browser-fixtures.ts"
   },
   "exports": {
     ".": {
@@ -24,6 +25,8 @@
   },
   "dependencies": {
     "@pkpilot0026/contracts": "0.0.0",
-    "exceljs": "^4.4.0"
+    "exceljs": "^4.4.0",
+    "fast-xml-parser": "^5.12.1",
+    "fflate": "^0.8.4"
   }
 }
