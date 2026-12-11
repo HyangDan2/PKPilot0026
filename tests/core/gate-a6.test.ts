@@ -5,7 +5,7 @@
  *  1. 계약 동결(A604) — 버전·영역·소스가 고정되고 manifest digest가 재현된다
  *  2. 함수 인벤토리·Capability Matrix(A601/A602) — 77함수, 스키마 물질화, 미지원 보고
  *  3. 엔진 독립 실행과 PPTX·DOCX 왕복(G01~G03), 보존·무결성(G05/G07)
- *  4. XLSX 계약 호환(G04) — B 엔진을 공용 계약으로 관측(13/14, 1건은 B 결함으로 추적)
+ *  4. XLSX 계약 호환(G04) — B 엔진을 공용 계약으로 관측(14/14, WO-0004B 수정 후 전건 PASS)
  *  5. 트랜잭션·리비전(G06), 런타임 패리티 증거(G08), 보안(G11)
  *  6. OSS 라이선스(G12), 릴리스 문서·매니페스트 정합(G14), 최종 SHA 자리(G15)
  *  7. B 보고 결함 교정(A610) — 'part' 범위의 append-only 생성 연산
@@ -277,18 +277,20 @@ describe('Gate A6 — G02/G03 PPTX·DOCX 생성·조회·편집·저장·재열�
 /* ──────────────────────────────────────────────────────────────────── */
 
 describe('Gate A6 — G04 XLSX 계약 호환', () => {
-  it('B 엔진이 공용 계약 표면·봉투·리비전·오류 계약을 지킨다 (13/14, 1건은 B 결함으로 추적)', async () => {
+  it('B 엔진이 공용 계약 표면·봉투·리비전·오류 계약을 지킨다 (14/14 PASS)', async () => {
     const report = await verifyXlsxContract(repoRoot);
     expect(report.engine).toBe('pickle-b');
     expect(report.contractVersion).toBe(CONTRACT_VERSION);
     expect(report.checks).toHaveLength(14);
 
+    // WO-0004B에서 XC-07(sharedStrings 생성 시 [Content_Types].xml을 changedParts에 보고하지 않음)이
+    // 수정됐다. 예외 목록은 비었고, 이제 한 건이라도 실패하면 G04는 FAIL이다.
     const failed = report.checks.filter((check) => !check.ok);
-    // 알려진 결함 1건(XC-07: sharedStrings 추가 시 [Content_Types].xml을 changedParts에 보고하지 않음)만
-    // 허용한다. B가 고치면 이 목록이 비고 아래 signature 단언은 자연히 통과한다.
-    expect(failed.map((check) => check.id)).toEqual(failed.some((check) => check.id === 'XC-07') ? ['XC-07'] : []);
+    expect(failed.map((check) => `${check.id}: ${check.detail}`)).toEqual([]);
+    expect(report.ok).toBe(true);
     const xc07 = report.checks.find((check) => check.id === 'XC-07')!;
-    if (!xc07.ok) expect(xc07.detail).toContain('[Content_Types].xml');
+    expect(xc07.ok).toBe(true);
+    expect(xc07.detail).toContain('누락=[]');
 
     expect(report.observed.sheets.length).toBeGreaterThan(0);
     expect(report.observed.actualChangedParts.length).toBeGreaterThan(0);
@@ -298,7 +300,9 @@ describe('Gate A6 — G04 XLSX 계약 호환', () => {
     // 증빙 파일이 같은 판정을 담고 있어야 한다(테스트와 증빙이 갈라지지 않는다).
     const evidence = readEvidence<{ ok: boolean; checks: Array<{ id: string; ok: boolean }>; contractVersion: string }>('xlsx-contract.json');
     expect(evidence.contractVersion).toBe(CONTRACT_VERSION);
+    expect(evidence.ok).toBe(true);
     expect(evidence.checks.map((check) => check.id)).toEqual(report.checks.map((check) => check.id));
+    expect(evidence.checks.find((check) => check.id === 'XC-07')?.ok).toBe(true);
   });
 
   it('xlsxEngine이 OfficeEngine 계약(format·open)을 만족한다', async () => {
