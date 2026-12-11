@@ -1,0 +1,348 @@
+{
+  "workOrder": "WO-0005B",
+  "gate": "B5",
+  "generatedAt": "2026-12-11T20:41:30.788Z",
+  "environment": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "node": "v20.20.2",
+    "temp": "/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/pkpilot0026-b5-parity-HAWGSe",
+    "webRuntime": "skipped (--node-only)"
+  },
+  "fixtures": {
+    "pptx": "fixtures/pptx/complex-deck.pptx",
+    "docx": "fixtures/docx/complex-report.docx"
+  },
+  "node": {
+    "pptx": [
+      {
+        "scenarioId": "pptx-inspect-edit-transaction-export",
+        "steps": [
+          {
+            "stepId": "s1",
+            "ok": true,
+            "valueDigest": "f7fc44c22805fd1e31a2cbe36c45cdfe528b1e6ad60397571401c49e44548517",
+            "revisionAfter": "sha256:fadf6cc411ea:53860",
+            "changedParts": []
+          },
+          {
+            "stepId": "s2",
+            "ok": true,
+            "valueDigest": "2be3d39f6b97e913602d20bdbf26e47c101f67ed54249707db943bf81584cca9",
+            "revisionAfter": "sha256:fadf6cc411ea:53860",
+            "changedParts": []
+          },
+          {
+            "stepId": "s3",
+            "ok": true,
+            "valueDigest": "fe5fee8019226eb145d57c1b9daea6c935d42c103773d24a6519e581f5254c5c",
+            "revisionAfter": "sha256:1b9f563c1d13:53858",
+            "changedParts": [
+              "ppt/slides/slide3.xml"
+            ]
+          },
+          {
+            "stepId": "s4",
+            "ok": true,
+            "valueDigest": "f666fe57daf14669bbc23ab95a48b70d555a8608bf84550baf60020594935611",
+            "revisionAfter": "sha256:88c7d928bcb6:53864",
+            "changedParts": [
+              "ppt/slides/slide1.xml"
+            ]
+          },
+          {
+            "stepId": "s5",
+            "ok": true,
+            "valueDigest": "3c08f632c02d337896779d424a8cb237dd6edb1fa99f801b9b0511714a551589",
+            "revisionAfter": "sha256:88c7d928bcb6:53864",
+            "changedParts": []
+          },
+          {
+            "stepId": "s6",
+            "ok": true,
+            "valueDigest": "04cd7708288b535ab9a61924134df11542a77d612f80cd99c329b0df59ee0e25",
+            "revisionAfter": "sha256:72393e4b3f2c:54769",
+            "changedParts": [
+              "[Content_Types].xml",
+              "ppt/notesSlides/_rels/notesSlide3.xml.rels",
+              "ppt/notesSlides/notesSlide3.xml",
+              "ppt/slides/_rels/slide2.xml.rels"
+            ]
+          },
+          {
+            "stepId": "s7",
+            "ok": true,
+            "valueDigest": "9ff49039c7c6582c8518809d7e6584a1556bce2d4a8896e7d13dccf24434141d",
+            "revisionAfter": "sha256:72393e4b3f2c:54769",
+            "changedParts": []
+          },
+          {
+            "stepId": "s8",
+            "ok": true,
+            "valueDigest": "68e1595ba415f242bb3409eb24daf2928fcdbbf9aa5d329bbb654d61ffed5849",
+            "revisionAfter": "sha256:72393e4b3f2c:54769",
+            "changedParts": []
+          },
+          {
+            "stepId": "s9",
+            "ok": true,
+            "valueDigest": "a97ede463e8e63831ed08a3e4e3341777a403757e9b82c8aa69d5b3bb1242104",
+            "revisionAfter": "sha256:72393e4b3f2c:54769",
+            "changedParts": []
+          }
+        ],
+        "after": {
+          "format": "pptx",
+          "documentId": "doc:pptx:parity-fixture",
+          "revision": "sha256:72393e4b3f2c:54769",
+          "byteLength": 53860,
+          "parts": 63,
+          "objects": 72,
+          "inventoryDigest": "0222342082b836ca17ad8c92be4679390e4af0ef363424d3ada92f2d95052fa1",
+          "objectsDigest": "9deccecb4782cfe9ceee6cd0471806c41e7fc538a3bd244a86f55a5e7b1e6f0e",
+          "partsDigest": "7af45b50b5d4346b7138f689acb2246da85ec958a136f5a4b3e6c24b044e09af",
+          "validation": {
+            "ok": true,
+            "errors": 0,
+            "warnings": 0
+          }
+        },
+        "capabilityDigest": "68e1595ba415f242bb3409eb24daf2928fcdbbf9aa5d329bbb654d61ffed5849",
+        "exportDigest": "72393e4b3f2cd8bca51587d7b5ed02b2ab13e4a7760d002e455579a470e72061",
+        "saved": {
+          "digest": "72393e4b3f2cd8bca51587d7b5ed02b2ab13e4a7760d002e455579a470e72061",
+          "byteLength": 54769,
+          "storedSha": {
+            "fileName": "pptx-inspect-edit-transaction-export.pptx",
+            "digest": "72393e4b3f2cd8bca51587d7b5ed02b2ab13e4a7760d002e455579a470e72061",
+            "bytes": 54769
+          }
+        }
+      },
+      {
+        "scenarioId": "pptx-error-contract",
+        "steps": [
+          {
+            "stepId": "e1",
+            "ok": false,
+            "valueDigest": null,
+            "revisionAfter": "sha256:fadf6cc411ea:53860",
+            "changedParts": []
+          },
+          {
+            "stepId": "e2",
+            "ok": false,
+            "valueDigest": null,
+            "revisionAfter": "sha256:fadf6cc411ea:53860",
+            "changedParts": []
+          },
+          {
+            "stepId": "e3",
+            "ok": false,
+            "valueDigest": null,
+            "revisionAfter": "sha256:fadf6cc411ea:53860",
+            "changedParts": []
+          },
+          {
+            "stepId": "e4",
+            "ok": false,
+            "valueDigest": null,
+            "revisionAfter": "sha256:fadf6cc411ea:53860",
+            "changedParts": []
+          },
+          {
+            "stepId": "e5",
+            "ok": true,
+            "valueDigest": "bba44c5be5c8184f14fb4df06ae7db5184f584facd910f7235a869cd371f8f9f",
+            "revisionAfter": "sha256:fadf6cc411ea:53860",
+            "changedParts": []
+          }
+        ],
+        "after": {
+          "format": "pptx",
+          "documentId": "doc:pptx:parity-errors",
+          "revision": "sha256:fadf6cc411ea:53860",
+          "byteLength": 53860,
+          "parts": 61,
+          "objects": 71,
+          "inventoryDigest": "4d72780a9ef83188c4dd34ad41e13699f9961538db7670f878e8e1e1ba93d7bc",
+          "objectsDigest": "62f6820fa7313cc6b9a966a9fc8662deba9bbe4e4e42116621a0d78846db20b4",
+          "partsDigest": "a0615bb59c71670908ff29da9cb4c7818d9353cf4c37d9a35ee799e4e4fd5003",
+          "validation": {
+            "ok": true,
+            "errors": 0,
+            "warnings": 0
+          }
+        },
+        "capabilityDigest": "68e1595ba415f242bb3409eb24daf2928fcdbbf9aa5d329bbb654d61ffed5849",
+        "exportDigest": "fadf6cc411ea38000c886da01e2c6b46fde86d162327024d3043caab35af6345",
+        "saved": {
+          "digest": "fadf6cc411ea38000c886da01e2c6b46fde86d162327024d3043caab35af6345",
+          "byteLength": 53860,
+          "storedSha": {
+            "fileName": "pptx-error-contract.pptx",
+            "digest": "fadf6cc411ea38000c886da01e2c6b46fde86d162327024d3043caab35af6345",
+            "bytes": 53860
+          }
+        }
+      }
+    ],
+    "docx": [
+      {
+        "scenarioId": "docx-inspect-edit-export",
+        "steps": [
+          {
+            "stepId": "d1",
+            "ok": true,
+            "valueDigest": "182a44f9d788974a77ac7cb38bd085be3c4a2e7ae8ba6bb711842ba1032cf7dd",
+            "revisionAfter": "sha256:9b68a49caf86:20356",
+            "changedParts": []
+          },
+          {
+            "stepId": "d2",
+            "ok": true,
+            "valueDigest": "a70d36a8ee182ef887b9418f5b749c69eebf8ca38a8e2ca372d02b55ddbea5d8",
+            "revisionAfter": "sha256:ab092affc855:20355",
+            "changedParts": [
+              "word/document.xml"
+            ]
+          },
+          {
+            "stepId": "d3",
+            "ok": true,
+            "valueDigest": "73e9c44ce702e8e69edacfeda9942fc8fa3faaef0b1f570e9f19d3cd5e4be38f",
+            "revisionAfter": "sha256:79fb1291e654:20355",
+            "changedParts": [
+              "word/document.xml"
+            ]
+          },
+          {
+            "stepId": "d4",
+            "ok": true,
+            "valueDigest": "0868fd9f9b28038296a9341f86fdd7486a713e8c041d300a7194577f3691852d",
+            "revisionAfter": "sha256:79fb1291e654:20355",
+            "changedParts": []
+          },
+          {
+            "stepId": "d5",
+            "ok": true,
+            "valueDigest": "e130c198f69e203aa10b80682706f012131185705961bd48e4c797752b82a464",
+            "revisionAfter": "sha256:79fb1291e654:20355",
+            "changedParts": []
+          }
+        ],
+        "after": {
+          "format": "docx",
+          "documentId": "doc:docx:parity-fixture",
+          "revision": "sha256:79fb1291e654:20355",
+          "byteLength": 20356,
+          "parts": 23,
+          "objects": 55,
+          "inventoryDigest": "83cc3a01a23a856a32831e16df3263dcb895ff6408fc3b9369faf48347153aa2",
+          "objectsDigest": "9db85f5541258eb2ff6a0c4b88563bf747d639773b6787730865482511833499",
+          "partsDigest": "cf878ed3d2ce901390e873de364747da88d387d0c4eef4d13fa17a7b88afb6e9",
+          "validation": {
+            "ok": true,
+            "errors": 0,
+            "warnings": 0
+          }
+        },
+        "capabilityDigest": "e130c198f69e203aa10b80682706f012131185705961bd48e4c797752b82a464",
+        "exportDigest": "79fb1291e65444facc92d3517e929c76c06d64b2edb0809fcef222b6ae4915eb",
+        "saved": {
+          "digest": "79fb1291e65444facc92d3517e929c76c06d64b2edb0809fcef222b6ae4915eb",
+          "byteLength": 20355,
+          "storedSha": {
+            "fileName": "docx-inspect-edit-export.docx",
+            "digest": "79fb1291e65444facc92d3517e929c76c06d64b2edb0809fcef222b6ae4915eb",
+            "bytes": 20355
+          }
+        }
+      },
+      {
+        "scenarioId": "docx-error-contract",
+        "steps": [
+          {
+            "stepId": "f1",
+            "ok": false,
+            "valueDigest": null,
+            "revisionAfter": "sha256:9b68a49caf86:20356",
+            "changedParts": []
+          },
+          {
+            "stepId": "f2",
+            "ok": false,
+            "valueDigest": null,
+            "revisionAfter": "sha256:9b68a49caf86:20356",
+            "changedParts": []
+          },
+          {
+            "stepId": "f3",
+            "ok": false,
+            "valueDigest": null,
+            "revisionAfter": "sha256:9b68a49caf86:20356",
+            "changedParts": []
+          }
+        ],
+        "after": {
+          "format": "docx",
+          "documentId": "doc:docx:parity-errors",
+          "revision": "sha256:9b68a49caf86:20356",
+          "byteLength": 20356,
+          "parts": 23,
+          "objects": 55,
+          "inventoryDigest": "5ed9de7aa06faee26a016e259d3dccfe4909e97b52c42001ceaf5e9879aafdfa",
+          "objectsDigest": "361651875713d86cc745943cec32f15f95a0ef44c4a2b23d036f48a0e53fe8ca",
+          "partsDigest": "01c27bb272528d6b75eae0119c217b25a27e29373322eb3b3e5ac391f2bd6b43",
+          "validation": {
+            "ok": true,
+            "errors": 0,
+            "warnings": 0
+          }
+        },
+        "capabilityDigest": "e130c198f69e203aa10b80682706f012131185705961bd48e4c797752b82a464",
+        "exportDigest": "9b68a49caf8633e437d96ad2fbb406547ab79a674306839a7abb518b35d210d0",
+        "saved": {
+          "digest": "9b68a49caf8633e437d96ad2fbb406547ab79a674306839a7abb518b35d210d0",
+          "byteLength": 20356,
+          "storedSha": {
+            "fileName": "docx-error-contract.docx",
+            "digest": "9b68a49caf8633e437d96ad2fbb406547ab79a674306839a7abb518b35d210d0",
+            "bytes": 20356
+          }
+        }
+      }
+    ]
+  },
+  "web": null,
+  "comparison": {
+    "pptx": {
+      "pptx-inspect-edit-transaction-export": {
+        "exportDigest": "72393e4b3f2cd8bca51587d7b5ed02b2ab13e4a7760d002e455579a470e72061",
+        "storedSha": "72393e4b3f2cd8bca51587d7b5ed02b2ab13e4a7760d002e455579a470e72061",
+        "digestMatchesStored": true,
+        "webSame": null
+      },
+      "pptx-error-contract": {
+        "exportDigest": "fadf6cc411ea38000c886da01e2c6b46fde86d162327024d3043caab35af6345",
+        "storedSha": "fadf6cc411ea38000c886da01e2c6b46fde86d162327024d3043caab35af6345",
+        "digestMatchesStored": true,
+        "webSame": null
+      }
+    },
+    "docx": {
+      "docx-inspect-edit-export": {
+        "exportDigest": "79fb1291e65444facc92d3517e929c76c06d64b2edb0809fcef222b6ae4915eb",
+        "storedSha": "79fb1291e65444facc92d3517e929c76c06d64b2edb0809fcef222b6ae4915eb",
+        "digestMatchesStored": true,
+        "webSame": null
+      },
+      "docx-error-contract": {
+        "exportDigest": "9b68a49caf8633e437d96ad2fbb406547ab79a674306839a7abb518b35d210d0",
+        "storedSha": "9b68a49caf8633e437d96ad2fbb406547ab79a674306839a7abb518b35d210d0",
+        "digestMatchesStored": true,
+        "webSame": null
+      }
+    }
+  }
+}

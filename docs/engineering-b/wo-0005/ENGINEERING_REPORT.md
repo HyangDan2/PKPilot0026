@@ -107,12 +107,16 @@ GitHub Pages 배포는 환경 변수가 없으므로 종전과 동일하다 — 
 
 로컬(Linux) 결과 — 4/4 `webSame=true`, `stored==export=true`:
 
-| 포맷 · 시나리오 | exportDigest (앞 16자) |
+| 포맷 · 시나리오 | exportDigest (앞 12자, Linux = Windows = macOS) |
 | --- | --- |
-| pptx-inspect-edit-transaction-export | `14b0fc78bb33b888…` |
-| pptx-error-contract | `fadf6cc411ea3800…` |
-| docx-inspect-edit-export | `fe5878d7c4733c8b…` |
-| docx-error-contract | `9b68a49caf8633e4…` |
+| pptx-inspect-edit-transaction-export | `72393e4b3f2c…` |
+| pptx-error-contract | `fadf6cc411ea…` |
+| docx-inspect-edit-export | `79fb1291e654…` |
+| docx-error-contract | `9b68a49caf86…` |
+
+세 런타임(Linux·Windows NTFS·macOS APFS)에서 **exportDigest가 문자 단위로 같고**, 각 OS에서
+어댑터를 통해 저장된 파일의 sha256도 `exportDigest`와 같다(`digestMatchesStored=true` 전건).
+즉 데스크톱 파일 경로는 운영체제와 무관하게 같은 바이트를 남긴다.
 
 CI에서는 ubuntu(웹+Node), windows-latest·macos-latest(Node 실제 FS)에서 같은 하네스를 돌려
 OS별 파일 시스템 차이(경로 구분자·대소문자·유니코드 파일명)를 실측한다.
@@ -120,18 +124,22 @@ OS별 파일 시스템 차이(경로 구분자·대소문자·유니코드 파�
 ## 7. B507·B508 — Windows / macOS 패키징 (CI 실측)
 
 워크플로 `.github/workflows/desktop.yml` (GitHub App `workflows` 권한 403 → 사용자 웹 세션 커밋).
+실행 `Desktop (Tauri)` run **48871364239** (head `7b7d106`) — parity·windows·macos 3 job 전부 success.
 
 | OS | 번들 | 결과 | 아티팩트 |
 | --- | --- | --- | --- |
-| windows-latest (x64) | `nsis,msi` | **PASS** | `HD2Lab Office_1.0.0_x64-setup.exe` 3,254,996 B (3.10 MiB) · `HD2Lab Office_1.0.0_x64_en-US.msi` 3,764,224 B (3.59 MiB) · 합계 7,019,220 B |
-| macos-latest | `app,dmg` | §7.1 (CI 결과) | `.app`·`.dmg` |
+| windows-latest (x64) | `nsis,msi` | **PASS** | `HD2Lab Office_1.0.0_x64-setup.exe` 3,255,031 B (3.10 MiB) · `HD2Lab Office_1.0.0_x64_en-US.msi` 3,764,224 B (3.59 MiB) · 합계 7,019,255 B |
+| macos-latest (arm64) | `app,dmg` | **PASS** | `HD2Lab Office.app` 5,703,418 B (5.44 MiB·내부 3파일) · `HD2Lab Office_1.0.0_aarch64.dmg` 3,608,152 B (3.44 MiB) · 합계 9,311,570 B |
 
 증거 JSON은 `docs/engineering-b/wo-0005/evidence/desktop-artifacts-{windows,macos}.json`으로
 아티팩트 업로드에 포함된다(크기·sha256).
 
 ### 7.1 macOS
 
-<!-- TODO: macos 결과 -->
+- `macos-latest`(arm64)에서 `tauri build --bundles app,dmg` 성공(3분 51초 릴리스 프로파일).
+- `.app`은 실행 바이너리·`Info.plist`·`icon.icns` 3파일 5.44 MiB, DMG 3.44 MiB.
+- 서명·공증은 하지 않았다(§8) — 첫 실행 시 Gatekeeper 경고가 날 수 있다.
+- `create-dmg` 도우미 산출물은 아티팩트 집계에서 제외했다.
 
 ## 8. NOT RUN — 실행하지 못한 항목 (허위 PASS 없음)
 
