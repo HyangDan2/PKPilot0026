@@ -3,7 +3,8 @@
 **PKPilot0026 — Office Standalone** · Core & Document Engineering / Pickle A
 작성 2026-12-12 · 분기 기준 `origin/beta` = **`b7dd229`** (B의 WO-0003B 통합 완료 지점)
 브랜치 `feat/wo-0006-a` → PR **#29** → `beta` 스쿼시 머지 **`27327f0`** (2026-12-11T18:33Z)
-β 머지 위에서 문서 후속 커밋으로 최종 SHA·증빙 헤드를 고정했다(`RELEASE_MANIFEST.json` `source{}`).
+**2026-12-12 후속:** B의 WO-0004B(`beta` `13ec086`)가 XC-07을 고쳐 **G04를 PASS로 승격**하고
+릴리스 문서 생성기를 재실행했다. 이 FAQ의 G04 관련 수치·판정은 그 지점의 것이다.
 범위: **WO-0006A — Engine Closure & Integrated Release Handoff (A601~A610, Gate G01~G15)**
 
 ## 1. 요약
@@ -13,15 +14,15 @@
 | 공용 계약 | **v0.5.0 → v1.0.0 (동결)** — 0.5.0 대비 시그니처·스키마 변화 **0건**, `freeze.ts`만 추가 |
 | 함수 인벤토리 | **77개** (PPTX 40 · DOCX 34 · XLSX 3) · manifest 2종 `valid` · digest `4c99e71f…`·`e09f7a7e…` |
 | Capability Matrix | 생성기 산출물 [`docs/release/CAPABILITY_MATRIX.md`](../../release/CAPABILITY_MATRIX.md) — 77행 + 능력·미지원·오류·런타임·적합성 13검사 |
-| 회귀 | **498/498**(43파일) · typecheck·build·E2E **48/48** · 보존 35/35 · OOXML 12+1 · 패리티 16/16 |
-| G04 XLSX 계약 | **PENDING_B** — 14검사 중 13 PASS, `changedParts` 누락 1건(CC-03) → B 수정 요청 |
+| 회귀 | **527/527**(47파일) · typecheck·build·E2E **108/108** · 보존 35/35 · OOXML 48+1 · 패리티 16/16 |
+| G04 XLSX 계약 | **PASS** — 14검사 전건 PASS. XC-07은 B가 WO-0004B에서 수정(쓰기 전후 매니페스트 diff) |
 | OSS 라이선스 | 웹 배포물 34개 **전부 퍼미시브** · 차단 0 · Node 전용 1건 미확인(buffers, 배포물 미포함) |
 | B 통합 결함 교정 | 배치 `conflictScope:'part'`가 정상 `slide.add` 2건을 막던 문제 **수정**(A610) |
-| Gate | **13 PASS · 2 PENDING_B** (G04 · G10). 둘 다 B 소유 영역 |
+| Gate | **14 PASS · 1 PENDING_B** (남은 것은 G10 데스크톱 실행 하나) |
 
 핵심 결론: 엔진은 **동결 가능한 상태**다. 계약 1.0.0은 0.5.0과 호환되고, 77함수 전부가
-자기 스키마·증거·보존 등급을 갖는다. 남은 것은 B 소유 영역 두 가지 — XLSX `changedParts`
-보고 결함(G04)과 Desktop WebView 실행(G10) — 이며, 둘 다 이 저장소 밖에서 닫힌다.
+자기 스키마·증거·보존 등급을 갖는다. WO-0006A가 B에 넘긴 G04 결함은 B의 WO-0004B에서 닫혔고
+(14/14, changedParts에 `[Content_Types].xml` 포함), 남은 것은 Desktop WebView 실행(G10) 하나다.
 
 ## 2. A601 — Final Function Inventory
 
@@ -74,14 +75,14 @@ export const CONTRACT_FREEZE = { version, status: 'rc-frozen', releaseCandidate:
 
 | 검사 | 명령 | 결과 |
 | --- | --- | --- |
-| 단위·통합 | `npm test` | **498/498 PASS** (43파일) — WO-0006A 신규 34건 |
+| 단위·통합 | `npm test` | **527/527 PASS** (47파일) — WO-0006A 신규 34건 + B WO-0004B 추가분 |
 | 타입 | `npm run typecheck` | **PASS** (packages · xlsx-node · workbench · adapters · cli) |
 | 빌드 | `npm run build` | **PASS** (Workbench) |
-| E2E | `npm run test:e2e` | **48/48 PASS** |
+| E2E | `npm run test:e2e` | **108/108 PASS** |
 | 보존 계측 | `npm run qa:preservation` | **35/35** (No-op 바이트 100%, 비대상 파트 변경 0) |
-| OOXML 오라클 | `npm run qa:ooxml` | **긍정 12 + 부정 1 PASS** |
+| OOXML 오라클 | `npm run qa:ooxml` | **긍정 48 + 부정 1 PASS** |
 | 런타임 패리티 | `npm run qa:parity` | **4런타임 × 4시나리오, 차이 0** (번들 587,363B, Node 빌트인 0) |
-| G04 | `tsx tools/xlsx-contract-report.ts` | **13/14** — XC-07 결함(B) |
+| G04 | `tsx tools/xlsx-contract-report.ts` | **14/14 PASS** — XC-07 B 수정 후 전건 |
 
 실행 기록·수치·소요 시간: [`evidence/regression.json`](./evidence/regression.json).
 재실행: `node docs/engineering-a/wo-0006/tools/run-release-qa.mjs`.
@@ -109,9 +110,9 @@ export const CONTRACT_FREEZE = { version, status: 'rc-frozen', releaseCandidate:
 
 | 항목 | 값 |
 | --- | --- |
-| 엔진 최종 SHA (`beta`) | **`27327f01afcde3c6014bffc1cef1ef58562d61cf`** |
-| PR | **#29** — https://github.com/HyangDan2/PKPilot0026/pull/29 |
-| 머지 방식·시각 | squash · 2026-12-11T18:33:20Z |
+| 엔진 최종 SHA (`beta`) | [`evidence/final-sha.json`](./evidence/final-sha.json)의 `commit` = `RELEASE_MANIFEST.json` `source.commit` |
+| G04 재판정 기준 헤드 | **`13ec086`** — B WO-0004B(XC-07 수정 `469c814`) 포함 |
+| PR · 머지 방식 | WO-0006A PR #29 (squash) · G04 PASS 반영 PR은 `source.pr`에 기록 |
 | 분기 기준 | `b7dd229a68ee0175e6d4171a00eb341ac6df45bc` |
 | 증빙 실행 커밋 | `docs/engineering-a/wo-0006/evidence/regression.json`의 `head` (문서 후속 커밋) |
 
@@ -139,9 +140,13 @@ B의 `docs/engineering-b/wo-0003/HANDOFF_TO_A.md` §2 보고:
 - **검증**: `tests/core/gate-a6.test.ts` — `part`에서 추가 2건 커밋(5→7장), 같은 인덱스 삭제 2건은
   여전히 `BATCH_CONFLICT`, `conflictScope` 생략 시 `object` 동작, `results[i]` = `operations[i]`.
 
-### 9.2 G04 — XLSX `changedParts` 누락 (B 수정 요청)
+### 9.2 G04 — XLSX `changedParts` 누락 (B가 수정, 종료)
 
-`evidence/xlsx-contract.json`의 XC-07. 자세한 위치·수정안은 `HANDOFF_TO_B.md` §3.1.
+`evidence/xlsx-contract.json`의 XC-07. B가 WO-0004B에서 `packages/xlsx/src/session.ts`의
+`#writeChangedParts()`를 "쓰기 전후 파트 매니페스트 diff" 기반으로 바꿔 해결했다(콘텐츠 타입·관계
+재작성 같은 부수 변경이 자동 포함). A 검증: **14/14 PASS**, `changed=4, 실제=4, 누락=[]`.
+`gates.json` G04는 `PASS`로, `tests/core/gate-a6.test.ts`는 14검사 전건 단언으로 조였다.
+B 보고: `docs/engineering-b/wo-0004/{QA_REPORT,ENGINEERING_REPORT}.md`.
 
 ### 9.3 A609 — 인계물
 
@@ -173,7 +178,7 @@ B의 `docs/engineering-b/wo-0003/HANDOFF_TO_A.md` §2 보고:
 
 | 항목 | 상태 | 설명 |
 | --- | --- | --- |
-| XLSX `changedParts` 정확성 | **PENDING_B** | G04 XC-07. B 소유 파일이라 A가 고치지 않았다 |
+| XLSX `changedParts` 정확성 | **PASS** | G04 XC-07. B의 WO-0004B 수정 후 14/14 (2026-12-12) |
 | Tauri WebView 실행(맥/윈도) | **PENDING_B** | `apps/desktop` 빌드·실행은 B/PO 환경. 엔진은 런타임 무관 |
 | XLSX 함수 manifest | 범위 밖 | B 엔진은 manifest를 내지 않는다. R2.0 후보 |
 | `buffers@0.1.1` 라이선스 | 미확인 | Node 전용 경로. 배포물 미포함 확인. B 정리 항목 |
@@ -188,12 +193,12 @@ B의 `docs/engineering-b/wo-0003/HANDOFF_TO_A.md` §2 보고:
 | G01 엔진 독립 실행 | **PASS** | `tests/core/gate-a6.test.ts` · `purity.test.ts` |
 | G02 PPTX 왕복 | **PASS** | `tests/core/gate-a6.test.ts` |
 | G03 DOCX 왕복 | **PASS** | `tests/core/gate-a6.test.ts` |
-| G04 XLSX 계약 호환 | **PENDING_B** | `evidence/xlsx-contract.json` (13/14) |
+| G04 XLSX 계약 호환 | **PASS** | `evidence/xlsx-contract.json` (14/14) |
 | G05 보존 | **PASS** | `preservation-metrics.json` (35/35) |
 | G06 트랜잭션·리비전 | **PASS** | `tests/core/gate-a6.test.ts` |
 | G07 무결성 | **PASS** | `qa:ooxml` · `tests/core/gate-a6.test.ts` |
 | G08 패리티 | **PASS** | `qa:parity` (16/16, 차이 0) |
-| G09 정적 Workbench | **PASS** | `npm run test:e2e` (48/48) |
+| G09 정적 Workbench | **PASS** | `npm run test:e2e` (108/108) |
 | G10 Desktop WebView | **PENDING_B** | 인계 절차만 |
 | G11 보안 | **PASS** | `hardening.test.ts` · `tests/core/gate-a6.test.ts` |
 | G12 라이선스 | **PASS** | `OSS_LICENSE_REPORT.md` |

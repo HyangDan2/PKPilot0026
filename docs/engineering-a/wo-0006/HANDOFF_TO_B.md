@@ -9,6 +9,12 @@
 | A 소유 변경 | `packages/contracts`(동결 기록) · `packages/pptx`(배치 충돌 판정) · `packages/core`(주석) · `tests/core` · `docs/engineering-a` · `docs/release` |
 | B 소유 파일 수정 | **없음** |
 
+> **후속 기록 (2026-12-12): §3.1 G04는 종료됐다.** B가 WO-0004B에서 `packages/xlsx/src/session.ts`의
+> `#writeChangedParts()`를 쓰기 전후 파트 매니페스트 diff 기반으로 바꾸어 `[Content_Types].xml` 누락을 없앴고,
+> A가 `beta` `13ec086`에서 **14/14 PASS**를 확인해 `evidence/gates.json` G04를 `PASS`로 올리고
+> `evidence/xlsx-contract.json`·`RELEASE_MANIFEST.json`을 재생성했다. 테스트의 "허용되는 유일한 결함"
+> 예외도 걷어냈다. 남은 `PENDING_B`는 §3.2 G10 하나다. 아래 §3.1 본문은 요청 당시 기록으로 남긴다.
+
 ---
 
 ## 1. 요약 — B가 받는 것과 할 일
@@ -73,7 +79,7 @@ R2.0 후보로만 남긴다.
 
 ## 3. B가 할 일
 
-### 3.1 [필수] G04 — XLSX `changedParts`에서 `[Content_Types].xml` 누락
+### 3.1 [필수 → **종료**] G04 — XLSX `changedParts`에서 `[Content_Types].xml` 누락
 
 **현상**: `xl/sharedStrings.xml`이 없던 워크북에 처음 셀을 쓰면 엔진이 sharedStrings 파트를 만들고
 `[Content_Types].xml`에 Override를 추가하지만, 성공 응답 `meta.changedParts`에는 두 파트만 들어간다.
@@ -152,10 +158,10 @@ node docs/engineering-a/wo-0006/tools/run-release-qa.mjs
 
 | 확인 | 기대 |
 | --- | --- |
-| `npm test` | 498/498 (gate-a6 포함) |
-| E2E | 48/48 |
-| G04 | 현재 13/14 → B 수정 후 14/14 |
-| `RELEASE_MANIFEST.json` `gates[]` | G04만 `PENDING_B` … 수정 후 `PASS`로 바꾸고 재생성 |
+| `npm test` | 498/498 (gate-a6 포함) → **527/527**(B 추가분) |
+| E2E | 48/48 → **108/108** |
+| G04 | ~~현재 13/14~~ → **14/14 PASS** (B 수정 반영, 2026-12-12) |
+| `RELEASE_MANIFEST.json` `gates[]` | G04 `PASS`로 재생성 완료 (남은 `PENDING_B`는 G10) |
 | `source.betaHead` | 스쿼시 머지 SHA로 갱신 |
 
 ---

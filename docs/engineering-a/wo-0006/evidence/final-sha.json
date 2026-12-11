@@ -1,12 +1,12 @@
 {
   "branch": "beta",
-  "commit": "27327f01afcde3c6014bffc1cef1ef58562d61cf",
-  "betaHead": "27327f01afcde3c6014bffc1cef1ef58562d61cf",
-  "pr": 29,
-  "prUrl": "https://github.com/HyangDan2/PKPilot0026/pull/29",
-  "mergedAt": "2026-12-11T18:33:20Z",
+  "commit": "deb0aa083c5cae0bab964c68ac739324913ad195",
+  "betaHead": "deb0aa083c5cae0bab964c68ac739324913ad195",
+  "pr": 35,
+  "prUrl": "https://github.com/HyangDan2/PKPilot0026/pull/35",
+  "mergedAt": "2026-12-11T20:01:48Z",
   "mergeMethod": "squash",
-  "baseline": "b7dd229a68ee0175e6d4171a00eb341ac6df45bc",
-  "note": "R1.0 RC 엔진 최종 SHA = PR #29의 스쿼시 머지 커밋. main 병합·정식 태그는 PO 승인 후.",
-  "recordedAt": "2026-12-12T03:40:00+09:00"
+  "baseline": "13ec0864910e0e5082959bd8c309d8dce6bfffab",
+  "note": "G04 PASS 재판정·릴리스 문서 재생성을 반영한 beta 스쿼시 머지 커밋(PR #35). G04 증빙은 이 머지 커밋 위에서 다시 돌려 14/14 PASS였고(regression.json head), 게이트는 14 PASS / 1 PENDING_B(G10) / 0 FAIL이다. main 병합·정식 태그는 PO 승인 후.",
+  "recordedAt": "2026-12-12T05:03:00+09:00"
 }
