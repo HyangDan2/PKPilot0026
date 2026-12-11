@@ -1,10 +1,19 @@
-/** @packageDocumentation
- *  @pkpilot0026/docx — DOCX 리더/라이터 (PLACEHOLDER)
+/**
+ * `@pkpilot0026/docx` — DOCX 엔진 (WO-0000A)
  *
- *  Pickle A 소유. 문단 · 런 · 표 · 스타일 모델은 Gate A0 범위다.
+ * ```ts
+ * import { DocxDocument } from '@pkpilot0026/docx';
+ *
+ * const doc = DocxDocument.open(bytes);
+ * const result = doc.setText({ kind: 'paragraph', paragraphIndex: 2, runIndex: 1, text: '수정' });
+ * const out = await doc.export();     // 변경 없으면 원본 바이트 그대로
+ * ```
+ *
+ * 생성은 별도 엔트리다: `@pkpilot0026/docx/create` → `createDocx()`.
+ *
+ * 순수 TypeScript: DOM · Node.js `fs` 비의존(`Uint8Array` 기반).
  */
 
-export const DOCX_SCAFFOLD_VERSION = '0.0.0-scaffold' as const;
-
-/** 본문 파트 경로(참고용 상수). */
-export const DOCX_DOCUMENT_PART = 'word/document.xml' as const;
+export * from './document.js';
+export * from './engine.js';
+export * from './schemas.js';

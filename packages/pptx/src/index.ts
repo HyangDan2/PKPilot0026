@@ -1,10 +1,21 @@
-/** @packageDocumentation
- *  @pkpilot0026/pptx — PPTX 리더/라이터 (PLACEHOLDER)
+/**
+ * `@pkpilot0026/pptx` — PPTX 엔진 (WO-0000A)
  *
- *  Pickle A 소유. 슬라이드 트리 · 도형 · 텍스트 런 모델은 Gate A0 범위다.
+ * ```ts
+ * import { PptxDocument } from '@pkpilot0026/pptx';
+ *
+ * const doc = PptxDocument.open(bytes);            // 열기(구조 검증 포함)
+ * const result = doc.setText({                      // 지정 런만 편집
+ *   slideIndex: 1, shapeId: '2', paragraphIndex: 0, runIndex: 0, text: 'Hello',
+ * });
+ * const out = await doc.export();                    // 변경 없으면 원본 바이트 그대로
+ * ```
+ *
+ * 생성은 별도 엔트리다: `@pkpilot0026/pptx/create` → `createPptx()`.
+ *
+ * 순수 TypeScript: DOM · Node.js `fs` 비의존(`Uint8Array` 기반).
  */
 
-export const PPTX_SCAFFOLD_VERSION = '0.0.0-scaffold' as const;
-
-/** 프레젠테이션 파트 경로(참고용 상수). */
-export const PPTX_PRESENTATION_PART = 'ppt/presentation.xml' as const;
+export * from './document.js';
+export * from './engine.js';
+export * from './schemas.js';

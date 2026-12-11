@@ -1,0 +1,52 @@
+/**
+ * 포맷 식별자와 컨테이너 메타데이터.
+ *
+ * WO-0000A Gate A0 산출물 — `packages/contracts`의 유일한 포맷 정의 지점이다.
+ * 다른 패키지는 포맷 문자열을 직접 쓰지 말고 이 타입을 쓴다.
+ */
+
+/** R1.0이 다루는 오피스 포맷 식별자. */
+export type DocumentFormat = 'xlsx' | 'pptx' | 'docx';
+
+/** `DocumentFormat`의 별칭 — WBS·워크오더 문구(`DocumentType`)와의 호환용. */
+export type DocumentType = DocumentFormat;
+
+/** 포맷별 기본 컨테이너·미디어 타입 메타데이터. */
+export interface FormatDescriptor {
+  readonly format: DocumentFormat;
+  /** OPC 컨테이너 확장자 (예: `.xlsx`). */
+  readonly extension: `.${DocumentFormat}`;
+  /** IANA 미디어 타입. */
+  readonly mediaType: string;
+  /** OPC 패키지의 main part 경로. 포맷 판별의 1차 단서. */
+  readonly mainPart: string;
+}
+
+export const FORMAT_DESCRIPTORS: Readonly<Record<DocumentFormat, FormatDescriptor>> = {
+  xlsx: {
+    format: 'xlsx',
+    extension: '.xlsx',
+    mediaType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    mainPart: 'xl/workbook.xml',
+  },
+  pptx: {
+    format: 'pptx',
+    extension: '.pptx',
+    mediaType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    mainPart: 'ppt/presentation.xml',
+  },
+  docx: {
+    format: 'docx',
+    extension: '.docx',
+    mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    mainPart: 'word/document.xml',
+  },
+};
+
+/** 계약 전체의 의미 버전. 비호환 변경은 PO 판단 대상(WO 3.3). */
+export const CONTRACT_VERSION = '0.2.0' as const;
+
+/** 문자열이 R1.0 지원 포맷인지 좁힌다. */
+export function isDocumentFormat(value: string): value is DocumentFormat {
+  return value === 'xlsx' || value === 'pptx' || value === 'docx';
+}
