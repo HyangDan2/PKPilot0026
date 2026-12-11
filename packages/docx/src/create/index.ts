@@ -13,6 +13,9 @@
 import { Document, Packer, Paragraph, TextRun, HeadingLevel } from 'docx';
 
 import { PackageError, partText, textBytes, unzipMap, zipParts } from '@pkpilot0026/opc';
+import { validateSchema } from '@pkpilot0026/core';
+
+import { DOCX_CREATE_INPUT_SCHEMA } from '../schemas.js';
 
 export interface CreateParagraphSpec {
   text: string;
@@ -41,6 +44,13 @@ export const DEFAULT_DOCX_TIMESTAMP = '2026-01-01T00:00:00Z' as const;
  * 반환값은 OPC 바이트이며 이후 편집은 `DocxDocument`가 맡는다.
  */
 export async function createDocx(spec: CreateDocxSpec = {}): Promise<Uint8Array> {
+  // 생성도 계약 함수다 — 라이브러리를 부르기 전에 입력 스키마로 검증한다(A504).
+  const validation = validateSchema(spec, DOCX_CREATE_INPUT_SCHEMA);
+  if (!validation.ok) {
+    throw new PackageError('INVALID_REQUEST', `생성 요청이 스키마를 위반했다: ${validation.violations.map((entry) => `${entry.path} ${entry.message}`).join('; ')}`, {
+      details: { violations: validation.violations },
+    });
+  }
   const paragraphs = spec.paragraphs && spec.paragraphs.length > 0 ? spec.paragraphs : DEFAULT_PARAGRAPHS;
   const children = paragraphs.map(
     (paragraph) =>

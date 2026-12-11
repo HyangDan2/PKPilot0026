@@ -14,6 +14,9 @@
 import PptxGenJS from 'pptxgenjs';
 
 import { PackageError } from '@pkpilot0026/opc';
+import { validateSchema } from '@pkpilot0026/core';
+
+import { PPTX_CREATE_INPUT_SCHEMA } from '../schemas.js';
 
 export interface CreateSlideSpec {
   title?: string;
@@ -40,6 +43,13 @@ const DEFAULT_SLIDES: CreateSlideSpec[] = [
  * 이 함수는 **입력 문서를 받지 않는다** — 기존 문서 재구성 경로를 만들지 않기 위해서다.
  */
 export async function createPptx(spec: CreatePptxSpec = {}): Promise<Uint8Array> {
+  // 생성도 계약 함수다 — 라이브러리를 부르기 전에 입력 스키마로 검증한다(A504).
+  const validation = validateSchema(spec, PPTX_CREATE_INPUT_SCHEMA);
+  if (!validation.ok) {
+    throw new PackageError('INVALID_REQUEST', `생성 요청이 스키마를 위반했다: ${validation.violations.map((entry) => `${entry.path} ${entry.message}`).join('; ')}`, {
+      details: { violations: validation.violations },
+    });
+  }
   const deck = new PptxGenJS();
   deck.title = spec.title ?? 'Office Standalone';
   deck.author = spec.author ?? 'HD2Lab';

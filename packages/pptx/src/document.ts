@@ -15,6 +15,7 @@
  */
 
 import {
+  CONTRACT_VERSION,
   DEFAULT_EXECUTION_LIMITS,
   objectRef,
   parseObjectRef,
@@ -26,6 +27,7 @@ import {
   type ExecutionContext,
   type ExecutionLimits,
   type ExecutionResult,
+  type FunctionInventoryEntry,
   type HistoryState,
   type ObjectLocator,
   type ObjectReferenceCheck,
@@ -2115,7 +2117,7 @@ export class PptxDocument implements DocumentSession {
 
   capabilityInventory(): CapabilityInventoryValue {
     return {
-      contractVersion: '0.4.0',
+      contractVersion: CONTRACT_VERSION,
       format: 'pptx',
       functions: PPTX_FUNCTIONS.map((entry) => ({
         functionId: entry.identity.functionId,
@@ -2571,7 +2573,29 @@ export class PptxDocument implements DocumentSession {
       ),
       operation('pptx.capability.inventory', CAPABILITY_INVENTORY_INPUT_SCHEMA, () => this.capabilityInventory()),
     ];
+    // A504 — 카탈로그가 선언한 입력 스키마 id를 등록된 연산에 붙인다. 스키마 객체는
+    // 실행 검증에 쓰는 그 객체이므로, export와 실행이 구조적으로 갈라질 수 없다.
+    const schemaIds = new Map(PPTX_FUNCTIONS.map((entry) => [entry.identity.functionId, entry.inputSchemaId]));
+    for (const entry of operations) {
+      const schemaId = schemaIds.get(entry.functionId);
+      if (schemaId === undefined) throw new Error(`카탈로그에 없는 연산: ${entry.functionId}`);
+      entry.schemaId = schemaId;
+    }
     return new Map(operations.map((entry) => [entry.functionId, entry]));
+  }
+
+  /**
+   * 함수 인벤토리 (A502) — 이 엔진이 받아들이는 함수와 **실제 입력 스키마**.
+   * CLI `functions`·MCP `tools/list`·manifest 검증이 같은 값을 본다.
+   */
+  functionInventory(): FunctionInventoryEntry[] {
+    return [...this.operations.values()]
+      .map((entry) => ({
+        functionId: entry.functionId,
+        schemaId: entry.schemaId ?? '',
+        inputSchema: entry.inputSchema ?? {},
+      }))
+      .sort((a, b) => (a.functionId < b.functionId ? -1 : a.functionId > b.functionId ? 1 : 0));
   }
 }
 

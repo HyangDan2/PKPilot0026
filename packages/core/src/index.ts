@@ -24,6 +24,10 @@ export * from './transaction.js';
 export * from './batch.js';
 export * from './reference-lifecycle.js';
 export * from './command-result.js';
+export * from './canonical.js';
+export * from './headless.js';
+export * from './parity.js';
+export * from './function-manifest.js';
 
 /** 패키지가 보장하는 실행 환경 — 파일 시스템·DOM에 의존하지 않는다. */
 export interface RuntimeContract {

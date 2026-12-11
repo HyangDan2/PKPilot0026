@@ -17,3 +17,4 @@
 export * from './document.js';
 export * from './engine.js';
 export * from './schemas.js';
+export * from './manifest.js';

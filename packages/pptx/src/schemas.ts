@@ -931,5 +931,87 @@ export const PPTX_FUNCTIONS: FunctionRegistryEntry[] = [
   },
 ];
 
+
+/**
+ * 생성 요청 스키마 (A504) — 생성 경로도 계약 함수이므로 입력 스키마를 갖는다.
+ * `createPptx()`가 이 스키마로 검증한 뒤에만 라이브러리를 부른다.
+ */
+export const PPTX_CREATE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'CreatePptxRequest',
+  additionalProperties: false,
+  properties: {
+    title: { type: 'string', maxLength: 200 },
+    author: { type: 'string', maxLength: 200 },
+    slides: {
+      type: 'array',
+      maxItems: 200,
+      items: {
+        type: 'object',
+        title: 'CreateSlideSpec',
+        additionalProperties: false,
+        properties: {
+          title: { type: 'string', maxLength: 500 },
+          bullets: { type: 'array', maxItems: 200, items: { type: 'string', maxLength: 2000 } },
+          table: { type: 'array', maxItems: 200, items: { type: 'array', items: { type: 'string', maxLength: 2000 } } },
+          notes: { type: 'string', maxLength: 20000 },
+        },
+      },
+    },
+  },
+};
+
+/**
+ * 입력 스키마 레지스트리 — 카탈로그의 `inputSchemaId`를 실제 스키마 객체로 푼다.
+ *
+ * 엔진이 실행 시 검증에 쓰는 **그 객체**를 그대로 담는다(별도 사본을 만들지 않는다).
+ * A504 manifest는 이 레지스트리에서 스키마를 가져오므로, 엔진과 export가 갈라질 수 없다.
+ */
+export const PPTX_INPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
+  'pptx.text.set/input@1': SET_TEXT_INPUT_SCHEMA,
+  'pptx.text.setBatch/input@1': SET_TEXTS_INPUT_SCHEMA,
+  'pptx.text.find/input@1': FIND_TEXT_INPUT_SCHEMA,
+  'pptx.text.replace/input@1': REPLACE_TEXT_INPUT_SCHEMA,
+  'pptx.slide.inspect/input@1': SLIDE_INSPECT_INPUT_SCHEMA,
+  'pptx.slide.add/input@1': SLIDE_ADD_INPUT_SCHEMA,
+  'pptx.slide.duplicate/input@1': SLIDE_DUPLICATE_INPUT_SCHEMA,
+  'pptx.slide.delete/input@1': SLIDE_DELETE_INPUT_SCHEMA,
+  'pptx.slide.move/input@1': SLIDE_MOVE_INPUT_SCHEMA,
+  'pptx.shape.addTextBox/input@1': SHAPE_ADD_TEXTBOX_INPUT_SCHEMA,
+  'pptx.shape.delete/input@1': SHAPE_DELETE_INPUT_SCHEMA,
+  'pptx.shape.setGeometry/input@1': SHAPE_SET_GEOMETRY_INPUT_SCHEMA,
+  'pptx.shape.setText/input@1': SHAPE_SET_TEXT_INPUT_SCHEMA,
+  'pptx.table.setCellText/input@1': TABLE_SET_CELL_TEXT_INPUT_SCHEMA,
+  'pptx.table.insertRow/input@1': TABLE_INSERT_ROW_INPUT_SCHEMA,
+  'pptx.table.deleteRow/input@1': TABLE_DELETE_ROW_INPUT_SCHEMA,
+  'pptx.notes.setText/input@1': NOTES_SET_TEXT_INPUT_SCHEMA,
+  'pptx.notes.inspect/input@1': NOTES_INSPECT_INPUT_SCHEMA,
+  'pptx.image.setAltText/input@1': IMAGE_SET_ALT_TEXT_INPUT_SCHEMA,
+  'pptx.image.replace/input@1': IMAGE_REPLACE_INPUT_SCHEMA,
+  'pptx.layout.inspect/input@1': LAYOUT_INSPECT_INPUT_SCHEMA,
+  'pptx.chart.inspect/input@1': CHART_INSPECT_INPUT_SCHEMA,
+  'pptx.chart.setSeries/input@1': CHART_SET_SERIES_INPUT_SCHEMA,
+  'pptx.chart.setTitle/input@1': CHART_SET_TITLE_INPUT_SCHEMA,
+  'pptx.text.replaceCrossRun/input@1': CROSS_RUN_REPLACE_INPUT_SCHEMA,
+  'pptx.template.inspect/input@1': TEMPLATE_INSPECT_INPUT_SCHEMA,
+  'pptx.template.fill/input@1': TEMPLATE_FILL_INPUT_SCHEMA,
+  'pptx.batch.execute/input@1': BATCH_EXECUTE_INPUT_SCHEMA,
+  'pptx.history.state/input@1': EMPTY_INPUT_SCHEMA,
+  'pptx.transaction.apply/input@1': TRANSACTION_APPLY_INPUT_SCHEMA,
+  'pptx.transaction.commit/input@1': TRANSACTION_ID_INPUT_SCHEMA,
+  'pptx.transaction.status/input@1': TRANSACTION_STATUS_INPUT_SCHEMA,
+  'pptx.ref.check/input@1': REF_CHECK_INPUT_SCHEMA,
+  'pptx.capability.inventory/input@1': CAPABILITY_INVENTORY_INPUT_SCHEMA,
+  [PPTX_CREATE_SCHEMA_ID]: PPTX_CREATE_INPUT_SCHEMA,
+};
+
+/** 값 스키마가 물질화된 출력들 — manifest가 `materialized:true`로 표시한다. */
+export const PPTX_OUTPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
+  [PPTX_TEXT_SET_OUTPUT_SCHEMA_ID]: TEXT_SET_OUTPUT_SCHEMA,
+  [PPTX_TEXT_FIND_OUTPUT_SCHEMA_ID]: TEXT_FIND_OUTPUT_SCHEMA,
+  [PPTX_TEXT_REPLACE_OUTPUT_SCHEMA_ID]: TEXT_REPLACE_OUTPUT_SCHEMA,
+  [PPTX_SLIDE_INSPECT_OUTPUT_SCHEMA_ID]: SLIDE_INSPECT_OUTPUT_SCHEMA,
+};
+
 /** CLI·Workbench가 함수 목록을 읽는 단일 지점. */
 export const PPTX_FUNCTION_IDS = PPTX_FUNCTIONS.map((entryValue) => entryValue.identity.functionId);

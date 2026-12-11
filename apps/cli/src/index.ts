@@ -19,11 +19,28 @@
 import { readFile, writeFile } from 'node:fs/promises';
 
 import { CONTRACT_VERSION, type ResolvedObjectReference } from '@pkpilot0026/contracts';
-import { PPTX_CAPABILITY, PPTX_FUNCTIONS, PptxDocument } from '@pkpilot0026/pptx';
+import {
+  PPTX_CAPABILITY,
+  PPTX_FUNCTIONS,
+  PPTX_MANIFEST,
+  PptxDocument,
+  validatePptxManifest,
+} from '@pkpilot0026/pptx';
 import { createPptx } from '@pkpilot0026/pptx/create';
-import { DOCX_CAPABILITY, DOCX_FUNCTIONS, DocxDocument } from '@pkpilot0026/docx';
+import { DOCX_CAPABILITY, DOCX_FUNCTIONS, DOCX_MANIFEST, DocxDocument, validateDocxManifest } from '@pkpilot0026/docx';
 import { createDocx } from '@pkpilot0026/docx/create';
 import { OoxmlPackage } from '@pkpilot0026/opc';
+import {
+  combineManifests,
+  errorContractDigest,
+  functionInventory,
+  invokeFunction,
+  manifestFunction,
+  sha256Hex,
+  summarizeDocument,
+  validateSchema,
+} from '@pkpilot0026/core';
+import { toolListJson } from '@pkpilot0026/mcp-adapter';
 
 export const EXIT = {
   ok: 0,
@@ -35,6 +52,11 @@ export const EXIT = {
 const USAGE = `hd2lab-office — Office Standalone CLI
 
   catalog                              계약 함수 카탈로그(JSON)
+  functions [--format pptx|docx]       함수 인벤토리(스키마 id 포함, 파일 불필요)
+  manifest [--out FILE] [--compact]    함수 스키마 manifest(JSON Schema export, A504)
+  schema <functionId> [--request JSON] 함수 입력·출력 스키마(+요청 검증 결과)
+  tools                                Agent/MCP 도구 기술자(tools/list 본문)
+  export <file> --out FILE             문서 내보내기(변경 없으면 원본 그대로)
   inspect <file>                       문서 인벤토리 요약(JSON, pptx/docx 자동 판별)
   slides <file.pptx> [--slide N]       슬라이드·도형 조회(JSON)
   find <file.pptx> <text> [--slide N] [--shape ID]
@@ -87,6 +109,30 @@ function numberFlag(flags: Record<string, string>, key: string): number | undefi
 
 function print(value: unknown): void {
   process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
+}
+
+/**
+ * 사용법 오류 — 구조화 출력(A502 "Structured Error Output"). 엔진 오류 코드와 섞지 않기
+ * 위해 `CLI_USAGE`를 쓰고 종료 코드 64로 끝낸다.
+ */
+function usageError(message: string): number {
+  print({ ok: false, error: { code: 'CLI_USAGE', message, stage: 'request' } });
+  process.stderr.write(`${message}\n`);
+  return EXIT.usage;
+}
+
+const MANIFESTS = [PPTX_MANIFEST, DOCX_MANIFEST] as const;
+
+function pickManifests(format: string | undefined) {
+  if (format === undefined) return MANIFESTS;
+  const found = MANIFESTS.filter((manifest) => manifest.format === format);
+  if (found.length === 0) throw Object.assign(new Error(`알 수 없는 포맷: ${format}`), { code: 'CLI_USAGE' });
+  return found;
+}
+
+function pickManifest(format: string | undefined) {
+  const [manifest] = pickManifests(format);
+  return manifest!;
 }
 
 type Session = PptxDocument | DocxDocument;
@@ -162,7 +208,89 @@ export async function run(argv: string[]): Promise<number> {
       contractVersion: CONTRACT_VERSION,
       capabilities: { pptx: PPTX_CAPABILITY, docx: DOCX_CAPABILITY },
       functions: [...PPTX_FUNCTIONS, ...DOCX_FUNCTIONS],
+      errorContractDigest: errorContractDigest(),
+      manifestDigests: { pptx: PPTX_MANIFEST.digest, docx: DOCX_MANIFEST.digest },
     });
+    return EXIT.ok;
+  }
+
+  if (command === 'functions') {
+    const manifest = pickManifest(flags['format']);
+    print({
+      ok: true,
+      contractVersion: CONTRACT_VERSION,
+      format: manifest.format,
+      manifestDigest: manifest.digest,
+      functions: manifest.functions.map((entry) => ({
+        functionId: entry.functionId,
+        version: entry.version,
+        namespace: entry.namespace,
+        displayName: entry.displayName,
+        inputSchemaId: entry.input.schemaId,
+        outputSchemaId: entry.output.schemaId,
+        outputKind: entry.outputKind,
+        errorCodes: entry.errorCodes,
+        preservation: entry.preservation,
+        creates: entry.creates,
+      })),
+    });
+    return EXIT.ok;
+  }
+
+  if (command === 'manifest') {
+    const bundle = combineManifests([PPTX_MANIFEST, DOCX_MANIFEST]);
+    const payload = flags['format'] === undefined ? bundle : pickManifest(flags['format']);
+    const text = JSON.stringify(payload, null, flags['compact'] === 'true' ? 0 : 2);
+    const out = flags['out'];
+    if (out) {
+      await writeFile(out, `${text}\n`);
+      print({
+        ok: true,
+        out,
+        bytes: text.length + 1,
+        digest: sha256Hex(Buffer.from(text, 'utf8')),
+        formats: bundle.formats,
+        validation: {
+          pptx: validatePptxManifest().ok,
+          docx: validateDocxManifest().ok,
+        },
+      });
+      return EXIT.ok;
+    }
+    process.stdout.write(`${text}\n`);
+    return EXIT.ok;
+  }
+
+  if (command === 'schema') {
+    const functionId = rest[0];
+    if (functionId === undefined) {
+      return usageError('schema: functionId가 필요하다');
+    }
+    const entry = manifestFunction(PPTX_MANIFEST, functionId) ?? manifestFunction(DOCX_MANIFEST, functionId);
+    if (!entry) {
+      print({ ok: false, error: { code: 'UNSUPPORTED_FEATURE', message: `${functionId} 함수가 카탈로그에 없다` } });
+      return EXIT.failure;
+    }
+    let request: unknown = undefined;
+    try {
+      if (flags['request'] !== undefined) request = JSON.parse(flags['request']);
+      else if (flags['request-file'] !== undefined) request = JSON.parse(await readFile(flags['request-file'], 'utf8'));
+    } catch (error) {
+      return usageError(`schema: 요청 JSON을 읽을 수 없다: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const validation =
+      request === undefined ? null : validateSchema(request, entry.input.schema);
+    print({
+      ok: validation === null ? true : validation.ok,
+      function: entry,
+      ...(validation === null ? {} : { requestValidation: validation }),
+    });
+    return validation === null || validation.ok ? EXIT.ok : EXIT.failure;
+  }
+
+  if (command === 'tools') {
+    const list = toolListJson(pickManifests(flags['format']));
+    print({ ok: true, contractVersion: CONTRACT_VERSION, toolCount: list.count, digest: list.digest, tools: list.tools });
     return EXIT.ok;
   }
 
@@ -214,6 +342,7 @@ export async function run(argv: string[]): Promise<number> {
       'template',
       'batch',
       'tx',
+      'export',
     ].includes(command)
   ) {
     process.stderr.write(`알 수 없는 명령: ${command}\n${USAGE}`);
@@ -241,6 +370,22 @@ export async function run(argv: string[]): Promise<number> {
       },
     });
     return EXIT.failure;
+  }
+
+  if (command === 'export') {
+    const out = flags['out'];
+    if (!out) return usageError('export: --out 경로가 필요하다');
+    const bytes = await session.export();
+    await writeFile(out, bytes);
+    print({
+      ok: true,
+      out,
+      bytes: bytes.length,
+      sha256: sha256Hex(bytes),
+      revision: session.revision.revision,
+      changed: bytes.length !== session.identity.byteLength || sha256Hex(bytes) !== session.identity.contentHash.replace('sha256:', ''),
+    });
+    return EXIT.ok;
   }
 
   if (command === 'inspect') {
@@ -343,7 +488,7 @@ export async function run(argv: string[]): Promise<number> {
 
   if (command === 'capability') {
     const inventory = (session as PptxDocument).capabilityInventory();
-    print({ ok: true, value: inventory });
+    print({ ok: true, value: inventory, functionCount: functionInventory(session)?.length ?? null });
     return EXIT.ok;
   }
 
@@ -502,19 +647,28 @@ export async function run(argv: string[]): Promise<number> {
     process.stderr.write(`exec: 요청 JSON을 읽을 수 없다: ${error instanceof Error ? error.message : String(error)}\n`);
     return EXIT.usage;
   }
-  const result = await session.execute({ functionId, request });
+  const result = await invokeFunction(session, { functionId, request });
   if (!result.ok) {
-    print({ ok: false, error: result.error, meta: { changedParts: result.meta.changedParts } });
+    print({
+      ok: false,
+      error: result.error,
+      meta: { changedParts: result.changedParts, requestDigest: result.requestDigest },
+    });
     return EXIT.failure;
   }
   const out = flags['out'];
   if (out) await writeFile(out, await session.export());
+  const document = summarizeDocument(session);
   print({
     ok: true,
     functionId,
     value: result.value,
-    changedParts: result.meta.changedParts,
-    revision: result.meta.revisionAfter,
+    changedParts: result.changedParts,
+    revision: result.revisionAfter,
+    requestDigest: result.requestDigest,
+    valueDigest: result.valueDigest,
+    unsupported: result.unsupported,
+    document: { objects: document.objects, parts: document.parts, inventoryDigest: document.inventoryDigest },
     ...(out ? { out } : {}),
   });
   return EXIT.ok;
@@ -522,10 +676,14 @@ export async function run(argv: string[]): Promise<number> {
 
 const invokedDirectly = process.argv[1] !== undefined && import.meta.url === `file://${process.argv[1]}`;
 if (invokedDirectly) {
+  // `process.exit()`을 쓰지 않는다 — 큰 JSON 출력이 파이프 버퍼에 남은 채 잘린다(WO-0005A
+  // `tools`/`manifest`가 250KB를 넘는다). 종료 코드만 설정하고 스트림 플러시를 기다린다.
   run(process.argv.slice(2))
-    .then((code) => process.exit(code))
+    .then((code) => {
+      process.exitCode = code;
+    })
     .catch((error: unknown) => {
       process.stderr.write(`hd2lab-office: ${error instanceof Error ? error.stack ?? error.message : String(error)}\n`);
-      process.exit(EXIT.internal);
+      process.exitCode = EXIT.internal;
     });
 }

@@ -24,6 +24,7 @@ import {
   type ExecutionContext,
   type ExecutionLimits,
   type ExecutionResult,
+  type FunctionInventoryEntry,
   type HistoryState,
   type ObjectReferenceCheck,
   type ObjectSummary,
@@ -1895,7 +1896,27 @@ export class DocxDocument implements DocumentSession {
         run: () => this.capabilityInventory(),
       },
     ];
+    // A504 — 카탈로그의 입력 스키마 id를 등록된 연산에 붙인다(실행 스키마 = export 스키마).
+    const schemaIds = new Map(DOCX_FUNCTIONS.map((entry) => [entry.identity.functionId, entry.inputSchemaId]));
+    for (const entry of operations) {
+      const schemaId = schemaIds.get(entry.functionId);
+      if (schemaId === undefined) throw new Error(`카탈로그에 없는 연산: ${entry.functionId}`);
+      entry.schemaId = schemaId;
+    }
     return new Map(operations.map((operation) => [operation.functionId, operation]));
+  }
+
+  /**
+   * 함수 인벤토리 (A502) — 이 엔진이 받아들이는 함수와 실제 입력 스키마.
+   */
+  functionInventory(): FunctionInventoryEntry[] {
+    return [...this.operations.values()]
+      .map((entry) => ({
+        functionId: entry.functionId,
+        schemaId: entry.schemaId ?? '',
+        inputSchema: entry.inputSchema ?? {},
+      }))
+      .sort((a, b) => (a.functionId < b.functionId ? -1 : a.functionId > b.functionId ? 1 : 0));
   }
 }
 
