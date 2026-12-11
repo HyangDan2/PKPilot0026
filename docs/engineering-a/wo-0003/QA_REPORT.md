@@ -9,15 +9,15 @@
 | --- | --- |
 | `npm run typecheck` | **PASS** (packages · node driver · workbench) |
 | `npx tsc -p apps/cli/tsconfig.json` | **PASS** |
-| `npm test` | **351/351 PASS** (34 파일, 24.3 s) — WO-0003A 신규 **53건** |
+| `npm test` | **395/395 PASS** (38 파일, 최종 `beta`) — WO-0003A 신규 **54건** |
 | `npm run build` | **PASS** (workbench production build) |
 | `npm run test:e2e` | **18/18 PASS** (Chromium 160, B 스모크 포함) |
 | SDK 스키마 오라클 | **6/6 valid** (픽스처 4 + WO-0003A 편집 산출물 2) |
 | Gate A3 | **PASS** |
 
 **병합 후 통합 검증**: `beta@676ce1d`(PR #16)에는 B의 WO-0002B(`e8bd8c1`)가 함께 들어 있다.
-해당 트리에서 `npx vitest run` **394/394 PASS**(A 351 + B 43), `npm run typecheck`(packages/workbench)
-PASS, CLI typecheck PASS. GitHub Actions `CI`(Node 20/24 typecheck·test·build + Playwright),
+해당 트리에서 **394/394**, 하드닝 PR #19 머지 후 `beta@2c5930a`에서 **395/395 PASS**(A 352 + B 43),
+`npm run typecheck`(packages/workbench) PASS, CLI typecheck PASS. GitHub Actions `CI`(Node 20/24 typecheck·test·build + Playwright),
 `OOXML Schema Oracle`, `Deploy Workbench (GitHub Pages)` 모두 **success**.
 
 실행 환경: Node 22.16.0 (CI는 20/24 매트릭스), Linux x64, Playwright Chromium 160
@@ -115,8 +115,8 @@ PASS, CLI typecheck PASS. GitHub Actions `CI`(Node 20/24 typecheck·test·build 
 ## 9. 실행 로그 요약
 
 ```
-Test Files  34 passed (34)
-     Tests  351 passed (351)
+Test Files  38 passed (38)
+     Tests  395 passed (395)
   Duration  24.3s
 ```
 

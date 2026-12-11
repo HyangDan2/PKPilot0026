@@ -5,7 +5,7 @@
 | 작성 | Pickle A → Pickle B |
 | 기준 (`beta`) | `6de87893ecdb4d791d157713305c12177e863e27` (WO-0002A Gate A2 + 문서 PR #12) |
 | 작업 브랜치 | `feat/wo-0003-a` |
-| **Final SHA (`beta`)** | **`676ce1d2dc0f14465221b15604d42a8632cfddd8`** (PR #16 스쿼시 머지) |
+| **Final SHA (`beta`)** | **`2c5930a`** (코드 PR #16 `676ce1d` + 하드닝 PR #19) |
 | 계약 버전 | **`0.4.0`** (`@pkpilot0026/contracts`) — 0.3.0에서 **추가만** |
 | Gate | **A3 PASS** — 병합된 `beta`에서 394/394 테스트(B WO-0002B 43건 포함) · CI(20/24)·Playwright·Schema Oracle·Pages PASS |
 | A 소유 변경 | `packages/{contracts,core,opc,pptx,docx}` 일부, `apps/cli`, `tests/core`, `docs/engineering-a`, `fixtures`(변경 없음) |
@@ -29,7 +29,7 @@
 | `CONFORMANCE_CHECKS` | CC-09~CC-13 추가 | 적합성 화면이 목록을 그대로 그리면 자동 반영 |
 
 `DocumentSession`, `OfficeEngine`, `ExecutionResult`, `PartStore`, `XlsxEngineSurface` 시그니처는
-**변경 없음**. B의 XLSX 엔진·워크벤치는 코드 수정 없이 351 Vitest + 18 E2E를 통과했다.
+**변경 없음**. B의 XLSX 엔진·워크벤치는 코드 수정 없이 395 Vitest + 18 E2E를 통과했다(최종 `beta`).
 
 ### 1.1 `CommandResult` — B 요청(§5-2) 반영
 
@@ -81,7 +81,7 @@ const command: CommandResult = toCommandResult({
 | `docx.headerFooter.create` | `{ role, type?, section?, text?, paragraphs? }` | `{ partName, role, type, section, relId, created, reused }` |
 | `docx.headerFooter.remove` | `{ role, type?, section?, deletePart? }` | `{ removed, partName, relId, section, partDeleted }` |
 | `docx.section.setColumns` | `{ sectionIndex?, count?, space?, separator?, widths? }` | `SectionView` |
-| `docx.section.setPageNumbering` | `{ sectionIndex?, start?, format?, restart? }` | `SectionView` |
+| `docx.section.setPageNumbering` | `{ sectionIndex?, start?, format? }` | `SectionView` |
 
 - `create`는 파트·관계·`w:sectPr` 참조·콘텐츠 타입을 한 번에 만든다. 같은 역할/타입이 있으면 재사용한다.
 - `remove`는 참조만 지우고 파트는 보존한다(`deletePart: true`면 미참조 시에만 삭제).
@@ -157,7 +157,7 @@ const command: CommandResult = toCommandResult({
 
 1. `packages/*/src`는 DOM·Node API 비의존(`tests/core/purity.test.ts`) — 새 core 모듈 포함 위반 0.
 2. 입출력은 `Uint8Array`만. 네트워크 호출 0(`tests/core/offline.test.ts`).
-3. A 테스트 **351/351**, B E2E **18/18**, SDK 오라클 **6/6 valid**, `qa:ooxml` 긍정 3·부정 1 통과.
+3. A 테스트 **395/395**(최종 `beta`, B 43 포함), B E2E **18/18**, SDK 오라클 **6/6 valid**, `qa:ooxml` 긍정 3·부정 1 통과.
 4. B 소유 파일 diff 0 — `packages/xlsx apps/workbench apps/desktop docs/engineering-b .github package-lock.json`.
 5. 계약 비호환 변경 없음 — 기존 36함수 입력 스키마 불변(`pptx.slide.add` 선택 필드 2개 추가뿐).
 
