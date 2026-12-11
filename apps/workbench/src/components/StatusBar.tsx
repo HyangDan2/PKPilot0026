@@ -30,7 +30,7 @@ export function StatusBar({
       </span>
       <span className="status__spacer" />
       <span className="status__item">확대 {zoom}%</span>
-      <span className="status__item">Office Standalone R1.0 · WO-0000B</span>
+      <span className="status__item status__item--hide-sm">Office Standalone R1.0 · WO-0000B</span>
     </footer>
   );
 }
