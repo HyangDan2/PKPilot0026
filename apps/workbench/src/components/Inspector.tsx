@@ -158,11 +158,14 @@ function ObjectsCard({ objects }: { readonly objects: XlsxObjectInventory }): Re
 }
 
 function ValidationCard({ validation, undo, unsupported }: { readonly validation: ValidationView; readonly undo?: UndoView | null; readonly unsupported?: readonly string[] }): React.JSX.Element {
+  const hasIssue = validation.checks.some((check) => check.state === 'fail');
+  const hasWarn = validation.checks.some((check) => check.state === 'warn');
+  const verdict = hasIssue || !validation.ok ? '실패' : hasWarn ? '확인 필요' : '통과';
   return (
     <section className="card" aria-label="검증" data-testid="inspector-validation">
       <h2 className="card__title">
         검증
-        <span className={`tag${validation.ok ? '' : ' tag--warn'}`}>{validation.ok ? '통과' : '확인 필요'}</span>
+        <span className={`tag${verdict === '통과' ? '' : ' tag--warn'}`}>{verdict}</span>
       </h2>
       <dl className="kv">
         <dt>구조</dt>
