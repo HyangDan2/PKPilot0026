@@ -1,10 +1,25 @@
-# docs/release — 릴리스 문서
+# docs/release — 릴리스 문서 (R1.0 RC)
 
-**상태: 예약**
+**소유: Pickle A(엔진) · Pickle B(통합)** — 파일 단위로 소유자가 다르다. 같은 파일을 고칠 때는 PR에서 먼저 알린다.
 
-R1.0 릴리스 노트, 소프트웨어 자재 명세(SBOM), 라이선스 고지(`THIRD_PARTY_NOTICES`),
-배포 매니페스트가 들어올 자리다. Gate B0에서는 OSS 후보와 라이선스 판정만
-[`ENGINEERING_REPORT.md`](../engineering-b/wo-0000/ENGINEERING_REPORT.md)에 정리했다.
+| 문서 | 내용 | 생성 방식 |
+| --- | --- | --- |
+| [`ENGINE_API.md`](./ENGINE_API.md) | 엔진 사용 설명서 — 생명주기·봉투·오류·트랜잭션·런타임 어댑터·CLI | 손으로 관리 |
+| [`CAPABILITY_MATRIX.md`](./CAPABILITY_MATRIX.md) | 77함수 표 + 능력·미지원·오류 계약·런타임·적합성 | **생성물** |
+| [`OSS_LICENSE_REPORT.md`](./OSS_LICENSE_REPORT.md) | 런타임 의존성 라이선스 판정(웹/Node 채널 분리) | **생성물** |
+| [`RELEASE_MANIFEST.json`](./RELEASE_MANIFEST.json) | 릴리스 매니페스트 — 계약·함수 digest·게이트 판정·문서 해시·SHA | **생성물** |
+| [`ENGINE_CLOSURE_REPORT.md`](./ENGINE_CLOSURE_REPORT.md) | Engine Closure 판정(G01~G15)·남은 항목·PO UAT 인계 | 손으로 관리 |
+
+## 생성물 다시 만들기
+
+```bash
+npx tsx docs/engineering-a/wo-0006/tools/build-release-docs.ts     # 인벤토리·CAPABILITY_MATRIX·RELEASE_MANIFEST
+node docs/engineering-a/wo-0006/tools/oss-license-report.mjs        # OSS_LICENSE_REPORT
+npx tsx docs/engineering-a/wo-0006/tools/xlsx-contract-report.ts    # G04 증빙
+node docs/engineering-a/wo-0006/tools/run-release-qa.mjs            # 전체 회귀 증빙
+```
+
+생성물을 손으로 고치면 `tests/core/gate-a6.test.ts`의 G14 검사가 깨진다(매니페스트 해시·수치 대조).
 
 ## 현재 배포 채널
 
@@ -12,4 +27,6 @@ R1.0 릴리스 노트, 소프트웨어 자재 명세(SBOM), 라이선스 고지(
 | --- | --- | --- |
 | GitHub Pages (워크벤치) | https://hyangdan2.github.io/PKPilot0026/ | `beta` |
 | npm 패키지 | 아직 배포하지 않음(모든 워크스페이스 `private: true`) | — |
-| 데스크톱(Tauri) | 미빌드 — Gate B2 | — |
+| 데스크톱(Tauri) | 미빌드 — G10(PENDING_B) | — |
+
+정식 R1.0 릴리스(`main` 병합·태그·Release 발행)는 **PO 승인 이후**에만 한다.

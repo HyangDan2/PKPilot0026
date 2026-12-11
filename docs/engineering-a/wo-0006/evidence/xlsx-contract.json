@@ -1,0 +1,160 @@
+{
+  "format": "xlsx",
+  "engine": "pickle-b",
+  "fixture": "fixtures/xlsx/advanced-workbook.xlsx",
+  "contractVersion": "1.0.0",
+  "ok": false,
+  "checks": [
+    {
+      "id": "XC-01",
+      "title": "OfficeEngine 표면(format·contractVersion·open)",
+      "ok": true,
+      "detail": "format=xlsx, contractVersion=1.0.0, 계약=1.0.0"
+    },
+    {
+      "id": "XC-02",
+      "title": "DocumentSession·XlsxEngineSurface 메서드",
+      "ok": true,
+      "detail": "누락 session=[] surface=[]"
+    },
+    {
+      "id": "XC-03",
+      "title": "PartInventoryEntry·ObjectSummary 모양",
+      "ok": true,
+      "detail": "parts=19, objects=3, validation.ok=true"
+    },
+    {
+      "id": "XC-04",
+      "title": "DocumentRevision이 내보낸 바이트의 콘텐츠 주소다",
+      "ok": true,
+      "detail": "revision=sha256:9d8ac0692d81:9355, export=9355B"
+    },
+    {
+      "id": "XC-05",
+      "title": "xlsx.sheet.list가 ExecutionResult로 시트 목록을 낸다",
+      "ok": true,
+      "detail": "sheets=조건부·표·개체"
+    },
+    {
+      "id": "XC-06",
+      "title": "readUsedRange가 계약 RangeView·CellValue를 낸다",
+      "ok": true,
+      "detail": "A1:C4, rows=4"
+    },
+    {
+      "id": "XC-07",
+      "title": "setCellValue — changedParts가 실제 변경을 모두 포함하고 비대상 파트는 바이트 동일",
+      "ok": false,
+      "detail": "changed=3, 실제=4, 누락=[[Content_Types].xml], rev=sha256:74fbeaadd0c5:9674"
+    },
+    {
+      "id": "XC-08",
+      "title": "오류 계약 — TARGET_NOT_FOUND·실패 후 바이트 동일",
+      "ok": true,
+      "detail": "code=TARGET_NOT_FOUND, unchanged=true"
+    },
+    {
+      "id": "XC-09",
+      "title": "낙관적 잠금 — STALE_REVISION 거부",
+      "ok": true,
+      "detail": "code=STALE_REVISION"
+    },
+    {
+      "id": "XC-10",
+      "title": "PartStore 계약 — 파트 목록·digest·직렬화",
+      "ok": true,
+      "detail": "parts=19, roundTrip=true"
+    },
+    {
+      "id": "XC-11",
+      "title": "preservedParts가 건드리지 않은 파트를 보고하고 그 파트는 바이트 동일",
+      "ok": true,
+      "detail": "preserved=16, unchanged=true"
+    },
+    {
+      "id": "XC-12",
+      "title": "Capability·UnsupportedHandling 보고",
+      "ok": true,
+      "detail": "capability=true, unsupported=[chart.part,conditionalFormatting,dataValidation,media.image]"
+    },
+    {
+      "id": "XC-13",
+      "title": "CommandResult — 공용 봉투 필드 집합",
+      "ok": true,
+      "detail": "fields=10, 누락=[], accepted=true"
+    },
+    {
+      "id": "XC-14",
+      "title": "XLSX 함수 카탈로그(접두·중복)",
+      "ok": true,
+      "detail": "functions=xlsx.sheet.list·xlsx.sheet.read·xlsx.cell.set"
+    }
+  ],
+  "observed": {
+    "parts": 19,
+    "sheets": [
+      "조건부",
+      "표",
+      "개체"
+    ],
+    "revisionBefore": "sha256:9d8ac0692d81:9355",
+    "revisionAfter": "sha256:74fbeaadd0c5:9674",
+    "exportSha256": "74fbeaadd0c5c04e283bfd61a06e4da9f722c2ad97c7f22983a4c399cf10e908",
+    "reportedChangedParts": [
+      "xl/sharedStrings.xml",
+      "xl/styles.xml",
+      "xl/worksheets/sheet2.xml"
+    ],
+    "actualChangedParts": [
+      "[Content_Types].xml",
+      "xl/sharedStrings.xml",
+      "xl/styles.xml",
+      "xl/worksheets/sheet2.xml"
+    ],
+    "preservedParts": [
+      "_rels/.rels",
+      "docProps/app.xml",
+      "docProps/core.xml",
+      "xl/_rels/workbook.xml.rels",
+      "xl/charts/chart1.xml",
+      "xl/ctrlProps/ctrlProp1.xml",
+      "xl/drawings/_rels/drawing1.xml.rels",
+      "xl/drawings/drawing1.xml",
+      "xl/embeddings/oleObject1.bin",
+      "xl/media/pixel.png",
+      "xl/tables/table1.xml",
+      "xl/workbook.xml",
+      "xl/worksheets/_rels/sheet2.xml.rels",
+      "xl/worksheets/_rels/sheet3.xml.rels",
+      "xl/worksheets/sheet1.xml",
+      "xl/worksheets/sheet3.xml"
+    ],
+    "unsupported": [
+      "chart.part",
+      "conditionalFormatting",
+      "dataValidation",
+      "media.image"
+    ],
+    "functionIds": [
+      "xlsx.sheet.list",
+      "xlsx.sheet.read",
+      "xlsx.cell.set"
+    ]
+  },
+  "commandResult": {
+    "accepted": true,
+    "fields": [
+      "command",
+      "data",
+      "durationMs",
+      "finishedAt",
+      "id",
+      "label",
+      "startedAt",
+      "status",
+      "summary",
+      "warnings"
+    ],
+    "missingFromContract": []
+  }
+}

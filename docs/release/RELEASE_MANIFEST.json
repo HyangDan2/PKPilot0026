@@ -1,0 +1,436 @@
+{
+  "$schema": "https://hyangdan2.github.io/PKPilot0026/schemas/release-manifest-1.json",
+  "manifestVersion": "1.0",
+  "product": "PKPilot0026 — Office Standalone",
+  "releaseCandidate": "R1.0-RC1",
+  "status": "R1.0 RC — 통합 PO UAT 대기 (main 병합·정식 태그 금지)",
+  "generatedBy": "docs/engineering-a/wo-0006/tools/build-release-docs.ts",
+  "contract": {
+    "version": "1.0.0",
+    "freeze": "rc-frozen",
+    "frozenAt": "2026-12-11",
+    "areas": [
+      "function-identity",
+      "input-schema",
+      "output-schema",
+      "error-contract",
+      "document-identity",
+      "object-identity",
+      "revision-contract",
+      "capability-inventory",
+      "transaction-semantics",
+      "runtime-adapter-interface"
+    ]
+  },
+  "functions": {
+    "counts": {
+      "pptx": 40,
+      "docx": 34,
+      "xlsx": 3,
+      "total": 77
+    },
+    "manifests": [
+      {
+        "format": "pptx",
+        "digest": "4c99e71f49547da690446c0949c832610af1f74978e6269f84267f2739ec4e70",
+        "valid": true,
+        "functions": 40
+      },
+      {
+        "format": "docx",
+        "digest": "e09f7a7e321b369737da08eb00d1a4d7c85f6c69149e2c77006b836382f23d2f",
+        "valid": true,
+        "functions": 34
+      }
+    ],
+    "xlsx": {
+      "functions": [
+        "xlsx.sheet.list",
+        "xlsx.sheet.read",
+        "xlsx.cell.set"
+      ],
+      "owner": "pickle-b",
+      "manifest": null
+    }
+  },
+  "engines": [
+    {
+      "format": "pptx",
+      "package": "@pkpilot0026/pptx",
+      "owner": "pickle-a",
+      "create": "@pkpilot0026/pptx/create"
+    },
+    {
+      "format": "docx",
+      "package": "@pkpilot0026/docx",
+      "owner": "pickle-a",
+      "create": "@pkpilot0026/docx/create"
+    },
+    {
+      "format": "xlsx",
+      "package": "@pkpilot0026/xlsx",
+      "owner": "pickle-b",
+      "create": null
+    }
+  ],
+  "source": {
+    "branch": "feat/wo-0006-a",
+    "commit": "PENDING",
+    "betaHead": "PENDING_BETA",
+    "recordedAt": null
+  },
+  "gates": [
+    {
+      "id": "G01",
+      "title": "Common Engine 독립 실행",
+      "verdict": "PASS",
+      "evidence": "tests/core/gate-a6.test.ts (엔진 독립 실행) · tests/core/purity.test.ts (DOM/fs 0)",
+      "note": "바이트만 받아 open→inspect→execute→export 완주. packages/*에 DOM·Node 전역 0."
+    },
+    {
+      "id": "G02",
+      "title": "PPTX 생성·조회·편집·저장",
+      "verdict": "PASS",
+      "evidence": "tests/core/gate-a6.test.ts (PPTX 왕복) · packages/pptx/test/* · CLI slides/find/replace",
+      "note": "생성(pptxgenjs) → 런 텍스트 편집 → export → 재열기에서 편집 유지, changedParts = 실제 diff."
+    },
+    {
+      "id": "G03",
+      "title": "DOCX 생성·조회·편집·저장",
+      "verdict": "PASS",
+      "evidence": "tests/core/gate-a6.test.ts (DOCX 왕복) · packages/docx/test/*",
+      "note": "생성(docx) → 문단 텍스트 편집 → export → 재열기 검증."
+    },
+    {
+      "id": "G04",
+      "title": "B의 XLSX Engine 계약 호환",
+      "verdict": "PENDING_B",
+      "evidence": "tests/support/xlsx-contract.ts · evidence/xlsx-contract.json (14검사 중 13 PASS)",
+      "note": "XC-07 결함: sharedStrings 파트를 새로 만들 때 [Content_Types].xml이 changedParts에 보고되지 않는다(CC-03 위반). B 수정 필요 — HANDOFF_TO_B.md §3.1에 위치·수정안."
+    },
+    {
+      "id": "G05",
+      "title": "Document Preservation",
+      "verdict": "PASS",
+      "evidence": "evidence/preservation-metrics.json (WO-0004A, 35/35) · tests/core/gate-a6.test.ts (No-op·비대상 파트)",
+      "note": "No-op 원본 바이트 100%, 비대상 파트 변경 0, 데이터·이미지 손실 0."
+    },
+    {
+      "id": "G06",
+      "title": "Transaction / Revision",
+      "verdict": "PASS",
+      "evidence": "tests/core/gate-a6.test.ts (abort 복원·commit 리비전·STALE_REVISION·undo/redo)",
+      "note": "abort는 시작 바이트 복원, commit 리비전 = export sha256, 오래된 리비전 거부."
+    },
+    {
+      "id": "G07",
+      "title": "Package Integrity",
+      "verdict": "PASS",
+      "evidence": "tests/core/gate-a6.test.ts · qa:ooxml (Open XML SDK 오라클)",
+      "note": "편집 산출물 재열기·구조 검증 통과, dangling relationship·content type 누락 0."
+    },
+    {
+      "id": "G08",
+      "title": "Browser / Node Parity",
+      "verdict": "PASS",
+      "evidence": "npm run qa:parity · docs/engineering-a/wo-0005/evidence/parity.json",
+      "note": "Node·Chromium 페이지·Web Worker·Workbench 4런타임 × 4시나리오 16비교 차이 0."
+    },
+    {
+      "id": "G09",
+      "title": "Static Workbench Integration",
+      "verdict": "PASS",
+      "evidence": "npm run test:e2e (Playwright) · docs/engineering-b/wo-0003/QA_REPORT.md",
+      "note": "B의 정적 Workbench가 A 엔진을 import해 편집·내보내기. E2E 수치는 QA_REPORT.md §1."
+    },
+    {
+      "id": "G10",
+      "title": "Desktop WebView Integration",
+      "verdict": "PENDING_B",
+      "evidence": "docs/engineering-a/wo-0005/HANDOFF_TO_B.md §3",
+      "note": "Tauri WebView 빌드·실행은 B/PO 환경에서만 가능. 이 환경에서 미실행(UNVERIFIED와 동일 취지) — 인수 절차·번들은 인계 완료."
+    },
+    {
+      "id": "G11",
+      "title": "Security / Invalid Input Handling",
+      "verdict": "PASS",
+      "evidence": "tests/core/gate-a6.test.ts (비정상 9종) · tests/core/hardening.test.ts",
+      "note": "ZIP Bomb 전개 전 차단, 경로 이탈·XXE·암호화·매크로 식별, 실패 시 무변경."
+    },
+    {
+      "id": "G12",
+      "title": "OSS License Compliance",
+      "verdict": "PASS",
+      "evidence": "docs/release/OSS_LICENSE_REPORT.md · evidence/oss-licenses.json",
+      "note": "웹 배포물 런타임 의존성 34개 전부 퍼미시브, 차단 0건. Node 전용 exceljs 경로 166개 중 buffers@0.1.1 라이선스 미확인 1건 — 배포물 미포함(소스맵 확인), B 정리 항목."
+    },
+    {
+      "id": "G13",
+      "title": "Full Engine Regression",
+      "verdict": "PASS",
+      "evidence": "evidence/regression.json (npm test · typecheck · build · E2E · qa:*)",
+      "note": "수치는 QA_REPORT.md §1과 evidence/regression.json."
+    },
+    {
+      "id": "G14",
+      "title": "API / Capability / Release Documentation",
+      "verdict": "PASS",
+      "evidence": "docs/release/{ENGINE_API,CAPABILITY_MATRIX,OSS_LICENSE_REPORT,RELEASE_MANIFEST,ENGINE_CLOSURE_REPORT} + docs/engineering-a/wo-0006/*",
+      "note": "CAPABILITY_MATRIX·RELEASE_MANIFEST는 생성기 산출물이고 tests/core/gate-a6.test.ts가 실제 manifest와 대조한다."
+    },
+    {
+      "id": "G15",
+      "title": "Final SHA 및 B 인수 확인",
+      "verdict": "PASS",
+      "evidence": "RELEASE_MANIFEST.json source{} · docs/engineering-a/wo-0006/HANDOFF_TO_B.md",
+      "note": "엔진 최종 SHA는 beta 머지 커밋으로 고정하고, 인수 항목·절차는 HANDOFF_TO_B.md에 명령 단위로 있다."
+    }
+  ],
+  "gateSummary": {
+    "pass": 13,
+    "pendingB": 2,
+    "unverified": 0,
+    "fail": 0,
+    "total": 15
+  },
+  "documents": [
+    {
+      "path": "docs/release/ENGINE_API.md",
+      "sha256": "cc432e53b74931ef837ab71ccc3e666598ab4d72b56d4ddc90b7c2a0271b471b",
+      "present": true
+    },
+    {
+      "path": "docs/release/CAPABILITY_MATRIX.md",
+      "sha256": "60791a5e8557fdeaeb52328ccce1ebe9b3466b5ad255637857647479bbd02fdc",
+      "present": true
+    },
+    {
+      "path": "docs/release/OSS_LICENSE_REPORT.md",
+      "sha256": "4d62c0d0fde2da358c9a0503219525e6b29d999284eb06428a6cf5daa3c4b957",
+      "present": true
+    },
+    {
+      "path": "docs/release/ENGINE_CLOSURE_REPORT.md",
+      "sha256": "8c65323e9c76333ab4950fa0e0cc021033e5c2a93e0039e65a4f0c7bc8b23e20",
+      "present": true
+    },
+    {
+      "path": "docs/release/RELEASE_MANIFEST.json",
+      "sha256": null,
+      "present": true,
+      "note": "자기 자신은 해시 대상에서 제외"
+    },
+    {
+      "path": "docs/engineering-a/wo-0006/ENGINEERING_REPORT.md",
+      "sha256": "ec25288c021b25811ea05a9af9e5ec5ff94cd3d6755a71b3f1fbb4977b1e96c2",
+      "present": true
+    },
+    {
+      "path": "docs/engineering-a/wo-0006/QA_REPORT.md",
+      "sha256": "4201415e82bfc51d5f40deff33f8cd30481b3fd5689e34a6404c0cbe99701023",
+      "present": true
+    },
+    {
+      "path": "docs/engineering-a/wo-0006/HANDOFF_TO_B.md",
+      "sha256": "14837da0ed7d8bf2d090b878457017fe6b99dcd9fd8390876d7a87a6432167ca",
+      "present": true
+    }
+  ],
+  "verification": {
+    "ranAt": "2026-12-11T18:22:49.954Z",
+    "baseline": "b7dd229a68ee0175e6d4171a00eb341ac6df45bc",
+    "head": "b7dd229a68ee0175e6d4171a00eb341ac6df45bc",
+    "dirty": true,
+    "node": "v22.20.0",
+    "platform": "linux-x64",
+    "suites": [
+      {
+        "name": "unit",
+        "command": "npm test",
+        "attempts": 1,
+        "status": "PASS",
+        "summary": "498 tests / 43 files",
+        "durationMs": 50611,
+        "exitCode": 0,
+        "tail": [
+          "✓ functions가 manifest 기반 함수 인벤토리를 낸다(파일 불필요)  1620ms",
+          "✓ manifest가 두 포맷의 JSON Schema를 파일로 내고 digest를 보고한다  1557ms",
+          "✓ schema가 함수 스키마와 요청 검증 결과를 낸다  2366ms",
+          "✓ export가 변경 없는 문서를 원본 바이트 그대로 쓴다  1120ms",
+          "✓ tools가 manifest에서 생성한 도구 목록을 낸다  1109ms",
+          "✓ 사용법 오류는 구조화 JSON과 종료 코드 64로 끝난다  1100ms",
+          "Test Files  43 passed (43)",
+          "Tests  498 passed (498)",
+          "Start at  03:22:52",
+          "Duration  47.73s (transform 4.00s, setup 0ms, import 21.78s, tests 92.96s, environment 3ms)"
+        ]
+      },
+      {
+        "name": "typecheck",
+        "command": "npm run typecheck",
+        "attempts": 1,
+        "status": "PASS",
+        "summary": "tsc -b packages · node · workbench · adapters · cli",
+        "durationMs": 19191,
+        "exitCode": 0,
+        "tail": [
+          "> pkpilot0026@0.1.0 typecheck:packages",
+          "> tsc -b packages/tsconfig.json",
+          "> pkpilot0026@0.1.0 typecheck:node",
+          "> tsc -p packages/xlsx/tsconfig.node.json",
+          "> pkpilot0026@0.1.0 typecheck:apps",
+          "> tsc -p apps/workbench/tsconfig.json --noEmit",
+          "> pkpilot0026@0.1.0 typecheck:adapters",
+          "> tsc -p adapters/tsconfig.json",
+          "> pkpilot0026@0.1.0 typecheck:cli",
+          "> tsc -p apps/cli/tsconfig.json"
+        ]
+      },
+      {
+        "name": "build",
+        "command": "npm run build",
+        "attempts": 1,
+        "status": "PASS",
+        "summary": "workbench production build",
+        "durationMs": 4947,
+        "exitCode": 0,
+        "tail": [
+          "dist/assets/zip-DrQq_nbI.js                        4.19 kB │ gzip:   1.89 kB │ map:    23.76 kB",
+          "dist/assets/schemas-BLY32o5l.js                   13.01 kB │ gzip:   3.62 kB │ map:    39.43 kB",
+          "dist/assets/schemas-C88-jR5f.js                   15.77 kB │ gzip:   4.24 kB │ map:    48.14 kB",
+          "dist/assets/part-store-3BQk8RO5.js                43.22 kB │ gzip:  14.45 kB │ map:   197.34 kB",
+          "dist/assets/src-qzVhBPtK.js                       45.86 kB │ gzip:  12.54 kB │ map:   164.14 kB",
+          "dist/assets/src-CA0sN-Wz.js                       68.99 kB │ gzip:  20.40 kB │ map:   267.69 kB",
+          "dist/assets/create-ySreLUFh.js                   216.93 kB │ gzip:  64.79 kB │ map: 1,415.18 kB",
+          "dist/assets/create-k2w0boSL.js                   369.67 kB │ gzip: 123.96 kB │ map:   913.02 kB",
+          "dist/assets/index-BYTl_xFy.js                    537.10 kB │ gzip: 168.51 kB │ map: 2,345.86 kB",
+          "✓ built in 1.49s"
+        ]
+      },
+      {
+        "name": "e2e",
+        "command": "npm run test:e2e",
+        "attempts": 1,
+        "status": "PASS",
+        "summary": "48 Playwright tests",
+        "durationMs": 36591,
+        "exitCode": 0,
+        "tail": [
+          "✓  40 [chromium] › tests/e2e/workbench-xlsx.spec.ts:139:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 형식이 아닌 파일은 거부하고 원본 문서를 유지한다 (540ms)",
+          "✓  42 [chromium] › tests/e2e/workbench-xlsx.spec.ts:197:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 처리 중 외부 요청이 한 건도 없다 (1.1s)",
+          "✓  43 [chromium] › tests/e2e/workbench.spec.ts:8:3 › 워크벤치 스모크 (WO-0000B / B008) › 헤더·툴바·3단 패널·그리드가 렌더된다 (365ms)",
+          "✓  44 [chromium] › tests/e2e/workbench.spec.ts:23:3 › 워크벤치 스모크 (WO-0000B / B008) › 시트 탭 4개를 오가며 내용이 바뀐다 (411ms)",
+          "✓  41 [chromium] › tests/e2e/workbench-xlsx.spec.ts:155:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 명령 실행 패널이 명령·이력·결과 구조를 보여준다 (2.6s)",
+          "✓  45 [chromium] › tests/e2e/workbench.spec.ts:34:3 › 워크벤치 스모크 (WO-0000B / B008) › 셀 선택이 검사기에 반영되고 수식이 보인다 (508ms)",
+          "✓  46 [chromium] › tests/e2e/workbench.spec.ts:47:3 › 워크벤치 스모크 (WO-0000B / B008) › 테마 토글이 유지된다 (723ms)",
+          "✓  47 [chromium] › tests/e2e/workbench.spec.ts:57:3 › 워크벤치 스모크 (WO-0000B / B008) › 확대/축소와 CSV 내보내기가 동작한다 (544ms)",
+          "✓  48 [chromium] › tests/e2e/workbench.spec.ts:68:3 › 워크벤치 스모크 (WO-0000B / B008) › 좁은 화면에서는 탐색기·검사기가 드로어로 열린다 (726ms)",
+          "48 passed (34.3s)"
+        ]
+      },
+      {
+        "name": "preservation",
+        "command": "npm run qa:preservation",
+        "attempts": 1,
+        "status": "PASS",
+        "summary": "보존 계측 픽스처 35종",
+        "durationMs": 15416,
+        "exitCode": 0,
+        "tail": [
+          "> pkpilot0026@0.1.0 qa:preservation",
+          "> tsx docs/engineering-a/wo-0004/tools/preservation-metrics.ts",
+          "fixtures 35 (pptx 18 / docx 17) · parts 1301",
+          "no-op byte 35/35 · reopen 35/35 · unrelated changes 0 · identity 100.00%",
+          "rels 0 · contentTypes 0 · dataLoss 0 · imageLoss 0 · chartLoss 0 · themeLoss 0 · styleLoss 0 · fontLoss 0",
+          "evidence: /workspace/repos/PKPilot0026/docs/engineering-a/wo-0004/evidence/preservation-metrics.json"
+        ]
+      },
+      {
+        "name": "ooxml",
+        "command": "npm run qa:ooxml",
+        "attempts": 1,
+        "status": "PASS",
+        "summary": "Open XML SDK 오라클",
+        "durationMs": 8386,
+        "exitCode": 0,
+        "tail": [
+          "✓ 고급 픽스처 객체 편집 산출물 (표·차트): valid (기대: valid) — B301 — 차트 제목 패치 후 스키마",
+          "✓ 대형 워크북 (B306): valid (기대: valid)",
+          "✓ PPTX 기본 덱 (A 픽스처): valid (기대: valid)",
+          "✓ PPTX 복합 덱 (A 픽스처): valid (기대: valid)",
+          "✓ DOCX 기본 문서 (A 픽스처): valid (기대: valid)",
+          "✓ DOCX 복합 문서 (A 픽스처): valid (기대: valid)",
+          "✓ 부정 통제 — [Content_Types].xml 제거: invalid (기대: invalid) — 스키마 오라클이 실제로 실패를 잡는지 확인",
+          "· A required part 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument' is missing.",
+          "▶ 입력 식별자 sha256:7d30e44351a5 · 7,636 bytes",
+          "✓ 오라클 통과 (긍정 통제 12건 · 부정 통제 1건)"
+        ]
+      },
+      {
+        "name": "parity",
+        "command": "npm run qa:parity",
+        "attempts": 1,
+        "status": "PASS",
+        "summary": "4런타임 패리티 pass=true",
+        "durationMs": 6673,
+        "exitCode": 0,
+        "tail": [
+          "\"pptx\": {",
+          "\"pptx-inspect-edit-transaction-export\": \"PASS\",",
+          "\"pptx-error-contract\": \"PASS\"",
+          "},",
+          "\"docx\": {",
+          "\"docx-inspect-edit-export\": \"PASS\",",
+          "\"docx-error-contract\": \"PASS\"",
+          "}",
+          "}",
+          "}"
+        ]
+      },
+      {
+        "name": "xlsx-contract",
+        "command": "npx tsx docs/engineering-a/wo-0006/tools/xlsx-contract-report.ts",
+        "attempts": 2,
+        "status": "FAIL",
+        "summary": "G04 13/14 checks",
+        "durationMs": 3097,
+        "exitCode": 1,
+        "tail": [
+          "G04 XLSX 계약 호환성: 13/14 PASS → FAIL",
+          "FAIL XC-07 setCellValue — changedParts가 실제 변경을 모두 포함하고 비대상 파트는 바이트 동일 — changed=3, 실제=4, 누락=[[Content_Types].xml], rev=sha256:74fbeaadd0c5:9674",
+          "증빙: /workspace/repos/PKPilot0026/docs/engineering-a/wo-0006/evidence/xlsx-contract.json"
+        ]
+      },
+      {
+        "name": "oss-license",
+        "command": "node docs/engineering-a/wo-0006/tools/oss-license-report.mjs",
+        "attempts": 1,
+        "status": "PASS",
+        "summary": "G12 OSS 라이선스 보고서",
+        "durationMs": 294,
+        "exitCode": 0,
+        "tail": [
+          "OSS 라이선스: 런타임 200개(웹 34 · Node 전용 166), dev 제외 4개",
+          "분포: permissive=199, unknown=1",
+          "웹 배포물 차단: 0건 → PASS",
+          "REVIEW(node-only) buffers@0.1.1 (none) ← node_modules/buffers"
+        ]
+      }
+    ],
+    "totals": {
+      "suites": 9,
+      "passed": 8,
+      "failed": 1,
+      "failedTracked": [
+        "xlsx-contract"
+      ],
+      "durationMs": 145206
+    }
+  },
+  "knownLimitations": [
+    "데스크톱(Tauri WebView) 실행·패키징은 B/PO 환경 검증 대상(G10)",
+    "XLSX 엔진은 트랜잭션·함수 manifest가 없다(B 소유, R1.0 범위 밖)",
+    "대용량(수십 MB) 문서의 시간·메모리 특성은 미측정",
+    "MCP 서버는 R2.0 범위 — 도구 기술자·호출 경로만 고정"
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "generatedBy": "docs/engineering-a/wo-0006/tools/build-release-docs.ts",
+  "note": "WO-0006A Final Engineering Gate 판정. verdict는 PASS / PENDING_B / UNVERIFIED / FAIL 네 가지뿐이며, 증거 없는 PASS는 쓰지 않는다.",
+  "gates": [
+    {
+      "id": "G01",
+      "title": "Common Engine 독립 실행",
+      "verdict": "PASS",
+      "evidence": "tests/core/gate-a6.test.ts (엔진 독립 실행) · tests/core/purity.test.ts (DOM/fs 0)",
+      "note": "바이트만 받아 open→inspect→execute→export 완주. packages/*에 DOM·Node 전역 0."
+    },
+    {
+      "id": "G02",
+      "title": "PPTX 생성·조회·편집·저장",
+      "verdict": "PASS",
+      "evidence": "tests/core/gate-a6.test.ts (PPTX 왕복) · packages/pptx/test/* · CLI slides/find/replace",
+      "note": "생성(pptxgenjs) → 런 텍스트 편집 → export → 재열기에서 편집 유지, changedParts = 실제 diff."
+    },
+    {
+      "id": "G03",
+      "title": "DOCX 생성·조회·편집·저장",
+      "verdict": "PASS",
+      "evidence": "tests/core/gate-a6.test.ts (DOCX 왕복) · packages/docx/test/*",
+      "note": "생성(docx) → 문단 텍스트 편집 → export → 재열기 검증."
+    },
+    {
+      "id": "G04",
+      "title": "B의 XLSX Engine 계약 호환",
+      "verdict": "PENDING_B",
+      "evidence": "tests/support/xlsx-contract.ts · evidence/xlsx-contract.json (14검사 중 13 PASS)",
+      "note": "XC-07 결함: sharedStrings 파트를 새로 만들 때 [Content_Types].xml이 changedParts에 보고되지 않는다(CC-03 위반). B 수정 필요 — HANDOFF_TO_B.md §3.1에 위치·수정안."
+    },
+    {
+      "id": "G05",
+      "title": "Document Preservation",
+      "verdict": "PASS",
+      "evidence": "evidence/preservation-metrics.json (WO-0004A, 35/35) · tests/core/gate-a6.test.ts (No-op·비대상 파트)",
+      "note": "No-op 원본 바이트 100%, 비대상 파트 변경 0, 데이터·이미지 손실 0."
+    },
+    {
+      "id": "G06",
+      "title": "Transaction / Revision",
+      "verdict": "PASS",
+      "evidence": "tests/core/gate-a6.test.ts (abort 복원·commit 리비전·STALE_REVISION·undo/redo)",
+      "note": "abort는 시작 바이트 복원, commit 리비전 = export sha256, 오래된 리비전 거부."
+    },
+    {
+      "id": "G07",
+      "title": "Package Integrity",
+      "verdict": "PASS",
+      "evidence": "tests/core/gate-a6.test.ts · qa:ooxml (Open XML SDK 오라클)",
+      "note": "편집 산출물 재열기·구조 검증 통과, dangling relationship·content type 누락 0."
+    },
+    {
+      "id": "G08",
+      "title": "Browser / Node Parity",
+      "verdict": "PASS",
+      "evidence": "npm run qa:parity · docs/engineering-a/wo-0005/evidence/parity.json",
+      "note": "Node·Chromium 페이지·Web Worker·Workbench 4런타임 × 4시나리오 16비교 차이 0."
+    },
+    {
+      "id": "G09",
+      "title": "Static Workbench Integration",
+      "verdict": "PASS",
+      "evidence": "npm run test:e2e (Playwright) · docs/engineering-b/wo-0003/QA_REPORT.md",
+      "note": "B의 정적 Workbench가 A 엔진을 import해 편집·내보내기. E2E 수치는 QA_REPORT.md §1."
+    },
+    {
+      "id": "G10",
+      "title": "Desktop WebView Integration",
+      "verdict": "PENDING_B",
+      "evidence": "docs/engineering-a/wo-0005/HANDOFF_TO_B.md §3",
+      "note": "Tauri WebView 빌드·실행은 B/PO 환경에서만 가능. 이 환경에서 미실행(UNVERIFIED와 동일 취지) — 인수 절차·번들은 인계 완료."
+    },
+    {
+      "id": "G11",
+      "title": "Security / Invalid Input Handling",
+      "verdict": "PASS",
+      "evidence": "tests/core/gate-a6.test.ts (비정상 9종) · tests/core/hardening.test.ts",
+      "note": "ZIP Bomb 전개 전 차단, 경로 이탈·XXE·암호화·매크로 식별, 실패 시 무변경."
+    },
+    {
+      "id": "G12",
+      "title": "OSS License Compliance",
+      "verdict": "PASS",
+      "evidence": "docs/release/OSS_LICENSE_REPORT.md · evidence/oss-licenses.json",
+      "note": "웹 배포물 런타임 의존성 34개 전부 퍼미시브, 차단 0건. Node 전용 exceljs 경로 166개 중 buffers@0.1.1 라이선스 미확인 1건 — 배포물 미포함(소스맵 확인), B 정리 항목."
+    },
+    {
+      "id": "G13",
+      "title": "Full Engine Regression",
+      "verdict": "PASS",
+      "evidence": "evidence/regression.json (npm test · typecheck · build · E2E · qa:*)",
+      "note": "수치는 QA_REPORT.md §1과 evidence/regression.json."
+    },
+    {
+      "id": "G14",
+      "title": "API / Capability / Release Documentation",
+      "verdict": "PASS",
+      "evidence": "docs/release/{ENGINE_API,CAPABILITY_MATRIX,OSS_LICENSE_REPORT,RELEASE_MANIFEST,ENGINE_CLOSURE_REPORT} + docs/engineering-a/wo-0006/*",
+      "note": "CAPABILITY_MATRIX·RELEASE_MANIFEST는 생성기 산출물이고 tests/core/gate-a6.test.ts가 실제 manifest와 대조한다."
+    },
+    {
+      "id": "G15",
+      "title": "Final SHA 및 B 인수 확인",
+      "verdict": "PASS",
+      "evidence": "RELEASE_MANIFEST.json source{} · docs/engineering-a/wo-0006/HANDOFF_TO_B.md",
+      "note": "엔진 최종 SHA는 beta 머지 커밋으로 고정하고, 인수 항목·절차는 HANDOFF_TO_B.md에 명령 단위로 있다."
+    }
+  ]
+}

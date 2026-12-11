@@ -9,6 +9,10 @@
  *  - `object`: 같은 객체를 두 명령이 건드리면 `BATCH_CONFLICT`
  *  - `part`  : 같은 파트를 두 명령이 건드리면 `BATCH_CONFLICT`
  * 충돌한 배치는 아무것도 쓰지 않고, 각 명령에 같은 오류를 돌려준다.
+ *
+ * WO-0006A A610 — 생성 연산(`pptx.slide.add`·`pptx.slide.duplicate`)은 기존 파트를
+ * 대상으로 삼지 않으므로 'part' 충돌 키를 엔진이 비운다. 두 장 추가는 순서가 바뀌어도
+ * 결과가 같고, 삭제·이동처럼 기존 인덱스 주소를 무효화하지 않는다.
  */
 
 import type {

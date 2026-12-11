@@ -1,0 +1,2907 @@
+{
+  "product": "PKPilot0026 — Office Standalone",
+  "phase": "R1.0 RC (WO-0006A Engine Closure)",
+  "contractVersion": "1.0.0",
+  "contractFreeze": {
+    "status": "rc-frozen",
+    "releaseCandidate": "R1.0-RC1",
+    "frozenAt": "2026-12-11",
+    "areas": [
+      "function-identity",
+      "input-schema",
+      "output-schema",
+      "error-contract",
+      "document-identity",
+      "object-identity",
+      "revision-contract",
+      "capability-inventory",
+      "transaction-semantics",
+      "runtime-adapter-interface"
+    ]
+  },
+  "functionCounts": {
+    "pptx": 40,
+    "docx": 34,
+    "xlsx": 3,
+    "total": 77
+  },
+  "manifests": [
+    {
+      "format": "pptx",
+      "digest": "4c99e71f49547da690446c0949c832610af1f74978e6269f84267f2739ec4e70",
+      "manifestVersion": "1.0",
+      "generatedBy": "@pkpilot0026/core#buildFormatManifest",
+      "valid": true,
+      "violations": [],
+      "functions": [
+        {
+          "functionId": "pptx.text.set",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set run text",
+            "ko": "런 텍스트 설정"
+          },
+          "inputSchemaId": "pptx.text.set/input@1",
+          "outputSchemaId": "pptx.text.set/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/preservation.test.ts",
+            "packages/pptx/test/export-reopen.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.text.setBatch",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set text of several runs",
+            "ko": "여러 런 텍스트 설정"
+          },
+          "inputSchemaId": "pptx.text.setBatch/input@1",
+          "outputSchemaId": "pptx.text.setBatch/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/preservation.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.text.find",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Find text",
+            "ko": "텍스트 검색"
+          },
+          "inputSchemaId": "pptx.text.find/input@1",
+          "outputSchemaId": "pptx.text.find/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/text-replace.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.text.replace",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Replace text",
+            "ko": "텍스트 치환"
+          },
+          "inputSchemaId": "pptx.text.replace/input@1",
+          "outputSchemaId": "pptx.text.replace/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/text-replace.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.slide.inspect",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Inspect slides and shapes",
+            "ko": "슬라이드·도형 조회"
+          },
+          "inputSchemaId": "pptx.slide.inspect/input@1",
+          "outputSchemaId": "pptx.slide.inspect/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/inventory.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.slide.add",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Add slide",
+            "ko": "슬라이드 추가"
+          },
+          "inputSchemaId": "pptx.slide.add/input@1",
+          "outputSchemaId": "pptx.slide.add/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.slide.duplicate",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Duplicate slide",
+            "ko": "슬라이드 복제"
+          },
+          "inputSchemaId": "pptx.slide.duplicate/input@1",
+          "outputSchemaId": "pptx.slide.duplicate/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.slide.delete",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Delete slide",
+            "ko": "슬라이드 삭제"
+          },
+          "inputSchemaId": "pptx.slide.delete/input@1",
+          "outputSchemaId": "pptx.slide.delete/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.slide.move",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Move slide",
+            "ko": "슬라이드 순서 변경"
+          },
+          "inputSchemaId": "pptx.slide.move/input@1",
+          "outputSchemaId": "pptx.slide.move/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.shape.addTextBox",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Add text box",
+            "ko": "텍스트 상자 추가"
+          },
+          "inputSchemaId": "pptx.shape.addTextBox/input@1",
+          "outputSchemaId": "pptx.shape.addTextBox/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.shape.delete",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Delete shape",
+            "ko": "도형 삭제"
+          },
+          "inputSchemaId": "pptx.shape.delete/input@1",
+          "outputSchemaId": "pptx.shape.delete/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.shape.setGeometry",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set shape geometry",
+            "ko": "도형 위치·크기·회전"
+          },
+          "inputSchemaId": "pptx.shape.setGeometry/input@1",
+          "outputSchemaId": "pptx.shape.setGeometry/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.shape.setText",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set shape text",
+            "ko": "도형 텍스트 설정"
+          },
+          "inputSchemaId": "pptx.shape.setText/input@1",
+          "outputSchemaId": "pptx.shape.setText/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.table.setCellText",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set table cell text",
+            "ko": "표 셀 텍스트 설정"
+          },
+          "inputSchemaId": "pptx.table.setCellText/input@1",
+          "outputSchemaId": "pptx.table.setCellText/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.table.insertRow",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Insert table row",
+            "ko": "표 행 추가"
+          },
+          "inputSchemaId": "pptx.table.insertRow/input@1",
+          "outputSchemaId": "pptx.table.insertRow/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.table.deleteRow",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Delete table row",
+            "ko": "표 행 삭제"
+          },
+          "inputSchemaId": "pptx.table.deleteRow/input@1",
+          "outputSchemaId": "pptx.table.deleteRow/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.notes.setText",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set speaker notes",
+            "ko": "발표자 노트 설정"
+          },
+          "inputSchemaId": "pptx.notes.setText/input@1",
+          "outputSchemaId": "pptx.notes.setText/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.notes.inspect",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Inspect speaker notes",
+            "ko": "발표자 노트 조회"
+          },
+          "inputSchemaId": "pptx.notes.inspect/input@1",
+          "outputSchemaId": "pptx.notes.inspect/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.image.setAltText",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set image alt text",
+            "ko": "그림 대체 텍스트"
+          },
+          "inputSchemaId": "pptx.image.setAltText/input@1",
+          "outputSchemaId": "pptx.image.setAltText/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.image.replace",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Replace image data",
+            "ko": "그림 데이터 교체"
+          },
+          "inputSchemaId": "pptx.image.replace/input@1",
+          "outputSchemaId": "pptx.image.replace/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/structure.test.ts",
+            "packages/pptx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.layout.inspect",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Inspect layouts, masters and themes",
+            "ko": "레이아웃·마스터·테마 조회"
+          },
+          "inputSchemaId": "pptx.layout.inspect/input@1",
+          "outputSchemaId": "pptx.layout.inspect/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.chart.inspect",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Inspect charts",
+            "ko": "차트 조회"
+          },
+          "inputSchemaId": "pptx.chart.inspect/input@1",
+          "outputSchemaId": "pptx.chart.inspect/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.chart.setSeries",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set chart series data",
+            "ko": "차트 시리즈 설정"
+          },
+          "inputSchemaId": "pptx.chart.setSeries/input@1",
+          "outputSchemaId": "pptx.chart.setSeries/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.chart.setTitle",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set chart title",
+            "ko": "차트 제목 설정"
+          },
+          "inputSchemaId": "pptx.chart.setTitle/input@1",
+          "outputSchemaId": "pptx.chart.setTitle/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.text.replaceCrossRun",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Replace text across runs",
+            "ko": "런 경계 텍스트 치환"
+          },
+          "inputSchemaId": "pptx.text.replaceCrossRun/input@1",
+          "outputSchemaId": "pptx.text.replaceCrossRun/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.template.inspect",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Inspect template tokens",
+            "ko": "템플릿 토큰 조회"
+          },
+          "inputSchemaId": "pptx.template.inspect/input@1",
+          "outputSchemaId": "pptx.template.inspect/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.template.fill",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Fill template tokens",
+            "ko": "템플릿 토큰 치환"
+          },
+          "inputSchemaId": "pptx.template.fill/input@1",
+          "outputSchemaId": "pptx.template.fill/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.batch.execute",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Execute a batch",
+            "ko": "배치 실행"
+          },
+          "inputSchemaId": "pptx.batch.execute/input@1",
+          "outputSchemaId": "pptx.batch.execute/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.transaction.begin",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Begin transaction",
+            "ko": "트랜잭션 시작"
+          },
+          "inputSchemaId": "pptx.history.state/input@1",
+          "outputSchemaId": "pptx.history.state/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.transaction.apply",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Apply within transaction",
+            "ko": "트랜잭션 적용"
+          },
+          "inputSchemaId": "pptx.transaction.apply/input@1",
+          "outputSchemaId": "pptx.transaction.apply/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.transaction.commit",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Commit transaction",
+            "ko": "트랜잭션 커밋"
+          },
+          "inputSchemaId": "pptx.transaction.commit/input@1",
+          "outputSchemaId": "pptx.transaction.commit/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.transaction.abort",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Abort transaction",
+            "ko": "트랜잭션 중단"
+          },
+          "inputSchemaId": "pptx.transaction.commit/input@1",
+          "outputSchemaId": "pptx.transaction.commit/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.transaction.status",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Transaction status",
+            "ko": "트랜잭션 상태"
+          },
+          "inputSchemaId": "pptx.transaction.status/input@1",
+          "outputSchemaId": "pptx.transaction.status/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.history.undo",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Undo",
+            "ko": "되돌리기"
+          },
+          "inputSchemaId": "pptx.history.state/input@1",
+          "outputSchemaId": "pptx.history.state/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.history.redo",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Redo",
+            "ko": "다시하기"
+          },
+          "inputSchemaId": "pptx.history.state/input@1",
+          "outputSchemaId": "pptx.history.state/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.history.state",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "History state",
+            "ko": "히스토리 상태"
+          },
+          "inputSchemaId": "pptx.history.state/input@1",
+          "outputSchemaId": "pptx.history.state/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.ref.check",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Check object reference",
+            "ko": "참조 수명주기 확인"
+          },
+          "inputSchemaId": "pptx.ref.check/input@1",
+          "outputSchemaId": "pptx.ref.check/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.ref.refresh",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Refresh object reference",
+            "ko": "참조 갱신"
+          },
+          "inputSchemaId": "pptx.ref.check/input@1",
+          "outputSchemaId": "pptx.ref.check/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.capability.inventory",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Capability inventory",
+            "ko": "Capability 인벤토리"
+          },
+          "inputSchemaId": "pptx.capability.inventory/input@1",
+          "outputSchemaId": "pptx.capability.inventory/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.presentation.create",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Create presentation",
+            "ko": "프레젠테이션 생성"
+          },
+          "inputSchemaId": "pptx.presentation.create/input@1",
+          "outputSchemaId": "pptx.presentation.create/output@1",
+          "outputKind": "document-bytes",
+          "errorCodes": [
+            "INVALID_REQUEST",
+            "UNSUPPORTED_VALUE",
+            "INTERNAL"
+          ],
+          "preservation": "semantic",
+          "creates": true,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/create.test.ts",
+            "packages/pptx/test/export-reopen.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "format": "docx",
+      "digest": "e09f7a7e321b369737da08eb00d1a4d7c85f6c69149e2c77006b836382f23d2f",
+      "manifestVersion": "1.0",
+      "generatedBy": "@pkpilot0026/core#buildFormatManifest",
+      "valid": true,
+      "violations": [],
+      "functions": [
+        {
+          "functionId": "docx.text.set",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set run or table-cell text",
+            "ko": "런/표 셀 텍스트 설정"
+          },
+          "inputSchemaId": "docx.text.set/input@1",
+          "outputSchemaId": "docx.text.set/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/preservation.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.paragraph.list",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "List paragraphs",
+            "ko": "문단 조회"
+          },
+          "inputSchemaId": "docx.paragraph.list/input@1",
+          "outputSchemaId": "docx.paragraph.list/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/structure.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.paragraph.insert",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Insert paragraph",
+            "ko": "문단 추가"
+          },
+          "inputSchemaId": "docx.paragraph.insert/input@1",
+          "outputSchemaId": "docx.paragraph.insert/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/structure.test.ts",
+            "packages/docx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.paragraph.delete",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Delete paragraph",
+            "ko": "문단 삭제"
+          },
+          "inputSchemaId": "docx.paragraph.delete/input@1",
+          "outputSchemaId": "docx.paragraph.delete/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/structure.test.ts",
+            "packages/docx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.paragraph.setText",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set paragraph text",
+            "ko": "문단 텍스트 설정"
+          },
+          "inputSchemaId": "docx.paragraph.setText/input@1",
+          "outputSchemaId": "docx.paragraph.setText/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/structure.test.ts",
+            "packages/docx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.section.inspect",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Inspect sections",
+            "ko": "섹션 조회"
+          },
+          "inputSchemaId": "docx.section.inspect/input@1",
+          "outputSchemaId": "docx.section.inspect/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/structure.test.ts",
+            "packages/docx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.section.setPage",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set section page layout",
+            "ko": "섹션 페이지 설정"
+          },
+          "inputSchemaId": "docx.section.setPage/input@1",
+          "outputSchemaId": "docx.section.setPage/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/structure.test.ts",
+            "packages/docx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.table.setCellText",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set table cell text",
+            "ko": "표 셀 텍스트 설정"
+          },
+          "inputSchemaId": "docx.table.setCellText/input@1",
+          "outputSchemaId": "docx.table.setCellText/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/structure.test.ts",
+            "packages/docx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.table.insertRow",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Insert table row",
+            "ko": "표 행 추가"
+          },
+          "inputSchemaId": "docx.table.insertRow/input@1",
+          "outputSchemaId": "docx.table.insertRow/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/structure.test.ts",
+            "packages/docx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.table.deleteRow",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Delete table row",
+            "ko": "표 행 삭제"
+          },
+          "inputSchemaId": "docx.table.deleteRow/input@1",
+          "outputSchemaId": "docx.table.deleteRow/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/structure.test.ts",
+            "packages/docx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.headerFooter.inspect",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Inspect headers and footers",
+            "ko": "머리글·바닥글 조회"
+          },
+          "inputSchemaId": "docx.headerFooter.inspect/input@1",
+          "outputSchemaId": "docx.headerFooter.inspect/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/structure.test.ts",
+            "packages/docx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.headerFooter.setText",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set header/footer text",
+            "ko": "머리글·바닥글 텍스트 설정"
+          },
+          "inputSchemaId": "docx.headerFooter.setText/input@1",
+          "outputSchemaId": "docx.headerFooter.setText/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/structure.test.ts",
+            "packages/docx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.image.inspect",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Inspect images",
+            "ko": "그림 조회"
+          },
+          "inputSchemaId": "docx.image.inspect/input@1",
+          "outputSchemaId": "docx.image.inspect/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/structure.test.ts",
+            "packages/docx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.image.replace",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Replace image data",
+            "ko": "그림 데이터 교체"
+          },
+          "inputSchemaId": "docx.image.replace/input@1",
+          "outputSchemaId": "docx.image.replace/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/structure.test.ts",
+            "packages/docx/test/object-control.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.headerFooter.create",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Create header or footer",
+            "ko": "머리글·바닥글 생성"
+          },
+          "inputSchemaId": "docx.headerFooter.create/input@1",
+          "outputSchemaId": "docx.headerFooter.create/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.headerFooter.remove",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Remove header or footer reference",
+            "ko": "머리글·바닥글 참조 제거"
+          },
+          "inputSchemaId": "docx.headerFooter.remove/input@1",
+          "outputSchemaId": "docx.headerFooter.remove/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.section.setColumns",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set section columns",
+            "ko": "섹션 다단 설정"
+          },
+          "inputSchemaId": "docx.section.setColumns/input@1",
+          "outputSchemaId": "docx.section.setColumns/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.section.setPageNumbering",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set page numbering",
+            "ko": "페이지 번호 설정"
+          },
+          "inputSchemaId": "docx.section.setPageNumbering/input@1",
+          "outputSchemaId": "docx.section.setPageNumbering/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.template.inspect",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Inspect template tokens",
+            "ko": "템플릿 토큰 조회"
+          },
+          "inputSchemaId": "docx.template.inspect/input@1",
+          "outputSchemaId": "docx.template.inspect/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.template.fill",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Fill template tokens",
+            "ko": "템플릿 토큰 치환"
+          },
+          "inputSchemaId": "docx.template.fill/input@1",
+          "outputSchemaId": "docx.template.fill/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.text.replaceCrossRun",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Replace text across runs",
+            "ko": "런 경계 텍스트 치환"
+          },
+          "inputSchemaId": "docx.text.replaceCrossRun/input@1",
+          "outputSchemaId": "docx.text.replaceCrossRun/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.batch.execute",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Execute a batch",
+            "ko": "배치 실행"
+          },
+          "inputSchemaId": "docx.batch.execute/input@1",
+          "outputSchemaId": "docx.batch.execute/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.transaction.begin",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Begin transaction",
+            "ko": "트랜잭션 시작"
+          },
+          "inputSchemaId": "docx.history.state/input@1",
+          "outputSchemaId": "docx.history.state/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.transaction.apply",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Apply within transaction",
+            "ko": "트랜잭션 적용"
+          },
+          "inputSchemaId": "docx.transaction.apply/input@1",
+          "outputSchemaId": "docx.transaction.apply/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.transaction.commit",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Commit transaction",
+            "ko": "트랜잭션 커밋"
+          },
+          "inputSchemaId": "docx.transaction.commit/input@1",
+          "outputSchemaId": "docx.transaction.commit/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.transaction.abort",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Abort transaction",
+            "ko": "트랜잭션 중단"
+          },
+          "inputSchemaId": "docx.transaction.commit/input@1",
+          "outputSchemaId": "docx.transaction.commit/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.transaction.status",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Transaction status",
+            "ko": "트랜잭션 상태"
+          },
+          "inputSchemaId": "docx.transaction.status/input@1",
+          "outputSchemaId": "docx.transaction.status/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.history.undo",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Undo",
+            "ko": "되돌리기"
+          },
+          "inputSchemaId": "docx.history.state/input@1",
+          "outputSchemaId": "docx.history.state/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.history.redo",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Redo",
+            "ko": "다시하기"
+          },
+          "inputSchemaId": "docx.history.state/input@1",
+          "outputSchemaId": "docx.history.state/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.history.state",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "History state",
+            "ko": "히스토리 상태"
+          },
+          "inputSchemaId": "docx.history.state/input@1",
+          "outputSchemaId": "docx.history.state/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "tests/core/transaction.test.ts",
+            "tests/core/gate-a3.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.ref.check",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Check object reference",
+            "ko": "참조 수명주기 확인"
+          },
+          "inputSchemaId": "docx.ref.check/input@1",
+          "outputSchemaId": "docx.ref.check/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.ref.refresh",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Refresh object reference",
+            "ko": "참조 갱신"
+          },
+          "inputSchemaId": "docx.ref.check/input@1",
+          "outputSchemaId": "docx.ref.check/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.capability.inventory",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Capability inventory",
+            "ko": "Capability 인벤토리"
+          },
+          "inputSchemaId": "docx.capability.inventory/input@1",
+          "outputSchemaId": "docx.capability.inventory/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/advanced.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.document.create",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Create document",
+            "ko": "문서 생성"
+          },
+          "inputSchemaId": "docx.document.create/input@1",
+          "outputSchemaId": "docx.document.create/output@1",
+          "outputKind": "document-bytes",
+          "errorCodes": [
+            "INVALID_REQUEST",
+            "UNSUPPORTED_VALUE",
+            "INTERNAL"
+          ],
+          "preservation": "semantic",
+          "creates": true,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/create.test.ts"
+          ]
+        }
+      ]
+    }
+  ],
+  "xlsx": {
+    "owner": "pickle-b",
+    "functions": [
+      "xlsx.sheet.list",
+      "xlsx.sheet.read",
+      "xlsx.cell.set"
+    ],
+    "capability": {
+      "documentFormats": [
+        "xlsx"
+      ],
+      "supports": [
+        {
+          "feature": "cell.value",
+          "status": "supported",
+          "note": "값·수식·불리언·빈 셀"
+        },
+        {
+          "feature": "cell.formula",
+          "status": "supported",
+          "note": "수식 텍스트와 캐시 결과(계산은 부분집합)"
+        },
+        {
+          "feature": "cell.style",
+          "status": "supported",
+          "note": "표시 형식·글꼴·채움·정렬(시트 파트 재작성)"
+        },
+        {
+          "feature": "sheet.structure",
+          "status": "supported",
+          "note": "병합·틀 고정·열 너비·탭 색"
+        }
+      ],
+      "preserves": [
+        {
+          "feature": "theme.master",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "chart.part",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "chart.embeddedWorkbook",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "media.image",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "customXml.item",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "macro.vbaProject",
+          "status": "preserved-untouched",
+          "note": "실행하지 않고 식별만 한다"
+        },
+        {
+          "feature": "conditionalFormatting",
+          "status": "unsupported",
+          "note": "편집한 시트 파트에서는 사라질 수 있음"
+        }
+      ],
+      "preservation": "part-preserving",
+      "idempotent": true,
+      "requiresFullParse": true,
+      "creates": true
+    },
+    "unsupported": {
+      "policy": "preserve-and-report",
+      "known": [
+        "chart.seriesData",
+        "conditionalFormatting",
+        "dataValidation",
+        "notes.edit",
+        "pivotTable",
+        "autofilter.definition",
+        "definedName.formula"
+      ],
+      "reportIn": "meta.unsupported"
+    },
+    "manifest": "없음 — B 소유 엔진은 manifest를 내지 않는다(R1.0 범위 밖, G04에서 표면만 검증)"
+  },
+  "capabilities": {
+    "pptx": {
+      "documentFormats": [
+        "pptx"
+      ],
+      "supports": [
+        {
+          "feature": "slide.inspect",
+          "status": "supported",
+          "note": "슬라이드 순서·도형 위치/크기/텍스트 조회"
+        },
+        {
+          "feature": "shape.inventory",
+          "status": "supported",
+          "note": "도형·그림·표·차트 프레임·그룹·placeholder"
+        },
+        {
+          "feature": "text.read",
+          "status": "supported",
+          "note": "런 단위 텍스트와 주소(문단/런/표 셀)"
+        },
+        {
+          "feature": "text.run",
+          "status": "supported",
+          "note": "런 단위 텍스트 치환(파트 내부 구간만)"
+        },
+        {
+          "feature": "text.replace",
+          "status": "supported",
+          "note": "런 하나 안의 모든 일치 치환. 런 경계 매치는 건너뛰고 보고"
+        },
+        {
+          "feature": "text.replace.crossRun",
+          "status": "supported",
+          "note": "문단 안 여러 런에 걸친 매치 치환(첫 런 서식 유지)"
+        },
+        {
+          "feature": "template.fill",
+          "status": "supported",
+          "note": "{{key}} 토큰을 문단 단위로 치환(런 경계 무관)"
+        },
+        {
+          "feature": "table.cell.text",
+          "status": "supported",
+          "note": "표 셀 텍스트를 table/row/col로 지정"
+        },
+        {
+          "feature": "slide.add",
+          "status": "supported",
+          "note": "레이아웃 기반 빈 슬라이드 추가(p:sldIdLst·관계·콘텐츠 타입)"
+        },
+        {
+          "feature": "slide.duplicate",
+          "status": "supported",
+          "note": "슬라이드·관계·노트·차트 복제(미디어는 공유)"
+        },
+        {
+          "feature": "slide.delete",
+          "status": "supported",
+          "note": "슬라이드·노트 제거. 미디어/차트 파트는 보존"
+        },
+        {
+          "feature": "slide.reorder",
+          "status": "supported",
+          "note": "p:sldIdLst 순서 변경(파트 이름 불변)"
+        },
+        {
+          "feature": "layout.placeholders",
+          "status": "supported",
+          "note": "레이아웃 placeholder 복제(materialize)와 구조 조회"
+        },
+        {
+          "feature": "shape.add",
+          "status": "supported",
+          "note": "텍스트 상자 추가"
+        },
+        {
+          "feature": "shape.delete",
+          "status": "supported",
+          "note": "도형 요소 제거(같은 슬라이드의 다른 도형 보존)"
+        },
+        {
+          "feature": "shape.transform",
+          "status": "supported",
+          "note": "a:off/a:ext/rot 수정(그룹 제외)"
+        },
+        {
+          "feature": "shape.text",
+          "status": "supported",
+          "note": "도형 텍스트 본문 교체(a:bodyPr 유지)"
+        },
+        {
+          "feature": "table.row",
+          "status": "supported",
+          "note": "행 삽입·삭제(템플릿 행 구조 복제)"
+        },
+        {
+          "feature": "notes.text",
+          "status": "supported",
+          "note": "발표자 노트 본문 편집(없으면 생성)"
+        },
+        {
+          "feature": "image.altText",
+          "status": "supported",
+          "note": "p:cNvPr@descr 수정"
+        },
+        {
+          "feature": "image.replace",
+          "status": "supported",
+          "note": "그림 관계 대상 파트 바이트 교체(같은 포맷)"
+        },
+        {
+          "feature": "chart.inspect",
+          "status": "supported",
+          "note": "차트 종류·제목·시리즈 캐시(이름/범주/값) 조회"
+        },
+        {
+          "feature": "chart.series",
+          "status": "supported",
+          "note": "시리즈 캐시 편집(c:f 수식·임베디드 워크북은 보존)"
+        },
+        {
+          "feature": "chart.title",
+          "status": "supported",
+          "note": "차트 제목 텍스트 설정/제거"
+        },
+        {
+          "feature": "chart.partSplit",
+          "status": "supported",
+          "note": "슬라이드 복제 시 차트 파트·임베디드 워크북을 분리"
+        },
+        {
+          "feature": "object.reference",
+          "status": "supported",
+          "note": "객체별 pkref1 참조 발급·해석·수명주기 판정"
+        },
+        {
+          "feature": "batch.execute",
+          "status": "supported",
+          "note": "객체/파트 충돌 검사 + all-or-nothing 롤백"
+        },
+        {
+          "feature": "transaction",
+          "status": "supported",
+          "note": "begin/apply/commit/abort 단일 Undo 단위"
+        },
+        {
+          "feature": "history.undoRedo",
+          "status": "supported",
+          "note": "커밋 상태 스택 기반 Undo/Redo"
+        },
+        {
+          "feature": "capability.inventory",
+          "status": "supported",
+          "note": "함수·Capability·미지원 목록 머신 판독 출력"
+        }
+      ],
+      "preserves": [
+        {
+          "feature": "chart.part",
+          "status": "preserved-untouched",
+          "note": "차트 편집은 대상 차트 파트만 쓴다"
+        },
+        {
+          "feature": "chart.embeddedWorkbook",
+          "status": "preserved-untouched",
+          "note": "임베디드 워크북 바이트는 보존(캐시만 갱신)"
+        },
+        {
+          "feature": "media.image",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "theme.master.layout",
+          "status": "preserved-untouched",
+          "note": "슬라이드 마스터·테마·레이아웃 파트 바이트 보존"
+        },
+        {
+          "feature": "customXml.item",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "macro.vbaProject",
+          "status": "preserved-untouched",
+          "note": "실행하지 않고 식별만 한다"
+        },
+        {
+          "feature": "signature.part",
+          "status": "preserved-untouched",
+          "note": "_xmlsignatures는 건드리지 않는다"
+        }
+      ],
+      "preservation": "byte-preserving",
+      "idempotent": true,
+      "requiresFullParse": false,
+      "creates": true
+    },
+    "docx": {
+      "documentFormats": [
+        "docx"
+      ],
+      "supports": [
+        {
+          "feature": "text.run",
+          "status": "supported",
+          "note": "문단·표 셀 런 텍스트 치환"
+        },
+        {
+          "feature": "text.replace.crossRun",
+          "status": "supported",
+          "note": "문단 안 여러 런에 걸친 매치 치환(첫 런 서식 유지)"
+        },
+        {
+          "feature": "template.fill",
+          "status": "supported",
+          "note": "{{key}} 토큰을 본문·머리글·바닥글에서 치환"
+        },
+        {
+          "feature": "paragraph.insert",
+          "status": "supported",
+          "note": "본문 직계 문단 삽입(스타일 id 선택)"
+        },
+        {
+          "feature": "paragraph.delete",
+          "status": "supported",
+          "note": "본문 문단 삭제(섹션 나누기·rich content 제외)"
+        },
+        {
+          "feature": "paragraph.setText",
+          "status": "supported",
+          "note": "문단 전체 텍스트 교체(첫 런 rPr 유지)"
+        },
+        {
+          "feature": "section.pageLayout",
+          "status": "supported",
+          "note": "w:pgSz·w:pgMar 수정(크기·방향·여백)"
+        },
+        {
+          "feature": "section.columns",
+          "status": "supported",
+          "note": "w:cols 다단 설정(열 수·간격·구분선)"
+        },
+        {
+          "feature": "section.pageNumbering",
+          "status": "supported",
+          "note": "w:pgNumType 시작 번호·형식"
+        },
+        {
+          "feature": "headerFooter.create",
+          "status": "supported",
+          "note": "섹션에 머리글/바닥글 파트를 만들고 참조를 건다"
+        },
+        {
+          "feature": "headerFooter.remove",
+          "status": "supported",
+          "note": "섹션 참조 제거(파트는 보존)"
+        },
+        {
+          "feature": "table.cell.text",
+          "status": "supported",
+          "note": "표 셀 텍스트 설정"
+        },
+        {
+          "feature": "table.row",
+          "status": "supported",
+          "note": "행 삽입·삭제(템플릿 행 복제)"
+        },
+        {
+          "feature": "headerFooter.text",
+          "status": "supported",
+          "note": "섹션 참조(role/type)로 머리글/바닥글 런 지정"
+        },
+        {
+          "feature": "image.replace",
+          "status": "supported",
+          "note": "word/media 파트 바이트 교체(같은 포맷)"
+        },
+        {
+          "feature": "object.reference",
+          "status": "supported",
+          "note": "객체별 pkref1 참조 발급·해석·수명주기 판정"
+        },
+        {
+          "feature": "batch.execute",
+          "status": "supported",
+          "note": "객체/파트 충돌 검사 + all-or-nothing 롤백"
+        },
+        {
+          "feature": "transaction",
+          "status": "supported",
+          "note": "begin/apply/commit/abort 단일 Undo 단위"
+        },
+        {
+          "feature": "history.undoRedo",
+          "status": "supported",
+          "note": "커밋 상태 스택 기반 Undo/Redo"
+        },
+        {
+          "feature": "capability.inventory",
+          "status": "supported",
+          "note": "함수·Capability·미지원 목록 머신 판독 출력"
+        }
+      ],
+      "preserves": [
+        {
+          "feature": "style.definition",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "numbering.definition",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "media.image",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "footnote.text",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "theme.part",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "customXml.item",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "macro.vbaProject",
+          "status": "preserved-untouched",
+          "note": "실행하지 않고 식별만 한다"
+        }
+      ],
+      "preservation": "byte-preserving",
+      "idempotent": true,
+      "requiresFullParse": false,
+      "creates": true
+    }
+  },
+  "errorContract": {
+    "codes": [
+      {
+        "code": "INVALID_PACKAGE",
+        "recoverable": false,
+        "documentUnchanged": true,
+        "summary": "ZIP/OPC 구조가 깨졌거나 필수 파트가 없다."
+      },
+      {
+        "code": "INVALID_REQUEST",
+        "recoverable": true,
+        "documentUnchanged": true,
+        "summary": "요청이 입력 JSON Schema를 만족하지 않는다."
+      },
+      {
+        "code": "PART_NOT_FOUND",
+        "recoverable": true,
+        "documentUnchanged": true,
+        "summary": "지목한 파트가 이 패키지에 없다."
+      },
+      {
+        "code": "TARGET_NOT_FOUND",
+        "recoverable": true,
+        "documentUnchanged": true,
+        "summary": "로케이터가 해당 리비전에서 객체를 찾지 못했다."
+      },
+      {
+        "code": "AMBIGUOUS_TARGET",
+        "recoverable": true,
+        "documentUnchanged": true,
+        "summary": "로케이터가 둘 이상을 가리킨다. 구분 필드를 추가해야 한다."
+      },
+      {
+        "code": "UNSUPPORTED_VALUE",
+        "recoverable": true,
+        "documentUnchanged": true,
+        "summary": "값을 OOXML로 표현할 수 없다(예: 제어 문자, 길이 초과)."
+      },
+      {
+        "code": "UNSUPPORTED_FEATURE",
+        "recoverable": false,
+        "documentUnchanged": true,
+        "summary": "이 엔진 버전이 모델링하지 않는 기능이 필요하다."
+      },
+      {
+        "code": "BATCH_CONFLICT",
+        "recoverable": true,
+        "documentUnchanged": true,
+        "summary": "배치 안의 두 명령이 같은 객체(또는 같은 파트)를 건드린다."
+      },
+      {
+        "code": "STALE_REVISION",
+        "recoverable": true,
+        "documentUnchanged": true,
+        "summary": "호출자가 읽은 뒤 문서나 객체가 바뀌었다."
+      },
+      {
+        "code": "LIMIT_EXCEEDED",
+        "recoverable": false,
+        "documentUnchanged": true,
+        "summary": "페이로드·파트 수·크기 한도를 넘었다."
+      },
+      {
+        "code": "INTERNAL",
+        "recoverable": false,
+        "documentUnchanged": true,
+        "summary": "엔진 내부 실패. 패키지는 롤백되고 그대로 보고된다."
+      }
+    ],
+    "runtimeCodes": [
+      {
+        "code": "RUNTIME_IO_NOT_FOUND",
+        "stage": "io",
+        "recoverable": true,
+        "documentUnchanged": true,
+        "summary": "경로가 없거나 읽을 수 없다(ENOENT)."
+      },
+      {
+        "code": "RUNTIME_IO_DENIED",
+        "stage": "io",
+        "recoverable": true,
+        "documentUnchanged": true,
+        "summary": "권한이 없어 읽기/쓰기가 거부됐다(EACCES/EPERM)."
+      },
+      {
+        "code": "RUNTIME_IO_INVALID",
+        "stage": "io",
+        "recoverable": true,
+        "documentUnchanged": true,
+        "summary": "경로가 디렉터리이거나 인자가 잘못됐다(EISDIR/EINVAL)."
+      },
+      {
+        "code": "RUNTIME_INVALID_CONTAINER",
+        "stage": "format",
+        "recoverable": true,
+        "documentUnchanged": true,
+        "summary": "ZIP/OPC 컨테이너로 열 수 없다 — OOXML이 아니거나 잘렸다."
+      },
+      {
+        "code": "RUNTIME_UNSUPPORTED_FORMAT",
+        "stage": "format",
+        "recoverable": true,
+        "documentUnchanged": true,
+        "summary": "런타임이 싣지 않은 엔진의 포맷이거나 OOXML이 아니다."
+      },
+      {
+        "code": "RUNTIME_UNAVAILABLE",
+        "stage": "runtime",
+        "recoverable": true,
+        "documentUnchanged": true,
+        "summary": "이 런타임에서 지원하지 않는 표면이다(예: 브라우저에서 경로 쓰기)."
+      },
+      {
+        "code": "RUNTIME_INTERNAL",
+        "stage": "runtime",
+        "recoverable": false,
+        "documentUnchanged": true,
+        "summary": "어댑터 내부 실패. 엔진 오류가 아니다."
+      }
+    ]
+  },
+  "conformanceChecks": [
+    {
+      "id": "CC-01",
+      "description": "정체성은 명시적이다",
+      "assert": "모든 명령은 documentId·revision과 ObjectIdentity를 지목한다. \"현재 문서\"라는 암묵적 대상은 없다."
+    },
+    {
+      "id": "CC-02",
+      "description": "쓰기 전 스키마 검증",
+      "assert": "요청은 입력 JSON Schema로 검증되고, 위반 시 파트를 한 바이트도 쓰지 않는다."
+    },
+    {
+      "id": "CC-03",
+      "description": "바이트 보존 성공",
+      "assert": "meta.changedParts 밖의 파트는 입력 패키지와 바이트 동일하다."
+    },
+    {
+      "id": "CC-04",
+      "description": "미지원 기능은 살아남는다",
+      "assert": "meta.unsupported가 보존된 기능을 나열하며, 삭제·재작성된 것은 없다."
+    },
+    {
+      "id": "CC-05",
+      "description": "리비전은 콘텐츠 주소다",
+      "assert": "revisionAfter는 내보낸 바이트의 sha256과 같고, 실제 변경 뒤 revisionBefore와 다르다."
+    },
+    {
+      "id": "CC-06",
+      "description": "실패는 무변경이다",
+      "assert": "!ok일 때 내보낸 바이트는 입력 바이트와 같다(부분 쓰기 없음)."
+    },
+    {
+      "id": "CC-07",
+      "description": "배치는 원자적이다",
+      "assert": "all-or-nothing 배치는 한 명령이라도 실패하면 문서를 바꾸지 않고, 같은 객체 중복은 BATCH_CONFLICT다."
+    },
+    {
+      "id": "CC-08",
+      "description": "엔진 간 동일 계약",
+      "assert": "XLSX 명령도 PPTX/DOCX와 같은 PartStore·ExecutionResult·정체성·리비전 타입을 쓴다."
+    },
+    {
+      "id": "CC-09",
+      "description": "배치는 선언한 원자성을 지킨다",
+      "assert": "all-or-nothing 배치는 한 명령이라도 실패하면 커밋 전 파트·리비전을 복원하고, 건너뛴 명령을 skipped로 보고한다."
+    },
+    {
+      "id": "CC-10",
+      "description": "트랜잭션은 실패를 삼키지 않는다",
+      "assert": "apply 실패는 ok:false로 돌려주고 기존 스테이징을 훼손하지 않는다. commit은 성공한 변경만 반영하며 abort는 시작 상태를 복원한다."
+    },
+    {
+      "id": "CC-11",
+      "description": "Undo/Redo는 유효한 상태를 복원한다",
+      "assert": "undo 뒤 내보낸 바이트·리비전·파트가 직전 커밋 상태와 같고, redo가 그 상태를 다시 만든다."
+    },
+    {
+      "id": "CC-12",
+      "description": "참조 수명주기는 명시적이다",
+      "assert": "ref.check는 valid/moved/invalidated 중 하나를 돌려주며, invalidated를 found:true로 바꾸지 않는다. moved는 canonicalRef를 준다."
+    },
+    {
+      "id": "CC-13",
+      "description": "명령 결과는 공용 봉투다",
+      "assert": "CommandResult는 id·command·label·status·startedAt·finishedAt·durationMs·summary·data·warnings를 갖고, 실패는 status:error + error.code다."
+    }
+  ],
+  "runtimeAdapters": [
+    {
+      "id": "browser",
+      "owner": "pickle-a",
+      "surface": "RuntimeAdapter(io: null) + File API",
+      "parity": "chromium-page · chromium-worker"
+    },
+    {
+      "id": "node",
+      "owner": "pickle-a",
+      "surface": "@pkpilot0026/node-adapter (readPath·writePath)",
+      "parity": "node"
+    },
+    {
+      "id": "tauri-webview",
+      "owner": "pickle-b",
+      "surface": "apps/desktop(WebView) — 실행 UNVERIFIED",
+      "parity": "G10 PENDING_B"
+    },
+    {
+      "id": "mcp-adapter",
+      "owner": "pickle-a",
+      "surface": "adapters/mcp (도구 기술자 74개, 서버는 R2.0)",
+      "parity": "—"
+    }
+  ]
+}

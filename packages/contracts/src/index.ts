@@ -1,5 +1,5 @@
 /**
- * `@pkpilot0026/contracts` — Office Common Function Contract (v0.2.0)
+ * `@pkpilot0026/contracts` — Office Common Function Contract (v1.0.0, R1.0 RC 동결)
  *
  * WO-0000A Gate A0 산출물. 12개 계약 영역을 모두 타입으로 고정한다:
  *
@@ -35,3 +35,4 @@ export * from './registry.js';
 export * from './xlsx.js';
 export * from './runtime.js';
 export * from './headless.js';
+export * from './freeze.js';

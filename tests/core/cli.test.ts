@@ -11,7 +11,11 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// 모든 케이스가 tsx 하위 프로세스를 띄운다. 기본 5s는 병렬 실행 부하에서 간헐 초과하므로
+// 이 파일에 한해 프로세스 기동 여유를 준다(단언·동작은 그대로).
+vi.setConfig({ testTimeout: 20_000 });
 
 const exec = promisify(execFile);
 const repoRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -42,7 +46,7 @@ describe('hd2lab-office CLI', () => {
       functions: Array<{ identity: { functionId: string } }>;
     };
     const ids = parsed.functions.map((entry) => entry.identity.functionId);
-    expect(parsed.contractVersion).toBe('0.5.0');
+    expect(parsed.contractVersion).toBe('1.0.0');
     expect(ids).toEqual(
       expect.arrayContaining([
         'pptx.text.set',

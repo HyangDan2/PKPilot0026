@@ -51,12 +51,14 @@ export interface BatchRequest<Req> {
   batchId: string;
   operations: BatchOperation<Req>[];
   atomicity: BatchAtomicity;
-  /** `object` = 같은 객체 충돌, `part` = 같은 파트 충돌을 `BATCH_CONFLICT`로 본다. */
+  /** `object` = 같은 객체 충돌, `part` = 같은 파트 충돌을 `BATCH_CONFLICT`로 본다.
+   *  엔진 기본값은 `'object'`다(요청 스키마는 `operations`만 필수). */
   conflictScope: 'object' | 'part';
 }
 
 export interface BatchResult<Res> {
   batchId: string;
+  /** `results[i]`는 보낸 `operations[i]`의 결과다(순서 보장 — WO-0006A 문서화). */
   results: ExecutionResult<Res>[];
   /** 불변식: `all-or-nothing`이면 전부 성공했거나 아무것도 쓰이지 않았다. */
   committed: boolean;
