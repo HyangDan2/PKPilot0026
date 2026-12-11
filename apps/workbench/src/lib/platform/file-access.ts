@@ -151,9 +151,11 @@ function pickFileWithInput(accept: string, cancelGraceMs: number): Promise<{ nam
   document.body.appendChild(input);
   return new Promise((resolve, reject) => {
     let settled = false;
+    let legacyFocusHandler: (() => void) | null = null;
     const cleanup = (): void => {
       input.removeEventListener('change', onChange);
       input.removeEventListener('cancel', onCancel);
+      if (legacyFocusHandler !== null) window.removeEventListener('focus', legacyFocusHandler);
       input.remove();
     };
     const finish = (value: { name: string; bytes: Uint8Array } | null): void => {
@@ -185,15 +187,12 @@ function pickFileWithInput(accept: string, cancelGraceMs: number): Promise<{ nam
     const supportsCancel = 'oncancel' in (input as unknown as Record<string, unknown>);
     if (!supportsCancel && typeof window !== 'undefined') {
       // 구형 엔진 전용 대체 판정: 대화상자가 닫혀 창이 다시 포커스를 얻으면 잠시 뒤 확인한다.
-      window.addEventListener(
-        'focus',
-        () => {
-          window.setTimeout(() => {
-            if (!settled && (input.files === null || input.files.length === 0)) finish(null);
-          }, cancelGraceMs);
-        },
-        { once: true },
-      );
+      legacyFocusHandler = () => {
+        window.setTimeout(() => {
+          if (!settled && (input.files === null || input.files.length === 0)) finish(null);
+        }, cancelGraceMs);
+      };
+      window.addEventListener('focus', legacyFocusHandler, { once: true });
     }
     input.click();
   });
