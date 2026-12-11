@@ -87,9 +87,9 @@ A 몫 123건: `tests/core/{contract,cli}.test.ts`, `packages/core/test/*`, `pack
 | PR | [#8](https://github.com/HyangDan2/PKPilot0026/pull/8) |
 | CI (PR) | **SUCCESS** — Node 20(33s)·Node 24(38s)·Playwright(44s), [run 48804005736](https://github.com/HyangDan2/PKPilot0026/actions/runs/48804005736) |
 | ooxml 잡 | **SUCCESS** — 12s, [run 48804006348](https://github.com/HyangDan2/PKPilot0026/actions/runs/48804006348) |
-| 머지 | `beta` ← `feat/wo-0001-b` 스쿼시 (`44fc8bb`) |
-| Pages 배포 | **SUCCESS** — [48804636206](https://github.com/HyangDan2/PKPilot0026/actions/runs/48804636206), 라이브 HTTP 200 |
-| 라이브 확인 | XLSX 수식 계산·Gate B1 전 항목 PASS(B108 포함), **새 PPTX 생성 → PPTX 화면** 동작 |
+| 머지 | `beta` ← `feat/wo-0001-b` 스쿼시 `44fc8bb`(#8) → 정리 `98499b0`(#9) |
+| Pages 배포 | **SUCCESS** — [48804636206](https://github.com/HyangDan2/PKPilot0026/actions/runs/48804636206) · [48805456611](https://github.com/HyangDan2/PKPilot0026/actions/runs/48805456611), 라이브 **HTTP 200** |
+| 라이브 확인 | XLSX 수식 계산(Gate B1 전 항목 PASS·B108 포함), `probe-package` 65 ms/12파트, **새 PPTX 생성 → 도형 트리·런 편집 화면**(객체 9) |
 | 증거 스크린샷 | `downloads/pkpilot0026_wo0001b_workbench.png` (+`_command`, `_office`, `_dark`, `_mobile`) |
 
 > 실행 번호·라이브 검증 상세는 [INTEGRATION_REPORT.md](INTEGRATION_REPORT.md) 5–6절.

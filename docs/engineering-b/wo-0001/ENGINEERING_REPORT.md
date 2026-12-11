@@ -29,7 +29,7 @@ WO-0000B에서 "Node 전용 ExcelJS 드라이버 + 골격 워크벤치"로 끝�
 | B107 | Command Execution Test Panel | **PASS** | `command.ts` + `CommandPanel.tsx`, 명령 10종, `CommandResult` 이력 |
 | B108 | PPTX 엔진 통합 | **PASS** | A의 `@pkpilot0026/pptx`·`docx`를 지연 로딩으로 배선 — 열기/인벤토리/런 텍스트 편집/저장, E2E 6건(계약 v0.2.1 위) |
 | B109 | Fixture · 단위 · E2E | **PASS** | `fixtures/xlsx/browser-workbook.*`, Vitest 210(B 87 · A 123), Playwright 18 |
-| B110 | Pages 배포 확인 | **PASS** | `beta` 머지 후 배포, HTTP 200 + 스크린샷(통합 리포트 6절) |
+| B110 | Pages 배포 확인 | **PASS** | `beta` `98499b0` 배포(실행 48805456611), 라이브 **HTTP 200** + 스크린샷 4종(통합 리포트 6절) |
 
 ## 2. 아키텍처
 
