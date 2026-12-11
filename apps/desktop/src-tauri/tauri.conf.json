@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "HD2Lab Office",
+  "version": "1.0.0",
+  "identifier": "io.hd2lab.office",
+  "build": {
+    "beforeDevCommand": "npm run dev --workspace @pkpilot0026/workbench",
+    "beforeBuildCommand": "npm run build --workspace @pkpilot0026/workbench",
+    "devUrl": "http://localhost:5173/",
+    "frontendDist": "../../apps/workbench/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "HD2Lab Office",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 960,
+        "minHeight": 600,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "targets": "all",
+    "icon": []
+  }
+}

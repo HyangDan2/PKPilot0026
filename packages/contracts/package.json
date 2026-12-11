@@ -1,0 +1,14 @@
+{
+  "name": "@pkpilot0026/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Document model contracts — PLACEHOLDER (owned by Pickle A, Gate A0)",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./src/index.ts"
+    }
+  }
+}

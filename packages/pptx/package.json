@@ -1,0 +1,14 @@
+{
+  "name": "@pkpilot0026/pptx",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PPTX reader/writer — PLACEHOLDER (owned by Pickle A)",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./src/index.ts"
+    }
+  }
+}

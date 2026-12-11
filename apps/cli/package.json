@@ -1,0 +1,13 @@
+{
+  "name": "@pkpilot0026/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Office Standalone CLI — PLACEHOLDER (owned by Pickle A)",
+  "bin": {
+    "hd2lab-office": "./src/index.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

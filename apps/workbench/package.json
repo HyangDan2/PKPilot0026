@@ -1,0 +1,23 @@
+{
+  "name": "@pkpilot0026/workbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "HD2Lab Office Workbench \u2014 React + Vite \uc815\uc801 \uc6f9 \uc6cc\ud06c\ubca4\uce58 (owned by Pickle B)",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort"
+  },
+  "dependencies": {
+    "@pkpilot0026/xlsx": "0.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "vite": "^8.4.2"
+  }
+}

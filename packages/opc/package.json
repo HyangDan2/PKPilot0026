@@ -1,0 +1,14 @@
+{
+  "name": "@pkpilot0026/opc",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OPC (Open Packaging Conventions) container layer — PLACEHOLDER (owned by Pickle A)",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./src/index.ts"
+    }
+  }
+}

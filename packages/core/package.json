@@ -1,0 +1,14 @@
+{
+  "name": "@pkpilot0026/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared document pipeline core — PLACEHOLDER (owned by Pickle A)",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./src/index.ts"
+    }
+  }
+}

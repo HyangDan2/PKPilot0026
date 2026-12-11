@@ -1,0 +1,102 @@
+import type { Pane } from '../App';
+
+interface ToolbarProps {
+  readonly pane: Pane;
+  readonly onPaneChange: (pane: Pane) => void;
+  readonly zoom: number;
+  readonly onZoomChange: (zoom: number) => void;
+  readonly onExportCsv: () => void;
+  readonly sheetName: string;
+}
+
+const ZOOM_STEPS = [80, 100, 120] as const;
+
+const PANES: ReadonlyArray<{ id: Pane; label: string }> = [
+  { id: 'explorer', label: '탐색기' },
+  { id: 'preview', label: '미리보기' },
+  { id: 'inspector', label: '검사기' },
+];
+
+export function Toolbar({
+  pane,
+  onPaneChange,
+  zoom,
+  onZoomChange,
+  onExportCsv,
+  sheetName,
+}: ToolbarProps): React.JSX.Element {
+  const zoomIndex = ZOOM_STEPS.indexOf(zoom as (typeof ZOOM_STEPS)[number]);
+
+  return (
+    <div className="toolbar" role="toolbar" aria-label="워크벤치 도구" data-testid="toolbar">
+      <div className="toolbar__group desktop-only">
+        <button type="button" className="btn btn--primary" disabled title="Gate B1 — 새 워크북">
+          새 워크북
+        </button>
+        <button type="button" className="btn" disabled title="Gate B1 — 파일 열기(.xlsx)">
+          열기
+        </button>
+      </div>
+
+      <span className="divider desktop-only" aria-hidden="true" />
+
+      <div className="toolbar__group">
+        <button type="button" className="btn" onClick={onExportCsv} data-testid="export-csv">
+          CSV 내보내기
+        </button>
+        <button type="button" className="btn desktop-only" disabled title="Gate B1 — 되돌리기">
+          되돌리기
+        </button>
+        <button type="button" className="btn desktop-only" disabled title="Gate B2 — 셀 편집">
+          셀 편집
+        </button>
+      </div>
+
+      <span className="toolbar__spacer" />
+
+      <div className="segmented mobile-only" role="tablist" aria-label="패널 선택">
+        {PANES.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            className="segmented__btn"
+            aria-selected={pane === item.id}
+            aria-pressed={pane === item.id}
+            onClick={() => onPaneChange(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="segmented" aria-label="확대/축소">
+        <button
+          type="button"
+          className="segmented__btn"
+          onClick={() => onZoomChange(ZOOM_STEPS[Math.max(0, zoomIndex - 1)] ?? 100)}
+          aria-label="축소"
+        >
+          −
+        </button>
+        <span className="segmented__btn" aria-live="polite" data-testid="zoom-level">
+          {zoom}%
+        </span>
+        <button
+          type="button"
+          className="segmented__btn"
+          onClick={() =>
+            onZoomChange(ZOOM_STEPS[Math.min(ZOOM_STEPS.length - 1, zoomIndex + 1)] ?? 120)
+          }
+          aria-label="확대"
+        >
+          +
+        </button>
+      </div>
+
+      <span className="chip chip--wide desktop-only" title="현재 시트">
+        {sheetName}
+      </span>
+    </div>
+  );
+}
