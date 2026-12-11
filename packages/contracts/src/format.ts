@@ -44,7 +44,7 @@ export const FORMAT_DESCRIPTORS: Readonly<Record<DocumentFormat, FormatDescripto
 };
 
 /** 계약 전체의 의미 버전. 비호환 변경은 PO 판단 대상(WO 3.3). */
-export const CONTRACT_VERSION = '0.2.0' as const;
+export const CONTRACT_VERSION = '0.2.1' as const;
 
 /** 문자열이 R1.0 지원 포맷인지 좁힌다. */
 export function isDocumentFormat(value: string): value is DocumentFormat {

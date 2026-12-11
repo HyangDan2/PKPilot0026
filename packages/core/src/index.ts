@@ -15,6 +15,7 @@
 
 export * from './sha256.js';
 export * from './revision.js';
+export * from './document.js';
 export * from './result.js';
 export * from './runtime.js';
 export * from './limits.js';

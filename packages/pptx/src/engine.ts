@@ -15,13 +15,17 @@ import {
 
 import { PptxDocument, type PptxOpenOptions } from './document.js';
 
-export const PPTX_FUNCTION_IDS = ['pptx.text.set', 'pptx.text.setBatch'] as const;
+export { PPTX_FUNCTION_IDS } from './schemas.js';
 
 /** 엔진 수준 Capability — Workbench의 기능 안내·비활성화 판단에 쓴다. */
 export const PPTX_CAPABILITY: Capability = {
   documentFormats: ['pptx'],
   supports: [
+    { feature: 'slide.inspect', status: 'supported', note: '슬라이드 순서·도형 위치/크기/텍스트 조회' },
+    { feature: 'shape.inventory', status: 'supported', note: '도형·그림·표·차트 프레임·그룹·placeholder' },
+    { feature: 'text.read', status: 'supported', note: '런 단위 텍스트와 주소(문단/런/표 셀)' },
     { feature: 'text.run', status: 'supported', note: '런 단위 텍스트 치환(파트 내부 구간만)' },
+    { feature: 'text.replace', status: 'supported', note: '런 하나 안의 모든 일치 치환. 런 경계 매치는 건너뛰고 보고' },
     { feature: 'table.cell.text', status: 'supported', note: '표 셀 런은 table/row/col 주소로 지정' },
   ],
   preserves: [
@@ -29,9 +33,10 @@ export const PPTX_CAPABILITY: Capability = {
     { feature: 'chart.embeddedWorkbook', status: 'preserved-untouched' },
     { feature: 'notes.text', status: 'preserved-untouched' },
     { feature: 'media.image', status: 'preserved-untouched' },
-    { feature: 'theme.master.layout', status: 'preserved-untouched' },
+    { feature: 'theme.master.layout', status: 'preserved-untouched', note: '슬라이드 마스터·테마·레이아웃 파트 바이트 보존' },
     { feature: 'customXml.item', status: 'preserved-untouched' },
     { feature: 'macro.vbaProject', status: 'preserved-untouched', note: '실행하지 않고 식별만 한다' },
+    { feature: 'signature.part', status: 'preserved-untouched', note: '_xmlsignatures는 건드리지 않는다' },
   ],
   preservation: 'byte-preserving',
   idempotent: true,
@@ -45,10 +50,16 @@ export const PPTX_UNSUPPORTED: UnsupportedHandling = {
     'chart.seriesData',
     'shape.fill',
     'shape.transform',
+    'shape.add',
+    'shape.delete',
+    'slide.add',
+    'slide.delete',
     'animation.timeline',
     'smartArt',
     'embedded.ole',
     'notes.edit',
+    'text.replace.crossRun',
+    'encrypted.package',
   ],
   reportIn: 'meta.unsupported',
 };
