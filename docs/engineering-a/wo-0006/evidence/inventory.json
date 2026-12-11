@@ -2894,7 +2894,7 @@
     {
       "id": "tauri-webview",
       "owner": "pickle-b",
-      "surface": "apps/desktop(WebView) — 실행 UNVERIFIED",
+      "surface": "apps/desktop(Tauri WebView) — 패키징·파일 접근 패리티 PASS, GUI 실행 NOT RUN",
       "parity": "G10 PENDING_B"
     },
     {

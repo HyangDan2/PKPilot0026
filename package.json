@@ -32,6 +32,7 @@
     "typecheck:adapters": "tsc -p adapters/tsconfig.json",
     "typecheck:cli": "tsc -p apps/cli/tsconfig.json",
     "qa:parity": "node docs/engineering-a/wo-0005/tools/parity-harness.mjs",
+    "qa:release-manifest": "node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs",
     "fixtures:xlsx": "python3 scripts/build-xlsx-golden-fixtures.py",
     "qa:preservation:b": "tsx docs/engineering-b/wo-0004/tools/xlsx-preservation.ts",
     "qa:perf:b": "tsx docs/engineering-b/wo-0004/tools/perf-harness.ts",

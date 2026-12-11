@@ -11,6 +11,12 @@
  * `evidence/regression.json`(run-release-qa가 생성), 최종 SHA는 `evidence/final-sha.json`
  * 에서 읽는다. 파일이 없으면 `PENDING*`으로 남기고 **추측해서 채우지 않는다**.
  *
+ * 그리고 산출물을 쓰기 직전에 **스스로를 검사한다**(MUSE-QF-20261212-002 / F06 재발 방지):
+ * `source.commit`·`betaHead`·`verifiedHead`가 같은 커밋을 가리키지 않거나, 그 커밋 뒤에 제품 경로
+ * (`packages`·`apps`·`adapters`·`tests`·`scripts`·`fixtures`·루트 설정)가 바뀌었으면
+ * **매니페스트를 내보내지 않고 실패한다**. 검사기는 `release-manifest-check.mjs`이고
+ * `npm run qa:release-manifest`로도 같은 검사를 돌릴 수 있다.
+ *
  * 실행: `npx tsx docs/engineering-a/wo-0006/tools/build-release-docs.ts`
  */
 import { createHash } from 'node:crypto';
@@ -49,7 +55,11 @@ interface GateFile {
 
 interface VerificationFile {
   ranAt: string;
-  commit: string;
+  baseline?: string;
+  head: string;
+  dirty?: boolean;
+  node?: string;
+  platform?: string;
   suites: Array<{ name: string; command: string; status: 'PASS' | 'FAIL' | 'NOT_RUN'; summary: string; durationMs?: number }>;
   totals?: Record<string, number | string>;
 }
@@ -63,6 +73,22 @@ interface FinalShaFile {
   prUrl?: string;
   mergeMethod?: string;
   baseline?: string;
+  note?: string;
+}
+
+interface DesktopArtifactsFile {
+  workOrder?: string;
+  gate?: string;
+  generatedAt?: string;
+  totalBytes?: number;
+  artifacts?: Array<{ path: string; bytes: number; sha256?: string }>;
+}
+
+interface DesktopParityFile {
+  workOrder?: string;
+  generatedAt?: string;
+  environment?: { platform?: string; arch?: string; webRuntime?: string };
+  comparison?: Record<string, Record<string, { exportDigest?: string; storedSha?: string; webSame?: boolean; digestMatchesStored?: boolean }>>;
 }
 
 function readJson<T>(path: string): T | null {
@@ -93,6 +119,19 @@ function functionRows(manifest: FormatFunctionManifest): string[] {
 const gates = readJson<GateFile>(join(evidenceDir, 'gates.json'));
 const verification = readJson<VerificationFile>(join(evidenceDir, 'regression.json'));
 const finalSha = readJson<FinalShaFile>(join(evidenceDir, 'final-sha.json'));
+
+/* 데스크톱(wo-0005b / Gate B5) 증빙 — pickle-b 산출물은 읽기만 한다. */
+const desktopEvidenceDir = join(repoRoot, 'docs/engineering-b/wo-0005/evidence');
+const desktopEvidence = {
+  windowsArtifacts: readJson<DesktopArtifactsFile>(join(desktopEvidenceDir, 'desktop-artifacts-windows.json')),
+  macosArtifacts: readJson<DesktopArtifactsFile>(join(desktopEvidenceDir, 'desktop-artifacts-macos.json')),
+  parity: readJson<DesktopParityFile>(join(desktopEvidenceDir, 'desktop-parity.json')),
+  parityWindows: readJson<DesktopParityFile>(join(desktopEvidenceDir, 'desktop-parity-windows.json')),
+  parityMacos: readJson<DesktopParityFile>(join(desktopEvidenceDir, 'desktop-parity-macos.json')),
+};
+
+/** GUI(WebView) 세션에서 엔진을 돌린 증빙 — 있으면 RUN, 없으면 NOT_RUN(G10을 PASS로 올릴 수 없다). */
+const desktopGuiEvidence = join(desktopEvidenceDir, 'desktop-gui.json');
 
 const functionCounts = {
   pptx: PPTX_MANIFEST.functions.length,
@@ -146,7 +185,7 @@ const inventory = {
   runtimeAdapters: [
     { id: 'browser', owner: 'pickle-a', surface: 'RuntimeAdapter(io: null) + File API', parity: 'chromium-page · chromium-worker' },
     { id: 'node', owner: 'pickle-a', surface: '@pkpilot0026/node-adapter (readPath·writePath)', parity: 'node' },
-    { id: 'tauri-webview', owner: 'pickle-b', surface: 'apps/desktop(WebView) — 실행 UNVERIFIED', parity: 'G10 PENDING_B' },
+    { id: 'tauri-webview', owner: 'pickle-b', surface: 'apps/desktop(Tauri WebView) — 패키징·파일 접근 패리티 PASS, GUI 실행 NOT RUN', parity: 'G10 PENDING_B' },
     { id: 'mcp-adapter', owner: 'pickle-a', surface: 'adapters/mcp (도구 기술자 74개, 서버는 R2.0)', parity: '—' },
   ],
 };
@@ -279,6 +318,118 @@ const engineDocs = ['ENGINEERING_REPORT.md', 'QA_REPORT.md', 'HANDOFF_TO_B.md'].
 });
 
 const gateVerdicts = gates?.gates ?? [];
+
+function paritySummary(file: DesktopParityFile | null) {
+  const rows = Object.entries(file?.comparison ?? {}).flatMap(([format, scenarios]) =>
+    Object.entries(scenarios).map(([scenarioId, row]) => ({ format, scenarioId, ...row })),
+  );
+  return {
+    scenarios: rows.length,
+    webSame: rows.filter((row) => row.webSame === true).length,
+    digestMatchesStored: rows.filter((row) => row.digestMatchesStored === true).length,
+    exportDigests: [...new Set(rows.map((row) => row.exportDigest).filter((digest): digest is string => typeof digest === 'string'))],
+  };
+}
+
+const desktopParity = paritySummary(desktopEvidence.parity);
+const desktopParityWindows = paritySummary(desktopEvidence.parityWindows);
+const desktopParityMacos = paritySummary(desktopEvidence.parityMacos);
+const desktopGuiRun = existsSync(desktopGuiEvidence);
+const g10Verdict = gateVerdicts.find((gate) => gate.id === 'G10')?.verdict ?? null;
+
+/**
+ * 데스크톱 커버리지 — F06이 지적한 "매니페스트에 데스크톱 작업이 없다"를 갈음한다.
+ * 빌드·패리티는 B의 증빙 파일에서 읽고, GUI 실행은 증빙 파일(`desktop-gui.json`)이 있을 때만 RUN이다.
+ */
+const desktop = {
+  owner: 'pickle-b',
+  workOrder: 'WO-0005B / Gate B5',
+  shell: {
+    path: 'apps/desktop',
+    tauriConfig: 'apps/desktop/src-tauri/tauri.conf.json',
+    capabilities: 'apps/desktop/src-tauri/capabilities/default.json',
+    present: existsSync(join(repoRoot, 'apps/desktop')) && existsSync(join(repoRoot, 'apps/desktop/src-tauri/tauri.conf.json')),
+  },
+  packaging: {
+    windows: {
+      status: (desktopEvidence.windowsArtifacts?.artifacts?.length ?? 0) > 0 ? 'BUILT' : 'NOT_RUN',
+      artifacts: desktopEvidence.windowsArtifacts?.artifacts?.length ?? 0,
+      totalBytes: desktopEvidence.windowsArtifacts?.totalBytes ?? null,
+      generatedAt: desktopEvidence.windowsArtifacts?.generatedAt ?? null,
+      evidence: 'docs/engineering-b/wo-0005/evidence/desktop-artifacts-windows.json',
+    },
+    macos: {
+      status: (desktopEvidence.macosArtifacts?.artifacts?.length ?? 0) > 0 ? 'BUILT' : 'NOT_RUN',
+      artifacts: desktopEvidence.macosArtifacts?.artifacts?.length ?? 0,
+      totalBytes: desktopEvidence.macosArtifacts?.totalBytes ?? null,
+      generatedAt: desktopEvidence.macosArtifacts?.generatedAt ?? null,
+      evidence: 'docs/engineering-b/wo-0005/evidence/desktop-artifacts-macos.json',
+    },
+  },
+  fileAccessParity: {
+    status: desktopParity.scenarios > 0 && desktopParity.webSame === desktopParity.scenarios ? 'PASS' : 'NOT_RUN',
+    comparisons: desktopParity.scenarios,
+    webSame: desktopParity.webSame,
+    digestMatchesStored: desktopParity.digestMatchesStored,
+    exportDigests: desktopParity.exportDigests,
+    perOs: {
+      windows: { scenarios: desktopParityWindows.scenarios, digestMatchesStored: desktopParityWindows.digestMatchesStored },
+      macos: { scenarios: desktopParityMacos.scenarios, digestMatchesStored: desktopParityMacos.digestMatchesStored },
+    },
+    evidence: [
+      'docs/engineering-b/wo-0005/evidence/desktop-parity.json',
+      'docs/engineering-b/wo-0005/evidence/desktop-parity-windows.json',
+      'docs/engineering-b/wo-0005/evidence/desktop-parity-macos.json',
+    ],
+  },
+  guiExecution: desktopGuiRun ? 'RUN' : 'NOT_RUN',
+  installAndRuntimeMetrics: 'NOT_RUN',
+  codeSigning: 'NOT_RUN',
+  gate: 'G10',
+  gateVerdict: g10Verdict,
+  note: desktopGuiRun
+    ? 'WebView GUI 실행 증빙이 있다 — G10 판정은 gates.json을 따른다.'
+    : '빌드(Windows/macOS)와 파일 접근 패리티는 PASS지만, WebView GUI에서의 엔진 실행·설치·RAM 실측은 NOT RUN이다. 그래서 G10은 PENDING_B를 유지한다.',
+};
+
+/** 제품 구성 — 매니페스트가 어느 디렉터리를 기술하는지 한눈에 보이게 한다. */
+const components = [
+  { path: 'packages/contracts', owner: 'pickle-a', role: '동결 계약 — 함수 identity·스키마·오류·리비전·트랜잭션' },
+  { path: 'packages/core', owner: 'pickle-a', role: '공용 엔진 코어' },
+  { path: 'packages/opc', owner: 'pickle-a', role: 'OOXML 패키지(파트·관계·콘텐츠 타입)' },
+  { path: 'packages/pptx', owner: 'pickle-a', role: 'PPTX 엔진 40함수 + create' },
+  { path: 'packages/docx', owner: 'pickle-a', role: 'DOCX 엔진 34함수 + create' },
+  { path: 'packages/xlsx', owner: 'pickle-b', role: 'XLSX 엔진 3함수 — 계약 호환(G04)' },
+  { path: 'apps/workbench', owner: 'pickle-b', role: '정적 워크벤치(GitHub Pages)' },
+  { path: 'apps/desktop', owner: 'pickle-b', role: 'Tauri 데스크톱 셸·파일 접근 어댑터(wo-0005b)' },
+  { path: 'apps/cli', owner: 'pickle-a', role: 'CLI 스캐폴드(inspect·find·replace·template)' },
+  { path: 'adapters/mcp', owner: 'pickle-a', role: 'MCP 도구 기술자 74개(서버는 R2.0)' },
+  { path: 'adapters/node', owner: 'pickle-a', role: 'Node 어댑터(readPath·writePath)' },
+].map((component) => ({ ...component, present: existsSync(join(repoRoot, component.path)) }));
+
+/**
+ * SHA 기록 불변식 — F06의 본질이다. 매니페스트가 가리키는 커밋 이후 제품 경로는 바뀌면 안 된다.
+ * 여기서 어긋나면 아래에서 매니페스트를 내보내지 않고 실패한다.
+ */
+const SHA_PATTERN = /^[0-9a-f]{40}$/;
+const describedCommit = finalSha?.commit ?? 'PENDING';
+const verifiedHead = verification?.head ?? 'NOT_RUN';
+const releaseRecordIssues: string[] = [];
+if (!SHA_PATTERN.test(describedCommit) && !/^PENDING[A-Z_]*$/.test(describedCommit)) {
+  releaseRecordIssues.push(`source.commit 형식이 40hex도 PENDING*도 아니다: ${describedCommit}`);
+}
+if (SHA_PATTERN.test(describedCommit)) {
+  if (finalSha?.betaHead && finalSha.betaHead !== describedCommit) {
+    releaseRecordIssues.push(`source.betaHead(${finalSha.betaHead}) ≠ source.commit(${describedCommit})`);
+  }
+  if (SHA_PATTERN.test(verifiedHead) && verifiedHead !== describedCommit) {
+    releaseRecordIssues.push(`source.verifiedHead(${verifiedHead}) ≠ source.commit(${describedCommit}) — ${describedCommit}에서 run-release-qa를 다시 돌린 뒤 생성하라`);
+  }
+  if (verification !== null && verification.dirty !== false) {
+    releaseRecordIssues.push('regression.json dirty=true — 커밋되지 않은 트리에서 잰 수치다');
+  }
+}
+
 const manifest = {
   $schema: 'https://hyangdan2.github.io/PKPilot0026/schemas/release-manifest-1.json',
   manifestVersion: '1.0',
@@ -298,17 +449,34 @@ const manifest = {
     { format: 'xlsx', package: '@pkpilot0026/xlsx', owner: 'pickle-b', create: null },
   ],
   source: {
-    branch: finalSha?.branch ?? 'feat/wo-0006-a',
-    commit: finalSha?.commit ?? 'PENDING',
+    branch: finalSha?.branch ?? 'beta',
+    commit: describedCommit,
     betaHead: finalSha?.betaHead ?? 'PENDING_BETA',
     recordedAt: finalSha?.recordedAt ?? null,
     pr: finalSha?.pr ?? null,
     prUrl: finalSha?.prUrl ?? null,
     mergeMethod: finalSha?.mergeMethod ?? null,
     baseline: finalSha?.baseline ?? null,
-    /** 증빙(regression.json)을 실제로 실행한 커밋 — 엔진 커밋과 다를 수 있다(문서 후속 커밋). */
-    verifiedHead: verification?.head ?? 'NOT_RUN',
+    /** 회귀(regression.json)를 실제로 돌린 커밋 — source.commit과 같아야 한다. */
+    verifiedHead,
+    note: finalSha?.note ?? undefined,
   },
+  /**
+   * 릴리스 기록의 자기 설명 — 이 매니페스트가 어느 트리를 말하는지, 어떻게 검증하는지.
+   * `source.commit`은 제품 트리 커밋이고, 그 뒤 beta 커밋은 문서 전용이다.
+   */
+  releaseRecord: {
+    state: SHA_PATTERN.test(describedCommit) ? 'PINNED' : 'AWAITING_MERGE_SHA',
+    describesCommit: describedCommit,
+    invariant:
+      'source.commit = source.betaHead = source.verifiedHead 은 이 매니페스트가 기술하는 제품 트리 커밋이다. 이 커밋 이후 beta의 커밋은 문서 전용이며 제품 경로(packages·apps·adapters·tests·scripts·fixtures·루트 설정)를 바꾸지 않는다.',
+    verify: 'node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs',
+    verifySuites: 'npm run qa:release-manifest',
+    checks: 'C01 source SHA 일치 · C02 회귀 커밋 일치 · C03 게이트 요약 · C04 G01~G15 · C05 문서 해시 · C06 함수 수 · C07 데스크톱 커버리지 · C08 기술 커밋 조상 · C09 제품 경로 무변경',
+    productPaths: ['packages', 'apps', 'adapters', 'tests', 'scripts', 'fixtures', 'package.json', 'package-lock.json', 'tsconfig.base.json', 'playwright.config.ts', 'vitest.config.ts'],
+  },
+  components,
+  desktop,
   gates: gateVerdicts,
   gateSummary: {
     pass: gateVerdicts.filter((gate) => gate.verdict === 'PASS').length,
@@ -320,7 +488,7 @@ const manifest = {
   documents: [...docs, { path: 'docs/release/RELEASE_MANIFEST.json', sha256: null, present: true, note: '자기 자신은 해시 대상에서 제외' }, ...engineDocs],
   verification: verification ?? { status: 'NOT_RUN' },
   knownLimitations: [
-    '데스크톱(Tauri WebView) 실행·패키징은 B/PO 환경 검증 대상(G10)',
+    '데스크톱(Tauri WebView) 설치·실행·RAM 실측과 G10 WebView 패리티는 미실행 — 빌드(Windows/macOS)와 파일 접근 패리티만 PASS다(desktop 블록)',
     'XLSX 엔진은 트랜잭션·함수 manifest가 없다(B 소유, R1.0 범위 밖)',
     '대용량(수십 MB) 문서의 시간·메모리 특성은 미측정',
     'MCP 서버는 R2.0 범위 — 도구 기술자·호출 경로만 고정',
@@ -329,6 +497,29 @@ const manifest = {
 
 await writeFile(join(releaseDir, 'RELEASE_MANIFEST.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
+/* 
+ * 자기 검증 — 새 매니페스트를 그대로 읽어 `release-manifest-check.mjs`의 불변식을 검사한다.
+ * SHA가 서로 다른 커밋을 가리키거나, 기술한 커밋 뒤에 제품 경로가 바뀌었으면 여기서 실패한다.
+ * (생성기가 먼저 쓰고 나서 검사하므로, 실패하면 산출물을 커밋하지 말고 원인을 고친다.)
+ */
+const checkModuleUrl = new URL('./release-manifest-check.mjs', import.meta.url).href;
+const { checkReleaseManifest, formatChecks } = (await import(checkModuleUrl)) as {
+  checkReleaseManifest: (options: { repoRoot: string; headRef?: string }) => { ok: boolean; checks: Array<{ id: string; title: string; status: 'PASS' | 'FAIL' | 'SKIP'; detail: string }> };
+  formatChecks: (checks: Array<{ id: string; title: string; status: 'PASS' | 'FAIL' | 'SKIP'; detail: string }>) => string;
+};
+const selfCheck = checkReleaseManifest({ repoRoot, headRef: 'HEAD' });
+
 console.log(`inventory: ${evidenceDir}/inventory.json`);
 console.log(`capability matrix: ${releaseDir}/CAPABILITY_MATRIX.md (${totalFunctions} 함수)`);
-console.log(`release manifest: ${releaseDir}/RELEASE_MANIFEST.json (게이트 ${gateVerdicts.length}건, source ${manifest.source.commit})`);
+console.log(`release manifest: ${releaseDir}/RELEASE_MANIFEST.json (게이트 ${gateVerdicts.length}건, source ${manifest.source.commit}, desktop GUI ${desktop.guiExecution})`);
+console.log(formatChecks(selfCheck.checks));
+
+if (releaseRecordIssues.length > 0) {
+  console.error('\n릴리스 기록 불변식 위반 — 매니페스트를 그대로 쓰지 말고 증빙을 먼저 맞춰라:');
+  for (const issue of releaseRecordIssues) console.error(` - ${issue}`);
+  process.exitCode = 1;
+}
+if (!selfCheck.ok) {
+  console.error('\n매니페스트 자기 검증 실패 — 위 FAIL 항목을 고치고 다시 생성하라.');
+  process.exitCode = 1;
+}

@@ -1,12 +1,15 @@
 {
   "branch": "beta",
-  "commit": "deb0aa083c5cae0bab964c68ac739324913ad195",
-  "betaHead": "deb0aa083c5cae0bab964c68ac739324913ad195",
-  "pr": 35,
-  "prUrl": "https://github.com/HyangDan2/PKPilot0026/pull/35",
-  "mergedAt": "2026-12-11T20:01:48Z",
+  "commit": "PENDING_MERGE",
+  "betaHead": "PENDING_MERGE",
+  "recordedAt": null,
   "mergeMethod": "squash",
-  "baseline": "13ec0864910e0e5082959bd8c309d8dce6bfffab",
-  "note": "G04 PASS 재판정·릴리스 문서 재생성을 반영한 beta 스쿼시 머지 커밋(PR #35). G04 증빙은 이 머지 커밋 위에서 다시 돌려 14/14 PASS였고(regression.json head), 게이트는 14 PASS / 1 PENDING_B(G10) / 0 FAIL이다. main 병합·정식 태그는 PO 승인 후.",
-  "recordedAt": "2026-12-12T05:03:00+09:00"
+  "baseline": "dc4533eaab418b96af9ea250733ac0b6cf408fcf",
+  "note": "MUSE-QF-20261212-002(F06) 교정 진행 중 — 스쿼시 머지 커밋 SHA는 머지 직후의 문서 전용 후속 커밋에서 고정한다(그 커밋에서 회귀를 다시 돌려 verification.head도 같은 SHA로 맞춘다). 이 파일이 PENDING_MERGE인 동안에는 매니페스트도 AWAITING_MERGE_SHA 상태다.",
+  "priorRecord": {
+    "commit": "deb0aa083c5cae0bab964c68ac739324913ad195",
+    "recordedAt": "2026-12-12T05:03:00+09:00",
+    "pr": 35,
+    "whyStale": "WO-0005B(dc4533e) 머지 전에 생성된 기록이라 데스크톱 작업을 기술하지 못했다 — MUSE-QF-20261212-002가 지적한 F06."
+  }
 }

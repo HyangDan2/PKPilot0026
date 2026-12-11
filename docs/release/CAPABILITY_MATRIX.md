@@ -197,7 +197,7 @@ XLSX 엔진은 `ExecutionResult`·`PartStore`·`DocumentRevision`·`ObjectIdenti
 | --- | --- | --- | --- |
 | browser | pickle-a | RuntimeAdapter(io: null) + File API | chromium-page · chromium-worker |
 | node | pickle-a | @pkpilot0026/node-adapter (readPath·writePath) | node |
-| tauri-webview | pickle-b | apps/desktop(WebView) — 실행 UNVERIFIED | G10 PENDING_B |
+| tauri-webview | pickle-b | apps/desktop(Tauri WebView) — 패키징·파일 접근 패리티 PASS, GUI 실행 NOT RUN | G10 PENDING_B |
 | mcp-adapter | pickle-a | adapters/mcp (도구 기술자 74개, 서버는 R2.0) | — |
 
 ## 6. 적합성 검사 (Conformance)
