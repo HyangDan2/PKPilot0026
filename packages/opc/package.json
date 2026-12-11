@@ -3,12 +3,18 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "OPC (Open Packaging Conventions) container layer — PLACEHOLDER (owned by Pickle A)",
+  "description": "OPC (Open Packaging Conventions) container layer (owned by Pickle A, WO-0000A)",
   "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./src/index.ts"
     }
+  },
+  "dependencies": {
+    "@pkpilot0026/contracts": "0.0.0",
+    "@pkpilot0026/core": "0.0.0",
+    "fast-xml-parser": "^5.12.1",
+    "fflate": "^0.8.4"
   }
 }
