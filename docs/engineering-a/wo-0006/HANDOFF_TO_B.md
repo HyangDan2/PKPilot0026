@@ -4,7 +4,7 @@
 | --- | --- |
 | 작성 | Pickle A → Pickle B |
 | 기준 (`beta`) | **`b7dd229`** (B의 WO-0003B 통합 지점) |
-| 작업 브랜치 | `feat/wo-0006-a` → `beta` 스쿼시 머지 |
+| 엔진 최종 SHA | **`27327f0`** (`beta`, PR #29 스쿼시 머지) |
 | 계약 | **v1.0.0 (rc-frozen)** — 0.5.0 대비 비호환 변경 **0건** |
 | A 소유 변경 | `packages/contracts`(동결 기록) · `packages/pptx`(배치 충돌 판정) · `packages/core`(주석) · `tests/core` · `docs/engineering-a` · `docs/release` |
 | B 소유 파일 수정 | **없음** |

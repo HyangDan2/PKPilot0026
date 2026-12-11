@@ -1,8 +1,8 @@
 # WO-0006A — QA REPORT
 
 **PKPilot0026 — Office Standalone** · Core & Document Engineering / Pickle A
-기준 `origin/beta` = **`b7dd229`** · 브랜치 `feat/wo-0006-a` · 계약 **v1.0.0 (rc-frozen)**
-최종 beta SHA는 `docs/release/RELEASE_MANIFEST.json`의 `source.betaHead`에 기록된다.
+기준 `origin/beta` = **`b7dd229`** · 계약 **v1.0.0 (rc-frozen)**
+PR **#29** → `beta` 스쿼시 머지 **`27327f0`** · 머지 위에서 회귀를 다시 실행한 결과가 이 문서와 `evidence/regression.json`이다.
 
 ## 1. 실행 결과
 
