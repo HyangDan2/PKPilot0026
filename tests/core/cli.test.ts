@@ -1,11 +1,11 @@
 /**
- * A110 — headless 실행 경로(CLI).
+ * A110 — headless 실행 경로(CLI) · WO-0002A 확장.
  *
  * CLI는 문서 연산을 직접 하지 않고 엔진에 위임한다. 여기서는 실제 프로세스로 띄워
- * 파일 읽기 → 인벤토리 → 치환 → 파일 쓰기 → 재열기가 이어지는지 확인한다.
+ * 파일 읽기 → 인벤토리 → 구조 편집(exec) → 파일 쓰기 → 재열기가 이어지는지 확인한다.
  */
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,7 @@ const cli = join(repoRoot, 'apps/cli/src/index.ts');
 
 async function runCli(args: string[]): Promise<{ code: number; stdout: string }> {
   try {
-    const { stdout } = await exec(process.execPath, [tsx, cli, ...args], { cwd: repoRoot });
+    const { stdout } = await exec(process.execPath, [tsx, cli, ...args], { cwd: repoRoot, maxBuffer: 8 * 1024 * 1024 });
     return { code: 0, stdout };
   } catch (error) {
     const failure = error as { code?: number; stdout?: string };
@@ -28,41 +28,90 @@ async function runCli(args: string[]): Promise<{ code: number; stdout: string }>
   }
 }
 
+async function tmpDir(): Promise<string> {
+  return mkdtemp(join(tmpdir(), 'pkpilot0026-cli-'));
+}
+
 describe('hd2lab-office CLI', () => {
-  it('catalog가 계약 함수 목록을 JSON으로 낸다', async () => {
+  it('catalog가 PPTX·DOCX 계약 함수 목록을 JSON으로 낸다', async () => {
     const { code, stdout } = await runCli(['catalog']);
     expect(code).toBe(0);
-    const parsed = JSON.parse(stdout) as { functions: Array<{ identity: { functionId: string } }> };
+    const parsed = JSON.parse(stdout) as {
+      contractVersion: string;
+      capabilities: { pptx: unknown; docx: unknown };
+      functions: Array<{ identity: { functionId: string } }>;
+    };
     const ids = parsed.functions.map((entry) => entry.identity.functionId);
+    expect(parsed.contractVersion).toBe('0.3.0');
     expect(ids).toEqual(
       expect.arrayContaining([
         'pptx.text.set',
-        'pptx.text.setBatch',
-        'pptx.text.find',
-        'pptx.text.replace',
         'pptx.slide.inspect',
+        'pptx.slide.add',
+        'pptx.slide.duplicate',
+        'pptx.slide.delete',
+        'pptx.slide.move',
+        'pptx.shape.addTextBox',
+        'pptx.shape.setGeometry',
+        'pptx.table.setCellText',
+        'pptx.notes.setText',
+        'pptx.image.replace',
         'pptx.presentation.create',
+        'docx.text.set',
+        'docx.paragraph.insert',
+        'docx.paragraph.delete',
+        'docx.section.setPage',
+        'docx.table.setCellText',
+        'docx.headerFooter.setText',
+        'docx.image.replace',
+        'docx.document.create',
       ]),
     );
+    expect(parsed.capabilities.pptx).toBeDefined();
+    expect(parsed.capabilities.docx).toBeDefined();
   });
 
-  it('inspect가 슬라이드·도형·표·런 수를 보고한다', async () => {
+  it('pptx inspect가 슬라이드·도형·표·런 수를 보고한다', async () => {
     const { code, stdout } = await runCli(['inspect', 'fixtures/pptx/complex-deck.pptx']);
     expect(code).toBe(0);
     const parsed = JSON.parse(stdout) as {
       ok: boolean;
+      format: string;
       slides: number;
-      objects: { shapes: number; tables: number; runs: number };
+      objects: { slide: number; shape: number; table: number; run: number; notes: number; image: number };
       validation: { ok: boolean };
     };
     expect(parsed.ok).toBe(true);
-    expect(parsed.slides).toBe(5);
-    expect(parsed.objects).toEqual({ slides: 5, shapes: 15, tables: 1, runs: 30 });
+    expect(parsed.format).toBe('pptx');
+    expect(parsed.objects.slide).toBe(5);
+    expect(parsed.objects.shape).toBe(15);
+    expect(parsed.objects.table).toBe(1);
+    expect(parsed.objects.run).toBe(30);
+    expect(parsed.objects.notes).toBe(2);
+    expect(parsed.objects.image).toBe(2);
+    expect(parsed.validation.ok).toBe(true);
+  });
+
+  it('docx inspect가 문단·표·섹션·머리글 수를 보고한다', async () => {
+    const { code, stdout } = await runCli(['inspect', 'fixtures/docx/complex-report.docx']);
+    expect(code).toBe(0);
+    const parsed = JSON.parse(stdout) as {
+      format: string;
+      objects: Record<string, number>;
+      validation: { ok: boolean };
+    };
+    expect(parsed.format).toBe('docx');
+    expect(parsed.objects.paragraph).toBe(11);
+    expect(parsed.objects.table).toBe(1);
+    expect(parsed.objects.tableCell).toBe(15);
+    expect(parsed.objects.section).toBe(2);
+    expect(parsed.objects.headerFooter).toBe(4);
+    expect(parsed.objects.image).toBe(1);
     expect(parsed.validation.ok).toBe(true);
   });
 
   it('replace --out이 실제 파일을 쓰고 다시 열어 치환을 확인한다', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'pkpilot0026-cli-'));
+    const dir = await tmpDir();
     const out = join(dir, 'edited.pptx');
     const replaced = await runCli([
       'replace',
@@ -77,25 +126,114 @@ describe('hd2lab-office CLI', () => {
     expect(report.ok).toBe(true);
     expect(report.replacements).toBe(1);
     expect(report.partsChanged).toEqual(['ppt/slides/slide3.xml']);
-
     const bytes = await readFile(out);
     expect(bytes.length).toBeGreaterThan(1000);
-
     const found = await runCli(['find', out, 'CLI_REPLACED']);
     expect(found.code).toBe(0);
-    const foundReport = JSON.parse(found.stdout) as { value: { total: number } };
-    expect(foundReport.value.total).toBe(1);
+    expect((JSON.parse(found.stdout) as { value: { total: number } }).value.total).toBe(1);
+  });
+
+  it('exec로 슬라이드를 추가하고 결과 파일을 inspect로 확인한다', async () => {
+    const dir = await tmpDir();
+    const out = join(dir, 'added.pptx');
+    const result = await runCli([
+      'exec',
+      'fixtures/pptx/complex-deck.pptx',
+      'pptx.slide.add',
+      '--request',
+      '{"position":2,"title":"CLI 추가"}',
+      '--out',
+      out,
+    ]);
+    expect(result.code).toBe(0);
+    const parsed = JSON.parse(result.stdout) as {
+      ok: boolean;
+      value: { slideIndex: number; partName: string; layoutPartName: string };
+      changedParts: string[];
+    };
+    expect(parsed.ok).toBe(true);
+    expect(parsed.value.slideIndex).toBe(2);
+    expect(parsed.changedParts).toContain('ppt/presentation.xml');
+    const inspected = await runCli(['inspect', out]);
+    expect((JSON.parse(inspected.stdout) as { objects: { slide: number } }).objects.slide).toBe(6);
+    const slides = await runCli(['slides', out, '--slide', '2']);
+    expect((JSON.parse(slides.stdout) as { value: { slides: Array<{ index: number }> } }).value.slides[0]!.index).toBe(2);
+  });
+
+  it('exec로 DOCX 문단을 추가하고 재열기로 확인한다', async () => {
+    const dir = await tmpDir();
+    const out = join(dir, 'edited.docx');
+    const result = await runCli([
+      'exec',
+      'fixtures/docx/complex-report.docx',
+      'docx.paragraph.insert',
+      '--request',
+      '{"index":1,"text":"CLI 문단"}',
+      '--out',
+      out,
+    ]);
+    expect(result.code).toBe(0);
+    const parsed = JSON.parse(result.stdout) as { ok: boolean; value: { index: number; partName: string } };
+    expect(parsed.ok).toBe(true);
+    expect(parsed.value.index).toBe(1);
+    const inspected = await runCli(['inspect', out]);
+    expect((JSON.parse(inspected.stdout) as { objects: { paragraph: number } }).objects.paragraph).toBe(12);
+  });
+
+  it('refs가 참조를 나열하고 resolve가 같은 객체를 해석한다', async () => {
+    const listed = await runCli(['refs', 'fixtures/pptx/complex-deck.pptx', '--kind', 'shape']);
+    expect(listed.code).toBe(0);
+    const refs = (JSON.parse(listed.stdout) as { refs: Array<{ ref: string }> }).refs;
+    expect(refs.length).toBeGreaterThan(0);
+    const ref = refs[0]!.ref;
+    expect(ref).toMatch(/^pkref1:pptx:shape:/);
+    const resolved = await runCli(['resolve', 'fixtures/pptx/complex-deck.pptx', ref]);
+    expect(resolved.code).toBe(0);
+    const value = JSON.parse(resolved.stdout) as { ok: boolean; value: { found: boolean; slideIndex: number } };
+    expect(value.ok).toBe(true);
+    expect(value.value.found).toBe(true);
+    const missing = await runCli([
+      'resolve',
+      'fixtures/pptx/complex-deck.pptx',
+      'pkref1:pptx:shape:ppt/slides/slide1.xml?shapeId=999',
+    ]);
+    expect(missing.code).toBe(65);
+    expect((JSON.parse(missing.stdout) as { ok: boolean }).ok).toBe(false);
+  });
+
+  it('create --format docx가 실제 DOCX를 만든다', async () => {
+    const dir = await tmpDir();
+    const out = join(dir, 'new.docx');
+    const created = await runCli(['create', out, '--format', 'docx', '--title', 'CLI 생성']);
+    expect(created.code).toBe(0);
+    const bytes = await readFile(out);
+    expect(bytes.subarray(0, 2).toString('latin1')).toBe('PK');
+    const inspected = await runCli(['inspect', out]);
+    expect((JSON.parse(inspected.stdout) as { format: string }).format).toBe('docx');
   });
 
   it('손상 파일은 종료 코드 65와 구조화 오류를 낸다', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'pkpilot0026-cli-'));
+    const dir = await tmpDir();
     const broken = join(dir, 'broken.pptx');
-    const { writeFile } = await import('node:fs/promises');
     await writeFile(broken, new Uint8Array([1, 2, 3, 4]));
     const { code, stdout } = await runCli(['inspect', broken]);
     expect(code).toBe(65);
     const parsed = JSON.parse(stdout) as { ok: boolean; error: { code: string } };
     expect(parsed.ok).toBe(false);
     expect(parsed.error.code).toBe('INVALID_PACKAGE');
+  });
+
+  it('실패하는 exec는 65와 계약 오류 코드를 낸다', async () => {
+    const result = await runCli([
+      'exec',
+      'fixtures/pptx/complex-deck.pptx',
+      'pptx.slide.delete',
+      '--request',
+      '{"slideIndex":99}',
+    ]);
+    expect(result.code).toBe(65);
+    const parsed = JSON.parse(result.stdout) as { ok: boolean; error: { code: string } };
+    expect(parsed.ok).toBe(false);
+    expect(parsed.error.code).toBe('TARGET_NOT_FOUND');
   });
 });

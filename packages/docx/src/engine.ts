@@ -13,13 +13,19 @@ import {
 
 import { DocxDocument, type DocxOpenOptions } from './document.js';
 
-export const DOCX_FUNCTION_IDS = ['docx.text.set'] as const;
-
 export const DOCX_CAPABILITY: Capability = {
   documentFormats: ['docx'],
   supports: [
     { feature: 'text.run', status: 'supported', note: '문단·표 셀 런 텍스트 치환' },
-    { feature: 'headerFooter.text', status: 'supported', note: '파트 이름으로 머리글/바닥글 런 지정' },
+    { feature: 'paragraph.insert', status: 'supported', note: '본문 직계 문단 삽입(스타일 id 선택)' },
+    { feature: 'paragraph.delete', status: 'supported', note: '본문 문단 삭제(섹션 나누기·rich content 제외)' },
+    { feature: 'paragraph.setText', status: 'supported', note: '문단 전체 텍스트 교체(첫 런 rPr 유지)' },
+    { feature: 'section.pageLayout', status: 'supported', note: 'w:pgSz·w:pgMar 수정(크기·방향·여백)' },
+    { feature: 'table.cell.text', status: 'supported', note: '표 셀 텍스트 설정' },
+    { feature: 'table.row', status: 'supported', note: '행 삽입·삭제(템플릿 행 복제)' },
+    { feature: 'headerFooter.text', status: 'supported', note: '섹션 참조(role/type)로 머리글/바닥글 런 지정' },
+    { feature: 'image.replace', status: 'supported', note: 'word/media 파트 바이트 교체(같은 포맷)' },
+    { feature: 'object.reference', status: 'supported', note: '객체별 pkref1 참조 발급·해석' },
   ],
   preserves: [
     { feature: 'style.definition', status: 'preserved-untouched' },
@@ -40,10 +46,11 @@ export const DOCX_UNSUPPORTED: UnsupportedHandling = {
   known: [
     'style.edit',
     'numbering.edit',
-    'image.replace',
-    'table.structure',
-    'section.pageLayout',
+    'table.column',
+    'footnote.edit',
     'comment.text',
+    'formField.edit',
+    'chart.embeddedWorkbook',
   ],
   reportIn: 'meta.unsupported',
 };

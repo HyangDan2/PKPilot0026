@@ -1,15 +1,20 @@
 /**
- * DOCX 엔진 (WO-0000A 범위) — 열기 → 주소 지정 → 편집 → 내보내기.
+ * DOCX 엔진 (WO-0000A ~ WO-0002A) — 열기 → 주소 지정 → 편집 → 내보내기.
  *
  * 본문 파트는 파일명이 아니라 패키지 루트 관계(`…/officeDocument`)로 찾는다.
- * 머리글·바닥글도 같은 관계 규칙으로 해석하며, 파트 이름을 직접 지정해 편집할 수 있다.
+ * 머리글·바닥글·각주도 같은 관계 규칙으로 해석하며, 파트 이름을 직접 지정해 편집할 수 있다.
  *
- * 편집은 `w:t` 런 내부 구간만 바꾼다. 스타일·번호매기기·이미지·각주·customXml은
- * 손대지 않으므로 파트 매니페스트 diff에서 빠진다.
+ * 편집은 `w:t` 런 내부 구간이나 대상 문단·표 행의 XML 구간만 바꾼다. 스타일·번호매기기·
+ * 이미지·각주·customXml은 손대지 않으므로 파트 매니페스트 diff에서 빠진다.
+ *
+ * 모든 실행은 `DocumentKernel`(packages/core)을 통과한다 — 스키마 선검증, 낙관적 잠금,
+ * 실패 시 스냅샷 복원, 변경 파트 계산, 콘텐츠 주소 리비전, No-op 원본 보존.
  */
 
 import {
   DEFAULT_EXECUTION_LIMITS,
+  objectRef,
+  parseObjectRef,
   type DocumentIdentity,
   type DocumentInventory,
   type DocumentRevision,
@@ -19,41 +24,63 @@ import {
   type ExecutionResult,
   type ObjectSummary,
   type OfficeCommand,
-  type ExecutionMeta,
-  type OperationError,
-  type SchemaValidationResult,
+  type ResolvedObjectReference,
   type UnsupportedFeatureReport,
 } from '@pkpilot0026/contracts';
 import {
-  failResult,
+  DocumentKernel,
   identityFor,
-  metaFor,
-  monotonicMs,
-  okResult,
-  operationError,
   revisionOf,
   unsupportedFeature,
-  validateSchema,
+  type KernelOperation,
 } from '@pkpilot0026/core';
 import {
   OoxmlPackage,
   PackageError,
   PackagePartStore,
   applyTextEdits,
-  asPackageError,
-  diffManifests,
+  assertImageMatchesContentType,
+  decodeBase64,
+  docxDeleteTableRow,
+  docxInsertTableRow,
+  docxSetTableCellText,
+  directChildren,
   resolveTarget,
   scanDocxRuns,
+  listParagraphs as listBodyParagraphs,
+  listSections,
+  listTables,
+  setParagraphText as setParagraphTextXml,
+  setSectionPage as setSectionPageXml,
+  insertParagraph as insertParagraphXml,
+  findParagraph as findParagraphXml,
+  removeParagraph as removeParagraphXml,
+  type ElementRange,
   type PackageValidation,
-  type PartRecord,
+  type ParagraphRecord,
   type TableCellRef,
   type TextRunRecord,
 } from '@pkpilot0026/opc';
 
-import { DOCX_SET_TEXT_INPUT_SCHEMA } from './schemas.js';
+import {
+  DOCX_HEADER_FOOTER_INSPECT_INPUT_SCHEMA,
+  DOCX_HEADER_FOOTER_SET_TEXT_INPUT_SCHEMA,
+  DOCX_IMAGE_INSPECT_INPUT_SCHEMA,
+  DOCX_IMAGE_REPLACE_INPUT_SCHEMA,
+  DOCX_PARAGRAPH_DELETE_INPUT_SCHEMA,
+  DOCX_PARAGRAPH_INSERT_INPUT_SCHEMA,
+  DOCX_PARAGRAPH_LIST_INPUT_SCHEMA,
+  DOCX_PARAGRAPH_SET_TEXT_INPUT_SCHEMA,
+  DOCX_SECTION_INSPECT_INPUT_SCHEMA,
+  DOCX_SECTION_SET_PAGE_INPUT_SCHEMA,
+  DOCX_SET_TEXT_INPUT_SCHEMA,
+  DOCX_TABLE_DELETE_ROW_INPUT_SCHEMA,
+  DOCX_TABLE_INSERT_ROW_INPUT_SCHEMA,
+  DOCX_TABLE_SET_CELL_TEXT_INPUT_SCHEMA,
+} from './schemas.js';
 
 export const DOCX_DOCUMENT_PART = 'word/document.xml' as const;
-const FUNCTION_VERSION = '1.0.0';
+const FUNCTION_VERSION = '1.1.0';
 
 export interface ParagraphAddress {
   kind: 'paragraph';
@@ -100,16 +127,91 @@ export interface SetDocxTextValue {
   target: DocxAddress;
 }
 
+export interface ParagraphView {
+  index: number;
+  text: string;
+  style: string | null;
+  hasSectionBreak: boolean;
+  ref: string;
+}
+
+export interface InsertParagraphRequest {
+  text: string;
+  index?: number;
+  style?: string;
+}
+
+export interface DeleteParagraphRequest {
+  index: number;
+}
+
+export interface SetParagraphTextRequest {
+  index: number;
+  text: string;
+}
+
+export interface SectionPageSizeView {
+  width: number;
+  height: number;
+  orientation: string | null;
+}
+
+export interface SectionView {
+  index: number;
+  pageSize: SectionPageSizeView | null;
+  margins: Record<string, number> | null;
+  headerReferences: Array<{ type: string; relId: string; partName: string | null }>;
+  footerReferences: Array<{ type: string; relId: string; partName: string | null }>;
+  ref: string;
+}
+
+export interface SetSectionPageRequest {
+  sectionIndex?: number;
+  width?: number;
+  height?: number;
+  orientation?: 'portrait' | 'landscape';
+  margins?: Partial<Record<'top' | 'right' | 'bottom' | 'left' | 'header' | 'footer' | 'gutter', number>>;
+}
+
+export interface HeaderFooterEntry {
+  partName: string;
+  role: 'header' | 'footer';
+  type: string;
+  section: number;
+  relId: string;
+  paragraphCount: number;
+  text: string;
+  ref: string;
+}
+
+export interface HeaderFooterTextRequest {
+  role: 'header' | 'footer';
+  type?: 'default' | 'first' | 'even';
+  section?: number;
+  paragraphIndex: number;
+  runIndex: number;
+  text: string;
+  expectedText?: string;
+}
+
+export interface DocxImageEntry {
+  partName: string;
+  contentType: string | null;
+  bytes: number;
+  usedBy: string[];
+  ref: string;
+}
+
+export interface ReplaceImageRequest {
+  partName: string;
+  dataBase64: string;
+}
+
 export interface DocxOpenOptions {
   documentId?: string;
   source?: DocumentIdentity['source'];
   limits?: ExecutionLimits;
   validatePackage?: boolean;
-}
-
-interface Snapshot {
-  parts: Map<string, Uint8Array>;
-  revision: DocumentRevision;
 }
 
 export class DocxDocument implements DocumentSession {
@@ -118,30 +220,33 @@ export class DocxDocument implements DocumentSession {
 
   private readonly pkg: OoxmlPackage;
   private readonly store: PackagePartStore;
-  private readonly bytesIn: Uint8Array;
-  private readonly limits: ExecutionLimits;
+  private readonly kernel: DocumentKernel;
   private readonly mainPart: string;
-  private current: DocumentRevision;
+  private readonly operations: Map<string, KernelOperation<unknown, unknown>>;
 
-  private constructor(
-    pkg: OoxmlPackage,
-    bytes: Uint8Array,
-    identity: DocumentIdentity,
-    limits: ExecutionLimits,
-    mainPart: string,
-  ) {
+  private constructor(pkg: OoxmlPackage, bytes: Uint8Array, identity: DocumentIdentity, limits: ExecutionLimits, mainPart: string) {
     this.pkg = pkg;
     this.store = new PackagePartStore(pkg);
-    this.bytesIn = bytes;
-    this.identity = identity;
-    this.limits = limits;
     this.mainPart = mainPart;
-    this.current = revisionOf(bytes);
+    this.kernel = new DocumentKernel({
+      format: 'docx',
+      backend: {
+        parts: pkg.parts,
+        save: () => pkg.save(),
+        validate: () => this.store.validate(),
+      },
+      bytes,
+      identity,
+      limits,
+      unsupported: () => this.unsupportedFeatures(),
+    });
+    this.identity = this.kernel.identity;
+    this.operations = this.buildOperations();
   }
 
   static open(bytes: Uint8Array, options: DocxOpenOptions = {}): DocxDocument {
     const limits = options.limits ?? DEFAULT_EXECUTION_LIMITS;
-    const pkg = OoxmlPackage.open(bytes, { limits, validate: options.validatePackage ?? false });
+    const pkg = OoxmlPackage.open(bytes, { limits, validate: false });
     const main = pkg.mainDocumentPart();
     if (!main || !pkg.has(main)) {
       throw new PackageError('INVALID_PACKAGE', '메인 문서 파트(word/document.xml)를 찾을 수 없다');
@@ -162,7 +267,7 @@ export class DocxDocument implements DocumentSession {
   }
 
   get revision(): DocumentRevision {
-    return this.current;
+    return this.kernel.revision;
   }
 
   /** 본문 파트 — 관계 그래프에서 해석한 값. */
@@ -184,13 +289,7 @@ export class DocxDocument implements DocumentSession {
   }
 
   context(): ExecutionContext {
-    return {
-      document: this.identity,
-      revision: this.current,
-      parts: this.store,
-      limits: this.limits,
-      format: 'docx',
-    };
+    return this.kernel.context(this.store);
   }
 
   /* ---------------------------------------------------------------- */
@@ -222,66 +321,436 @@ export class DocxDocument implements DocumentSession {
     return this.allRuns().filter((run) => (exact ? run.text.trim() === text : run.text.includes(text)));
   }
 
+  /** 본문 문단(직계 `w:p`) 목록. */
+  paragraphs(): ParagraphView[] {
+    return listBodyParagraphs(this.pkg.xml(this.bodyPartName)).map((paragraph) => ({
+      index: paragraph.index,
+      text: paragraph.text,
+      style: paragraph.style,
+      hasSectionBreak: paragraph.hasSectionBreak,
+      ref: objectRef('docx', {
+        partName: this.bodyPartName,
+        kind: 'paragraph',
+        locator: { paragraphIndex: paragraph.index },
+      }),
+    }));
+  }
+
+  /** 섹션 목록 — `w:pgSz`·`w:pgMar`·머리글/바닥글 참조까지. */
+  sections(): SectionView[] {
+    return listSections(this.pkg.xml(this.bodyPartName)).map((section) => ({
+      index: section.index,
+      pageSize: section.pageSize,
+      margins: section.margins,
+      headerReferences: section.headerReferences.map((reference) => ({
+        ...reference,
+        partName: this.resolveReferencePart('header', reference.relId),
+      })),
+      footerReferences: section.footerReferences.map((reference) => ({
+        ...reference,
+        partName: this.resolveReferencePart('footer', reference.relId),
+      })),
+      ref: objectRef('docx', {
+        partName: this.bodyPartName,
+        kind: 'section',
+        locator: { sectionIndex: section.index },
+      }),
+    }));
+  }
+
+  private resolveReferencePart(role: 'header' | 'footer', relId: string): string | null {
+    void role;
+    const rel = this.pkg.relationshipsOf(this.bodyPartName).find((candidate) => candidate.id === relId);
+    if (!rel) return null;
+    return resolveTarget(this.bodyPartName, rel);
+  }
+
+  /** 머리글·바닥글 파트와 문단 텍스트. */
+  headerFooters(): HeaderFooterEntry[] {
+    const entries: HeaderFooterEntry[] = [];
+    for (const section of this.sections()) {
+      for (const role of ['header', 'footer'] as const) {
+        const references = role === 'header' ? section.headerReferences : section.footerReferences;
+        for (const reference of references) {
+          if (!reference.partName || !this.pkg.has(reference.partName)) continue;
+          const runs = scanDocxRuns(this.pkg.xml(reference.partName), reference.partName);
+          const paragraphs = new Set(runs.map((run) => run.paragraphIndex));
+          entries.push({
+            partName: reference.partName,
+            role,
+            type: reference.type,
+            section: section.index,
+            relId: reference.relId,
+            paragraphCount: paragraphs.size,
+            text: [...paragraphs].sort((a, b) => a - b).map((index) => runs.filter((run) => run.paragraphIndex === index).map((run) => run.text).join('')).join('\n'),
+            ref: objectRef('docx', {
+              partName: reference.partName,
+              kind: 'headerFooter',
+              locator: { role, type: reference.type },
+            }),
+          });
+        }
+      }
+    }
+    return entries;
+  }
+
+  /** 패키지 안의 이미지 파트(중복 제거)와 이를 참조하는 파트. */
+  images(): DocxImageEntry[] {
+    const byPart = new Map<string, { usedBy: Set<string>; contentType: string | null; bytes: number }>();
+    for (const [source, rels] of this.pkg.relationships) {
+      for (const rel of rels) {
+        if (!rel.type.endsWith('/image')) continue;
+        const target = resolveTarget(source, rel);
+        if (!target || !this.pkg.has(target)) continue;
+        const entry = byPart.get(target) ?? {
+          usedBy: new Set<string>(),
+          contentType: this.pkg.contentTypeOf(target),
+          bytes: this.pkg.parts.get(target)!.length,
+        };
+        entry.usedBy.add(source || '/');
+        byPart.set(target, entry);
+      }
+    }
+    return [...byPart.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([partName, entry]) => ({
+        partName,
+        contentType: entry.contentType,
+        bytes: entry.bytes,
+        usedBy: [...entry.usedBy].sort(),
+        ref: objectRef('docx', { partName, kind: 'image', locator: { partName } }),
+      }));
+  }
+
+  /** Stable Object Reference를 현재 문서에서 해석한다. */
+  resolveReference(ref: string): ResolvedObjectReference {
+    const parsed = parseObjectRef(ref);
+    if (!parsed || parsed.format !== 'docx') {
+      return { found: false, ref, partName: '', kind: 'unknown', slideIndex: null, shapeId: null, text: null };
+    }
+    if (!this.pkg.has(parsed.partName)) {
+      return { found: false, ref, partName: parsed.partName, kind: parsed.kind, slideIndex: null, shapeId: null, text: null };
+    }
+    const base = { ref, partName: parsed.partName, kind: parsed.kind, slideIndex: null, shapeId: null };
+    if (parsed.kind === 'paragraph') {
+      const index = Number(parsed.locator['paragraphIndex']);
+      const paragraph = listBodyParagraphs(this.pkg.xml(parsed.partName)).find((candidate) => candidate.index === index);
+      return { ...base, found: paragraph !== undefined, text: paragraph?.text ?? null };
+    }
+    if (parsed.kind === 'run') {
+      const runs = scanDocxRuns(this.pkg.xml(parsed.partName), parsed.partName).filter(
+        (run) =>
+          run.cell === null &&
+          run.paragraphIndex === Number(parsed.locator['paragraphIndex'] ?? -1) &&
+          run.runIndex === Number(parsed.locator['runIndex']),
+      );
+      return { ...base, found: runs.length > 0, text: runs[0]?.text ?? null };
+    }
+    if (parsed.kind === 'tableCell') {
+      const runs = scanDocxRuns(this.pkg.xml(parsed.partName), parsed.partName).filter(
+        (run) =>
+          run.cell !== null &&
+          run.cell.table === Number(parsed.locator['table']) &&
+          run.cell.row === Number(parsed.locator['row']) &&
+          run.cell.col === Number(parsed.locator['col']) &&
+          run.runIndex === Number(parsed.locator['runIndex']),
+      );
+      return { ...base, found: runs.length > 0, text: runs[0]?.text ?? null };
+    }
+    if (parsed.kind === 'table') {
+      const table = listTables(this.pkg.xml(parsed.partName))[Number(parsed.locator['table'])];
+      return { ...base, found: table !== undefined, text: null };
+    }
+    if (parsed.kind === 'section') {
+      const section = this.sections().find((candidate) => candidate.index === Number(parsed.locator['sectionIndex']));
+      return { ...base, found: section !== undefined, text: null };
+    }
+    if (parsed.kind === 'headerFooter') {
+      const entry = this.headerFooters().find((candidate) => candidate.partName === parsed.partName);
+      return { ...base, found: entry !== undefined, text: entry?.text ?? null };
+    }
+    if (parsed.kind === 'image') {
+      const image = this.images().find((candidate) => candidate.partName === parsed.partName);
+      return { ...base, found: image !== undefined, text: null };
+    }
+    return { ...base, found: false, text: null };
+  }
+
   /* ---------------------------------------------------------------- */
-  /* 편집                                                              */
+  /* 계약 함수                                                          */
   /* ---------------------------------------------------------------- */
 
   setText(request: SetDocxTextRequest): ExecutionResult<SetDocxTextValue> {
-    const context = this.context();
-    const schema = validateSchema(request, DOCX_SET_TEXT_INPUT_SCHEMA);
-    if (!schema.ok) {
-      return this.fail('INVALID_REQUEST', describeViolations(schema), context, undefined, schema);
-    }
+    return this.run('docx.text.set', request);
+  }
 
+  insertParagraph(request: InsertParagraphRequest): ExecutionResult<{ index: number; partName: string }> {
+    return this.run('docx.paragraph.insert', request);
+  }
+
+  deleteParagraph(request: DeleteParagraphRequest): ExecutionResult<{ index: number; partName: string }> {
+    return this.run('docx.paragraph.delete', request);
+  }
+
+  setParagraphText(request: SetParagraphTextRequest): ExecutionResult<{ index: number; before: string; after: string }> {
+    return this.run('docx.paragraph.setText', request);
+  }
+
+  setSectionPage(request: SetSectionPageRequest): ExecutionResult<SectionView> {
+    return this.run('docx.section.setPage', request);
+  }
+
+  setTableCellText(request: {
+    table: number;
+    row: number;
+    col: number;
+    text: string;
+  }): ExecutionResult<{ table: number; row: number; col: number; before: string; after: string }> {
+    return this.run('docx.table.setCellText', request);
+  }
+
+  insertTableRow(request: { table: number; at?: number; templateRow?: number }): ExecutionResult<{ table: number; rows: number }> {
+    return this.run('docx.table.insertRow', request);
+  }
+
+  deleteTableRow(request: { table: number; row: number }): ExecutionResult<{ table: number; rows: number; deleted: number }> {
+    return this.run('docx.table.deleteRow', request);
+  }
+
+  setHeaderFooterText(request: HeaderFooterTextRequest): ExecutionResult<{ partName: string; before: string; after: string }> {
+    return this.run('docx.headerFooter.setText', request);
+  }
+
+  replaceImage(request: ReplaceImageRequest): ExecutionResult<{ partName: string; bytesBefore: number; bytesAfter: number }> {
+    return this.run('docx.image.replace', request);
+  }
+
+  private run<Req, Res>(functionId: string, request: Req): ExecutionResult<Res> {
+    const operation = this.operations.get(functionId);
+    if (!operation) throw new Error(`등록되지 않은 함수 ${functionId}`);
+    return this.kernel.execute(operation as KernelOperation<Req, Res>, request);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 도메인 실행 (커널이 감싼다)                                          */
+  /* ---------------------------------------------------------------- */
+
+  private applySetText(request: SetDocxTextRequest): SetDocxTextValue {
     const partName = request.partName ?? this.bodyPartName;
-    const snapshot = this.snapshot();
-    try {
-      if (!this.pkg.has(partName)) {
-        return this.fail('PART_NOT_FOUND', `${partName} 파트가 이 패키지에 없다`, context, partName);
-      }
-      const runs = scanDocxRuns(this.pkg.xml(partName), partName);
-      const target = resolveDocxTarget(runs, request);
-      if (target.kind === 'none') return this.fail('TARGET_NOT_FOUND', target.message, context, partName);
-      if (target.kind === 'many') {
-        return this.fail('AMBIGUOUS_TARGET', `${target.count}개 런이 같은 주소를 가리킨다`, context, partName);
-      }
-      const run = target.run;
-      if (request.expectedText !== undefined && run.text !== request.expectedText) {
-        return this.fail(
-          'STALE_REVISION',
-          `현재 텍스트는 "${run.text}"이고 기대값은 "${request.expectedText}"다`,
-          context,
-          partName,
-        );
-      }
-
-      const beforeManifest = this.pkg.manifest();
-      const edited = applyTextEdits(this.pkg.xml(partName), [{ run, text: request.text }]);
-      const changed = edited.results.some((result) => result.changedRange !== null);
-      if (changed) this.pkg.setXml(partName, edited.xml);
-
-      const committed = this.commitOrRollback(snapshot, context, partName, beforeManifest);
-      if (!committed.ok) return committed;
-
-      const address: DocxAddress =
-        request.kind === 'paragraph'
-          ? { kind: 'paragraph', partName, paragraphIndex: request.paragraphIndex ?? 0, runIndex: request.runIndex }
-          : {
-              kind: 'tableCell',
-              partName,
-              table: request.table ?? 0,
-              row: request.row ?? 0,
-              col: request.col ?? 0,
-              runIndex: request.runIndex,
-            };
-      return okResult(
-        { partName, before: run.text, after: request.text, target: address },
-        this.meta('docx.text.set', context, committed.changedParts),
-      );
-    } catch (error) {
-      this.rollback(snapshot);
-      return this.failFromError(error, context);
+    if (!this.pkg.has(partName)) throw new PackageError('PART_NOT_FOUND', `${partName} 파트가 이 패키지에 없다`, { partName });
+    const runs = scanDocxRuns(this.pkg.xml(partName), partName);
+    const target = resolveDocxTarget(runs, request);
+    if (target.kind === 'none') throw new PackageError('TARGET_NOT_FOUND', target.message, { partName });
+    if (target.kind === 'many') {
+      throw new PackageError('AMBIGUOUS_TARGET', `${target.count}개 런이 같은 주소를 가리킨다`, { partName });
     }
+    const run = target.run;
+    if (request.expectedText !== undefined && run.text !== request.expectedText) {
+      throw new PackageError('STALE_REVISION', `현재 텍스트는 "${run.text}"이고 기대값은 "${request.expectedText}"다`, {
+        partName,
+      });
+    }
+    const edited = applyTextEdits(this.pkg.xml(partName), [{ run, text: request.text }]);
+    if (edited.results.some((result) => result.changedRange !== null)) {
+      this.pkg.setXml(partName, edited.xml);
+    }
+    const address: DocxAddress =
+      request.kind === 'paragraph'
+        ? { kind: 'paragraph', partName, paragraphIndex: request.paragraphIndex ?? 0, runIndex: request.runIndex }
+        : {
+            kind: 'tableCell',
+            partName,
+            table: request.table ?? 0,
+            row: request.row ?? 0,
+            col: request.col ?? 0,
+            runIndex: request.runIndex,
+          };
+    return { partName, before: run.text, after: request.text, target: address };
+  }
+
+  private applyInsertParagraph(request: InsertParagraphRequest): { index: number; partName: string } {
+    const xml = this.pkg.xml(this.bodyPartName);
+    const before = listBodyParagraphs(xml).length;
+    if (request.index !== undefined && (request.index < 0 || request.index > before)) {
+      throw new PackageError('TARGET_NOT_FOUND', `문단 ${request.index}번이 없다(총 ${before}개)`, {
+        partName: this.bodyPartName,
+      });
+    }
+    let next: string;
+    try {
+      next = insertParagraphXml(xml, request.text, {
+        ...(request.index !== undefined ? { index: request.index } : {}),
+        ...(request.style !== undefined ? { style: request.style } : {}),
+      });
+    } catch (error) {
+      throw new PackageError('INVALID_REQUEST', error instanceof Error ? error.message : String(error));
+    }
+    if (next === xml) throw new PackageError('INTERNAL', '문단을 삽입하지 못했다');
+    this.pkg.setXml(this.bodyPartName, next);
+    return { index: request.index ?? before, partName: this.bodyPartName };
+  }
+
+  private applyDeleteParagraph(request: DeleteParagraphRequest): { index: number; partName: string } {
+    const xml = this.pkg.xml(this.bodyPartName);
+    const paragraph = findParagraphXml(xml, request.index);
+    if (!paragraph) throw new PackageError('TARGET_NOT_FOUND', `문단 ${request.index}번이 없다`, { partName: this.bodyPartName });
+    if (paragraph.hasSectionBreak) {
+      throw new PackageError('UNSUPPORTED_FEATURE', '섹션 나누기가 있는 문단은 삭제할 수 없다', {
+        partName: this.bodyPartName,
+      });
+    }
+    if (paragraph.hasRichContent) {
+      throw new PackageError('UNSUPPORTED_FEATURE', '그림·하이퍼링크·필드가 있는 문단은 삭제할 수 없다', {
+        partName: this.bodyPartName,
+      });
+    }
+    if (listBodyParagraphs(xml).length <= 1) {
+      throw new PackageError('INVALID_REQUEST', '문서의 마지막 문단은 삭제할 수 없다', { partName: this.bodyPartName });
+    }
+    const result = removeParagraphXml(xml, request.index);
+    if (!result.removed) throw new PackageError('INTERNAL', '문단을 삭제하지 못했다');
+    this.pkg.setXml(this.bodyPartName, result.xml);
+    return { index: request.index, partName: this.bodyPartName };
+  }
+
+  private applySetParagraphText(request: SetParagraphTextRequest): { index: number; before: string; after: string } {
+    const xml = this.pkg.xml(this.bodyPartName);
+    const paragraph: ParagraphRecord | null = findParagraphXml(xml, request.index);
+    if (!paragraph) throw new PackageError('TARGET_NOT_FOUND', `문단 ${request.index}번이 없다`, { partName: this.bodyPartName });
+    if (paragraph.hasRichContent) {
+      throw new PackageError('UNSUPPORTED_FEATURE', '그림·하이퍼링크·필드가 있는 문단은 통째로 바꿀 수 없다', {
+        partName: this.bodyPartName,
+      });
+    }
+    const next = setParagraphTextXml(xml, paragraph, request.text);
+    if (next !== xml) this.pkg.setXml(this.bodyPartName, next);
+    return { index: request.index, before: paragraph.text, after: request.text };
+  }
+
+  private applySetSectionPage(request: SetSectionPageRequest): SectionView {
+    const sectionIndex = request.sectionIndex ?? 1;
+    const before = this.sections().find((section) => section.index === sectionIndex);
+    if (!before) throw new PackageError('TARGET_NOT_FOUND', `섹션 ${sectionIndex}이 없다`, { partName: this.bodyPartName });
+    const next = setSectionPageXml(this.pkg.xml(this.bodyPartName), sectionIndex, {
+      ...(request.width !== undefined ? { width: request.width } : {}),
+      ...(request.height !== undefined ? { height: request.height } : {}),
+      ...(request.orientation !== undefined ? { orientation: request.orientation } : {}),
+      ...(request.margins !== undefined ? { margins: request.margins } : {}),
+    });
+    if (next !== this.pkg.xml(this.bodyPartName)) this.pkg.setXml(this.bodyPartName, next);
+    const after = this.sections().find((section) => section.index === sectionIndex)!;
+    return after;
+  }
+
+  private applySetTableCellText(request: { table: number; row: number; col: number; text: string }): {
+    table: number;
+    row: number;
+    col: number;
+    before: string;
+    after: string;
+  } {
+    const xml = this.pkg.xml(this.bodyPartName);
+    const table = listTables(xml)[request.table];
+    if (!table) throw new PackageError('TARGET_NOT_FOUND', `표 ${request.table}번이 없다`, { partName: this.bodyPartName });
+    const before = this.cellText(xml, request.table, request.row, request.col);
+    if (before === null) {
+      throw new PackageError('TARGET_NOT_FOUND', `표 ${request.table} row=${request.row} col=${request.col} 셀이 없다`, {
+        partName: this.bodyPartName,
+      });
+    }
+    const result = docxSetTableCellText(xml, request.table, request.row, request.col, request.text);
+    if (result.changed) this.pkg.setXml(this.bodyPartName, result.xml);
+    return { table: request.table, row: request.row, col: request.col, before, after: request.text };
+  }
+
+  private cellText(xml: string, table: number, row: number, col: number): string | null {
+    const record = listTables(xml)[table];
+    if (!record) return null;
+    const rows = docxRowRanges(xml, record.range);
+    const targetRow = rows[row];
+    if (!targetRow) return null;
+    const cells = docxCellRanges(xml, targetRow);
+    const cell = cells[col];
+    if (!cell) return null;
+    return scanDocxRuns(xml.slice(cell.start, cell.end), 'cell')
+      .map((run) => run.text)
+      .join('');
+  }
+
+  private applyInsertTableRow(request: { table: number; at?: number; templateRow?: number }): { table: number; rows: number } {
+    const xml = this.pkg.xml(this.bodyPartName);
+    const table = listTables(xml)[request.table];
+    if (!table) throw new PackageError('TARGET_NOT_FOUND', `표 ${request.table}번이 없다`, { partName: this.bodyPartName });
+    const result = docxInsertTableRow(xml, request.table, {
+      ...(request.at !== undefined ? { at: request.at } : {}),
+      ...(request.templateRow !== undefined ? { templateRow: request.templateRow } : {}),
+    });
+    if (result.xml === xml) throw new PackageError('TARGET_NOT_FOUND', '행을 넣을 수 없는 표다', { partName: this.bodyPartName });
+    this.pkg.setXml(this.bodyPartName, result.xml);
+    return { table: request.table, rows: result.rows };
+  }
+
+  private applyDeleteTableRow(request: { table: number; row: number }): { table: number; rows: number; deleted: number } {
+    const xml = this.pkg.xml(this.bodyPartName);
+    const table = listTables(xml)[request.table];
+    if (!table) throw new PackageError('TARGET_NOT_FOUND', `표 ${request.table}번이 없다`, { partName: this.bodyPartName });
+    if (table.rows <= 1) throw new PackageError('INVALID_REQUEST', '표의 마지막 행은 삭제할 수 없다', { partName: this.bodyPartName });
+    if (request.row < 0 || request.row >= table.rows) {
+      throw new PackageError('TARGET_NOT_FOUND', `row=${request.row} 행이 없다`, { partName: this.bodyPartName });
+    }
+    const result = docxDeleteTableRow(xml, request.table, request.row);
+    if (result.xml === xml) throw new PackageError('INTERNAL', '행을 삭제하지 못했다');
+    this.pkg.setXml(this.bodyPartName, result.xml);
+    return { table: request.table, rows: result.rows, deleted: request.row };
+  }
+
+  private applySetHeaderFooterText(request: HeaderFooterTextRequest): { partName: string; before: string; after: string } {
+    const sectionIndex = request.section ?? 1;
+    const section = this.sections().find((candidate) => candidate.index === sectionIndex);
+    if (!section) throw new PackageError('TARGET_NOT_FOUND', `섹션 ${sectionIndex}이 없다`, { partName: this.bodyPartName });
+    const references = request.role === 'header' ? section.headerReferences : section.footerReferences;
+    const type = request.type ?? 'default';
+    const reference = references.find((candidate) => candidate.type === type) ?? references[0];
+    if (!reference || !reference.partName || !this.pkg.has(reference.partName)) {
+      throw new PackageError('TARGET_NOT_FOUND', `섹션 ${sectionIndex}에 ${request.role}(${type}) 참조가 없다`, {
+        partName: this.bodyPartName,
+      });
+    }
+    const partName = reference.partName;
+    const runs = scanDocxRuns(this.pkg.xml(partName), partName).filter(
+      (run) => run.cell === null && run.paragraphIndex === request.paragraphIndex && run.runIndex === request.runIndex,
+    );
+    if (runs.length === 0) {
+      throw new PackageError('TARGET_NOT_FOUND', `${partName} paragraph=${request.paragraphIndex} run=${request.runIndex} 런이 없다`, {
+        partName,
+      });
+    }
+    if (runs.length > 1) throw new PackageError('AMBIGUOUS_TARGET', `${runs.length}개 런이 같은 주소를 가리킨다`, { partName });
+    const run = runs[0]!;
+    if (request.expectedText !== undefined && run.text !== request.expectedText) {
+      throw new PackageError('STALE_REVISION', `현재 텍스트는 "${run.text}"이다`, { partName });
+    }
+    const edited = applyTextEdits(this.pkg.xml(partName), [{ run, text: request.text }]);
+    if (edited.results.some((result) => result.changedRange !== null)) this.pkg.setXml(partName, edited.xml);
+    return { partName, before: run.text, after: request.text };
+  }
+
+  private applyReplaceImage(request: ReplaceImageRequest): { partName: string; bytesBefore: number; bytesAfter: number } {
+    if (!this.pkg.has(request.partName)) {
+      throw new PackageError('PART_NOT_FOUND', `${request.partName} 파트가 없다`, { partName: request.partName });
+    }
+    const contentType = this.pkg.contentTypeOf(request.partName);
+    if (!contentType || !contentType.startsWith('image/')) {
+      throw new PackageError('UNSUPPORTED_FEATURE', `${request.partName}는 이미지 파트가 아니다(${contentType ?? '타입 없음'})`, {
+        partName: request.partName,
+      });
+    }
+    const bytes = decodeBase64(request.dataBase64);
+    assertImageMatchesContentType(bytes, contentType);
+    const before = this.pkg.parts.get(request.partName)!.length;
+    this.pkg.setPart(request.partName, bytes);
+    return { partName: request.partName, bytesBefore: before, bytesAfter: bytes.length };
   }
 
   /* ---------------------------------------------------------------- */
@@ -289,13 +758,11 @@ export class DocxDocument implements DocumentSession {
   /* ---------------------------------------------------------------- */
 
   export(): Promise<Uint8Array> {
-    const diff = this.store.diffSinceOpen();
-    return Promise.resolve(diff.identicalPayload ? this.bytesIn : this.pkg.save());
+    return Promise.resolve(this.kernel.exportBytes());
   }
 
   save(): Uint8Array {
-    const diff = this.store.diffSinceOpen();
-    return diff.identicalPayload ? this.bytesIn : this.pkg.save();
+    return this.kernel.exportBytes();
   }
 
   validate(): PackageValidation {
@@ -304,9 +771,36 @@ export class DocxDocument implements DocumentSession {
 
   inspect(): DocumentInventory {
     const objects: ObjectSummary[] = [];
-    objects.push({
-      object: { partName: this.bodyPartName, kind: 'paragraph', locator: { partName: this.bodyPartName } },
-    });
+    for (const paragraph of this.paragraphs()) {
+      objects.push({
+        object: {
+          partName: this.bodyPartName,
+          kind: 'paragraph',
+          locator: { paragraphIndex: paragraph.index },
+        },
+        text: paragraph.text,
+        ref: paragraph.ref,
+        attributes: {
+          style: paragraph.style,
+          sectionBreak: paragraph.hasSectionBreak,
+        },
+      });
+    }
+    for (const table of this.tablesForInventory()) {
+      objects.push({
+        object: {
+          partName: this.bodyPartName,
+          kind: 'table',
+          locator: { table: table.index },
+        },
+        ref: objectRef('docx', {
+          partName: this.bodyPartName,
+          kind: 'table',
+          locator: { table: table.index },
+        }),
+        attributes: { rows: table.rows },
+      });
+    }
     for (const run of this.allRuns()) {
       const locator: Record<string, string | number | boolean> = run.cell
         ? { table: run.cell.table, row: run.cell.row, col: run.cell.col, runIndex: run.runIndex }
@@ -318,11 +812,49 @@ export class DocxDocument implements DocumentSession {
           locator,
         },
         text: run.text,
+        ref: objectRef('docx', {
+          partName: run.partName,
+          kind: run.cell ? 'tableCell' : 'run',
+          locator,
+        }),
+      });
+    }
+    for (const section of this.sections()) {
+      objects.push({
+        object: {
+          partName: this.bodyPartName,
+          kind: 'section',
+          locator: { sectionIndex: section.index },
+        },
+        ref: section.ref,
+        attributes: {
+          orientation: section.pageSize?.orientation ?? null,
+          width: section.pageSize?.width ?? null,
+          height: section.pageSize?.height ?? null,
+        },
+      });
+    }
+    for (const entry of this.headerFooters()) {
+      objects.push({
+        object: {
+          partName: entry.partName,
+          kind: 'headerFooter',
+          locator: { role: entry.role, type: entry.type },
+        },
+        text: entry.text,
+        ref: entry.ref,
+      });
+    }
+    for (const image of this.images()) {
+      objects.push({
+        object: { partName: image.partName, kind: 'image', locator: { partName: image.partName } },
+        ref: image.ref,
+        attributes: { bytes: image.bytes, contentType: image.contentType ?? null },
       });
     }
     return {
       identity: this.identity,
-      revision: this.current,
+      revision: this.revision,
       format: 'docx',
       parts: this.pkg.manifest(),
       objects,
@@ -331,14 +863,21 @@ export class DocxDocument implements DocumentSession {
     };
   }
 
+  private tablesForInventory(): Array<{ index: number; rows: number }> {
+    return listTables(this.pkg.xml(this.bodyPartName)).map((table) => ({ index: table.index, rows: table.rows }));
+  }
+
   unsupportedFeatures(): UnsupportedFeatureReport[] {
     const reports: UnsupportedFeatureReport[] = [];
     const hasPrefix = (prefix: string) => [...this.pkg.parts.keys()].some((name) => name.startsWith(prefix));
     if (hasPrefix('word/footnotes')) {
       reports.push(unsupportedFeature('footnote.text', { detail: '각주 파트는 보존되며 편집 대상이 아니다' }));
     }
+    if (hasPrefix('word/comments')) {
+      reports.push(unsupportedFeature('comment.text', { detail: '주석 파트는 보존되며 편집 대상이 아니다' }));
+    }
     if (hasPrefix('word/media/')) {
-      reports.push(unsupportedFeature('media.image', { detail: '이미지는 바이트 그대로 보존된다' }));
+      reports.push(unsupportedFeature('media.image', { detail: '이미지는 바이트 그대로 보존된다(교체는 명시적 요청 시에만)' }));
     }
     if (hasPrefix('customXml/')) {
       reports.push(unsupportedFeature('customXml.item', { detail: 'customXml 파트는 보존된다' }));
@@ -346,102 +885,165 @@ export class DocxDocument implements DocumentSession {
     if (hasPrefix('word/numbering')) {
       reports.push(unsupportedFeature('numbering.definition', { detail: '번호매기기 정의는 보존된다' }));
     }
+    if (hasPrefix('word/styles')) {
+      reports.push(unsupportedFeature('style.definition', { detail: '스타일 정의는 보존되며 편집 대상이 아니다' }));
+    }
     if ([...this.pkg.parts.keys()].some((name) => name.toLowerCase().endsWith('vbaproject.bin'))) {
       reports.push(unsupportedFeature('macro.vbaProject', { detail: '매크로는 실행하지 않으며 식별만 한다' }));
+    }
+    if (this.pkg.parts.has('EncryptedPackage') || this.pkg.parts.has('EncryptionInfo')) {
+      reports.push(unsupportedFeature('encrypted.package', { detail: '암호화된 OOXML은 열지 않는다', action: 'blocked' }));
     }
     return reports;
   }
 
   async execute<Res = unknown>(command: OfficeCommand): Promise<ExecutionResult<Res>> {
-    if (command.expectedRevision && command.expectedRevision !== this.current.revision) {
-      return this.fail(
-        'STALE_REVISION',
-        `문서 리비전이 ${this.current.revision}이다(기대 ${command.expectedRevision})`,
-        this.context(),
-      ) as ExecutionResult<Res>;
+    const operation = this.operations.get(command.functionId);
+    if (!operation) {
+      return this.runUnknown<Res>(command);
     }
-    switch (command.functionId) {
-      case 'docx.text.set':
-        return this.setText(command.request as SetDocxTextRequest) as ExecutionResult<Res>;
-      default:
-        return this.fail(
-          'UNSUPPORTED_FEATURE',
-          `${command.functionId} 함수는 이 엔진 버전에 없다`,
-          this.context(),
-        ) as ExecutionResult<Res>;
-    }
-  }
-
-  /* ---------------------------------------------------------------- */
-  /* 내부                                                              */
-  /* ---------------------------------------------------------------- */
-
-  private snapshot(): Snapshot {
-    return { parts: this.store.snapshot(), revision: this.current };
-  }
-
-  private rollback(snapshot: Snapshot): void {
-    this.store.restore(snapshot.parts);
-    this.current = snapshot.revision;
-  }
-
-  /**
-   * 쓰기 후 구조 검증 + 이번 호출의 변경 파트 계산.
-   * `changedParts`는 **이 호출이** 바꾼 파트다(누적이 아니다). 그래야 같은 값을 다시 쓰는
-   * 멱등 호출이 `[]`를 보고하고, Workbench가 "저장할 것이 없다"를 정확히 알 수 있다.
-   */
-  private commitOrRollback(
-    snapshot: Snapshot,
-    context: ExecutionContext,
-    partName: string | undefined,
-    beforeManifest: PartRecord[],
-  ): { ok: true; changedParts: string[] } | { ok: false; error: OperationError; meta: ExecutionResult<unknown>['meta'] } {
-    const validation = this.store.validate();
-    if (!validation.ok) {
-      this.rollback(snapshot);
-      const failure = this.fail('INTERNAL', `패키지가 깨졌다: ${validation.errors.join('; ')}`, context, partName);
-      return { ok: false, error: failure.error, meta: failure.meta };
-    }
-    const diff = diffManifests(beforeManifest, this.pkg.manifest());
-    const changedParts = [...diff.changed, ...diff.added, ...diff.removed];
-    if (changedParts.length > 0) this.current = revisionOf(this.pkg.save(), snapshot.revision);
-    return { ok: true, changedParts };
-  }
-
-  private meta(functionId: string, context: ExecutionContext, changedParts: string[], started = monotonicMs()): ExecutionResult<unknown>['meta'] {
-    const wrote = changedParts.length > 0;
-    const bytesAfter = wrote ? this.pkg.save() : this.bytesIn;
-    return metaFor({
-      functionId,
-      functionVersion: FUNCTION_VERSION,
-      documentType: 'docx',
-      revisionBefore: context.revision.revision,
-      revisionAfter: wrote ? revisionOf(bytesAfter).revision : context.revision.revision,
-      bytesBefore: this.bytesIn.length,
-      bytesAfter: wrote ? bytesAfter.length : this.bytesIn.length,
-      durationMs: Math.round((monotonicMs() - started) * 100) / 100,
-      changedParts,
-      unsupported: this.unsupportedFeatures(),
+    return this.kernel.execute(operation as KernelOperation<unknown, Res>, command.request, {
+      ...(command.expectedRevision ? { expectedRevision: command.expectedRevision } : {}),
     });
   }
 
-  private fail(
-    code: Parameters<typeof operationError>[0],
-    message: string,
-    context: ExecutionContext,
-    partName?: string,
-    schema?: SchemaValidationResult,
-  ): { ok: false; error: OperationError; meta: ExecutionMeta } {
-    const error = operationError(code, message, {
-      ...(partName ? { partName } : {}),
-      ...(schema ? { details: { violations: schema.violations } } : {}),
-    });
-    return failResult<never>(error, this.meta('docx.text.set', context, [])) as { ok: false; error: OperationError; meta: ExecutionMeta };
+  private runUnknown<Res>(command: OfficeCommand): ExecutionResult<Res> {
+    return {
+      ok: false,
+      error: {
+        code: 'UNSUPPORTED_FEATURE',
+        message: `${command.functionId} 함수는 이 엔진 버전에 없다`,
+        recoverable: false,
+      },
+      meta: {
+        functionId: command.functionId,
+        functionVersion: FUNCTION_VERSION,
+        documentType: 'docx',
+        revisionBefore: this.revision.revision,
+        revisionAfter: this.revision.revision,
+        bytesBefore: this.revision.byteLength,
+        bytesAfter: this.revision.byteLength,
+        durationMs: 0,
+        changedParts: [],
+        unsupported: this.unsupportedFeatures(),
+      },
+    };
   }
 
-  private failFromError(error: unknown, context: ExecutionContext): { ok: false; error: OperationError; meta: ExecutionMeta } {
-    const packageError = asPackageError(error);
-    return this.fail(packageError.code, packageError.message, context, packageError.partName);
+  private buildOperations(): Map<string, KernelOperation<unknown, unknown>> {
+    const operations: Array<KernelOperation<unknown, unknown>> = [
+      {
+        functionId: 'docx.text.set',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_SET_TEXT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applySetText(request as SetDocxTextRequest),
+      },
+      {
+        functionId: 'docx.paragraph.list',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_PARAGRAPH_LIST_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: () => ({ paragraphs: this.paragraphs() }),
+      },
+      {
+        functionId: 'docx.paragraph.insert',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_PARAGRAPH_INSERT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyInsertParagraph(request as InsertParagraphRequest),
+      },
+      {
+        functionId: 'docx.paragraph.delete',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_PARAGRAPH_DELETE_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyDeleteParagraph(request as DeleteParagraphRequest),
+      },
+      {
+        functionId: 'docx.paragraph.setText',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_PARAGRAPH_SET_TEXT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applySetParagraphText(request as SetParagraphTextRequest),
+      },
+      {
+        functionId: 'docx.section.inspect',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_SECTION_INSPECT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: () => ({ sections: this.sections() }),
+      },
+      {
+        functionId: 'docx.section.setPage',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_SECTION_SET_PAGE_INPUT_SCHEMA,
+        checkRequest: (request) => {
+          const value = request as SetSectionPageRequest;
+          const hasField =
+            value.width !== undefined ||
+            value.height !== undefined ||
+            value.orientation !== undefined ||
+            value.margins !== undefined;
+          return hasField
+            ? { ok: true, violations: [] }
+            : { ok: false, violations: [{ path: '(root)', message: '바꿀 페이지 속성이 하나 필요하다' }] };
+        },
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applySetSectionPage(request as SetSectionPageRequest),
+      },
+      {
+        functionId: 'docx.table.setCellText',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_TABLE_SET_CELL_TEXT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) =>
+          this.applySetTableCellText(request as { table: number; row: number; col: number; text: string }),
+      },
+      {
+        functionId: 'docx.table.insertRow',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_TABLE_INSERT_ROW_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyInsertTableRow(request as { table: number; at?: number; templateRow?: number }),
+      },
+      {
+        functionId: 'docx.table.deleteRow',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_TABLE_DELETE_ROW_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyDeleteTableRow(request as { table: number; row: number }),
+      },
+      {
+        functionId: 'docx.headerFooter.inspect',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_HEADER_FOOTER_INSPECT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: () => ({ entries: this.headerFooters() }),
+      },
+      {
+        functionId: 'docx.headerFooter.setText',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_HEADER_FOOTER_SET_TEXT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applySetHeaderFooterText(request as HeaderFooterTextRequest),
+      },
+      {
+        functionId: 'docx.image.inspect',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_IMAGE_INSPECT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: () => ({ images: this.images() }),
+      },
+      {
+        functionId: 'docx.image.replace',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_IMAGE_REPLACE_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyReplaceImage(request as ReplaceImageRequest),
+      },
+    ];
+    return new Map(operations.map((operation) => [operation.functionId, operation]));
   }
 }
 
@@ -485,6 +1087,17 @@ function resolveDocxTarget(runs: TextRunRecord[], request: SetDocxTextRequest): 
   return { kind: 'ok', run: unique[0]! };
 }
 
-function describeViolations(result: SchemaValidationResult): string {
-  return result.violations.map((violation) => `${violation.path}: ${violation.message}`).join('; ');
+/** 본문 표의 행·셀 범위 — 셀 텍스트를 읽을 때 쓴다. */
+function docxRowRanges(xml: string, table: ElementRange): ElementRange[] {
+  return directChildren(xml, table, new Set(['w:tr']));
 }
+
+function docxCellRanges(xml: string, row: ElementRange): ElementRange[] {
+  return directChildren(xml, row, new Set(['w:tc']));
+}
+
+/** 리비전을 바이트에서 다시 계산한다(어댑터·테스트 편의). */
+export function revisionOfBytes(bytes: Uint8Array): DocumentRevision {
+  return revisionOf(bytes);
+}
+
