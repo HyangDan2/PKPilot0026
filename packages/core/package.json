@@ -3,12 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Shared document pipeline core — PLACEHOLDER (owned by Pickle A)",
+  "description": "Shared document pipeline core (owned by Pickle A, WO-0000A)",
   "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./src/index.ts"
     }
+  },
+  "dependencies": {
+    "@pkpilot0026/contracts": "0.0.0"
   }
 }

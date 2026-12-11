@@ -1,42 +1,32 @@
 /**
- * `@pkpilot0026/contracts` — 문서 모델 계약 (PLACEHOLDER)
+ * `@pkpilot0026/contracts` — Office Common Function Contract (v0.2.0)
  *
- * WO-0000B 기준선에서는 Pickle A 소유 계약의 **자리만** 잡아 둔다.
- * 실제 계약 타입·검증기는 Gate A0에서 Pickle A가 올린다.
- * 이 파일에 계약을 확장하지 말고, Gate A0 산출물로 교체한다.
+ * WO-0000A Gate A0 산출물. 12개 계약 영역을 모두 타입으로 고정한다:
+ *
+ *  1. Function Identity          → `FunctionIdentity`
+ *  2. Function Description       → `FunctionDescription`
+ *  3. Input Schema               → `InputSchema`
+ *  4. Output Schema              → `OutputSchema`
+ *  5. Error Contract             → `ErrorContract`, `COMMON_ERROR_CODES`
+ *  6. Capability                 → `Capability`, `UnsupportedHandling`
+ *  7. Document Identity          → `DocumentIdentity`
+ *  8. Object Identity            → `ObjectIdentity`
+ *  9. Document Revision          → `DocumentRevision`
+ * 10. Execution Result           → `ExecutionResult`, `ExecutionMeta`
+ * 11. Unsupported Feature 해석    → `UnsupportedFeatureReport`, `UnsupportedPolicy`
+ * 12. 공용 재사용 경계            → `PartStore`, `XlsxEngineSurface`, `OfficeEngine`
  *
  * 제약: DOM·Node.js `fs` 비의존 순수 TypeScript (Browser · Node · Tauri WebView 공용).
+ * 이 패키지는 **타입과 상수만** 갖는다. 실행 코드는 `core`·`opc`·`pptx`·`docx`에 있다.
  */
 
-/** R1.0이 다루는 오피스 포맷 식별자. */
-export type DocumentFormat = 'xlsx' | 'pptx' | 'docx';
-
-/** 포맷별 기본 컨테이너·미디어 타입 메타데이터. */
-export interface FormatDescriptor {
-  readonly format: DocumentFormat;
-  /** OPC 컨테이너 확장자 (예: `.xlsx`). */
-  readonly extension: `.${DocumentFormat}`;
-  /** IANA 미디어 타입. */
-  readonly mediaType: string;
-}
-
-export const FORMAT_DESCRIPTORS: Readonly<Record<DocumentFormat, FormatDescriptor>> = {
-  xlsx: {
-    format: 'xlsx',
-    extension: '.xlsx',
-    mediaType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  },
-  pptx: {
-    format: 'pptx',
-    extension: '.pptx',
-    mediaType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  },
-  docx: {
-    format: 'docx',
-    extension: '.docx',
-    mediaType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  },
-};
-
-/** WO-0000B 스캐폴드 식별자 — Gate A0에서 실제 계약 버전으로 대체된다. */
-export const CONTRACTS_SCAFFOLD_VERSION = '0.0.0-scaffold' as const;
+export * from './format.js';
+export * from './schema.js';
+export * from './errors.js';
+export * from './capability.js';
+export * from './identity.js';
+export * from './part-store.js';
+export * from './result.js';
+export * from './engine.js';
+export * from './registry.js';
+export * from './xlsx.js';
