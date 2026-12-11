@@ -3,12 +3,22 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "PPTX reader/writer — PLACEHOLDER (owned by Pickle A)",
+  "description": "PPTX reader/writer (owned by Pickle A, WO-0000A)",
   "sideEffects": false,
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./src/index.ts"
+    },
+    "./create": {
+      "types": "./dist/create/index.d.ts",
+      "default": "./src/create/index.ts"
     }
+  },
+  "dependencies": {
+    "@pkpilot0026/contracts": "0.0.0",
+    "@pkpilot0026/core": "0.0.0",
+    "@pkpilot0026/opc": "0.0.0",
+    "pptxgenjs": "^4.0.1"
   }
 }
