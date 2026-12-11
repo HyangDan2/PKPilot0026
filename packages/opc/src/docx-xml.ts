@@ -481,8 +481,6 @@ export interface PageNumberingUpdate {
   start?: number;
   /** `decimal`·`lowerRoman`·`upperRoman`·`lowerLetter`·`upperLetter` 등. */
   format?: string;
-  /** `continuous`·`restartSection`·`restartPage`. */
-  restart?: string;
 }
 
 /** `w:pgNumType`(페이지 번호 형식·시작)를 바꾼다. 없으면 만든다. */
@@ -497,7 +495,6 @@ export function setSectionPageNumbering(
   const attrs: Record<string, string> = {};
   if (update.start !== undefined) attrs['w:start'] = String(Math.max(0, Math.round(update.start)));
   if (update.format !== undefined) attrs['w:fmt'] = update.format;
-  if (update.restart !== undefined) attrs['w:chapStyle'] = update.restart;
   if (Object.keys(attrs).length === 0) return { xml: documentXml, changed: false };
   if (existing) return { xml: withAttributes(documentXml, existing, attrs), changed: true };
   const snippet = `<w:pgNumType ${Object.entries(attrs).map(([key, value]) => `${key}="${escapeXmlAttrValue(value)}"`).join(' ')}/>`;

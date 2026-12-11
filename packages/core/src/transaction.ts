@@ -135,17 +135,7 @@ export class TransactionManager {
     const record = this.records.get(transactionId);
     if (!record) kernelFailure('INVALID_REQUEST', `트랜잭션 ${transactionId}이 없다`);
     if (record.state !== 'open') {
-      return {
-        ok: false,
-        transactionId,
-        state: record.state,
-        revisionBefore: this.kernel.revision.revision,
-        revisionAfter: this.kernel.revision.revision,
-        changedParts: [],
-        operations: record.staged.length,
-        failedOperations: record.staged.filter((entry) => !entry.ok).length,
-        undoPointCreated: false,
-      };
+      kernelFailure('INVALID_REQUEST', `트랜잭션 ${transactionId}은 ${record.state} 상태라 중단할 수 없다`);
     }
     const revisionBefore = this.kernel.revision.revision;
     this.kernel.restore(record.base);

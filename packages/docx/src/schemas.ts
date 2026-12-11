@@ -285,7 +285,6 @@ export const DOCX_SECTION_PAGE_NUMBERING_INPUT_SCHEMA: JsonSchema = {
     sectionIndex: SECTION_INDEX,
     start: { type: 'integer', minimum: 0, maximum: 2147483647 },
     format: { type: 'string', maxLength: 32 },
-    restart: { type: 'string', maxLength: 32 },
   },
 };
 

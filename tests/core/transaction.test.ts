@@ -250,6 +250,32 @@ describe('A306 — 트랜잭션', () => {
     if (!applied.ok) expect(applied.error.code).toBe('STALE_REVISION');
   });
 
+  it('커밋·중단된 트랜잭션은 다시 커밋·중단할 수 없다', async () => {
+    const doc = PptxDocument.open(PPTX);
+    const begin = await doc.execute({ functionId: 'pptx.transaction.begin', request: {} });
+    const transactionId = (begin.value as { transactionId: string }).transactionId;
+    expect(
+      (
+        await doc.execute({
+          functionId: 'pptx.transaction.apply',
+          request: {
+            transactionId,
+            functionId: 'pptx.text.set',
+            request: { slideIndex: 3, shapeId: '2', paragraphIndex: 0, runIndex: 0, text: 'ONCE' },
+          },
+        })
+      ).ok,
+    ).toBe(true);
+    expect((await doc.execute({ functionId: 'pptx.transaction.commit', request: { transactionId } })).ok).toBe(true);
+    const again = await doc.execute({ functionId: 'pptx.transaction.commit', request: { transactionId } });
+    expect(again.ok).toBe(false);
+    if (!again.ok) expect(again.error.code).toBe('INVALID_REQUEST');
+    const abort = await doc.execute({ functionId: 'pptx.transaction.abort', request: { transactionId } });
+    expect(abort.ok).toBe(false);
+    if (!abort.ok) expect(abort.error.code).toBe('INVALID_REQUEST');
+    expect(doc.findRuns('ONCE')).toHaveLength(1);
+  });
+
   it('커밋된 뒤 새 변경이 있으면 redo 스택이 비워진다', () => {
     const doc = DocxDocument.open(DOCX);
     expect(doc.insertParagraph({ text: 'one' }).ok).toBe(true);

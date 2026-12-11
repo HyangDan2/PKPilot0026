@@ -134,10 +134,9 @@ function seriesRanges(xml: string): { type: ElementRange | null; series: Element
 }
 
 function readSeries(xml: string, series: ElementRange, seriesIndex: number): ChartSeriesView {
-  const idx = Number(attrOf(series.openTag, 'c:idx') ?? seriesIndex);
   const idxElement = directChildren(xml, series, new Set(['c:idx']))[0];
   const orderElement = directChildren(xml, series, new Set(['c:order']))[0];
-  void idxElement;
+  const idx = Number(attrOf(idxElement?.openTag ?? '', 'val') ?? seriesIndex);
   const tx = directChildren(xml, series, new Set(['c:tx']))[0] ?? null;
   const cat = directChildren(xml, series, new Set(['c:cat']))[0] ?? null;
   const val = directChildren(xml, series, new Set(['c:val']))[0] ?? null;

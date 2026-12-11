@@ -1944,6 +1944,9 @@ export class PptxDocument implements DocumentSession {
       if (entry.functionId === 'pptx.slide.add' || entry.functionId === 'pptx.slide.duplicate') {
         keys.push(`part:${PPTX_PRESENTATION_PART}`);
       }
+      if (entry.functionId === 'pptx.template.fill' || entry.functionId === 'pptx.template.inspect') {
+        for (const slide of this.slides()) keys.push(`part:${slide.partName}`);
+      }
       return keys;
     }
     if (slideIndex !== undefined) {
