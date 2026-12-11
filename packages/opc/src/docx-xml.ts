@@ -86,7 +86,9 @@ function toParagraph(xml: string, range: ElementRange, index: number): Paragraph
     text: textOfElement(xml, range),
     style: /<w:pStyle\b[^>]*w:val="([^"]+)"/.exec(raw)?.[1] ?? null,
     hasSectionBreak: /<w:sectPr\b/.test(raw),
-    hasRichContent: /<w:drawing\b|<w:hyperlink\b|<w:fldChar\b|<w:fldSimple\b|<w:sdt\b|<w:object\b|<w:bookmarkStart\b/.test(raw),
+    // 각주·미주·주석 참조와 기호도 "통째 교체하면 사라지는 객체"다. 참조를 모르는 상태에서
+    // 문단을 다시 쓰면 각주 연결이 끊기므로 필드·그림과 같은 위험으로 분류한다(A406/A402).
+    hasRichContent: /<w:drawing\b|<w:hyperlink\b|<w:fldChar\b|<w:fldSimple\b|<w:instrText\b|<w:sdt\b|<w:object\b|<w:bookmarkStart\b|<w:footnoteReference\b|<w:endnoteReference\b|<w:commentReference\b|<w:sym\b/.test(raw),
   };
 }
 

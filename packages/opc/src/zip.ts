@@ -10,13 +10,21 @@
 
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
-import { isSafePartName } from '@pkpilot0026/core';
+import { DEFAULT_EXECUTION_LIMITS, type ExecutionLimits } from '@pkpilot0026/contracts';
+import { checkPackageLimits, isSafePartName } from '@pkpilot0026/core';
 import { PackageError } from './errors.js';
 
 export interface ZipEntry {
   /** 패키지 내부 파트 이름 (예: `ppt/slides/slide1.xml`). */
   name: string;
   data: Uint8Array;
+}
+
+/** 중앙 디렉터리에서 읽은 엔트리 메타데이터 — 압축을 풀기 **전**에 한도를 본다. */
+export interface ZipDirectoryEntry {
+  name: string;
+  compressedSize: number;
+  uncompressedSize: number;
 }
 
 /** 재현 가능한 출력을 위한 고정 타임스탬프 (ZIP 에폭 1980-01-01). */
@@ -38,8 +46,147 @@ export function isDirectoryEntry(name: string): boolean {
   return name.endsWith('/');
 }
 
+/* -------------------------------------------------------------------------- */
+/* 중앙 디렉터리 사전 검사 (A407)                                             */
+/* -------------------------------------------------------------------------- */
+
+const EOCD_SIGNATURE = 0x06054b50;
+const CENTRAL_SIGNATURE = 0x02014b50;
+const ZIP64_MARKER = 0xffffffff;
+
+function readU16(bytes: Uint8Array, offset: number): number {
+  return bytes[offset]! | (bytes[offset + 1]! << 8);
+}
+
+function readU32(bytes: Uint8Array, offset: number): number {
+  return (
+    (bytes[offset]! |
+      (bytes[offset + 1]! << 8) |
+      (bytes[offset + 2]! << 16) |
+      (bytes[offset + 3]! << 24)) >>>
+    0
+  );
+}
+
+/**
+ * ZIP 중앙 디렉터리를 해석한다. **전개하지 않고** 엔트리 이름·압축/전개 크기만 읽는다.
+ *
+ * 왜 필요한가: `unzipSync`는 호출 즉시 전부 전개한다. ZIP Bomb은 중앙 디렉터리에
+ * 전개 크기를 미리 적어 두므로, 여기서 거르면 4GB 짜리 파트를 메모리에 올리기 전에
+ * `LIMIT_EXCEEDED`로 끝낼 수 있다. ZIP64(4GB 초과)는 크기를 알 수 없어 표식으로 남기고
+ * 전개 후 검사에 맡긴다(문서 한도 64MB·512MB보다 큰 파일은 현실적으로 열지 않는다).
+ */
+export function readZipDirectory(bytes: Uint8Array): ZipDirectoryEntry[] {
+  if (bytes.length < 22) {
+    throw new PackageError('INVALID_PACKAGE', 'ZIP을 읽을 수 없다: 데이터가 너무 짧다');
+  }
+  let eocd = -1;
+  const floor = Math.max(0, bytes.length - 65_557);
+  for (let i = bytes.length - 22; i >= floor; i--) {
+    if (readU32(bytes, i) === EOCD_SIGNATURE) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) {
+    throw new PackageError('INVALID_PACKAGE', 'ZIP을 읽을 수 없다: 중앙 디렉터리(EOCD)가 없다');
+  }
+
+  const count = readU16(bytes, eocd + 10);
+  const directorySize = readU32(bytes, eocd + 12);
+  const directoryOffset = readU32(bytes, eocd + 16);
+  if (directoryOffset === ZIP64_MARKER || directorySize === ZIP64_MARKER) {
+    throw new PackageError('INVALID_PACKAGE', 'ZIP64 패키지는 지원하지 않는다', {
+      details: { reason: 'zip64' },
+    });
+  }
+  if (directoryOffset + directorySize > bytes.length) {
+    throw new PackageError('INVALID_PACKAGE', 'ZIP을 읽을 수 없다: 중앙 디렉터리가 파일 범위를 벗어난다');
+  }
+
+  const entries: ZipDirectoryEntry[] = [];
+  let cursor = directoryOffset;
+  for (let index = 0; index < count; index++) {
+    if (cursor + 46 > bytes.length || readU32(bytes, cursor) !== CENTRAL_SIGNATURE) {
+      throw new PackageError('INVALID_PACKAGE', 'ZIP을 읽을 수 없다: 중앙 디렉터리 엔트리가 손상됐다', {
+        details: { entryIndex: index },
+      });
+    }
+    const compressedSize = readU32(bytes, cursor + 20);
+    const uncompressedSize = readU32(bytes, cursor + 24);
+    const nameLength = readU16(bytes, cursor + 28);
+    const extraLength = readU16(bytes, cursor + 30);
+    const commentLength = readU16(bytes, cursor + 32);
+    const nameStart = cursor + 46;
+    const nameEnd = nameStart + nameLength;
+    if (nameEnd > bytes.length) {
+      throw new PackageError('INVALID_PACKAGE', 'ZIP을 읽을 수 없다: 엔트리 이름이 파일 범위를 벗어난다', {
+        details: { entryIndex: index },
+      });
+    }
+    const name = strFromU8(bytes.subarray(nameStart, nameEnd));
+    entries.push({
+      name,
+      compressedSize: compressedSize === ZIP64_MARKER ? Number.POSITIVE_INFINITY : compressedSize,
+      uncompressedSize: uncompressedSize === ZIP64_MARKER ? Number.POSITIVE_INFINITY : uncompressedSize,
+    });
+    cursor = nameEnd + extraLength + commentLength;
+  }
+  return entries;
+}
+
+/**
+ * 전개 전 한도·이름 검사. ZIP Bomb·엔트리 폭주·중복 이름·경로 탈출을 여기서 막는다.
+ * 통과하면 `unzipSync`가 안전하게 전개할 수 있다.
+ */
+export function inspectZipEntries(
+  bytes: Uint8Array,
+  limits: ExecutionLimits = DEFAULT_EXECUTION_LIMITS,
+): ZipDirectoryEntry[] {
+  const directory = readZipDirectory(bytes);
+  const files = directory.filter((entry) => !isDirectoryEntry(entry.name));
+
+  const seen = new Set<string>();
+  for (const entry of files) {
+    if (!isSafePartName(entry.name)) {
+      throw new PackageError('INVALID_PACKAGE', `안전하지 않은 ZIP 엔트리 이름: ${entry.name}`, {
+        partName: entry.name,
+      });
+    }
+    if (seen.has(entry.name)) {
+      throw new PackageError('INVALID_PACKAGE', `ZIP 엔트리 이름이 중복됐다: ${entry.name}`, {
+        partName: entry.name,
+      });
+    }
+    seen.add(entry.name);
+  }
+
+  let totalBytes = 0;
+  let largest: { partName: string; bytes: number } | undefined;
+  for (const entry of files) {
+    totalBytes += entry.uncompressedSize;
+    if (!largest || entry.uncompressedSize > largest.bytes) {
+      largest = { partName: entry.name, bytes: entry.uncompressedSize };
+    }
+  }
+  const violations = checkPackageLimits(
+    { partCount: files.length, totalBytes, ...(largest ? { largestPart: largest } : {}) },
+    limits,
+  );
+  if (violations.length) {
+    throw new PackageError('LIMIT_EXCEEDED', violations.map((v) => v.message).join('; '), {
+      details: { violations },
+    });
+  }
+  return files;
+}
+
 /** 모든 파트를 읽는다. 순서는 ZIP 중앙 디렉터리를 따른다. */
-export function unzipParts(bytes: Uint8Array): ZipEntry[] {
+export function unzipParts(
+  bytes: Uint8Array,
+  limits: ExecutionLimits = DEFAULT_EXECUTION_LIMITS,
+): ZipEntry[] {
+  inspectZipEntries(bytes, limits);
   let files: Record<string, Uint8Array>;
   try {
     files = unzipSync(bytes);
@@ -62,9 +209,12 @@ export function unzipParts(bytes: Uint8Array): ZipEntry[] {
   return out;
 }
 
-export function unzipMap(bytes: Uint8Array): Map<string, Uint8Array> {
+export function unzipMap(
+  bytes: Uint8Array,
+  limits: ExecutionLimits = DEFAULT_EXECUTION_LIMITS,
+): Map<string, Uint8Array> {
   const map = new Map<string, Uint8Array>();
-  for (const entry of unzipParts(bytes)) map.set(entry.name, entry.data);
+  for (const entry of unzipParts(bytes, limits)) map.set(entry.name, entry.data);
   return map;
 }
 

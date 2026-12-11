@@ -1,0 +1,656 @@
+{
+  "summary": {
+    "generatedAt": "2026-12-11T16:43:18.986Z",
+    "validator": "ooxml-validate@0.0.5",
+    "total": 71,
+    "fixtures": 35,
+    "edited": 35,
+    "negativeControls": 1,
+    "valid": 70,
+    "invalid": 1,
+    "passed": true
+  },
+  "records": [
+    {
+      "name": "complex-deck.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/complex-deck.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-complex-deck.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-complex-deck.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "base-deck.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/base-deck.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-base-deck.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-base-deck.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "01-minimal.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/01-minimal.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-01-minimal.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-01-minimal.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "02-bullets.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/02-bullets.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-02-bullets.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-02-bullets.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "03-table.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/03-table.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-03-table.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-03-table.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "04-bar-chart.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/04-bar-chart.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-04-bar-chart.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-04-bar-chart.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "05-line-chart.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/05-line-chart.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-05-line-chart.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-05-line-chart.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "06-pie-chart.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/06-pie-chart.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-06-pie-chart.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-06-pie-chart.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "07-scatter-chart.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/07-scatter-chart.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-07-scatter-chart.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-07-scatter-chart.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "08-images.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/08-images.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-08-images.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-08-images.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "09-notes.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/09-notes.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-09-notes.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-09-notes.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "10-shapes.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/10-shapes.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-10-shapes.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-10-shapes.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "11-unicode.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/11-unicode.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-11-unicode.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-11-unicode.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "12-layouts.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/12-layouts.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-12-layouts.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-12-layouts.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "13-hyperlinks.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/13-hyperlinks.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-13-hyperlinks.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-13-hyperlinks.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "14-large-deck.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/14-large-deck.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-14-large-deck.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-14-large-deck.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "15-mixed-complex.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/15-mixed-complex.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-15-mixed-complex.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-15-mixed-complex.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "16-macro-flagged.pptx",
+      "note": "fixture",
+      "path": "fixtures/pptx/golden/16-macro-flagged.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-16-macro-flagged.pptx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-16-macro-flagged.pptx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "complex-report.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/complex-report.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-complex-report.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-complex-report.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "base-report.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/base-report.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-base-report.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-base-report.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "01-minimal.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/01-minimal.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-01-minimal.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-01-minimal.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "02-headings-styles.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/02-headings-styles.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-02-headings-styles.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-02-headings-styles.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "03-table.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/03-table.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-03-table.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-03-table.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "04-image.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/04-image.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-04-image.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-04-image.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "05-header-footer.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/05-header-footer.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-05-header-footer.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-05-header-footer.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "06-multicolumn.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/06-multicolumn.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-06-multicolumn.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-06-multicolumn.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "07-footnotes.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/07-footnotes.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-07-footnotes.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-07-footnotes.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "08-toc.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/08-toc.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-08-toc.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-08-toc.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "09-numbering.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/09-numbering.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-09-numbering.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-09-numbering.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "10-unicode.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/10-unicode.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-10-unicode.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-10-unicode.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "11-hyperlinks-bookmarks.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/11-hyperlinks-bookmarks.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-11-hyperlinks-bookmarks.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-11-hyperlinks-bookmarks.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "12-styles-theme.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/12-styles-theme.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-12-styles-theme.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-12-styles-theme.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "13-large-doc.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/13-large-doc.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-13-large-doc.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-13-large-doc.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "14-nested-table.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/14-nested-table.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-14-nested-table.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-14-nested-table.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "15-mixed-complex.docx",
+      "note": "fixture",
+      "path": "fixtures/docx/golden/15-mixed-complex.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "edited-15-mixed-complex.docx",
+      "note": "edited",
+      "path": "tmp/ooxml-wo-0004/edited-15-mixed-complex.docx",
+      "expectValid": true,
+      "valid": true,
+      "passed": true,
+      "errors": []
+    },
+    {
+      "name": "negative-no-content-types.pptx",
+      "note": "negative control",
+      "path": "tmp/ooxml-wo-0004/negative-no-content-types.pptx",
+      "expectValid": false,
+      "valid": false,
+      "passed": true,
+      "errors": [
+        "null: A required part 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument' is missing."
+      ]
+    }
+  ]
+}

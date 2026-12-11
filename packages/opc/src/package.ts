@@ -37,7 +37,7 @@ import {
   type Relationship,
 } from './relationships.js';
 import { isXmlPart, partText, textBytes, unzipMap, zipParts, type ZipEntry } from './zip.js';
-import { xmlValidation } from './xml.js';
+import { scanXmlResources, xmlValidation } from './xml.js';
 
 export interface OpenPackageOptions {
   /** 열 때 전체 구조 검증(관계 dangling·콘텐츠 타입·XML well-formedness). */
@@ -61,7 +61,7 @@ export class OoxmlPackage {
     const limits = options.limits ?? DEFAULT_EXECUTION_LIMITS;
     if (bytes.length === 0) throw new PackageError('INVALID_PACKAGE', '빈 입력이다');
 
-    const parts = unzipMap(bytes);
+    const parts = unzipMap(bytes, limits);
     if (!parts.has(CONTENT_TYPES_PART)) {
       throw new PackageError('INVALID_PACKAGE', `${CONTENT_TYPES_PART}가 없다`);
     }
@@ -355,6 +355,8 @@ export interface PackageValidation {
     duplicateRelationshipIds: string[];
     orphanOverrides: string[];
     macroParts: string[];
+    /** 전자서명 파트(`_xmlsignatures/`) — 편집 시 무효화되므로 식별만 한다. */
+    signatureParts: string[];
     encrypted: boolean;
   };
 }
@@ -363,6 +365,7 @@ export interface PackageValidation {
 export function validatePackage(pkg: OoxmlPackage): PackageValidation {
   const dangling: string[] = [];
   const badXml: string[] = [];
+  const unsafeXml: string[] = [];
   let relationshipCount = 0;
   let externalCount = 0;
 
@@ -382,8 +385,12 @@ export function validatePackage(pkg: OoxmlPackage): PackageValidation {
 
   for (const [name, data] of pkg.parts) {
     if (isXmlPart(name)) {
-      const result = xmlValidation(partText(data));
+      const text = partText(data);
+      const result = xmlValidation(text);
       if (!result.ok) badXml.push(`${name}: ${result.message}`);
+      for (const violation of scanXmlResources(text)) {
+        unsafeXml.push(`${name}: ${violation.kind} — ${violation.message}`);
+      }
     }
   }
 
@@ -393,12 +400,16 @@ export function validatePackage(pkg: OoxmlPackage): PackageValidation {
     .filter((partName) => !pkg.parts.has(partName.replace(/^\//, '')))
     .sort();
   const macroParts = [...pkg.parts.keys()].filter((name) => name.toLowerCase().endsWith('vbaproject.bin'));
+  const signatureParts = [...pkg.parts.keys()].filter((name) =>
+    name.toLowerCase().startsWith('_xmlsignatures/'),
+  );
   const encrypted = pkg.parts.has('EncryptedPackage') || pkg.parts.has('EncryptionInfo');
   const manifest = buildManifest(pkg.parts);
   const errors: string[] = [
     ...dangling.map((entry) => `DANGLING_RELATIONSHIP ${entry}`),
     ...missingContentType.map((part) => `MISSING_CONTENT_TYPE ${part}`),
     ...badXml.map((entry) => `MALFORMED_XML ${entry}`),
+    ...unsafeXml.map((entry) => `UNSAFE_XML ${entry}`),
     ...duplicateRelationshipIds.map((entry) => `DUPLICATE_RELATIONSHIP_ID ${entry}`),
   ];
   // 고아 Override는 스펙 위반이지만 실제 생성 라이브러리(pptxgenjs)가 남기고 Office도 연다.
@@ -421,6 +432,7 @@ export function validatePackage(pkg: OoxmlPackage): PackageValidation {
       duplicateRelationshipIds,
       orphanOverrides,
       macroParts,
+      signatureParts,
       encrypted,
     },
   };

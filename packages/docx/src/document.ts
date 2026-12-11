@@ -458,6 +458,12 @@ export class DocxDocument implements DocumentSession {
     if (!main || !pkg.has(main)) {
       throw new PackageError('INVALID_PACKAGE', '메인 문서 파트(word/document.xml)를 찾을 수 없다');
     }
+    // A408 — 암호화된 OOXML은 편집·보존이 불가능하므로 열지 않는다.
+    if (pkg.has('EncryptedPackage') || pkg.has('EncryptionInfo')) {
+      throw new PackageError('UNSUPPORTED_FEATURE', '암호화된 OOXML 패키지는 열지 않는다', {
+        details: { reason: 'encrypted.package' },
+      });
+    }
     if (options.validatePackage ?? true) {
       const validation = pkg.validate();
       if (!validation.ok) {

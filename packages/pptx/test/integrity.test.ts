@@ -2,7 +2,8 @@
  * A108 — 패키지 무결성 검증 · A104 실패 경로.
  *
  * 손상·비정상 입력은 `INVALID_PACKAGE`로 거부하고, 편집 실패는 원본 바이트를 바꾸지
- * 않는다. 매크로·암호화 같은 위험 요소는 **차단하지 않고 식별**한다(보존 원칙).
+ * 않는다. 매크로·전자서명은 식별만 하고 보존하며, **암호화된 패키지는 보존 편집이
+ * 불가능하므로 열기 단계에서 거부**한다(WO-0004A A408 — 성공으로 보고하지 않는다).
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -101,16 +102,24 @@ describe('위험 요소 식별 — 보존하고 보고한다', () => {
     expect(doc.save()).toEqual(pkg.save());
   });
 
-  it('암호화 컨테이너 파트는 blocked로 보고한다', () => {
+  it('암호화 컨테이너 파트는 열기 단계에서 거부한다(문서 무변경)', () => {
     const bytes = rebuild((parts) => {
       parts.set('EncryptedPackage', new Uint8Array([1, 2, 3]));
     });
     const pkg = OoxmlPackage.open(bytes);
     pkg.ensureContentType('EncryptedPackage', 'application/vnd.ms-office.encryptedPackage');
-    const doc = PptxDocument.open(pkg.save());
-    expect(doc.validate().stats.encrypted).toBe(true);
-    const encrypted = doc.unsupportedFeatures().find((entry) => entry.feature === 'encrypted.package');
-    expect(encrypted?.action).toBe('blocked');
+    const sealed = pkg.save();
+    expect(pkg.validate().stats.encrypted).toBe(true);
+    // 보존 편집이 불가능한 입력은 세션을 주지 않는다 — "열림 + 차단됨"은 성공으로 오해된다.
+    let thrown: unknown;
+    try {
+      PptxDocument.open(sealed);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeDefined();
+    expect((thrown as { code?: string }).code).toBe('UNSUPPORTED_FEATURE');
+    expect(unzipMap(sealed).get('EncryptedPackage')).toEqual(new Uint8Array([1, 2, 3]));
   });
 });
 

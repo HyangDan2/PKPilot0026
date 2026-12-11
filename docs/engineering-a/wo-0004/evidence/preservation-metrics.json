@@ -1,0 +1,2761 @@
+{
+  "summary": {
+    "generatedAt": "2026-12-11T16:43:34.506Z",
+    "fixtures": 35,
+    "pptx": 18,
+    "docx": 17,
+    "partsMeasured": 1301,
+    "noopBytePreservation": {
+      "preserved": 35,
+      "total": 35
+    },
+    "reopenSuccess": {
+      "preserved": 35,
+      "total": 35
+    },
+    "unrelatedPartChanges": 0,
+    "unrelatedByteIdentityRate": 1,
+    "relationshipErrors": 0,
+    "contentTypeErrors": 0,
+    "dataLoss": 0,
+    "imageLoss": 0,
+    "chartLoss": 0,
+    "embeddedLoss": 0,
+    "themeLoss": 0,
+    "styleLoss": 0,
+    "fontLoss": 0,
+    "falseSuccess": 0
+  },
+  "measurements": [
+    {
+      "file": "complex-deck.pptx",
+      "format": "pptx",
+      "bytes": 53860,
+      "parts": 61,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 61,
+          "unchanged": 60,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 71,
+        "objectCountAfter": 71,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 2,
+          "preserved": 2
+        },
+        "charts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "embeddings": {
+          "total": 1,
+          "preserved": 1
+        },
+        "themes": {
+          "total": 2,
+          "preserved": 2
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 406,
+        "textCharactersAfter": 405
+      },
+      "failures": []
+    },
+    {
+      "file": "base-deck.pptx",
+      "format": "pptx",
+      "bytes": 50299,
+      "parts": 58,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 58,
+          "unchanged": 57,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 71,
+        "objectCountAfter": 71,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 2,
+          "preserved": 2
+        },
+        "charts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "embeddings": {
+          "total": 1,
+          "preserved": 1
+        },
+        "themes": {
+          "total": 2,
+          "preserved": 2
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 406,
+        "textCharactersAfter": 405
+      },
+      "failures": []
+    },
+    {
+      "file": "01-minimal.pptx",
+      "format": "pptx",
+      "bytes": 28329,
+      "parts": 38,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 38,
+          "unchanged": 37,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 18,
+        "objectCountAfter": 18,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 22,
+        "textCharactersAfter": 34
+      },
+      "failures": []
+    },
+    {
+      "file": "02-bullets.pptx",
+      "format": "pptx",
+      "bytes": 28403,
+      "parts": 38,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 38,
+          "unchanged": 37,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 22,
+        "objectCountAfter": 22,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 50,
+        "textCharactersAfter": 60
+      },
+      "failures": []
+    },
+    {
+      "file": "03-table.pptx",
+      "format": "pptx",
+      "bytes": 28761,
+      "parts": 38,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 38,
+          "unchanged": 37,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 42,
+        "objectCountAfter": 42,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 100,
+        "textCharactersAfter": 106
+      },
+      "failures": []
+    },
+    {
+      "file": "04-bar-chart.pptx",
+      "format": "pptx",
+      "bytes": 34730,
+      "parts": 41,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 41,
+          "unchanged": 40,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 20,
+        "objectCountAfter": 20,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "embeddings": {
+          "total": 1,
+          "preserved": 1
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 8,
+        "textCharactersAfter": 16
+      },
+      "failures": []
+    },
+    {
+      "file": "05-line-chart.pptx",
+      "format": "pptx",
+      "bytes": 34855,
+      "parts": 41,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 41,
+          "unchanged": 40,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 20,
+        "objectCountAfter": 20,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "embeddings": {
+          "total": 1,
+          "preserved": 1
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 14,
+        "textCharactersAfter": 16
+      },
+      "failures": []
+    },
+    {
+      "file": "06-pie-chart.pptx",
+      "format": "pptx",
+      "bytes": 34475,
+      "parts": 41,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 41,
+          "unchanged": 40,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 19,
+        "objectCountAfter": 19,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "embeddings": {
+          "total": 1,
+          "preserved": 1
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 15,
+        "textCharactersAfter": 16
+      },
+      "failures": []
+    },
+    {
+      "file": "07-scatter-chart.pptx",
+      "format": "pptx",
+      "bytes": 34779,
+      "parts": 41,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 41,
+          "unchanged": 40,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 20,
+        "objectCountAfter": 20,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "embeddings": {
+          "total": 1,
+          "preserved": 1
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 14,
+        "textCharactersAfter": 16
+      },
+      "failures": []
+    },
+    {
+      "file": "08-images.pptx",
+      "format": "pptx",
+      "bytes": 37733,
+      "parts": 43,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 43,
+          "unchanged": 42,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 25,
+        "objectCountAfter": 25,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 3,
+          "preserved": 3
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 21,
+        "textCharactersAfter": 16
+      },
+      "failures": []
+    },
+    {
+      "file": "09-notes.pptx",
+      "format": "pptx",
+      "bytes": 39189,
+      "parts": 55,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 55,
+          "unchanged": 54,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 41,
+        "objectCountAfter": 41,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 2,
+          "preserved": 2
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 140,
+        "textCharactersAfter": 141
+      },
+      "failures": []
+    },
+    {
+      "file": "10-shapes.pptx",
+      "format": "pptx",
+      "bytes": 28955,
+      "parts": 38,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 38,
+          "unchanged": 37,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 30,
+        "objectCountAfter": 30,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 34,
+        "textCharactersAfter": 36
+      },
+      "failures": []
+    },
+    {
+      "file": "11-unicode.pptx",
+      "format": "pptx",
+      "bytes": 28761,
+      "parts": 38,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 38,
+          "unchanged": 37,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 25,
+        "objectCountAfter": 25,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 478,
+        "textCharactersAfter": 469
+      },
+      "failures": []
+    },
+    {
+      "file": "12-layouts.pptx",
+      "format": "pptx",
+      "bytes": 37176,
+      "parts": 58,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 58,
+          "unchanged": 57,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 74,
+        "objectCountAfter": 74,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 631,
+        "textCharactersAfter": 628
+      },
+      "failures": []
+    },
+    {
+      "file": "13-hyperlinks.pptx",
+      "format": "pptx",
+      "bytes": 28632,
+      "parts": 38,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 38,
+          "unchanged": 37,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 21,
+        "objectCountAfter": 21,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 3,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 76,
+        "textCharactersAfter": 79
+      },
+      "failures": []
+    },
+    {
+      "file": "14-large-deck.pptx",
+      "format": "pptx",
+      "bytes": 125884,
+      "parts": 231,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 231,
+          "unchanged": 230,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 477,
+        "objectCountAfter": 477,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 2,
+          "preserved": 2
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 1252,
+        "textCharactersAfter": 1260
+      },
+      "failures": []
+    },
+    {
+      "file": "15-mixed-complex.pptx",
+      "format": "pptx",
+      "bytes": 44160,
+      "parts": 53,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 53,
+          "unchanged": 52,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 54,
+        "objectCountAfter": 54,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 1,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 1,
+          "preserved": 1
+        },
+        "charts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "embeddings": {
+          "total": 1,
+          "preserved": 1
+        },
+        "themes": {
+          "total": 2,
+          "preserved": 2
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 115,
+        "textCharactersAfter": 119
+      },
+      "failures": []
+    },
+    {
+      "file": "16-macro-flagged.pptx",
+      "format": "pptx",
+      "bytes": 28480,
+      "parts": 39,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "pptx.text.set",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "reportedChangedParts": [
+          "ppt/slides/slide1.xml"
+        ],
+        "diff": {
+          "total": 39,
+          "unchanged": 38,
+          "changed": [
+            "ppt/slides/slide1.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 18,
+        "objectCountAfter": 18,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 1,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 0,
+          "preserved": 0
+        },
+        "fonts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "textCharactersBefore": 22,
+        "textCharactersAfter": 34
+      },
+      "failures": []
+    },
+    {
+      "file": "complex-report.docx",
+      "format": "docx",
+      "bytes": 20356,
+      "parts": 23,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 23,
+          "unchanged": 22,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 55,
+        "objectCountAfter": 55,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 1,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 1,
+          "preserved": 1
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 1,
+          "preserved": 1
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 318,
+        "textCharactersAfter": 298
+      },
+      "failures": []
+    },
+    {
+      "file": "base-report.docx",
+      "format": "docx",
+      "bytes": 15859,
+      "parts": 26,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 26,
+          "unchanged": 25,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 55,
+        "objectCountAfter": 55,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 1,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 1,
+          "preserved": 1
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 1,
+          "preserved": 1
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 318,
+        "textCharactersAfter": 298
+      },
+      "failures": []
+    },
+    {
+      "file": "01-minimal.docx",
+      "format": "docx",
+      "bytes": 36667,
+      "parts": 17,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 17,
+          "unchanged": 16,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 3,
+        "objectCountAfter": 3,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 13,
+        "textCharactersAfter": 16
+      },
+      "failures": []
+    },
+    {
+      "file": "02-headings-styles.docx",
+      "format": "docx",
+      "bytes": 36927,
+      "parts": 17,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 17,
+          "unchanged": 16,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 17,
+        "objectCountAfter": 17,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 109,
+        "textCharactersAfter": 113
+      },
+      "failures": []
+    },
+    {
+      "file": "03-table.docx",
+      "format": "docx",
+      "bytes": 37043,
+      "parts": 17,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 17,
+          "unchanged": 16,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 24,
+        "objectCountAfter": 24,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 12,
+        "textCharactersAfter": 16
+      },
+      "failures": []
+    },
+    {
+      "file": "04-image.docx",
+      "format": "docx",
+      "bytes": 43918,
+      "parts": 19,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 19,
+          "unchanged": 18,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 13,
+        "objectCountAfter": 13,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 2,
+          "preserved": 2
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 73,
+        "textCharactersAfter": 71
+      },
+      "failures": []
+    },
+    {
+      "file": "05-header-footer.docx",
+      "format": "docx",
+      "bytes": 38054,
+      "parts": 19,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 19,
+          "unchanged": 18,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 34,
+        "objectCountAfter": 34,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 421,
+        "textCharactersAfter": 427
+      },
+      "failures": []
+    },
+    {
+      "file": "06-multicolumn.docx",
+      "format": "docx",
+      "bytes": 36823,
+      "parts": 17,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 17,
+          "unchanged": 16,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 13,
+        "objectCountAfter": 13,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 508,
+        "textCharactersAfter": 504
+      },
+      "failures": []
+    },
+    {
+      "file": "07-footnotes.docx",
+      "format": "docx",
+      "bytes": 37499,
+      "parts": 18,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 2,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 18,
+          "unchanged": 17,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 12,
+        "objectCountAfter": 12,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 153,
+        "textCharactersAfter": 156
+      },
+      "failures": []
+    },
+    {
+      "file": "08-toc.docx",
+      "format": "docx",
+      "bytes": 36897,
+      "parts": 17,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 1,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 17,
+          "unchanged": 16,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 18,
+        "objectCountAfter": 18,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 72,
+        "textCharactersAfter": 81
+      },
+      "failures": []
+    },
+    {
+      "file": "09-numbering.docx",
+      "format": "docx",
+      "bytes": 36788,
+      "parts": 17,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 17,
+          "unchanged": 16,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 19,
+        "objectCountAfter": 19,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 63,
+        "textCharactersAfter": 69
+      },
+      "failures": []
+    },
+    {
+      "file": "10-unicode.docx",
+      "format": "docx",
+      "bytes": 37029,
+      "parts": 17,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 17,
+          "unchanged": 16,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 13,
+        "objectCountAfter": 13,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 636,
+        "textCharactersAfter": 627
+      },
+      "failures": []
+    },
+    {
+      "file": "11-hyperlinks-bookmarks.docx",
+      "format": "docx",
+      "bytes": 36937,
+      "parts": 17,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 17,
+          "unchanged": 16,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 10,
+        "objectCountAfter": 10,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 1,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 60,
+        "textCharactersAfter": 66
+      },
+      "failures": []
+    },
+    {
+      "file": "12-styles-theme.docx",
+      "format": "docx",
+      "bytes": 36924,
+      "parts": 17,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 17,
+          "unchanged": 16,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 9,
+        "objectCountAfter": 9,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 58,
+        "textCharactersAfter": 63
+      },
+      "failures": []
+    },
+    {
+      "file": "13-large-doc.docx",
+      "format": "docx",
+      "bytes": 37945,
+      "parts": 17,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 17,
+          "unchanged": 16,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 403,
+        "objectCountAfter": 403,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 7564,
+        "textCharactersAfter": 7558
+      },
+      "failures": []
+    },
+    {
+      "file": "14-nested-table.docx",
+      "format": "docx",
+      "bytes": 37021,
+      "parts": 17,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 17,
+          "unchanged": 16,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 17,
+        "objectCountAfter": 17,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 0,
+          "preserved": 0
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 36,
+        "textCharactersAfter": 38
+      },
+      "failures": []
+    },
+    {
+      "file": "15-mixed-complex.docx",
+      "format": "docx",
+      "bytes": 39389,
+      "parts": 19,
+      "validationOk": true,
+      "noop": {
+        "byteIdentical": true,
+        "sameLength": true,
+        "revisionUnchanged": true
+      },
+      "edit": {
+        "functionId": "docx.paragraph.setText",
+        "applied": true,
+        "skippedTargets": 0,
+        "targetParts": [
+          "word/document.xml"
+        ],
+        "reportedChangedParts": [
+          "word/document.xml"
+        ],
+        "diff": {
+          "total": 19,
+          "unchanged": 18,
+          "changed": [
+            "word/document.xml"
+          ],
+          "added": [],
+          "removed": [],
+          "unrelatedChanged": [],
+          "unrelatedByteIdentity": 1
+        },
+        "reopened": true,
+        "objectCountBefore": 28,
+        "objectCountAfter": 28,
+        "revisionChanged": true,
+        "deterministicExport": true,
+        "structure": {
+          "ok": true,
+          "errors": [],
+          "danglingRelationships": 0,
+          "partsWithoutContentType": 0,
+          "duplicateRelationshipIds": 0,
+          "orphanOverrides": 0,
+          "externalRelationships": 0,
+          "macroParts": 0,
+          "signatureParts": 0,
+          "encrypted": false
+        },
+        "media": {
+          "total": 1,
+          "preserved": 1
+        },
+        "charts": {
+          "total": 0,
+          "preserved": 0
+        },
+        "embeddings": {
+          "total": 0,
+          "preserved": 0
+        },
+        "themes": {
+          "total": 1,
+          "preserved": 1
+        },
+        "styles": {
+          "total": 2,
+          "preserved": 2
+        },
+        "fonts": {
+          "total": 1,
+          "preserved": 1
+        },
+        "textCharactersBefore": 249,
+        "textCharactersAfter": 241
+      },
+      "failures": []
+    }
+  ]
+}
