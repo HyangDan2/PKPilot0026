@@ -276,28 +276,34 @@ export function App(): React.JSX.Element {
     setActiveResultId(result.id);
   }, []);
 
+  /** 구조 변경을 패키지에도 적용한다. 실패하면 모델도 적용하지 않도록 false를 돌려준다. */
   const applyStructure = useCallback(
-    (op: NonNullable<Awaited<ReturnType<typeof runCommand>>['structure']>) => {
-      setPkg((current) => {
-        if (current === null) return null;
-        try {
-          switch (op.kind) {
-            case 'add':
-              return addSheetToPackage(current, op.sheet).pkg;
-            case 'duplicate':
-              return duplicateSheetInPackage(current, op.source, op.sheet).pkg;
-            case 'delete':
-              return deleteSheetFromPackage(current, op.sheet);
-            case 'rename':
-              return renameSheetInPackage(current, op.from, op.to);
-          }
-        } catch (cause) {
-          setNotice({ kind: 'error', text: `패키지 갱신 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
-          return current;
+    (op: NonNullable<Awaited<ReturnType<typeof runCommand>>['structure']>): boolean => {
+      if (pkg === null) return true;
+      try {
+        switch (op.kind) {
+          case 'add':
+            setPkg(addSheetToPackage(pkg, op.sheet).pkg);
+            return true;
+          case 'duplicate':
+            setPkg(duplicateSheetInPackage(pkg, op.source, op.sheet).pkg);
+            return true;
+          case 'delete':
+            setPkg(deleteSheetFromPackage(pkg, op.sheet));
+            return true;
+          case 'rename':
+            setPkg(renameSheetInPackage(pkg, op.from, op.to));
+            return true;
         }
-      });
+      } catch (cause) {
+        setNotice({
+          kind: 'error',
+          text: `패키지 갱신 실패: ${cause instanceof Error ? cause.message : String(cause)}`,
+        });
+        return false;
+      }
     },
-    [],
+    [pkg],
   );
 
   const executeCommand = useCallback(
@@ -311,8 +317,16 @@ export function App(): React.JSX.Element {
           currentSheet: sheet?.name ?? '',
           ...(pkg === null ? {} : { package: pkg }),
         });
-        if (outcome.structure !== undefined) {
-          applyStructure(outcome.structure);
+        const structureApplied = outcome.structure === undefined ? true : applyStructure(outcome.structure);
+        if (!structureApplied) {
+          submitHistory({
+            ...outcome.result,
+            status: 'error',
+            summary: `${outcome.result.summary} — 패키지 갱신 실패로 모델을 바꾸지 않았습니다.`,
+            error: { code: 'package-structure', message: '패키지와 모델 구조를 맞출 수 없습니다.' },
+          });
+          setNotice({ kind: 'error', text: '패키지 갱신 실패 — 문서를 바꾸지 않았습니다.' });
+          return;
         }
         if (outcome.workbook !== undefined) {
           applyWorkbook(outcome.workbook, { markDirty: true });
