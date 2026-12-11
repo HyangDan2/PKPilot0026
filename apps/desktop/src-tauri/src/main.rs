@@ -40,7 +40,7 @@ fn main() {
                             continue;
                         }
                         // 사용자가 직접 끌어다 놓은 문서만, 이번 실행 동안만 읽을 수 있다.
-                        if let Ok(scope) = handle.try_fs_scope() {
+                        if let Some(scope) = handle.try_fs_scope() {
                             let _ = scope.allow_file(path);
                         }
                     }
