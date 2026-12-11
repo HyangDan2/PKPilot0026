@@ -705,6 +705,13 @@ export class PptxDocument implements DocumentSession {
         partName: PPTX_PRESENTATION_PART,
       });
     }
+    // A408 — 암호화된 OOXML은 편집·보존이 불가능하다. 열어 놓고 "차단됨"만 보고하면
+    // 성공으로 오해되므로 열기 자체를 거부한다(문서는 손대지 않는다).
+    if (pkg.has('EncryptedPackage') || pkg.has('EncryptionInfo')) {
+      throw new PackageError('UNSUPPORTED_FEATURE', '암호화된 OOXML 패키지는 열지 않는다', {
+        details: { reason: 'encrypted.package' },
+      });
+    }
     if (options.validatePackage ?? true) {
       const validation = pkg.validate();
       if (!validation.ok) {

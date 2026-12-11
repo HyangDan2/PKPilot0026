@@ -69,6 +69,8 @@ export interface DocumentValidation {
     orphanOverrides?: string[];
     /** 매크로(`vbaProject.bin`) 파트. 실행하지 않고 식별만 한다. */
     macroParts?: string[];
+    /** 전자서명 파트(`_xmlsignatures/`). 편집하면 무효가 되므로 손대지 않고 식별만 한다. */
+    signatureParts?: string[];
     /** 암호화된 OOXML(`EncryptedPackage`) 여부. */
     encrypted?: boolean;
   };
