@@ -1,0 +1,44 @@
+name: OOXML Schema Oracle
+
+# 파트 해시·왕복 비교는 의미 변화만 본다. 스키마 회귀(예: CT_Font 자식 순서)는
+# Open XML SDK로만 잡히므로 PR·beta 푸시·야간(KST 03:10)에 검증한다.
+on:
+  schedule:
+    - cron: '10 18 * * *'
+  workflow_dispatch:
+  pull_request:
+    branches: [main, beta]
+  push:
+    branches: [beta]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ooxml-oracle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  oracle:
+    name: schema oracle (Node 24)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # Open XML SDK 3.5.1 (ooxml-validate 0.0.5, MIT)
+      # 긍정 3건(픽스처·생성·편집본)이 valid, 부정 통제 1건이 invalid 여야 통과한다.
+      - name: Schema oracle
+        env:
+          OOXML_VALIDATE_SKIP_ATTESTATION: '1'
+        run: npm run qa:ooxml
