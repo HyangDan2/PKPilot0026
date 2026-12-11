@@ -84,9 +84,9 @@ A 몫 123건: `tests/core/{contract,cli}.test.ts`, `packages/core/test/*`, `pack
 
 | 항목 | 결과 |
 | --- | --- |
-| PR | 기록 예정 |
-| CI (PR) | 기록 예정 |
-| ooxml 잡 | 기록 예정 |
+| PR | [#8](https://github.com/HyangDan2/PKPilot0026/pull/8) |
+| CI (PR) | **SUCCESS** — Node 20(33s)·Node 24(38s)·Playwright(44s), [run 48804005736](https://github.com/HyangDan2/PKPilot0026/actions/runs/48804005736) |
+| ooxml 잡 | **SUCCESS** — 12s, [run 48804006348](https://github.com/HyangDan2/PKPilot0026/actions/runs/48804006348) |
 | 머지 | `beta` ← `feat/wo-0001-b` 스쿼시 |
 | Pages 배포 | 기록 예정 |
 | 증거 스크린샷 | `downloads/pkpilot0026_wo0001b_workbench.png` (+`_command`, `_office`, `_dark`, `_mobile`) |

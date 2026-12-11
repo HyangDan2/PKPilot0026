@@ -3,7 +3,7 @@
 | 항목 | 값 |
 | --- | --- |
 | 저장소 | `https://github.com/HyangDan2/PKPilot0026` |
-| PR | 기록 예정 |
+| PR | [#8 feat(wo-0001b): 브라우저 XLSX 엔진 · 실동작 워크벤치 · PPTX/DOCX 배선 (Gate B1)](https://github.com/HyangDan2/PKPilot0026/pull/8) |
 | 베이스 / 헤드 | `beta` `2bd5d91` ← `feat/wo-0001-b` |
 | 머지 방식 | Squash |
 | 배포 | GitHub Pages, `beta` 푸시 트리거 |
@@ -65,12 +65,12 @@ Pickle A 소유 영역은 수정하지 않았다:
 
 | 실행 | 트리거 | 결과 | 비고 |
 | --- | --- | --- | --- |
-| _PR 첫 실행_ | PR synchronize | 기록 예정 | Node 20/24 quality, ooxml, Playwright |
-| _PR 최종_ | PR synchronize | 기록 예정 | 210 unit · 18 e2e · ooxml 4건 |
+| [48804005736](https://github.com/HyangDan2/PKPilot0026/actions/runs/48804005736) | PR #8 synchronize | **SUCCESS** | `typecheck·test·build (Node 20)` 33s · `(Node 24)` 38s · `Playwright smoke` 44s |
+| [48804006348](https://github.com/HyangDan2/PKPilot0026/actions/runs/48804006348) | PR #8 (ooxml workflow) | **SUCCESS** | `schema oracle (Node 24)` 12s — 긍정 3 valid · 부정 1 invalid |
 
 `ooxml` 잡은 Node 24에서 `npm run qa:ooxml`을 돌린다(최초 실행 시 바이너리 ~40 MB 다운로드).
-워크플로 파일(`ci.yml` 수정, `ooxml-nightly.yml` 추가)은 GitHub App에 `workflows` 권한이 없어
-**사용자 웹 세션 커밋**으로 올렸다(WO-0000B와 같은 절차).
+워크플로 파일(`ooxml-nightly.yml`)은 GitHub App에 `workflows` 권한이 없어(푸시 403)
+**사용자 웹 세션 커밋**(`49e9a7e`)으로 올렸다(WO-0000B와 같은 절차). 이후 일반 커밋은 App 푸시로 처리했다.
 
 ## 6. Pages 배포·라이브 검증
 
