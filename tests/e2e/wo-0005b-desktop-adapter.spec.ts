@@ -26,6 +26,17 @@ test.describe('WO-0005B — 어댑터 열기/저장 경로', () => {
     await expect(page.getByTestId('file-input')).toHaveCount(1);
   });
 
+  test('선택을 1.2초 넘게 미뤄도 선택이 버려지지 않는다 (QF-001 회귀)', async ({ page }) => {
+    await page.goto('/');
+    const chooserPromise = page.waitForEvent('filechooser');
+    await page.getByTestId('btn-open').click();
+    const chooser = await chooserPromise;
+    // 이전 구현은 1,200ms 뒤 파일이 없으면 취소로 단정하고 input을 제거했다.
+    await page.waitForTimeout(2_200);
+    await chooser.setFiles(XLSX);
+    await expect(page.getByTestId('status-notice')).toContainText('browser-workbook.xlsx', { timeout: 20_000 });
+  });
+
   test('열기 → PPTX 열기 → 저장(다운로드)까지 어댑터로 이어진다', async ({ page }) => {
     await page.goto('/');
     const chooserPromise = page.waitForEvent('filechooser');

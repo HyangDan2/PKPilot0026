@@ -5,8 +5,8 @@ HD2Lab Office Standalone: 브라우저·데스크톱(Tauri)에서 동작하는 �
 - 제품 트랙: **Office Standalone R1.0**
 - 저장소 역할: 모노레포 (npm workspaces)
 - 기본 브랜치: `main` (PO 승인 전까지 `beta`만 사용)
-- 현재 기준선: `WO-0004B — Reliability, Fidelity & Performance` (`beta` `103a2d9` = WO-0006A 계약 v1.0.0 위)
-- 이전 기준선: `WO-0003B — Advanced Workbench`
+- 현재 기준선: `WO-0005B — Tauri Desktop Standalone` (`beta` `dc4533e` = WO-0006A 계약 v1.0.0·G04 PASS `29541ed` 위)
+- 이전 기준선: `WO-0004B — Reliability, Fidelity & Performance` (`103a2d9`) · `WO-0003B — Advanced Workbench`
 - 이전 기준선: `WO-0002B — Object Control & Inspector` · `WO-0001B — XLSX Engine & Static Workbench` · `WO-0000B — Repository Bootstrap & Product Foundation`
 
 ## 구성
@@ -19,7 +19,7 @@ HD2Lab Office Standalone: 브라우저·데스크톱(Tauri)에서 동작하는 �
 | `packages/pptx` | Pickle A | PPTX 리더/라이터(placeholder) |
 | `packages/docx` | Pickle A | DOCX 리더/라이터(placeholder) |
 | `packages/xlsx` | Pickle B | XLSX 리더/라이터 · **브라우저 엔진**(`src/browser`) · **범위/서식/병합**(`range.ts`·`styles-patch.ts`) · **패키지 증분 저장**(`package.ts`) · **계약 세션**(`src/session.ts`) · ExcelJS(Node) 드라이버 |
-| `apps/workbench` | Pickle B | React + Vite 정적 워크벤치 — XLSX 실동작, PPTX/DOCX 엔진 28함수, 공통 탐색기·검사기·명령 패널 |
+| `apps/workbench` | Pickle B | React + Vite 정적 워크벤치 — XLSX 실동작, A 계약 함수 74개(PPTX 40·DOCX 34) 실행, 공통 탐색기·검사기·명령 패널 |
 | `apps/desktop` | Pickle B | Tauri v2 데스크톱 셸(웹과 같은 번들, 네이티브 대화상자·FS 플러그인) |
 | `apps/cli` | Pickle A | CLI 스캐폴드 |
 | `adapters/mcp` | Pickle A | MCP 어댑터 스캐폴드 |
@@ -114,6 +114,22 @@ npm run qa:perf:b            # Import·Discovery·Command·Export·Reopen 실측
 
 자세한 설계·검증·인수인계는 [`docs/engineering-b/wo-0004/`](docs/engineering-b/wo-0004/)에 있다.
 
+## WO-0005B 데스크톱 (Gate B5)
+
+```bash
+npm run qa:desktop-parity   # 웹(Chromium) ↔ 데스크톱(Node 실제 FS) exportDigest·저장 바이트 비교
+npm run tauri --workspace @pkpilot0026/desktop -- build   # .msi/.exe(Windows) · .dmg/.app(macOS)
+```
+
+- `apps/desktop`는 **웹과 같은 React UI·같은 TS 엔진**을 Tauri v2 WebView에 올린다. Rust에는 Office 로직이 없다.
+- 파일 접근은 `apps/workbench/src/lib/platform/file-access.ts`의 어댑터 하나로 갈린다:
+  웹 = 숨은 input + 다운로드 / 데스크톱 = 네이티브 대화상자 + FS 플러그인(`fs:allow-read/write-file`,
+  스코프 `$DOCUMENT·$DESKTOP·$DOWNLOAD` + 대화상자가 실행 중 허용한 경로).
+- 오프라인: 외부 요청·로컬 HTTP 서버 없음(`tauri://`, CSP `default-src 'self'`).
+- CI `.github/workflows/desktop.yml`이 windows-latest·macos-latest에서 실제 패키징을 빌드하고
+  아티팩트 크기·sha256을 실측한다.
+- GUI 실제 기동·기동시간·RAM은 **NOT RUN**(실기기 필요) — `docs/engineering-b/wo-0005/` 참조.
+
 ## WO-0003B 고급 워크벤치 (Gate B3)
 
 ```bash
@@ -136,10 +152,12 @@ npm run qa:ooxml            # Open XML SDK 스키마 오라클(긍정 12 · 부�
 
 자세한 설계·검증·인수인계는 [`docs/engineering-b/wo-0003/`](docs/engineering-b/wo-0003/)에 있다.
 
-## PPTX · DOCX (Pickle A 엔진 — 28함수 통합)
+## PPTX · DOCX (Pickle A 엔진 — 계약 함수 74개)
 
 워크벤치는 `@pkpilot0026/pptx`·`@pkpilot0026/docx`를 **지연 로딩**으로 불러 `.pptx`/`.docx`를 열고,
-선택 객체 도구로 A의 계약 함수를 실행한다(PPTX 15 · DOCX 13).
+A의 계약 함수를 실행한다. 엔진 인벤토리는 **PPTX 40 · DOCX 34**(계약 v1.0.0, `CAPABILITY_MATRIX.md`와 동일)이며,
+화면은 **큐레이션된 패널 명령**(객체 도구·`commands.ts`의 자주 쓰는 명령)과 **계약 함수 직접 실행**
+(`functionId` + JSON 요청, 74개 전부) 두 갈래로 나뉜다.
 
 - PPTX: 슬라이드 추가/복제/삭제/이동, 도형 위치·크기(EMU)·텍스트·삭제, 표 셀·행, 발표자 노트,
   그림 대체 텍스트·교체(같은 포맷).
