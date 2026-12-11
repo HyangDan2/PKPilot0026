@@ -58,6 +58,8 @@ Pickle GitHub App에는 `workflows` 권한이 없다. `git push`는 다음처럼
 | **48790031046** | PR #1 synchronize (문서 커밋) | **SUCCESS** | Node 20 · Node 24 · Playwright 스모크 3개 잡 전부 통과 |
 | 48790256580 | `beta` push (PR squash 머지) → 배포 | build 성공 / **deploy 실패** | `Branch "beta" is not allowed to deploy to github-pages due to environment protection rules.` |
 | **48790445669** | `workflow_dispatch` (환경 규칙 수정 후) | **SUCCESS** | `beta` 배포 완료 |
+| 48791547933 | `beta` push (PR #2 다크 테마 수정) | SUCCESS | 재배포 |
+| **48793085848** | `beta` push (PR #3 모바일 폭 수정) | **SUCCESS** | 최종 배포 |
 
 ### 5.1 배포가 한 번 막힌 이유와 조치
 
@@ -77,7 +79,8 @@ GitHub Pages가 처음 만들어 주는 `github-pages` 환경은 **기본 브랜
 | HTTP | **200** (`curl -L`) |
 | 문서 | `HD2Lab Office Standalone — Workbench`, 번들 `/PKPilot0026/assets/index-*.js` 로드 |
 | 화면 | React 렌더 확인 — 시트 탭 4개, 표 표시, 콘솔 오류 **0건** |
-| 스크린샷 | `downloads/pkpilot0026_wo0000b_workbench.png` (데스크톱 라이트) · `..._dark.png` · `..._mobile.png` |
+| 스크린샷 | `downloads/pkpilot0026_wo0000b_workbench.png` (데스크톱 라이트) · `..._dark.png` · `..._mobile.png` — 최종 배포(48793085848) 기준 재촬영 |
+| 모바일 | 390×844에서 `document.scrollWidth == 390`(가로 넘침 0), 콘솔 오류 0 |
 
 ## 7. 후속 수정
 
@@ -89,6 +92,6 @@ GitHub Pages가 처음 만들어 주는 `github-pages` 환경은 **기본 브랜
 
 ## 8. 최종 상태
 
-- `main` = `e3992cc` (불변), `beta` = WO-0000B squash 머지 + 후속 수정
+- `main` = `e3992cc` (불변), `beta` = `f0d700b` (WO-0000B #1 `86f3c2d` + 수정 #2 `dd3f1a2` + #3 `f0d700b`)
 - Pages 소스: **GitHub Actions**, 배포 브랜치: `beta`(환경 규칙 추가), HTTPS 강제 켜짐
 - `feat/wo-0000-b`는 머지 후 삭제됨
