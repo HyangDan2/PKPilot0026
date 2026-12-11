@@ -33,14 +33,14 @@ function isArtifact(name) {
   return ARTIFACT_EXTENSIONS.some((extension) => lower.endsWith(extension));
 }
 
-function walk(dir, out = []) {
+function walk(dir, out = [], filterArtifacts = true) {
   if (!existsSync(dir)) return out;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
       // macOS `.app`은 디렉터리지만 아티팩트 한 덩어리로 본다.
       if (entry.name.endsWith('.app')) {
-        const files = walk(path);
+        const files = walk(path, [], false);
         const bytes = files.reduce((sum, file) => sum + file.bytes, 0);
         const hash = createHash('sha256');
         for (const file of files.sort((a, b) => a.path.localeCompare(b.path))) {
@@ -50,10 +50,10 @@ function walk(dir, out = []) {
         out.push({ path, kind: 'app-bundle', bytes, files: files.length, sha256: hash.digest('hex') });
         continue;
       }
-      walk(path, out);
+      walk(path, out, filterArtifacts);
       continue;
     }
-    if (!isArtifact(entry.name)) continue;
+    if (filterArtifacts && !isArtifact(entry.name)) continue;
     const stat = statSync(path);
     const hash = createHash('sha256');
     hash.update(readFileSync(path));
