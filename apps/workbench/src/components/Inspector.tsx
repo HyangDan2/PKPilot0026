@@ -28,7 +28,7 @@ const GATES: ReadonlyArray<{ id: string; label: string; state: 'PASS' | 'BLOCKED
   { id: 'B105', label: '워크벤치 연동 · 명령 패널', state: 'PASS' },
   { id: 'B106', label: '형식 탐지(OPC 구조)', state: 'PASS' },
   { id: 'B107', label: '실동작 E2E', state: 'PASS' },
-  { id: 'B108', label: 'PPTX 엔진 통합', state: 'BLOCKED' },
+  { id: 'B108', label: 'PPTX·DOCX 엔진 연동', state: 'PASS' },
   { id: 'B109', label: 'Fixture · 단위 테스트', state: 'PASS' },
   { id: 'B110', label: 'Pages 배포', state: 'PASS' },
 ];
@@ -162,7 +162,7 @@ export function Inspector({
                   {lastExport.verified ? `통과 (차이 0건)` : `차이 ${lastExport.diffs.length}건`}
                 </dd>
                 <dt>파트</dt>
-                <dd>{lastExport.parts.length}개 · 공유 문자열 {lastExport.sharedStrings}</dd>
+                <dd>{lastExport.partNames.length}개 · 공유 문자열 {lastExport.sharedStrings}</dd>
                 <dt>소요</dt>
                 <dd>{lastExport.durationMs} ms</dd>
               </dl>

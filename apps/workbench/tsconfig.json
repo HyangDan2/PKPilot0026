@@ -12,7 +12,15 @@
     "baseUrl": ".",
     "paths": {
       "@pkpilot0026/xlsx": ["../../packages/xlsx/src/index.ts"],
-      "@pkpilot0026/xlsx/demo": ["../../packages/xlsx/src/demo.ts"]
+      "@pkpilot0026/xlsx/demo": ["../../packages/xlsx/src/demo.ts"],
+      "@pkpilot0026/xlsx/session": ["../../packages/xlsx/src/session.ts"],
+      "@pkpilot0026/pptx": ["../../packages/pptx/src/index.ts"],
+      "@pkpilot0026/pptx/create": ["../../packages/pptx/src/create/index.ts"],
+      "@pkpilot0026/docx": ["../../packages/docx/src/index.ts"],
+      "@pkpilot0026/docx/create": ["../../packages/docx/src/create/index.ts"],
+      "@pkpilot0026/opc": ["../../packages/opc/src/index.ts"],
+      "@pkpilot0026/core": ["../../packages/core/src/index.ts"],
+      "@pkpilot0026/contracts": ["../../packages/contracts/src/index.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"],

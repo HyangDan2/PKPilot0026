@@ -16,5 +16,7 @@ export * from './csv.js';
 export * from './verify.js';
 export type { XlsxCodec, CodecCapabilities } from './codec.js';
 
-// 브라우저 실행 엔진(순수 TS + fflate/fast-xml-parser) — 작업 브랜치 WO-0001B
+// 브라우저 실행 엔진(순수 TS + fflate/fast-xml-parser) — WO-0001B
 export * from './browser/index.js';
+// 계약 v0.2.0 세션(XlsxDocument·xlsxEngine)은 `@pkpilot0026/xlsx/session` 서브패스로 분리한다
+// — 워크벤치 초기 번들에 OPC/세션 계층을 끌어들이지 않기 위해서다.

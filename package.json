@@ -23,7 +23,8 @@
     "preview": "npm run preview --workspace @pkpilot0026/workbench",
     "test:e2e": "playwright test",
     "poc:xlsx": "tsx packages/xlsx/poc/generate-fixtures.ts",
-    "poc:xlsx:browser": "tsx packages/xlsx/poc/generate-browser-fixtures.ts"
+    "poc:xlsx:browser": "tsx packages/xlsx/poc/generate-browser-fixtures.ts",
+    "qa:ooxml": "tsx scripts/ooxml-oracle.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

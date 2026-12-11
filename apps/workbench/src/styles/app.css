@@ -1185,3 +1185,129 @@ button {
     max-height: 52vh;
   }
 }
+
+/* ── PPTX · DOCX 화면 (WO-0000A 엔진 연동) ─────────────────────────── */
+
+.office {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr) 300px;
+  min-height: 0;
+  background: var(--background);
+}
+
+.office > .panel + .panel {
+  border-left: 1px solid var(--border);
+}
+
+.office__group-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.office__group-part {
+  color: var(--text-secondary);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.office__body {
+  padding: 10px;
+}
+
+.runs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.runs th {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.runs td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  vertical-align: top;
+}
+
+.runs__index {
+  width: 34px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.runs__addr {
+  width: 150px;
+  color: var(--text-secondary);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.runs__input {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.runs__input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.runs__error {
+  display: block;
+  margin-top: 3px;
+  color: var(--danger);
+  font-size: 10.5px;
+}
+
+@media (max-width: 1100px) {
+  .office {
+    grid-template-columns: 190px minmax(0, 1fr);
+  }
+
+  .office__meta {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .office {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .office__groups {
+    max-height: 132px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .office__meta {
+    display: none;
+  }
+
+  .runs__addr {
+    width: 92px;
+  }
+}

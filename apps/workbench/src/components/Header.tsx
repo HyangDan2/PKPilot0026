@@ -7,6 +7,8 @@ interface HeaderProps {
   readonly formulaCount: number;
   readonly fileName: string;
   readonly dirty: boolean;
+  /** 시트/수식 대신 보여줄 요약(PPTX·DOCX 화면). */
+  readonly metrics?: string;
 }
 
 export function Header({
@@ -16,6 +18,7 @@ export function Header({
   formulaCount,
   fileName,
   dirty,
+  metrics,
 }: HeaderProps): React.JSX.Element {
   const isDark = theme === 'dark';
   return (
@@ -31,7 +34,7 @@ export function Header({
       <span className="chip chip--accent">WO-0001B</span>
       <span className="chip chip--wide">
         <span className="chip__dot" aria-hidden="true" />
-        시트 {sheetCount} · 수식 {formulaCount}
+        {metrics ?? `시트 ${sheetCount} · 수식 ${formulaCount}`}
       </span>
       <span className="chip chip--wide chip--file" title="현재 문서" data-testid="header-file">
         <span className={`chip__dot${dirty ? ' chip__dot--dirty' : ''}`} aria-hidden="true" />

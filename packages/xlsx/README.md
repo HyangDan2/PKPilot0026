@@ -43,10 +43,29 @@ import {
 | 셀 메모/코멘트 | 읽기만(무시) | 저장하지 않고 경고로 알린다 |
 | 차트 · 조건부 서식 · 이미지 · 데이터 유효성 | ❌ | Gate B2 이후 |
 
+## 계약 v0.2.0 세션 — `@pkpilot0026/xlsx/session`
+
+```ts
+import { XlsxDocument, xlsxEngine } from '@pkpilot0026/xlsx/session';
+
+const doc = XlsxDocument.open(bytes, { documentId: 'doc:caller-issued' });
+doc.inspect();                                                    // DocumentInventory
+await doc.readUsedRange(doc.context(), '매출 요약');                // ExecutionResult<RangeView>
+await doc.setCellValue(doc.context(), { sheet: 'S', address: 'B2' }, { kind: 'number', value: 1 });
+await doc.export();                                               // 변경 없으면 입력 바이트 그대로
+```
+
+- Pickle A의 `PackagePartStore`·`identityFor`·`revisionOf`·`validateSchema`를 그대로 쓴다(중복 구현 없음).
+- 편집은 **바뀐 시트 파트(+필요 시 styles/sharedStrings)** 만 쓴다 — 테마·차트·이미지·customXml은 바이트 동일.
+- `meta.changedParts`는 파트 매니페스트 diff가 유일한 원천, `revisionAfter`는 내보낸 바이트의 SHA-256.
+- `CancellationSignal`은 협조적(쓰기 전 확인). 실패는 문서를 바꾸지 않는다.
+- 시트 파트 안의 조건부 서식·데이터 유효성은 모델에 없어 편집 시 사라질 수 있고 `meta.unsupported`로 보고된다.
+
 ## 검증
 
 - 단위 테스트: `packages/xlsx/test/browser-codec.test.ts`(19) · `browser-engine.test.ts`(22)
 - 교차 검증: ExcelJS가 만든 `fixtures/xlsx/demo-workbook.xlsx`를 브라우저 리더가 읽어 차이 0건,
   브라우저가 만든 파일을 ExcelJS가 읽어 차이 0건(양방향)
 - 외부 검증(수동): openpyxl 3.1.5로 값·수식·캐시·서식·병합·틀 고정 확인
+- 스키마 검증: `npm run qa:ooxml` — Open XML SDK 3.5.1로 산출물 valid · 부정 통제 invalid 확인
 - E2E: `tests/e2e/workbench-xlsx.spec.ts` — 열기/편집/저장/재개방, 드래그&드롭, 형식 거부, 명령 패널, 외부 요청 0건

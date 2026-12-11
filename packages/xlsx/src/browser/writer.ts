@@ -305,7 +305,10 @@ function appProperties(workbook: Workbook): string {
 
 export interface WrittenWorkbook {
   readonly bytes: Uint8Array;
-  readonly parts: readonly string[];
+  /** 파트 이름(ZIP 엔트리 순서). 계약 v0.2 표기를 따라 `partNames`. */
+  readonly partNames: readonly string[];
+  /** 파트별 바이트 — `PartStore` 동기화(세션 계층)에 쓴다. */
+  readonly entries: readonly ZipEntry[];
   readonly sharedStrings: number;
   readonly styles: number;
 }
@@ -346,7 +349,8 @@ export function writeXlsxParts(workbook: Workbook, options: WriteOptions = {}): 
 
   return {
     bytes,
-    parts: entries.map((entry) => entry.name),
+    partNames: entries.map((entry) => entry.name),
+    entries,
     sharedStrings: stringTable?.unique ?? 0,
     styles: styles.xfCount,
   };

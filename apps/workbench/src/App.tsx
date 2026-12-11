@@ -7,6 +7,7 @@ import {
   createWorkbook,
   isFormula,
   openWorkbook,
+  probeFormat,
   runCommand,
   setCellInput,
   sheetToCsv,
@@ -18,12 +19,16 @@ import { createDemoWorkbook } from '@pkpilot0026/xlsx/demo';
 
 import { CommandPanel } from './components/CommandPanel';
 import { Explorer } from './components/Explorer';
+import { OfficeDocumentView } from './components/OfficeDocumentView';
 import { Header } from './components/Header';
 import { Inspector } from './components/Inspector';
 import { Preview } from './components/Preview';
 import { StatusBar } from './components/StatusBar';
 import { Toolbar } from './components/Toolbar';
+import { documentIdFor, newDocumentId } from './lib/document-id';
 import { cellInputText, formatBytes } from './lib/format';
+import { createDocument, createPresentation, openOfficeDocument } from './lib/office';
+import type { OfficeDocument, OfficeRunView } from './lib/office';
 import { useTheme } from './lib/theme';
 
 export type Pane = 'explorer' | 'preview' | 'inspector';
@@ -107,6 +112,11 @@ export function App(): React.JSX.Element {
   const [commandOpen, setCommandOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [officeDoc, setOfficeDoc] = useState<OfficeDocument | null>(null);
+  const [officeGroup, setOfficeGroup] = useState(0);
+  const [officeDirty, setOfficeDirty] = useState(false);
+  const [officeSourceBytes, setOfficeSourceBytes] = useState(0);
+  const [, setOfficeTick] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const sheet = workbook.sheets[sheetIndex] ?? workbook.sheets[0];
@@ -190,7 +200,7 @@ export function App(): React.JSX.Element {
               readonly durationMs?: number;
               readonly verified?: boolean;
               readonly diffs?: ExportReport['diffs'];
-              readonly parts?: string[];
+              readonly partNames?: string[];
               readonly sharedStrings?: number;
               readonly styleXfs?: number;
               readonly summary?: ExportReport['summary'];
@@ -206,7 +216,7 @@ export function App(): React.JSX.Element {
               diffs: data.diffs ?? [],
               verified: data.verified === true,
               warnings: outcome.result.warnings,
-              parts: data.parts ?? [],
+              partNames: data.partNames ?? [],
               sharedStrings: data.sharedStrings ?? 0,
               styles: data.styleXfs ?? 0,
             });
@@ -228,6 +238,28 @@ export function App(): React.JSX.Element {
       setBusy(true);
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
+        const probe = probeFormat(bytes, file.name);
+
+        if (probe.format === 'pptx' || probe.format === 'docx') {
+          const kind = probe.format;
+          const doc = await openOfficeDocument(bytes, file.name, kind, documentIdFor(file.name, bytes));
+          setOfficeDoc(doc);
+          setOfficeGroup(doc.groups()[0]?.index ?? 0);
+          setOfficeDirty(false);
+          setOfficeSourceBytes(bytes.byteLength);
+          setFileName(file.name);
+          setFileInfo({ name: file.name, bytes: bytes.byteLength, openedAt: new Date().toISOString() });
+          setDirty(false);
+          setLastExport(null);
+          setNotice({
+            kind: 'ok',
+            text: `${file.name} · ${kind.toUpperCase()} · ${formatBytes(bytes.byteLength)} · ${
+              doc.inventory.validation.stats.parts
+            }파트`,
+          });
+          return;
+        }
+
         const opened = await openWorkbook(bytes, file.name);
         const info: FileInfo = {
           name: file.name,
@@ -248,6 +280,7 @@ export function App(): React.JSX.Element {
         setSelection({ row: 0, column: 0 });
         setEditText(null);
         setLastExport(null);
+        setOfficeDoc(null);
       } catch (cause) {
         // 원본 문서는 그대로 둔다 — 열기 실패는 현재 워크북에 영향을 주지 않는다.
         setNotice({
@@ -266,6 +299,7 @@ export function App(): React.JSX.Element {
       meta: { title: '새 워크북', generator: '@pkpilot0026/xlsx browser' },
       sheets: [{ name: 'Sheet1', rows: [] }],
     });
+    setOfficeDoc(null);
     applyWorkbook(next, { notice: { kind: 'ok', text: '빈 워크북을 만들었습니다.' } });
     setFileName('새-워크북.xlsx');
     setFileInfo(null);
@@ -285,9 +319,101 @@ export function App(): React.JSX.Element {
     setSelection({ row: 0, column: 0 });
   }, [applyWorkbook, sheet, workbook]);
 
+  const openCreatedOffice = useCallback(async (kind: 'pptx' | 'docx', bytes: Uint8Array, name: string) => {
+    const doc = await openOfficeDocument(bytes, name, kind, newDocumentId());
+    setOfficeDoc(doc);
+    setOfficeGroup(doc.groups()[0]?.index ?? 0);
+    setOfficeDirty(false);
+    setOfficeSourceBytes(bytes.byteLength);
+    setFileName(name);
+    setFileInfo({ name, bytes: bytes.byteLength, openedAt: new Date().toISOString() });
+    setLastExport(null);
+    setNotice({ kind: 'ok', text: `${name} · ${kind.toUpperCase()} 새 문서` });
+  }, []);
+
+  const newPresentation = useCallback(() => {
+    setBusy(true);
+    void (async () => {
+      try {
+        const bytes = await createPresentation('새 프레젠테이션');
+        await openCreatedOffice('pptx', bytes, '새-프레젠테이션.pptx');
+      } catch (cause) {
+        setNotice({ kind: 'error', text: `PPTX 생성 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
+      } finally {
+        setBusy(false);
+      }
+    })();
+  }, [openCreatedOffice]);
+
+  const newDocument = useCallback(() => {
+    setBusy(true);
+    void (async () => {
+      try {
+        const bytes = await createDocument('새 문서');
+        await openCreatedOffice('docx', bytes, '새-문서.docx');
+      } catch (cause) {
+        setNotice({ kind: 'error', text: `DOCX 생성 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
+      } finally {
+        setBusy(false);
+      }
+    })();
+  }, [openCreatedOffice]);
+
+  const editOfficeRun = useCallback(
+    async (run: OfficeRunView, text: string): Promise<string | null> => {
+      if (officeDoc === null) return '문서가 열려 있지 않습니다.';
+      const result = await officeDoc.setText(run, text);
+      if (!result.ok) return `${result.error.code}: ${result.error.message}`;
+      setOfficeDirty(true);
+      setOfficeTick((tick) => tick + 1);
+      const changed = result.meta.changedParts;
+      setNotice({
+        kind: 'ok',
+        text:
+          changed.length === 0
+            ? '같은 텍스트입니다 — 파트 변경 없음'
+            : `${changed.length}개 파트 갱신 · 리비전 ${result.meta.revisionAfter.slice(0, 22)}…`,
+      });
+      return null;
+    },
+    [officeDoc],
+  );
+
+  const exportOffice = useCallback(async () => {
+    if (officeDoc === null) return;
+    setBusy(true);
+    try {
+      const bytes = await officeDoc.export();
+      const unchanged = bytes.byteLength === officeSourceBytes && !officeDirty;
+      downloadBytes(
+        bytes,
+        officeDoc.fileName,
+        officeDoc.kind === 'pptx'
+          ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+          : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      );
+      setOfficeDirty(false);
+      setNotice({
+        kind: 'ok',
+        text: unchanged
+          ? '변경 없음 — 원본 바이트를 그대로 내보냈습니다'
+          : `"${officeDoc.fileName}" · ${formatBytes(bytes.byteLength)} · 리비전 ${officeDoc.revision().slice(0, 22)}…`,
+      });
+      setOfficeTick((tick) => tick + 1);
+    } catch (cause) {
+      setNotice({ kind: 'error', text: `내보내기 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
+    } finally {
+      setBusy(false);
+    }
+  }, [officeDirty, officeDoc, officeSourceBytes]);
+
   const exportXlsx = useCallback(() => {
+    if (officeDoc !== null) {
+      void exportOffice();
+      return;
+    }
     void executeCommand('export-xlsx', {});
-  }, [executeCommand]);
+  }, [executeCommand, exportOffice, officeDoc]);
 
   const exportCsv = useCallback(() => {
     if (sheet === undefined) return;
@@ -317,7 +443,12 @@ export function App(): React.JSX.Element {
         sheetCount={workbook.sheets.length}
         formulaCount={formulas}
         fileName={fileName}
-        dirty={dirty}
+        dirty={officeDoc === null ? dirty : officeDirty}
+        {...(officeDoc === null
+          ? {}
+          : { metrics: `${officeDoc.kind.toUpperCase()} · ${officeDoc.groups().length}구역 · ${officeDoc
+              .groups()
+              .reduce((sum, group) => sum + group.runCount, 0)}런` })}
       />
       <Toolbar
         pane={pane}
@@ -325,6 +456,8 @@ export function App(): React.JSX.Element {
         zoom={zoom}
         onZoomChange={setZoom}
         onNewWorkbook={newWorkbook}
+        onNewPresentation={newPresentation}
+        onNewDocument={newDocument}
         onOpen={() => fileInputRef.current?.click()}
         onExportXlsx={exportXlsx}
         onExportCsv={exportCsv}
@@ -336,7 +469,7 @@ export function App(): React.JSX.Element {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        accept=".xlsx,.pptx,.docx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         hidden
         data-testid="file-input"
         onChange={(event) => {
@@ -346,6 +479,7 @@ export function App(): React.JSX.Element {
         }}
       />
 
+      {officeDoc === null ? (
       <div className="layout" data-pane={pane} data-testid="workbench-layout">
         <Explorer
           workbook={workbook}
@@ -386,8 +520,18 @@ export function App(): React.JSX.Element {
           lastExport={lastExport}
         />
       </div>
+      ) : (
+        <OfficeDocumentView
+          doc={officeDoc}
+          groupIndex={officeGroup}
+          onSelectGroup={setOfficeGroup}
+          onEditRun={editOfficeRun}
+          sourceBytes={officeSourceBytes}
+          dirty={officeDirty}
+        />
+      )}
 
-      {commandOpen ? (
+      {commandOpen && officeDoc === null ? (
         <CommandPanel
           specs={COMMAND_SPECS}
           currentSheet={sheet?.name ?? ''}
@@ -404,13 +548,13 @@ export function App(): React.JSX.Element {
       ) : null}
 
       <StatusBar
-        sheetName={sheet?.name ?? '—'}
+        sheetName={officeDoc === null ? (sheet?.name ?? '—') : `${officeDoc.kind.toUpperCase()} 문서`}
         selection={selection}
-        sheetIndex={sheetIndex}
-        sheetCount={workbook.sheets.length}
+        sheetIndex={officeDoc === null ? sheetIndex : 0}
+        sheetCount={officeDoc === null ? workbook.sheets.length : 1}
         zoom={zoom}
         fileName={fileName}
-        dirty={dirty}
+        dirty={officeDoc === null ? dirty : officeDirty}
         notice={notice}
       />
 

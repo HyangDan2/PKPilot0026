@@ -162,7 +162,7 @@ describe('B104 — 내보내기와 자기 검증', () => {
     expect(report.probe.format).toBe('xlsx');
     expect(report.probe.mainPart).toBe('xl/workbook.xml');
     expect(report.byteLength).toBe(report.bytes.byteLength);
-    expect(report.parts).toContain('xl/worksheets/sheet1.xml');
+    expect(report.partNames).toContain('xl/worksheets/sheet1.xml');
     expect(report.summary.formulas).toBe(2);
     // 파일명은 제목에서 만든다.
     expect(exportFileName(model)).toBe('샘플.xlsx');
@@ -269,7 +269,7 @@ describe('B105 — 명령 실행 결과 구조', () => {
     expect(outcome.artifacts[0]?.mediaType).toContain('spreadsheetml');
     expect(outcome.result.data['verified']).toBe(true);
     expect(outcome.result.data['diffs']).toEqual([]);
-    expect(outcome.result.data['parts']).toContain('xl/worksheets/sheet1.xml');
+    expect(outcome.result.data['partNames']).toContain('xl/worksheets/sheet1.xml');
   });
 
   it('실패는 status=error와 error.code로 남고 예외를 던지지 않는다', async () => {

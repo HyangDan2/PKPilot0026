@@ -289,13 +289,16 @@ export class StyleWriter {
     const numFmtIds = new Map<string, number>();
     for (const [code, id] of this.#numFmts) numFmtIds.set(code, id);
 
+    // CT_Font 자식 순서는 스키마가 강제한다: b·i·u 다음에 sz, color, name, family.
+    // (색을 sz 앞에 두면 Open XML SDK 검증에서 Sch_UnexpectedElementContentExpectingComplex)
     const fonts = this.#fonts.map((font) => {
       const parts: string[] = [];
       if (font.bold === true) parts.push('<b/>');
       if (font.italic === true) parts.push('<i/>');
       if (font.underline === true) parts.push('<u/>');
+      parts.push('<sz val="11"/>');
       if (font.color !== undefined) parts.push(`<color rgb="${hexToArgb(font.color)}"/>`);
-      parts.push('<sz val="11"/><name val="Calibri"/><family val="2"/>');
+      parts.push('<name val="Calibri"/><family val="2"/>');
       return `<font>${parts.join('')}</font>`;
     });
 

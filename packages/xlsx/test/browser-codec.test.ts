@@ -42,7 +42,7 @@ describe('B101 — 브라우저 XLSX 생성 (OPC 패키지)', () => {
     expect(Array.from(written.bytes.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
 
     // OPC 관례: [Content_Types].xml 이 첫 엔트리
-    expect(written.parts[0]).toBe('[Content_Types].xml');
+    expect(written.partNames[0]).toBe('[Content_Types].xml');
     for (const required of [
       '_rels/.rels',
       'docProps/core.xml',
@@ -53,7 +53,7 @@ describe('B101 — 브라우저 XLSX 생성 (OPC 패키지)', () => {
       'xl/sharedStrings.xml',
       'xl/worksheets/sheet1.xml',
     ]) {
-      expect(written.parts).toContain(required);
+      expect(written.partNames).toContain(required);
     }
 
     const contentTypes = partText(written.bytes, '[Content_Types].xml');

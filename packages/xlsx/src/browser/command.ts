@@ -148,7 +148,7 @@ function exportSummary(report: ExportReport): Record<string, unknown> {
     durationMs: report.durationMs,
     verified: report.verified,
     diffs: report.diffs.slice(0, 20),
-    parts: report.parts,
+    partNames: report.partNames,
     sharedStrings: report.sharedStrings,
     styleXfs: report.styles,
     summary: report.summary,
@@ -342,10 +342,10 @@ export const COMMAND_SPECS: readonly CommandSpec[] = [
       const written = writeXlsxParts(context.workbook);
       const probe = probeFormat(written.bytes, 'probe.xlsx');
       return {
-        summary: `${probe.format.toUpperCase()} · ${probe.mainPart ?? '주 파트 없음'} · 파트 ${written.parts.length}개 · ${written.bytes.byteLength.toLocaleString()} bytes`,
+        summary: `${probe.format.toUpperCase()} · ${probe.mainPart ?? '주 파트 없음'} · 파트 ${written.partNames.length}개 · ${written.bytes.byteLength.toLocaleString()} bytes`,
         data: {
           probe: describeFormatProbe(probe),
-          parts: written.parts,
+          partNames: written.partNames,
           byteLength: written.bytes.byteLength,
           sharedStrings: written.sharedStrings,
           styleXfs: written.styles,

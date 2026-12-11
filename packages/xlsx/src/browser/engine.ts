@@ -101,7 +101,8 @@ export interface ExportReport {
   readonly diffs: readonly WorkbookDiff[];
   readonly verified: boolean;
   readonly warnings: readonly string[];
-  readonly parts: readonly string[];
+  /** 파트 이름 목록(계약 v0.2 `partName` 표기). */
+  readonly partNames: readonly string[];
   readonly sharedStrings: number;
   readonly styles: number;
 }
@@ -182,7 +183,7 @@ export async function exportWorkbook(workbook: Workbook, options: ExportOptions 
     diffs,
     verified: options.verify !== false && diffs.length === 0,
     warnings,
-    parts: written.parts,
+    partNames: written.partNames,
     sharedStrings: written.sharedStrings,
     styles: written.styles,
   };

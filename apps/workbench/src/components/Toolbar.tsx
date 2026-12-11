@@ -6,6 +6,8 @@ interface ToolbarProps {
   readonly zoom: number;
   readonly onZoomChange: (zoom: number) => void;
   readonly onNewWorkbook: () => void;
+  readonly onNewPresentation: () => void;
+  readonly onNewDocument: () => void;
   readonly onOpen: () => void;
   readonly onExportXlsx: () => void;
   readonly onExportCsv: () => void;
@@ -29,6 +31,8 @@ export function Toolbar({
   zoom,
   onZoomChange,
   onNewWorkbook,
+  onNewPresentation,
+  onNewDocument,
   onOpen,
   onExportXlsx,
   onExportCsv,
@@ -44,6 +48,12 @@ export function Toolbar({
       <div className="toolbar__group">
         <button type="button" className="btn btn--primary" onClick={onNewWorkbook} data-testid="btn-new">
           새 워크북
+        </button>
+        <button type="button" className="btn desktop-only" onClick={onNewPresentation} data-testid="btn-new-pptx">
+          새 PPTX
+        </button>
+        <button type="button" className="btn desktop-only" onClick={onNewDocument} data-testid="btn-new-docx">
+          새 DOCX
         </button>
         <button type="button" className="btn" onClick={onOpen} data-testid="btn-open">
           열기

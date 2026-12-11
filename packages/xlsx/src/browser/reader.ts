@@ -365,6 +365,11 @@ function readAppProperties(xml: string | undefined): string | undefined {
 
 /** 실제 `.xlsx` 바이트를 연다. XLSX가 아니면 `XlsxFormatError`. */
 export async function readXlsxBrowser(bytes: Uint8Array, options: ReadOptions = {}): Promise<Workbook> {
+  return readXlsxSync(bytes, options);
+}
+
+/** 동기 리더 — 세션(XlsxDocument)이 생성자에서 바로 모델을 만들 때 쓴다. 파서는 실제로 동기다. */
+export function readXlsxSync(bytes: Uint8Array, options: ReadOptions = {}): Workbook {
   const probe = assertXlsx(bytes, options.fileName);
   const archive = readZip(bytes);
 
