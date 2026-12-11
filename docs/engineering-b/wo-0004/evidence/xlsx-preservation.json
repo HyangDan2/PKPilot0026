@@ -1,0 +1,1126 @@
+{
+  "generatedAt": "2026-12-11T17:58:46.156Z",
+  "environment": {
+    "node": "v24.11.0",
+    "platform": "linux",
+    "release": "6.12.118-guest-1.2",
+    "cpus": 4,
+    "totalMemBytes": 4120367104,
+    "commit": "b7dd229",
+    "zipLevel": 6
+  },
+  "fixtures": [
+    {
+      "fixture": "01-minimal",
+      "bytes": 4983,
+      "parts": 9,
+      "sheets": [
+        "Sheet1"
+      ],
+      "edit": {
+        "sheet": "Sheet1",
+        "cell": "B2"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 9,
+        "partsByteIdentical": 9
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 1
+      },
+      "features": {
+        "before": {
+          "rows": 3,
+          "cells": 3
+        },
+        "after": {
+          "rows": 3,
+          "cells": 3
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "Sheet1!B2",
+        "editedCellValue": "4242"
+      }
+    },
+    {
+      "fixture": "02-formulas",
+      "bytes": 5623,
+      "parts": 10,
+      "sheets": [
+        "수식",
+        "참조"
+      ],
+      "edit": {
+        "sheet": "수식",
+        "cell": "A1"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 10,
+        "partsByteIdentical": 10
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [
+          "xl/worksheets/sheet2.xml"
+        ],
+        "preservedFeatureChecks": 1
+      },
+      "features": {
+        "before": {
+          "rows": 7,
+          "cells": 17
+        },
+        "after": {
+          "rows": 7,
+          "cells": 17
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "수식!A1",
+        "editedCellValue": "99"
+      }
+    },
+    {
+      "fixture": "03-styles",
+      "bytes": 5451,
+      "parts": 9,
+      "sheets": [
+        "서식"
+      ],
+      "edit": {
+        "sheet": "서식",
+        "cell": "D5"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 9,
+        "partsByteIdentical": 9
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 1
+      },
+      "features": {
+        "before": {
+          "rows": 8,
+          "cells": 32
+        },
+        "after": {
+          "rows": 8,
+          "cells": 32
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "서식!D5",
+        "editedCellValue": "새 값"
+      }
+    },
+    {
+      "fixture": "04-merges",
+      "bytes": 5237,
+      "parts": 9,
+      "sheets": [
+        "병합"
+      ],
+      "edit": {
+        "sheet": "병합",
+        "cell": "D2"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 9,
+        "partsByteIdentical": 9
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 1
+      },
+      "features": {
+        "before": {
+          "mergeCells": 1,
+          "rows": 6,
+          "cells": 9
+        },
+        "after": {
+          "mergeCells": 1,
+          "rows": 5,
+          "cells": 10
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "병합!D2",
+        "editedCellValue": "메모"
+      }
+    },
+    {
+      "fixture": "05-conditional",
+      "bytes": 5616,
+      "parts": 9,
+      "sheets": [
+        "조건부"
+      ],
+      "edit": {
+        "sheet": "조건부",
+        "cell": "A8"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 9,
+        "partsByteIdentical": 9
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 4
+      },
+      "features": {
+        "before": {
+          "conditionalFormatting": 2,
+          "dataValidation": 1,
+          "autoFilter": 1,
+          "rows": 7,
+          "cells": 14,
+          "definedNames": 1
+        },
+        "after": {
+          "conditionalFormatting": 2,
+          "dataValidation": 1,
+          "autoFilter": 1,
+          "rows": 8,
+          "cells": 15,
+          "definedNames": 1
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "조건부!A8",
+        "editedCellValue": "55"
+      }
+    },
+    {
+      "fixture": "06-table",
+      "bytes": 5943,
+      "parts": 11,
+      "sheets": [
+        "표"
+      ],
+      "edit": {
+        "sheet": "표",
+        "cell": "A8"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 11,
+        "partsByteIdentical": 11
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 2
+      },
+      "features": {
+        "before": {
+          "tableParts": 1,
+          "rows": 6,
+          "cells": 24
+        },
+        "after": {
+          "tableParts": 1,
+          "rows": 7,
+          "cells": 25
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "table": 1,
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "table": 1,
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "표!A8",
+        "editedCellValue": "추가"
+      }
+    },
+    {
+      "fixture": "07-chart-bar",
+      "bytes": 6755,
+      "parts": 13,
+      "sheets": [
+        "데이터"
+      ],
+      "edit": {
+        "sheet": "데이터",
+        "cell": "E1"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 13,
+        "partsByteIdentical": 13
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 2
+      },
+      "features": {
+        "before": {
+          "drawing": 1,
+          "rows": 5,
+          "cells": 15
+        },
+        "after": {
+          "drawing": 1,
+          "rows": 5,
+          "cells": 16
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "chart": 1,
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "chart": 1,
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "데이터!E1",
+        "editedCellValue": "1"
+      }
+    },
+    {
+      "fixture": "08-chart-multi",
+      "bytes": 7799,
+      "parts": 15,
+      "sheets": [
+        "데이터"
+      ],
+      "edit": {
+        "sheet": "데이터",
+        "cell": "E2"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 15,
+        "partsByteIdentical": 15
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 2
+      },
+      "features": {
+        "before": {
+          "drawing": 1,
+          "rows": 5,
+          "cells": 15
+        },
+        "after": {
+          "drawing": 1,
+          "rows": 5,
+          "cells": 16
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "chart": 3,
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "chart": 3,
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "데이터!E2",
+        "editedCellValue": "2"
+      }
+    },
+    {
+      "fixture": "09-images",
+      "bytes": 6687,
+      "parts": 15,
+      "sheets": [
+        "그림"
+      ],
+      "edit": {
+        "sheet": "그림",
+        "cell": "B1"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 15,
+        "partsByteIdentical": 15
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 2
+      },
+      "features": {
+        "before": {
+          "drawing": 1,
+          "rows": 1,
+          "cells": 1
+        },
+        "after": {
+          "drawing": 1,
+          "rows": 1,
+          "cells": 2
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "image": 3,
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "image": 3,
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "그림!B1",
+        "editedCellValue": "값"
+      }
+    },
+    {
+      "fixture": "10-comments",
+      "bytes": 6478,
+      "parts": 12,
+      "sheets": [
+        "메모"
+      ],
+      "edit": {
+        "sheet": "메모",
+        "cell": "D1"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 12,
+        "partsByteIdentical": 12
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 2
+      },
+      "features": {
+        "before": {
+          "rows": 3,
+          "cells": 3
+        },
+        "after": {
+          "rows": 3,
+          "cells": 4
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "comment": 1,
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "comment": 1,
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "메모!D1",
+        "editedCellValue": "5"
+      }
+    },
+    {
+      "fixture": "11-defined-names",
+      "bytes": 5515,
+      "parts": 9,
+      "sheets": [
+        "보고서"
+      ],
+      "edit": {
+        "sheet": "보고서",
+        "cell": "F2"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 9,
+        "partsByteIdentical": 9
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 2
+      },
+      "features": {
+        "before": {
+          "pane": 1,
+          "rows": 13,
+          "cells": 52,
+          "definedNames": 5
+        },
+        "after": {
+          "pane": 1,
+          "rows": 13,
+          "cells": 53,
+          "definedNames": 5
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "보고서!F2",
+        "editedCellValue": "7"
+      }
+    },
+    {
+      "fixture": "12-panes-hidden",
+      "bytes": 6445,
+      "parts": 11,
+      "sheets": [
+        "고정",
+        "숨김",
+        "아주숨김"
+      ],
+      "edit": {
+        "sheet": "고정",
+        "cell": "G2"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 11,
+        "partsByteIdentical": 11
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [
+          "xl/worksheets/sheet2.xml",
+          "xl/worksheets/sheet3.xml"
+        ],
+        "preservedFeatureChecks": 1
+      },
+      "features": {
+        "before": {
+          "pane": 1,
+          "rows": 11,
+          "cells": 47
+        },
+        "after": {
+          "pane": 1,
+          "rows": 11,
+          "cells": 48
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "고정!G2",
+        "editedCellValue": "3"
+      }
+    },
+    {
+      "fixture": "13-unicode",
+      "bytes": 5490,
+      "parts": 9,
+      "sheets": [
+        "유니코드"
+      ],
+      "edit": {
+        "sheet": "유니코드",
+        "cell": "C1"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 9,
+        "partsByteIdentical": 9
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 1
+      },
+      "features": {
+        "before": {
+          "rows": 8,
+          "cells": 16
+        },
+        "after": {
+          "rows": 8,
+          "cells": 17
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "유니코드!C1",
+        "editedCellValue": "추가"
+      }
+    },
+    {
+      "fixture": "14-large-2000",
+      "bytes": 69883,
+      "parts": 9,
+      "sheets": [
+        "대량 데이터"
+      ],
+      "edit": {
+        "sheet": "대량 데이터",
+        "cell": "B2001"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 9,
+        "partsByteIdentical": 9
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 2
+      },
+      "features": {
+        "before": {
+          "autoFilter": 1,
+          "pane": 1,
+          "rows": 2001,
+          "cells": 10086,
+          "definedNames": 1
+        },
+        "after": {
+          "autoFilter": 1,
+          "pane": 1,
+          "rows": 2001,
+          "cells": 10086,
+          "definedNames": 1
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "대량 데이터!B2001",
+        "editedCellValue": "마지막 수정"
+      }
+    },
+    {
+      "fixture": "15-mixed-complex",
+      "bytes": 8934,
+      "parts": 17,
+      "sheets": [
+        "종합"
+      ],
+      "edit": {
+        "sheet": "종합",
+        "cell": "A9"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 17,
+        "partsByteIdentical": 17
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 5
+      },
+      "features": {
+        "before": {
+          "conditionalFormatting": 1,
+          "mergeCells": 1,
+          "drawing": 1,
+          "tableParts": 1,
+          "rows": 6,
+          "cells": 27
+        },
+        "after": {
+          "conditionalFormatting": 1,
+          "mergeCells": 1,
+          "drawing": 1,
+          "tableParts": 1,
+          "rows": 7,
+          "cells": 28
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "chart": 1,
+          "image": 1,
+          "table": 1,
+          "comment": 1,
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "chart": 1,
+          "image": 1,
+          "table": 1,
+          "comment": 1,
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "종합!A9",
+        "editedCellValue": "메모2"
+      }
+    },
+    {
+      "fixture": "16-macro-flagged",
+      "bytes": 5239,
+      "parts": 10,
+      "sheets": [
+        "매크로"
+      ],
+      "edit": {
+        "sheet": "매크로",
+        "cell": "B1"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 10,
+        "partsByteIdentical": 10
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 1
+      },
+      "features": {
+        "before": {
+          "rows": 2,
+          "cells": 2
+        },
+        "after": {
+          "rows": 2,
+          "cells": 3
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "macro": 1,
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "macro": 1,
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "매크로!B1",
+        "editedCellValue": "편집"
+      }
+    },
+    {
+      "fixture": "17-embedded-ole",
+      "bytes": 6714,
+      "parts": 14,
+      "sheets": [
+        "개체"
+      ],
+      "edit": {
+        "sheet": "개체",
+        "cell": "B2"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 14,
+        "partsByteIdentical": 14
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 3
+      },
+      "features": {
+        "before": {
+          "drawing": 1,
+          "oleObjects": 1,
+          "rows": 2,
+          "cells": 2
+        },
+        "after": {
+          "drawing": 1,
+          "oleObjects": 1,
+          "rows": 2,
+          "cells": 3
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "image": 1,
+          "theme": 1,
+          "docProps": 2
+        },
+        "after": {
+          "image": 1,
+          "theme": 1,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "개체!B2",
+        "editedCellValue": "42"
+      }
+    },
+    {
+      "fixture": "18-external-links",
+      "bytes": 6224,
+      "parts": 12,
+      "sheets": [
+        "외부"
+      ],
+      "edit": {
+        "sheet": "외부",
+        "cell": "C1"
+      },
+      "noop": {
+        "verified": true,
+        "partSetEqual": true,
+        "partsCompared": 12,
+        "partsByteIdentical": 12
+      },
+      "edited": {
+        "verified": true,
+        "lostParts": [],
+        "addedParts": [],
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "changedNonTargetParts": [],
+        "preservedSheetParts": [],
+        "preservedFeatureChecks": 2
+      },
+      "features": {
+        "before": {
+          "hyperlinks": 1,
+          "rows": 3,
+          "cells": 4
+        },
+        "after": {
+          "hyperlinks": 1,
+          "rows": 3,
+          "cells": 5
+        },
+        "regressions": []
+      },
+      "objects": {
+        "before": {
+          "theme": 1,
+          "externalLink": 2,
+          "docProps": 2
+        },
+        "after": {
+          "theme": 1,
+          "externalLink": 2,
+          "docProps": 2
+        },
+        "lost": []
+      },
+      "reopen": {
+        "compareDiffs": 0,
+        "exportDiffs": 0,
+        "editedCell": "외부!C1",
+        "editedCellValue": "로컬"
+      }
+    }
+  ],
+  "totals": {
+    "fixtures": 18,
+    "parts": 203,
+    "noopByteIdentical": 203,
+    "lostParts": 0,
+    "changedNonTargetParts": 0,
+    "featureRegressions": 0,
+    "objectLosses": 0,
+    "reopenDiffs": 0
+  }
+}

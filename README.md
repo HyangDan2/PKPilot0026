@@ -5,7 +5,8 @@ HD2Lab Office Standalone: 브라우저·데스크톱(Tauri)에서 동작하는 �
 - 제품 트랙: **Office Standalone R1.0**
 - 저장소 역할: 모노레포 (npm workspaces)
 - 기본 브랜치: `main` (PO 승인 전까지 `beta`만 사용)
-- 현재 기준선: `WO-0003B — Advanced Workbench` (`beta`, WO-0003A Gate A3 위)
+- 현재 기준선: `WO-0004B — Reliability, Fidelity & Performance` (`beta` `103a2d9` = WO-0006A 계약 v1.0.0 위)
+- 이전 기준선: `WO-0003B — Advanced Workbench`
 - 이전 기준선: `WO-0002B — Object Control & Inspector` · `WO-0001B — XLSX Engine & Static Workbench` · `WO-0000B — Repository Bootstrap & Product Foundation`
 
 ## 구성
@@ -89,6 +90,27 @@ const report = await exportWorkbookPackage(added.pkg, model);
 - **공통 UI**: 탐색기(Workbook/Slide/Document 계층), 검사기(속성 + 실제 Capability),
   명령 패널(형식별 명령 + 미지원 이유 표시).
 - **Undo/Redo**: 계약 `Transaction`(WO-0003A A306) 대기 — 툴바에 비활성 상태로 표시한다.
+
+## WO-0004B 신뢰성·원본보존·성능 (Gate B4)
+
+```bash
+npm run fixtures:xlsx        # XLSX Golden 18종 + 경계 13종 재생성(결정적)
+npm run qa:preservation:b    # 18종 보존 계측 — 비대상 파트 변경 0 · 유실 0
+npm run qa:ooxml:b           # 원본 18 + 편집 18 = 36파일 Open XML SDK 검증
+npm run qa:perf:b            # Import·Discovery·Command·Export·Reopen 실측
+```
+
+- **XLSX 방어선(B410)**: ZIP 중앙 디렉터리를 전개 전에 검사해 ZIP64·중복 엔트리·경로 탈출·
+  압축 폭탄(비율 200x)·암호화 엔트리를 거부한다. OPC 게이트는 관계 대상 존재·중복 rId·
+  DOCTYPE/ENTITY·암호화 파트를 `INVALID_PACKAGE`/`UNSUPPORTED_FEATURE`로 막는다.
+- **원본 보존(B408)**: Golden 18종 203개 파트에서 무편집 바이트 동일 203/203, 셀 편집 후
+  비대상 파트 변경 0·유실 0·재개방 차이 0. 모델 밖 서식(테두리)은 원본 `s`를 다시 써서 유지한다.
+- **Web Worker(B405)**: 48KiB 초과 XLSX 열기와 400행 초과 내보내기를 워커에서 실행.
+  2,000행 XLSX에서 유휴 프레임 최대 공백이 100ms → **16.7ms**로 줄고, 재열기는 97ms다.
+- **모바일(B407)**: 1440×900·390×844 × 라이트/다크에서 가로 넘침 0px(이전 69px 수정).
+- **외부 전송 0(B409)**: Playwright 라우트 모니터로 3형식 열기·편집·미리보기·저장에서 외부 요청 0건.
+
+자세한 설계·검증·인수인계는 [`docs/engineering-b/wo-0004/`](docs/engineering-b/wo-0004/)에 있다.
 
 ## WO-0003B 고급 워크벤치 (Gate B3)
 

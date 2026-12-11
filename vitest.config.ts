@@ -19,6 +19,9 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // CLI 테스트는 프로세스를 띄우므로 병렬 실행에서 5초 기본값을 넘길 수 있다(WO-0004B).
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
     include: ['packages/**/test/**/*.test.ts', 'tests/core/**/*.test.ts'],
     reporters: ['default'],
     coverage: {

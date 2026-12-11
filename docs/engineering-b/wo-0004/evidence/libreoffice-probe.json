@@ -1,0 +1,12 @@
+{
+  "checkedAt": "2026-12-12T03:40:00+09:00",
+  "commands": ["which soffice", "which libreoffice", "ls /usr/bin/soffice*", "ls /opt/libreoffice*"],
+  "available": false,
+  "result": "NOT RUN",
+  "reason": "컨테이너에 LibreOffice가 설치되어 있지 않다(바이너리 없음). WO-0004B 지침에 따라 NOT RUN으로 정직하게 기록하고, 대체 검증으로 Open XML SDK 오라클(qa:ooxml 48건)과 재개방 모델 비교(재개방 차이 0)를 사용한다.",
+  "alternatives": {
+    "openXmlSdk": "npm run qa:ooxml — 긍정 48 · 부정 1 (docs/engineering-b/wo-0004/evidence/ooxml-validation.json)",
+    "reopenModel": "npm run qa:preservation:b — 18종 재개방 차이 0 (docs/engineering-b/wo-0004/evidence/xlsx-preservation.json)",
+    "browserE2E": "tests/e2e/wo-0004b-real-files.spec.ts — 실제 파일 열기·편집·저장·재개방 29건"
+  }
+}

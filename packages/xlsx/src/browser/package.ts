@@ -14,12 +14,13 @@
  */
 import { strFromU8, strToU8 } from 'fflate';
 
+import { cellAddress } from '../address.js';
 import { isFormula } from '../model.js';
 import type { Sheet, Workbook } from '../model.js';
 import { diffWorkbooks, workbookSummary } from '../verify.js';
 import type { WorkbookDiff, WorkbookSummary } from '../verify.js';
 
-import { findMainPart, probeFormat } from './detect.js';
+import { findMainPart, assertXlsx, probeFormat } from './detect.js';
 import type { FormatProbe } from './detect.js';
 import { recalculateWorkbook } from './formula.js';
 import { readXlsxBrowser } from './reader.js';
@@ -179,8 +180,22 @@ function readSheetParts(workbookXml: string, rels: readonly RelationshipEntry[])
 }
 
 /** 실제 `.xlsx`에서 패키지 상태를 만든다(원본 엔트리는 그대로 보관). */
-export function openWorkbookPackage(bytes: Uint8Array, fileName = 'workbook.xlsx'): WorkbookPackage {
-  const archive = readZip(bytes);
+export function openWorkbookPackage(
+  bytes: Uint8Array,
+  fileName = 'workbook.xlsx',
+  options: { readonly limits?: import('./zip.js').ZipLimits; readonly structure?: boolean } = {},
+): WorkbookPackage {
+  if (options.structure !== false) {
+    try {
+      assertXlsx(bytes, fileName, options);
+    } catch (cause) {
+      throw new PackageStructureError(
+        typeof cause === 'object' && cause !== null && 'code' in cause ? String(cause.code) : 'INVALID_PACKAGE',
+        cause instanceof Error ? cause.message : String(cause),
+      );
+    }
+  }
+  const archive = readZip(bytes, options.limits);
   const main = findMainPart(archive).part ?? 'xl/workbook.xml';
   const workbookEntry = archive.entries.find((entry) => entry.name === main);
   if (workbookEntry === undefined) {
@@ -260,6 +275,44 @@ function nextRelationshipId(pkg: WorkbookPackage): string {
 
 function nextSheetId(pkg: WorkbookPackage): number {
   return pkg.sheetParts.reduce((max, ref) => Math.max(max, ref.sheetId), 0) + 1;
+}
+
+/** 시트 지문 JSON에서 `A1` → 서식 JSON 문자열 표를 만든다(서식 변경 판정용). */
+function baseStyleMap(fingerprint: string | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  if (fingerprint === undefined) return out;
+  try {
+    const parsed = JSON.parse(fingerprint) as { rows?: unknown[][][] };
+    const rows = parsed.rows ?? [];
+    for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
+      const row = rows[rowIndex] ?? [];
+      for (let column = 0; column < row.length; column += 1) {
+        const cell = row[column];
+        const style = Array.isArray(cell) ? cell[2] : null;
+        out.set(cellAddress(rowIndex, column), JSON.stringify(style ?? null));
+      }
+    }
+  } catch {
+    /* 지문이 깨졌으면 보존 판정을 하지 않는다 — 새 서식으로 계산한다. */
+  }
+  return out;
+}
+
+/** 모델 서식이 원본과 같은 셀 — 원본 `s` 속성을 그대로 다시 쓴다. */
+function unchangedStyleCells(base: Map<string, string>, sheet: Sheet): Set<string> {
+  const keep = new Set<string>();
+  for (let rowIndex = 0; rowIndex < sheet.rows.length; rowIndex += 1) {
+    const row = sheet.rows[rowIndex] ?? [];
+    for (let column = 0; column < row.length; column += 1) {
+      const cell = row[column];
+      if (cell === undefined) continue;
+      const address = cellAddress(rowIndex, column);
+      const before = base.get(address);
+      if (before === undefined) continue;
+      if (before === JSON.stringify(cell.style ?? null)) keep.add(address);
+    }
+  }
+  return keep;
 }
 
 function dataOf(pkg: WorkbookPackage, partName: string): Uint8Array | undefined {
@@ -598,7 +651,9 @@ export async function exportWorkbookPackage(
     if (originalXml === undefined) {
       xml = renderWorksheet(effective, renderDeps);
     } else {
-      const patchedXml = patchWorksheetXml(originalXml, effective, renderDeps);
+      const patchedXml = patchWorksheetXml(originalXml, effective, renderDeps, {
+        keepOriginalStyle: unchangedStyleCells(baseStyleMap(base), effective),
+      });
       if (patchedXml === null) {
         warnings.push(`${ref.partName}: 원본 시트 XML을 해석하지 못해 통째로 다시 썼습니다 — 조건부 서식·개체가 사라질 수 있습니다.`);
         xml = renderWorksheet(effective, renderDeps);

@@ -1,0 +1,194 @@
+{
+  "generatedBy": "scripts/build-xlsx-golden-fixtures.py (openpyxl 3.1.5, Python 3.12)",
+  "zipPolicy": "고정 타임스탬프 2026-01-01 · deflate level 6 · [Content_Types].xml 첫 엔트리",
+  "golden": [
+    {
+      "name": "01-minimal",
+      "bytes": 4983,
+      "parts": 9,
+      "uncompressedBytes": 16916
+    },
+    {
+      "name": "02-formulas",
+      "bytes": 5623,
+      "parts": 10,
+      "uncompressedBytes": 18430
+    },
+    {
+      "name": "03-styles",
+      "bytes": 5451,
+      "parts": 9,
+      "uncompressedBytes": 20522
+    },
+    {
+      "name": "04-merges",
+      "bytes": 5237,
+      "parts": 9,
+      "uncompressedBytes": 17911
+    },
+    {
+      "name": "05-conditional",
+      "bytes": 5616,
+      "parts": 9,
+      "uncompressedBytes": 19379
+    },
+    {
+      "name": "06-table",
+      "bytes": 5943,
+      "parts": 11,
+      "uncompressedBytes": 18983
+    },
+    {
+      "name": "07-chart-bar",
+      "bytes": 6755,
+      "parts": 13,
+      "uncompressedBytes": 20736
+    },
+    {
+      "name": "08-chart-multi",
+      "bytes": 7799,
+      "parts": 15,
+      "uncompressedBytes": 24576
+    },
+    {
+      "name": "09-images",
+      "bytes": 6687,
+      "parts": 15,
+      "uncompressedBytes": 20174
+    },
+    {
+      "name": "10-comments",
+      "bytes": 6478,
+      "parts": 12,
+      "uncompressedBytes": 20777
+    },
+    {
+      "name": "11-defined-names",
+      "bytes": 5515,
+      "parts": 9,
+      "uncompressedBytes": 19679
+    },
+    {
+      "name": "12-panes-hidden",
+      "bytes": 6445,
+      "parts": 11,
+      "uncompressedBytes": 21050
+    },
+    {
+      "name": "13-unicode",
+      "bytes": 5490,
+      "parts": 9,
+      "uncompressedBytes": 20100
+    },
+    {
+      "name": "14-large-2000",
+      "bytes": 69883,
+      "parts": 9,
+      "uncompressedBytes": 471767
+    },
+    {
+      "name": "15-mixed-complex",
+      "bytes": 8934,
+      "parts": 17,
+      "uncompressedBytes": 25301
+    },
+    {
+      "name": "16-macro-flagged",
+      "bytes": 5239,
+      "parts": 10,
+      "uncompressedBytes": 17200
+    },
+    {
+      "name": "17-embedded-ole",
+      "bytes": 6714,
+      "parts": 14,
+      "uncompressedBytes": 19188
+    },
+    {
+      "name": "18-external-links",
+      "bytes": 6224,
+      "parts": 12,
+      "uncompressedBytes": 18789
+    }
+  ],
+  "corrupt": [
+    {
+      "name": "truncated",
+      "bytes": 2990,
+      "expect": "INVALID_PACKAGE",
+      "note": "ZIP 후반부 절단 — 중앙 디렉터리 없음"
+    },
+    {
+      "name": "missing-content-types",
+      "bytes": 4589,
+      "expect": "INVALID_PACKAGE",
+      "note": "필수 파트 삭제"
+    },
+    {
+      "name": "bad-xml",
+      "bytes": 4984,
+      "expect": "INVALID_PACKAGE",
+      "note": "XML 닫는 태그 손상"
+    },
+    {
+      "name": "dangling-relationship",
+      "bytes": 4287,
+      "expect": "INVALID_PACKAGE",
+      "note": "관계가 가리키는 styles.xml 삭제"
+    },
+    {
+      "name": "duplicate-relationship-id",
+      "bytes": 4978,
+      "expect": "INVALID_PACKAGE",
+      "note": "같은 rId 재사용"
+    },
+    {
+      "name": "path-traversal",
+      "bytes": 5091,
+      "expect": "INVALID_PACKAGE",
+      "note": "ZIP Slip (../evil.xml)"
+    },
+    {
+      "name": "xxe",
+      "bytes": 5033,
+      "expect": "INVALID_PACKAGE",
+      "note": "DOCTYPE + 외부 엔티티"
+    },
+    {
+      "name": "zip-bomb",
+      "bytes": 13251,
+      "expect": "LIMIT_EXCEEDED",
+      "note": "전개 8MB 파트(압축 1,028x) — 기본 압축률 한도(200x)에서 전개 전 거부"
+    },
+    {
+      "name": "zip64",
+      "bytes": 5060,
+      "expect": "INVALID_PACKAGE",
+      "note": "ZIP64 EOCD locator 존재"
+    },
+    {
+      "name": "duplicate-entry",
+      "bytes": 5477,
+      "expect": "INVALID_PACKAGE",
+      "note": "같은 이름 엔트리 2개"
+    },
+    {
+      "name": "encrypted-stub",
+      "bytes": 5209,
+      "expect": "UNSUPPORTED_FEATURE",
+      "note": "암호화 OOXML — 열기 거부"
+    },
+    {
+      "name": "not-a-zip",
+      "bytes": 22,
+      "expect": "INVALID_PACKAGE",
+      "note": "CSV를 .xlsx로 이름만 바꿈"
+    },
+    {
+      "name": "cfb-encrypted",
+      "bytes": 520,
+      "expect": "UNSUPPORTED_FEATURE",
+      "note": "CFB 시그니처 — 암호화 OOXML 컨테이너"
+    }
+  ]
+}

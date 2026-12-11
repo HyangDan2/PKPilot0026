@@ -30,6 +30,7 @@ import {
 } from '../packages/xlsx/src/browser/package.js';
 import { addSheet, setCellInput } from '../packages/xlsx/src/browser/edit.js';
 import { setChartTitle } from '../packages/xlsx/src/browser/objects.js';
+import { readFileSync } from 'node:fs';
 
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -69,6 +70,25 @@ async function buildAdvancedEditedWorkbook(): Promise<Uint8Array> {
   if (!report.verified) throw new Error(`고급 픽스처 저장 검증 실패: ${report.diffs.length}건`);
   if (report.preservedFeatures.length === 0) throw new Error('보존 기능이 보고되지 않았다.');
   return report.bytes;
+}
+
+/**
+ * B408 — Golden 18종을 셀 하나씩 편집한 산출물을 만든다.
+ * 원본 픽스처(정상 문서)와 편집 산출물을 모두 SDK로 검증해 스키마 회귀를 막는다.
+ */
+async function buildGoldenEdited(name: string, sheet: string, cell: string, value: string): Promise<string> {
+  const source = new Uint8Array(readFileSync(resolve(repoRoot, `fixtures/xlsx/golden/${name}.xlsx`)));
+  const opened = await openWorkbook(source, `${name}.xlsx`);
+  const pkg = withBaseFingerprints(
+    openWorkbookPackage(source, `${name}.xlsx`, { structure: false }),
+    opened.workbook,
+  );
+  const edited = setCellInput(opened.workbook, sheet, cell, value);
+  const report = await exportWorkbookPackage(pkg, edited.workbook, { fileName: `${name}-edited.xlsx` });
+  if (!report.verified) throw new Error(`${name} 편집 산출물 검증 실패: ${report.diffs.length}건`);
+  const path = resolve(workDir, `golden-${name}-edited.xlsx`);
+  writeFileSync(path, report.bytes);
+  return path;
 }
 
 /** B301 — 표·차트 파트를 바꾼 산출물의 스키마 검증. */
@@ -149,7 +169,49 @@ async function main(): Promise<void> {
   writeFileSync(advancedObjectsPath, await buildAdvancedObjectWorkbook());
   writeFileSync(corruptPath, corrupt(generated));
 
+  const inventory = JSON.parse(readFileSync(resolve(repoRoot, 'fixtures/xlsx/golden/INVENTORY.json'), 'utf8')) as {
+    golden: { name: string }[];
+  };
+  const edits: Record<string, [string, string, string]> = {
+    '01-minimal': ['Sheet1', 'B2', '4242'],
+    '02-formulas': ['수식', 'A1', '99'],
+    '03-styles': ['서식', 'D5', '새 값'],
+    '04-merges': ['병합', 'D2', '메모'],
+    '05-conditional': ['조건부', 'A8', '55'],
+    '06-table': ['표', 'A8', '추가'],
+    '07-chart-bar': ['데이터', 'E1', '1'],
+    '08-chart-multi': ['데이터', 'E2', '2'],
+    '09-images': ['그림', 'B1', '값'],
+    '10-comments': ['메모', 'D1', '5'],
+    '11-defined-names': ['보고서', 'F2', '7'],
+    '12-panes-hidden': ['고정', 'G2', '3'],
+    '13-unicode': ['유니코드', 'C1', '추가'],
+    '14-large-2000': ['대량 데이터', 'B2001', '마지막 수정'],
+    '15-mixed-complex': ['종합', 'A9', '메모2'],
+    '16-macro-flagged': ['매크로', 'B1', '편집'],
+    '17-embedded-ole': ['개체', 'B2', '42'],
+    '18-external-links': ['외부', 'C1', '로컬'],
+  };
+  const goldenCases: Case[] = [];
+  for (const item of inventory.golden) {
+    goldenCases.push({
+      name: `B408 golden ${item.name}`,
+      path: resolve(repoRoot, `fixtures/xlsx/golden/${item.name}.xlsx`),
+      expectValid: true,
+      note: '원본 픽스처',
+    });
+    const target = edits[item.name];
+    if (target === undefined) continue;
+    goldenCases.push({
+      name: `B408 golden ${item.name} 편집 산출물`,
+      path: await buildGoldenEdited(item.name, target[0], target[1], target[2]),
+      expectValid: true,
+      note: '셀 1개 편집 후 패키지 증분 저장',
+    });
+  }
+
   const cases: Case[] = [
+    ...goldenCases,
     {
       name: '브라우저 엔진 산출물(픽스처)',
       path: resolve(repoRoot, 'fixtures/xlsx/browser-workbook.xlsx'),

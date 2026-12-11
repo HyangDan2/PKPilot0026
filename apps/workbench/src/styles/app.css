@@ -37,10 +37,17 @@ button {
 
 .app {
   display: grid;
+  /* 단일 열은 minmax(0, 1fr)로 고정한다 — auto면 툴바·상태바의 min-content가
+     열 폭을 밀어 올려 모바일에서 문서 가로 넘침이 생긴다(WO-0004B B407). */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--header-h) var(--toolbar-h) auto minmax(0, 1fr) auto var(--status-h);
   height: 100dvh;
   min-height: 0;
   background: var(--background);
+}
+
+.app > * {
+  min-width: 0;
 }
 
 /* ── header ────────────────────────────────────────────────────────── */
@@ -769,6 +776,11 @@ button {
     border-left: 0;
   }
 
+  /* 명령 패널은 좌우 패널이 아니라 하단 서랍이다 — 모바일에서도 보여야 한다(B407). */
+  .panel--command {
+    display: flex;
+  }
+
   .app {
     grid-template-rows: var(--header-h) auto minmax(0, 1fr) auto var(--status-h);
   }
@@ -778,6 +790,20 @@ button {
     row-gap: 6px;
     padding: 6px 10px;
     overflow-x: visible;
+    min-width: 0;
+  }
+
+  /* 그룹 하나가 뷰포트보다 넓어지면 문서가 가로로 넘친다 — 그룹도 줄바꿈한다. */
+  .toolbar__group {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .toolbar__group--inline {
+    flex-wrap: wrap;
+    max-width: 100%;
   }
 
   .toolbar__spacer {
