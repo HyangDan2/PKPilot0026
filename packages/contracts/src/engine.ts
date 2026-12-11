@@ -54,6 +54,14 @@ export interface DocumentValidation {
     danglingRelationships: string[];
     partsWithoutContentType: string[];
     xmlNotWellFormed: string[];
+    /** 같은 관계 파트 안에서 Id가 중복된 항목. */
+    duplicateRelationshipIds?: string[];
+    /** `[Content_Types].xml`에는 있으나 대응 파트가 없는 Override. */
+    orphanOverrides?: string[];
+    /** 매크로(`vbaProject.bin`) 파트. 실행하지 않고 식별만 한다. */
+    macroParts?: string[];
+    /** 암호화된 OOXML(`EncryptedPackage`) 여부. */
+    encrypted?: boolean;
   };
 }
 

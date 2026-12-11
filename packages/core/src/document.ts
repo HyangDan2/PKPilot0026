@@ -1,0 +1,394 @@
+/**
+ * Document Contract 실행 커널 — WO-0001A A101.
+ *
+ * 계약(`@pkpilot0026/contracts`)의 `DocumentOperation`을 **실행 가능한 형태**로 옮긴
+ * 공용 커널이다. 포맷 어댑터(pptx·docx·xlsx)는 도메인 로직만 쓰고, 아래 규칙은 전부
+ * 이 커널이 강제한다:
+ *
+ *  1. 쓰기 **전에** 입력 JSON Schema 검증 → 위반은 `INVALID_REQUEST`, 파트 무변경 (CC-02)
+ *  2. `expectedRevision` 낙관적 잠금 → 다르면 `STALE_REVISION`, 파트 무변경
+ *  3. 실행 전 파트 스냅샷. 예외·구조 검증 실패 시 **스냅샷 복원** (CC-06)
+ *  4. 쓰기 후 파트 다이제스트 diff → `meta.changedParts`는 **이 호출이** 바꾼 파트 (CC-03)
+ *  5. 리비전은 내보낸 바이트의 콘텐츠 주소 (CC-05)
+ *  6. 변경이 없으면 `export()`는 원본 바이트 그대로 (No-op 보존)
+ *  7. 실패는 성공으로 바꾸지 않는다 — 구조화 `OperationError`만 돌려준다
+ *
+ * 백엔드는 `Map<partName, Uint8Array>` 하나와 `save()`·`validate()`뿐이다. OPC도 ZIP도
+ * 모르므로 Node·브라우저·Web Worker에서 같은 코드가 돈다.
+ */
+
+import {
+  DEFAULT_EXECUTION_LIMITS,
+  isErrorCode,
+  type DocumentFormat,
+  type DocumentIdentity,
+  type DocumentRevision,
+  type ErrorCode,
+  type ExecutionContext,
+  type ExecutionLimits,
+  type ExecutionMeta,
+  type ExecutionResult,
+  type JsonSchema,
+  type OperationError,
+  type PartStore,
+  type SchemaValidationResult,
+  type UnsupportedFeatureReport,
+} from '@pkpilot0026/contracts';
+
+import { failResult, metaFor, operationError } from './result.js';
+import { identityFor, revisionOf } from './revision.js';
+import { monotonicMs } from './runtime.js';
+import { validateSchema } from './schema-validator.js';
+import { revisionId, sha256Hex } from './sha256.js';
+
+/** 커널이 요구하는 최소 백엔드. `OoxmlPackage`가 그대로 만족한다. */
+export interface DocumentBackend {
+  readonly parts: Map<string, Uint8Array>;
+  save(): Uint8Array;
+  validate(): { ok: boolean; errors: string[] };
+}
+
+/** 파트 다이제스트 — 변경 파트 계산의 단일 기준. */
+export interface PartDigest {
+  partName: string;
+  bytes: number;
+  sha256: string;
+}
+
+export function digestParts(parts: Map<string, Uint8Array>): PartDigest[] {
+  return [...parts.entries()]
+    .map(([partName, data]) => ({ partName, bytes: data.length, sha256: sha256Hex(data) }))
+    .sort((a, b) => (a.partName < b.partName ? -1 : a.partName > b.partName ? 1 : 0));
+}
+
+export interface PartDigestDiff {
+  added: string[];
+  removed: string[];
+  changed: string[];
+  unchanged: string[];
+  identical: boolean;
+}
+
+export function diffPartDigests(before: readonly PartDigest[], after: readonly PartDigest[]): PartDigestDiff {
+  const a = new Map(before.map((record) => [record.partName, record]));
+  const b = new Map(after.map((record) => [record.partName, record]));
+  const added = [...b.keys()].filter((name) => !a.has(name));
+  const removed = [...a.keys()].filter((name) => !b.has(name));
+  const changed: string[] = [];
+  const unchanged: string[] = [];
+  for (const [name, record] of a) {
+    const other = b.get(name);
+    if (!other) continue;
+    if (other.sha256 === record.sha256) unchanged.push(name);
+    else changed.push(name);
+  }
+  return {
+    added,
+    removed,
+    changed,
+    unchanged,
+    identical: added.length === 0 && removed.length === 0 && changed.length === 0,
+  };
+}
+
+/** 커널이 메타·실패 봉투를 만들 때 필요한 함수 정보만. */
+export interface OperationMetaSource {
+  functionId: string;
+  functionVersion: string;
+  unsupported?: () => UnsupportedFeatureReport[];
+}
+
+/** 커널이 실행하는 단일 계약 함수. */
+export interface KernelOperation<Req, Res> extends OperationMetaSource {
+  functionId: string;
+  functionVersion: string;
+  /** 쓰기 전 검증 스키마. */
+  inputSchema?: JsonSchema;
+  /**
+   * 스키마로 표현할 수 없는 의미 검증(예: 두 로케이터 필드의 동시 지정 금지).
+   * 위반은 `INVALID_REQUEST`다.
+   */
+  checkRequest?: (request: unknown) => SchemaValidationResult;
+  /** 이 호출의 성공 응답에 실을 미지원 기능 보고. */
+  unsupported?: () => UnsupportedFeatureReport[];
+  /** 도메인 실행. 실패는 `code`를 가진 예외를 던진다(예: `PackageError`). */
+  run: (request: Req, context: ExecutionContext) => Res;
+}
+
+export interface KernelSnapshot {
+  parts: Map<string, Uint8Array>;
+  revision: DocumentRevision;
+  bytes: Uint8Array;
+}
+
+export interface KernelOptions {
+  format: DocumentFormat;
+  backend: DocumentBackend;
+  /** 연 시점의 패키지 바이트(원본 보존 기준). */
+  bytes: Uint8Array;
+  identity?: DocumentIdentity;
+  limits?: ExecutionLimits;
+  /** 어댑터가 주는 미지원 기능 보고(문서 상태에 의존). */
+  unsupported?: () => UnsupportedFeatureReport[];
+}
+
+/** 코드가 붙은 예외를 계약 오류로 해석한다. 없는 코드는 `INTERNAL`. */
+export function asOperationError(error: unknown, fallback: ErrorCode = 'INTERNAL'): OperationError {
+  const candidate = error as {
+    code?: unknown;
+    message?: unknown;
+    partName?: unknown;
+    object?: OperationError['object'];
+    details?: Record<string, unknown>;
+    recoverable?: unknown;
+  };
+  const code = typeof candidate?.code === 'string' && isErrorCode(candidate.code) ? candidate.code : fallback;
+  const message =
+    typeof candidate?.message === 'string' && candidate.message.length > 0
+      ? candidate.message
+      : error instanceof Error
+        ? error.message
+        : String(error);
+  const extras: Parameters<typeof operationError>[2] = {};
+  if (typeof candidate?.partName === 'string') extras.partName = candidate.partName;
+  if (candidate?.object) extras.object = candidate.object;
+  if (candidate?.details) extras.details = candidate.details;
+  if (typeof candidate?.recoverable === 'boolean') extras.recoverable = candidate.recoverable;
+  return operationError(code, message, extras);
+}
+
+/**
+ * 문서 하나의 실행 커널. `DocumentSession` 구현체(어댑터)가 하나씩 소유한다.
+ *
+ * 동기 실행인 이유: 엔진은 항상 `Uint8Array` 하나를 메모리에 올려놓고 동작한다
+ * (local-first, 파일 시스템 비의존). 비동기 표면은 어댑터가 `await`로 감싼다.
+ */
+export class DocumentKernel {
+  readonly format: DocumentFormat;
+  readonly identity: DocumentIdentity;
+  readonly limits: ExecutionLimits;
+
+  private readonly backend: DocumentBackend;
+  private readonly baselineBytes: Uint8Array;
+  private readonly baselineDigests: PartDigest[];
+  private readonly unsupported: () => UnsupportedFeatureReport[];
+  private currentBytes: Uint8Array;
+  private currentRevision: DocumentRevision;
+
+  constructor(options: KernelOptions) {
+    this.format = options.format;
+    this.backend = options.backend;
+    this.baselineBytes = options.bytes;
+    this.currentBytes = options.bytes;
+    this.limits = options.limits ?? DEFAULT_EXECUTION_LIMITS;
+    this.identity =
+      options.identity ??
+      identityFor(options.format, options.bytes, { documentId: undefined });
+    this.currentRevision = revisionOf(options.bytes);
+    this.baselineDigests = digestParts(this.backend.parts);
+    this.unsupported = options.unsupported ?? (() => []);
+  }
+
+  get revision(): DocumentRevision {
+    return this.currentRevision;
+  }
+
+  get bytes(): Uint8Array {
+    return this.currentBytes;
+  }
+
+  /** 계약 `ExecutionContext` — 어댑터가 하위 계층에 넘기는 문맥. */
+  context(parts?: PartStore): ExecutionContext {
+    return {
+      document: this.identity,
+      revision: this.currentRevision,
+      parts: parts ?? memoryPartStore(this.backend.parts),
+      limits: this.limits,
+      format: this.format,
+    };
+  }
+
+  /** 현재 파트 상태(다이제스트). */
+  parts(): PartDigest[] {
+    return digestParts(this.backend.parts);
+  }
+
+  /** 연 시점 대비 바뀐 파트(추가·삭제 포함). */
+  changedSinceOpen(): string[] {
+    const diff = diffPartDigests(this.baselineDigests, this.parts());
+    return [...diff.added, ...diff.removed, ...diff.changed].sort();
+  }
+
+  hasChanges(): boolean {
+    return this.changedSinceOpen().length > 0;
+  }
+
+  snapshot(): KernelSnapshot {
+    return {
+      parts: new Map(this.backend.parts),
+      revision: this.currentRevision,
+      bytes: this.currentBytes,
+    };
+  }
+
+  restore(snapshot: KernelSnapshot): void {
+    this.backend.parts.clear();
+    for (const [name, data] of snapshot.parts) this.backend.parts.set(name, data);
+    this.currentRevision = snapshot.revision;
+    this.currentBytes = snapshot.bytes;
+  }
+
+  /** 변경이 없으면 원본 바이트를 그대로 돌려준다(No-op 보존). */
+  exportBytes(): Uint8Array {
+    return this.hasChanges() ? this.currentBytes : this.baselineBytes;
+  }
+
+  /**
+   * 계약 함수 하나를 실행한다. 성공·실패 모두 `ExecutionResult`이며, 실패 시 파트는
+   * 호출 전과 바이트 동일하다.
+   */
+  execute<Req, Res>(
+    operation: KernelOperation<Req, Res>,
+    request: Req,
+    options: { expectedRevision?: string } = {},
+  ): ExecutionResult<Res> {
+    const started = monotonicMs();
+    const before = this.currentRevision;
+
+    if (options.expectedRevision !== undefined && options.expectedRevision !== before.revision) {
+      return this.failure<Res>(operation, before, started, 'STALE_REVISION', {
+        message: `문서 리비전이 ${before.revision}이다(기대 ${options.expectedRevision})`,
+      });
+    }
+
+    if (operation.inputSchema) {
+      const schema = validateSchema(request, operation.inputSchema);
+      if (!schema.ok) {
+        return this.failure<Res>(operation, before, started, 'INVALID_REQUEST', {
+          message: describeViolations(schema),
+          details: { violations: schema.violations },
+        });
+      }
+    }
+    if (operation.checkRequest) {
+      const semantic = operation.checkRequest(request);
+      if (!semantic.ok) {
+        return this.failure<Res>(operation, before, started, 'INVALID_REQUEST', {
+          message: describeViolations(semantic),
+          details: { violations: semantic.violations },
+        });
+      }
+    }
+
+    const snapshot = this.snapshot();
+    const digestsBefore = digestParts(this.backend.parts);
+
+    let value: Res;
+    try {
+      value = operation.run(request, this.context());
+    } catch (error) {
+      this.restore(snapshot);
+      const operationErrorValue = asOperationError(error);
+      return failResult<Res>(operationErrorValue, this.meta(operation, before, [], started));
+    }
+
+    try {
+      const validation = this.backend.validate();
+      if (!validation.ok) {
+        this.restore(snapshot);
+        return this.failure<Res>(operation, before, started, 'INTERNAL', {
+          message: `기록 후 구조 검증 실패: ${validation.errors.join('; ')}`,
+          details: { errors: validation.errors },
+        });
+      }
+    } catch (error) {
+      this.restore(snapshot);
+      const operationErrorValue = asOperationError(error);
+      return failResult<Res>(operationErrorValue, this.meta(operation, before, [], started));
+    }
+
+    const diff = diffPartDigests(digestsBefore, digestParts(this.backend.parts));
+    const changedParts = [...diff.added, ...diff.removed, ...diff.changed].sort();
+    if (changedParts.length > 0) {
+      this.currentBytes = this.backend.save();
+      this.currentRevision = revisionOf(this.currentBytes, before);
+    }
+
+    return {
+      ok: true,
+      value,
+      meta: this.meta(operation, before, changedParts, started),
+    };
+  }
+
+  /** 실패 봉투 — 문서 바이트를 싣지 않는다. */
+  private failure<Res>(
+    operation: OperationMetaSource,
+    before: DocumentRevision,
+    started: number,
+    code: ErrorCode,
+    extra: { message: string; details?: Record<string, unknown>; partName?: string },
+  ): ExecutionResult<Res> {
+    const error = operationError(code, extra.message, {
+      ...(extra.details ? { details: extra.details } : {}),
+      ...(extra.partName ? { partName: extra.partName } : {}),
+    });
+    return failResult<Res>(error, this.meta(operation, before, [], started));
+  }
+
+  private meta(
+    operation: OperationMetaSource,
+    before: DocumentRevision,
+    changedParts: string[],
+    started: number,
+  ): ExecutionMeta {
+    const wrote = changedParts.length > 0;
+    const bytesAfter = this.currentBytes;
+    return metaFor({
+      functionId: operation.functionId,
+      functionVersion: operation.functionVersion,
+      documentType: this.format,
+      revisionBefore: before.revision,
+      revisionAfter: wrote ? revisionId(bytesAfter) : before.revision,
+      bytesBefore: before.byteLength,
+      bytesAfter: bytesAfter.length,
+      durationMs: Math.round((monotonicMs() - started) * 100) / 100,
+      changedParts,
+      unsupported: this.unsupported(),
+    });
+  }
+}
+
+function describeViolations(result: SchemaValidationResult): string {
+  return result.violations.map((violation) => `${violation.path}: ${violation.message}`).join('; ');
+}
+
+/**
+ * 메모리 파트 저장소 — 계약 `PartStore` 구현. 커널이 `ExecutionContext.parts`로 넘긴다.
+ * 어댑터가 더 풍부한 저장소(OPC `PackagePartStore`)를 주면 그쪽이 우선한다.
+ */
+function memoryPartStore(parts: Map<string, Uint8Array>): PartStore {
+  return {
+    listParts: () => Promise.resolve([...parts.keys()]),
+    hasPart: (name) => Promise.resolve(parts.has(name)),
+    readPart: (name) => {
+      const data = parts.get(name);
+      return data ? Promise.resolve(data) : Promise.reject(new Error(`${name} 파트가 없다`));
+    },
+    writePart: (name, data) => {
+      parts.set(name, data);
+      return Promise.resolve();
+    },
+    deletePart: (name) => {
+      parts.delete(name);
+      return Promise.resolve();
+    },
+    relationshipsOf: () => Promise.resolve([]),
+    contentTypesOf: () => Promise.resolve(null),
+    partDigest: (name) => {
+      const data = parts.get(name);
+      return data ? Promise.resolve(sha256Hex(data)) : Promise.reject(new Error(`${name} 파트가 없다`));
+    },
+    toPackage: () => Promise.resolve(new Uint8Array()),
+  };
+}

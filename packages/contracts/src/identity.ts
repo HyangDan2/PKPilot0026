@@ -56,7 +56,8 @@ export type ObjectKind =
   | 'slide'
   | 'chart'
   | 'image'
-  | 'sheet';
+  | 'sheet'
+  | 'table';
 
 /**
  * 객체 로케이터. 키는 종류별로 계약이 정한다.

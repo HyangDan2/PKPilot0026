@@ -1,11 +1,12 @@
 /**
- * PPTX 엔진 (WO-0000A 범위) — 열기 → 주소 지정 → 편집 → 내보내기.
+ * PPTX 엔진 (WO-0001A 범위) — 열기 → 조회 → 주소 지정 → 편집 → 내보내기.
  *
  * 편집 원칙: 생성 라이브러리로 문서를 다시 만들지 않는다. OPC 파트를 ZIP 수준에서 열고,
  * 대상 런의 텍스트만 바꾸고, 나머지는 바이트 그대로 재패키징한다. 그래야 미지원 객체
  * (차트·임베디드 워크북·customXml·노트)가 0건 유실된다.
  *
- * 변경 알림은 파트 매니페스트 diff 하나에서만 나온다(`meta.changedParts`).
+ * 모든 실행은 `DocumentKernel`(packages/core)을 통과한다. 스키마 검증·낙관적 잠금·
+ * 실패 시 스냅샷 복원·변경 파트 계산이 호출마다 같은 규칙으로 적용된다.
  */
 
 import {
@@ -19,38 +20,43 @@ import {
   type ExecutionResult,
   type ObjectSummary,
   type OfficeCommand,
-  type ExecutionMeta,
   type OperationError,
-  type SchemaValidationResult,
   type UnsupportedFeatureReport,
 } from '@pkpilot0026/contracts';
 import {
+  DocumentKernel,
+  digestParts,
+  diffPartDigests,
   failResult,
   identityFor,
   metaFor,
-  monotonicMs,
-  okResult,
   operationError,
   revisionOf,
   unsupportedFeature,
-  validateSchema,
+  type KernelOperation,
 } from '@pkpilot0026/core';
 import {
   OoxmlPackage,
   PackageError,
   PackagePartStore,
   applyTextEdits,
-  asPackageError,
-  diffManifests,
-  resolveTarget,
   scanPptxRuns,
+  scanPptxShapes,
+  resolveTarget,
   type PackageValidation,
-  type PartRecord,
+  type ShapeRecord,
   type TableCellRef,
   type TextRunRecord,
 } from '@pkpilot0026/opc';
 
-import { SET_TEXTS_INPUT_SCHEMA, SET_TEXT_INPUT_SCHEMA } from './schemas.js';
+import { toShapeView, type PptxShapeView } from './inventory.js';
+import {
+  FIND_TEXT_INPUT_SCHEMA,
+  REPLACE_TEXT_INPUT_SCHEMA,
+  SET_TEXTS_INPUT_SCHEMA,
+  SET_TEXT_INPUT_SCHEMA,
+  SLIDE_INSPECT_INPUT_SCHEMA,
+} from './schemas.js';
 
 export const PPTX_PRESENTATION_PART = 'ppt/presentation.xml' as const;
 const SLIDE_REL_SUFFIX = '/slide';
@@ -102,6 +108,89 @@ export interface SetTextsRequest {
 export interface SetTextsValue {
   applied: SetTextValue[];
   partsChanged: string[];
+  failed?: OperationError[];
+}
+
+export interface FindTextRequest {
+  text: string;
+  /** 전체 런 텍스트와 정확히 같은 것만 찾는다. 기본 `false`(부분 일치). */
+  exact?: boolean;
+  caseSensitive?: boolean;
+  slideIndex?: number;
+  shapeId?: string;
+  limit?: number;
+}
+
+export interface PptxTextMatch {
+  slideIndex: number;
+  partName: string;
+  shapeId: string;
+  shapeName: string | null;
+  paragraphIndex: number;
+  runIndex: number;
+  /** 매치가 시작하는 런 내부 오프셋. */
+  offset: number;
+  /** 런 전체 텍스트(찾은 구간만 보려면 `offset`과 `text`로 자른다). */
+  runText: string;
+  text: string;
+}
+
+export interface FindTextValue {
+  matches: PptxTextMatch[];
+  total: number;
+  truncated: boolean;
+}
+
+export interface ReplaceTextRequest {
+  find: string;
+  replace: string;
+  caseSensitive?: boolean;
+  slideIndex?: number;
+  shapeId?: string;
+  maxReplacements?: number;
+  /** 여러 런에 걸친 매치는 바꿀 수 없다. 기본은 건너뛰고 보고한다. */
+  crossRun?: 'skip' | 'fail';
+}
+
+export interface PptxReplacement {
+  slideIndex: number;
+  partName: string;
+  shapeId: string;
+  paragraphIndex: number;
+  runIndex: number;
+  offset: number;
+  before: string;
+  after: string;
+}
+
+export interface PptxSkippedMatch {
+  slideIndex: number;
+  partName: string;
+  shapeId: string;
+  paragraphIndex: number;
+  reason: 'split-across-runs';
+  text: string;
+  /** 이 문단에서 런 경계를 넘는 매치 수. */
+  count: number;
+}
+
+export interface ReplaceTextValue {
+  replacements: PptxReplacement[];
+  skipped: PptxSkippedMatch[];
+  partsChanged: string[];
+}
+
+export interface SlideInspectRequest {
+  slideIndex?: number;
+}
+
+export interface SlideInspectValue {
+  slides: Array<{
+    index: number;
+    partName: string;
+    notesPartName: string | null;
+    shapes: PptxShapeView[];
+  }>;
 }
 
 export interface PptxOpenOptions {
@@ -112,9 +201,17 @@ export interface PptxOpenOptions {
   validatePackage?: boolean;
 }
 
-interface Snapshot {
-  parts: Map<string, Uint8Array>;
-  revision: DocumentRevision;
+function batchConflict(error: OperationError, operationIndex: number): PackageError {
+  const code = error.code === 'INVALID_REQUEST' ? 'INVALID_REQUEST' : 'BATCH_CONFLICT';
+  return new PackageError(code, `배치 ${operationIndex}번째 명령이 실패했다: ${error.message}`, {
+    ...(error.partName ? { partName: error.partName } : {}),
+    details: { operationIndex, error },
+  });
+}
+
+function indexOf(haystack: string, needle: string, from: number, caseSensitive: boolean): number {
+  if (caseSensitive) return haystack.indexOf(needle, from);
+  return haystack.toLowerCase().indexOf(needle.toLowerCase(), from);
 }
 
 export class PptxDocument implements DocumentSession {
@@ -123,23 +220,33 @@ export class PptxDocument implements DocumentSession {
 
   private readonly pkg: OoxmlPackage;
   private readonly store: PackagePartStore;
-  private readonly bytesIn: Uint8Array;
-  private readonly limits: ExecutionLimits;
-  private current: DocumentRevision;
+  private readonly kernel: DocumentKernel;
+  private readonly operations: Map<string, KernelOperation<unknown, unknown>>;
 
   private constructor(pkg: OoxmlPackage, bytes: Uint8Array, identity: DocumentIdentity, limits: ExecutionLimits) {
     this.pkg = pkg;
     this.store = new PackagePartStore(pkg);
-    this.bytesIn = bytes;
-    this.identity = identity;
-    this.limits = limits;
-    this.current = revisionOf(bytes);
+    this.kernel = new DocumentKernel({
+      format: 'pptx',
+      backend: {
+        parts: pkg.parts,
+        save: () => pkg.save(),
+        validate: () => this.store.validate(),
+      },
+      bytes,
+      identity,
+      limits,
+      unsupported: () => this.unsupportedFeatures(),
+    });
+    // DocumentKernel은 바이트에서 identity를 다시 계산하지 않고 넘겨받은 것을 쓴다.
+    this.identity = this.kernel.identity;
+    this.operations = this.buildOperations();
   }
 
   /** 바이트에서 연다. PPTX가 아니면 `INVALID_PACKAGE`. */
   static open(bytes: Uint8Array, options: PptxOpenOptions = {}): PptxDocument {
     const limits = options.limits ?? DEFAULT_EXECUTION_LIMITS;
-    const pkg = OoxmlPackage.open(bytes, { limits, validate: options.validatePackage ?? false });
+    const pkg = OoxmlPackage.open(bytes, { limits, validate: false });
     if (!pkg.has(PPTX_PRESENTATION_PART)) {
       throw new PackageError('INVALID_PACKAGE', `${PPTX_PRESENTATION_PART}가 없다 — PPTX가 아니다`, {
         partName: PPTX_PRESENTATION_PART,
@@ -161,17 +268,11 @@ export class PptxDocument implements DocumentSession {
   }
 
   get revision(): DocumentRevision {
-    return this.current;
+    return this.kernel.revision;
   }
 
   context(): ExecutionContext {
-    return {
-      document: this.identity,
-      revision: this.current,
-      parts: this.store,
-      limits: this.limits,
-      format: 'pptx',
-    };
+    return this.kernel.context(this.store);
   }
 
   /* ---------------------------------------------------------------- */
@@ -211,9 +312,38 @@ export class PptxDocument implements DocumentSession {
     return slide;
   }
 
+  /** 슬라이드의 도형 인벤토리 — 위치·크기·텍스트·표·placeholder까지. */
+  shapes(slideIndex: number): PptxShapeView[] {
+    const slide = this.slideAt(slideIndex);
+    return this.shapeViewsOf(slide.position, slide.partName);
+  }
+
+  private shapeViewsOf(slideIndex: number, partName: string): PptxShapeView[] {
+    return this.shapeRecordsOf(partName).map((record) => toShapeView(slideIndex, record));
+  }
+
+  private shapeRecordsOf(partName: string): ShapeRecord[] {
+    return scanPptxShapes(this.pkg.xml(partName), partName);
+  }
+
+  shapeAt(slideIndex: number, shapeId: string): PptxShapeView {
+    const matches = this.shapes(slideIndex).filter((shape) => shape.shapeId === shapeId);
+    if (matches.length === 0) {
+      throw new PackageError('TARGET_NOT_FOUND', `슬라이드 ${slideIndex}에 shapeId=${shapeId} 도형이 없다`, {
+        details: { slideIndex, shapeId },
+      });
+    }
+    if (matches.length > 1) {
+      throw new PackageError('AMBIGUOUS_TARGET', `shapeId=${shapeId} 도형이 ${matches.length}개다`, {
+        details: { slideIndex, shapeId, count: matches.length },
+      });
+    }
+    return matches[0]!;
+  }
+
   runs(slideIndex: number): PptxRunView[] {
     const slide = this.slideAt(slideIndex);
-    return scanPptxRuns(this.pkg.xml(slide.partName), slide.partName).map((run) => toView(slide.position, run));
+    return scanPptxRuns(this.pkg.xml(slide.partName), slide.partName).map((run) => toRunView(slide.position, run));
   }
 
   allRuns(): PptxRunView[] {
@@ -227,111 +357,302 @@ export class PptxDocument implements DocumentSession {
   }
 
   /* ---------------------------------------------------------------- */
-  /* 편집                                                              */
+  /* 계약 함수                                                          */
   /* ---------------------------------------------------------------- */
 
   setText(request: SetTextRequest): ExecutionResult<SetTextValue> {
-    const context = this.context();
-    const schema = validateRequest(SET_TEXT_INPUT_SCHEMA, request);
-    if (!schema.ok) return this.fail('INVALID_REQUEST', describeViolations(schema), context, undefined, schema);
-
-    const snapshot = this.snapshot();
-    try {
-      const slide = this.slideAt(request.slideIndex);
-      const candidates = scanPptxRuns(this.pkg.xml(slide.partName), slide.partName).filter(
-        (run) =>
-          run.paragraphIndex === request.paragraphIndex &&
-          run.runIndex === request.runIndex &&
-          (request.shapeId === undefined || run.shapeId === request.shapeId),
-      );
-      if (candidates.length === 0) {
-        return this.fail(
-          'TARGET_NOT_FOUND',
-          `슬라이드 ${request.slideIndex}에 shape=${request.shapeId ?? '*'} paragraph=${request.paragraphIndex} run=${request.runIndex} 런이 없다`,
-          context,
-          slide.partName,
-        );
-      }
-      if (candidates.length > 1) {
-        return this.fail(
-          'AMBIGUOUS_TARGET',
-          `${candidates.length}개 런이 같은 주소를 가리킨다. shapeId를 지정해야 한다`,
-          context,
-          slide.partName,
-        );
-      }
-      const run = candidates[0]!;
-      if (request.expectedText !== undefined && run.text !== request.expectedText) {
-        return this.fail(
-          'STALE_REVISION',
-          `현재 텍스트는 "${run.text}"이고 기대값은 "${request.expectedText}"다`,
-          context,
-          run.partName,
-        );
-      }
-
-      const beforeManifest = this.pkg.manifest();
-      const edited = applyTextEdits(this.pkg.xml(run.partName), [{ run, text: request.text }]);
-      const changed = edited.results.some((result) => result.changedRange !== null);
-      if (changed) this.pkg.setXml(run.partName, edited.xml);
-
-      const committed = this.commitOrRollback(snapshot, context, run.partName, beforeManifest);
-      if (!committed.ok) return committed;
-
-      return okResult(
-        {
-          partName: run.partName,
-          slideIndex: request.slideIndex,
-          shapeId: run.shapeId ?? '',
-          paragraphIndex: run.paragraphIndex,
-          runIndex: run.runIndex,
-          before: run.text,
-          after: request.text,
-        },
-        this.meta('pptx.text.set', context, committed.changedParts),
-      );
-    } catch (error) {
-      this.rollback(snapshot);
-      return this.failFromError(error, context);
-    }
+    return this.run('pptx.text.set', request);
   }
 
-  /** 여러 런을 한 번에. `all-or-nothing`이면 하나라도 실패할 때 아무것도 쓰지 않는다. */
   setTexts(request: SetTextsRequest): ExecutionResult<SetTextsValue> {
-    const context = this.context();
-    const schema = validateRequest(SET_TEXTS_INPUT_SCHEMA, request);
-    if (!schema.ok) return this.fail('INVALID_REQUEST', describeViolations(schema), context, undefined, schema);
+    return this.run('pptx.text.setBatch', request);
+  }
 
-    const before = this.current;
+  /** 읽기 전용 텍스트 검색 — 문서를 바꾸지 않는다. */
+  findText(request: FindTextRequest): ExecutionResult<FindTextValue> {
+    return this.run('pptx.text.find', request);
+  }
+
+  /** 런 하나 안에서만 치환한다. 여러 런에 걸친 매치는 건너뛰고 보고한다. */
+  replaceText(request: ReplaceTextRequest): ExecutionResult<ReplaceTextValue> {
+    return this.run('pptx.text.replace', request);
+  }
+
+  inspectSlides(request: SlideInspectRequest = {}): ExecutionResult<SlideInspectValue> {
+    return this.run('pptx.slide.inspect', request);
+  }
+
+  private run<Req, Res>(functionId: string, request: Req): ExecutionResult<Res> {
+    const operation = this.operations.get(functionId);
+    if (!operation) {
+      throw new Error(`등록되지 않은 함수 ${functionId}`);
+    }
+    return this.kernel.execute(operation as KernelOperation<Req, Res>, request);
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* 도메인 실행 (커널이 감싼다)                                          */
+  /* ---------------------------------------------------------------- */
+
+  private applySetText(request: SetTextRequest): SetTextValue {
+    const slide = this.slideAt(request.slideIndex);
+    const candidates = scanPptxRuns(this.pkg.xml(slide.partName), slide.partName).filter(
+      (run) =>
+        run.paragraphIndex === request.paragraphIndex &&
+        run.runIndex === request.runIndex &&
+        (request.shapeId === undefined || run.shapeId === request.shapeId),
+    );
+    if (candidates.length === 0) {
+      throw new PackageError(
+        'TARGET_NOT_FOUND',
+        `슬라이드 ${request.slideIndex}에 shape=${request.shapeId ?? '*'} paragraph=${request.paragraphIndex} run=${request.runIndex} 런이 없다`,
+        { partName: slide.partName },
+      );
+    }
+    if (candidates.length > 1) {
+      throw new PackageError(
+        'AMBIGUOUS_TARGET',
+        `${candidates.length}개 런이 같은 주소를 가리킨다. shapeId를 지정해야 한다`,
+        { partName: slide.partName, details: { count: candidates.length } },
+      );
+    }
+    const run = candidates[0]!;
+    if (request.expectedText !== undefined && run.text !== request.expectedText) {
+      throw new PackageError('STALE_REVISION', `현재 텍스트는 "${run.text}"이고 기대값은 "${request.expectedText}"다`, {
+        partName: run.partName,
+      });
+    }
+
+    const edited = applyTextEdits(this.pkg.xml(run.partName), [{ run, text: request.text }]);
+    if (edited.results.some((result) => result.changedRange !== null)) {
+      this.pkg.setXml(run.partName, edited.xml);
+    }
+
+    return {
+      partName: run.partName,
+      slideIndex: request.slideIndex,
+      shapeId: run.shapeId ?? '',
+      paragraphIndex: run.paragraphIndex,
+      runIndex: run.runIndex,
+      before: run.text,
+      after: request.text,
+    };
+  }
+
+  private applySetTexts(request: SetTextsRequest): SetTextsValue {
     const atomicity = request.atomicity ?? 'all-or-nothing';
-    const snapshot = this.snapshot();
-    const beforeManifest = this.pkg.manifest();
+    const before = digestParts(this.pkg.parts);
     const applied: SetTextValue[] = [];
-    const changed = new Set<string>();
+    const failed: OperationError[] = [];
 
-    for (const operation of request.operations) {
+    for (const [index, operation] of request.operations.entries()) {
       const result = this.setText(operation);
       if (!result.ok) {
-        if (atomicity === 'all-or-nothing') {
-          this.rollback(snapshot);
-          return {
-            ok: false,
-            error: { ...result.error, code: result.error.code === 'INVALID_REQUEST' ? 'INVALID_REQUEST' : 'BATCH_CONFLICT' },
-            meta: this.meta('pptx.text.setBatch', { ...context, revision: before }, []),
-          };
-        }
+        if (atomicity === 'all-or-nothing') throw batchConflict(result.error, index);
+        failed.push(result.error);
         continue;
       }
       applied.push(result.value);
-      for (const part of result.meta.changedParts) changed.add(part);
     }
 
-    const diff = diffManifests(beforeManifest, this.pkg.manifest());
-    const changedParts = [...new Set([...changed, ...diff.changed, ...diff.added, ...diff.removed])];
-    return okResult(
-      { applied, partsChanged: changedParts },
-      this.meta('pptx.text.setBatch', context, changedParts),
-    );
+    const diff = diffPartDigests(before, digestParts(this.pkg.parts));
+    return {
+      applied,
+      partsChanged: [...diff.added, ...diff.removed, ...diff.changed].sort(),
+      ...(failed.length > 0 ? { failed } : {}),
+    };
+  }
+
+  private applyFindText(request: FindTextRequest): FindTextValue {
+    const caseSensitive = request.caseSensitive ?? true;
+    const limit = request.limit ?? 200;
+    const slides = request.slideIndex !== undefined ? [this.slideAt(request.slideIndex)] : this.slides();
+    const matches: PptxTextMatch[] = [];
+    let total = 0;
+
+    for (const slide of slides) {
+      for (const run of scanPptxRuns(this.pkg.xml(slide.partName), slide.partName)) {
+        if (request.shapeId !== undefined && run.shapeId !== request.shapeId) continue;
+        if (request.exact) {
+          if (run.text !== request.text) continue;
+          total += 1;
+          if (matches.length < limit) matches.push(toMatch(slide.position, run, 0, run.text));
+          continue;
+        }
+        let from = 0;
+        while (from <= run.text.length) {
+          const at = indexOf(run.text, request.text, from, caseSensitive);
+          if (at < 0) break;
+          total += 1;
+          if (matches.length < limit) matches.push(toMatch(slide.position, run, at, request.text));
+          from = at + Math.max(1, request.text.length);
+        }
+      }
+    }
+
+    return { matches, total, truncated: total > matches.length };
+  }
+
+  private applyReplaceText(request: ReplaceTextRequest): ReplaceTextValue {
+    const caseSensitive = request.caseSensitive ?? true;
+    const crossRun = request.crossRun ?? 'skip';
+    let remaining = request.maxReplacements ?? Number.MAX_SAFE_INTEGER;
+    const slides = request.slideIndex !== undefined ? [this.slideAt(request.slideIndex)] : this.slides();
+    const replacements: PptxReplacement[] = [];
+    const skipped: PptxSkippedMatch[] = [];
+    const editsByPart = new Map<string, Array<{ run: TextRunRecord; text: string }>>();
+    const partsTouchedBefore = digestParts(this.pkg.parts);
+
+    for (const slide of slides) {
+      const partName = slide.partName;
+      const runs = scanPptxRuns(this.pkg.xml(partName), partName);
+      const paragraphs = new Map<string, TextRunRecord[]>();
+
+      for (const run of runs) {
+        if (request.shapeId !== undefined && run.shapeId !== request.shapeId) continue;
+        const key = `${run.shapeId ?? '*'}#${run.paragraphIndex}`;
+        const group = paragraphs.get(key);
+        if (group) group.push(run);
+        else paragraphs.set(key, [run]);
+
+        if (remaining <= 0) continue;
+        let searchFrom = 0;
+        let last = 0;
+        let replaced = 0;
+        let nextText = '';
+        for (;;) {
+          const at = indexOf(run.text, request.find, searchFrom, caseSensitive);
+          if (at < 0 || remaining <= 0) break;
+          nextText += run.text.slice(last, at) + request.replace;
+          last = at + request.find.length;
+          searchFrom = last;
+          replaced += 1;
+          remaining -= 1;
+          replacements.push({
+            slideIndex: slide.position,
+            partName,
+            shapeId: run.shapeId ?? '',
+            paragraphIndex: run.paragraphIndex,
+            runIndex: run.runIndex,
+            offset: at,
+            before: request.find,
+            after: request.replace,
+          });
+        }
+        if (replaced > 0) {
+          nextText += run.text.slice(last);
+          const list = editsByPart.get(partName) ?? [];
+          list.push({ run, text: nextText });
+          editsByPart.set(partName, list);
+        }
+      }
+
+      // 여러 런에 걸친 매치: 단일 런 치환으로는 서식을 보존할 수 없어 보고만 한다.
+      for (const group of paragraphs.values()) {
+        if (group.length < 2) continue;
+        const joined = group.map((run) => run.text).join('');
+        const starts: number[] = [];
+        let accumulated = 0;
+        for (const run of group) {
+          starts.push(accumulated);
+          accumulated += run.text.length;
+        }
+        let splitCount = 0;
+        let from = 0;
+        for (;;) {
+          const at = indexOf(joined, request.find, from, caseSensitive);
+          if (at < 0) break;
+          const end = at + request.find.length;
+          const insideOneRun = group.some((run, i) => at >= starts[i]! && end <= starts[i]! + run.text.length);
+          if (!insideOneRun) splitCount += 1;
+          from = at + Math.max(1, request.find.length);
+        }
+        if (splitCount === 0) continue;
+        skipped.push({
+          slideIndex: slide.position,
+          partName,
+          shapeId: group[0]!.shapeId ?? '',
+          paragraphIndex: group[0]!.paragraphIndex,
+          reason: 'split-across-runs',
+          text: joined,
+          count: splitCount,
+        });
+      }
+    }
+
+    if (crossRun === 'fail' && skipped.length > 0) {
+      throw new PackageError(
+        'UNSUPPORTED_FEATURE',
+        `${skipped.length}개 매치가 여러 런에 걸쳐 있다. 런 하나 안의 텍스트만 치환할 수 있다`,
+        { details: { skipped } },
+      );
+    }
+
+    for (const [partName, edits] of editsByPart) {
+      const applied = applyTextEdits(this.pkg.xml(partName), edits);
+      this.pkg.setXml(partName, applied.xml);
+    }
+
+    const diff = diffPartDigests(partsTouchedBefore, digestParts(this.pkg.parts));
+    return {
+      replacements,
+      skipped,
+      partsChanged: [...diff.added, ...diff.removed, ...diff.changed].sort(),
+    };
+  }
+
+  private applySlideInspect(request: SlideInspectRequest): SlideInspectValue {
+    const slides = request.slideIndex !== undefined ? [this.slideAt(request.slideIndex)] : this.slides();
+    return {
+      slides: slides.map((slide) => ({
+        index: slide.position,
+        partName: slide.partName,
+        notesPartName: slide.notesPartName,
+        shapes: this.shapeViewsOf(slide.position, slide.partName),
+      })),
+    };
+  }
+
+  private buildOperations(): Map<string, KernelOperation<unknown, unknown>> {
+    const version = FUNCTION_VERSION;
+    const operations: Array<KernelOperation<unknown, unknown>> = [
+      {
+        functionId: 'pptx.text.set',
+        functionVersion: version,
+        inputSchema: SET_TEXT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applySetText(request as SetTextRequest),
+      },
+      {
+        functionId: 'pptx.text.setBatch',
+        functionVersion: version,
+        inputSchema: SET_TEXTS_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applySetTexts(request as SetTextsRequest),
+      },
+      {
+        functionId: 'pptx.text.find',
+        functionVersion: version,
+        inputSchema: FIND_TEXT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyFindText(request as FindTextRequest),
+      },
+      {
+        functionId: 'pptx.text.replace',
+        functionVersion: version,
+        inputSchema: REPLACE_TEXT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyReplaceText(request as ReplaceTextRequest),
+      },
+      {
+        functionId: 'pptx.slide.inspect',
+        functionVersion: version,
+        inputSchema: SLIDE_INSPECT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applySlideInspect(request as SlideInspectRequest),
+      },
+    ];
+    return new Map(operations.map((operation) => [operation.functionId, operation]));
   }
 
   /* ---------------------------------------------------------------- */
@@ -340,14 +661,12 @@ export class PptxDocument implements DocumentSession {
 
   /** 변경이 없으면 **원본 바이트를 그대로** 돌려준다(No-op 보존). */
   export(): Promise<Uint8Array> {
-    const diff = this.store.diffSinceOpen();
-    return Promise.resolve(diff.identicalPayload ? this.bytesIn : this.pkg.save());
+    return Promise.resolve(this.kernel.exportBytes());
   }
 
   /** 동기 내보내기 — CLI·테스트 편의. 규칙은 `export()`와 같다. */
   save(): Uint8Array {
-    const diff = this.store.diffSinceOpen();
-    return diff.identicalPayload ? this.bytesIn : this.pkg.save();
+    return this.kernel.exportBytes();
   }
 
   validate(): PackageValidation {
@@ -365,6 +684,27 @@ export class PptxDocument implements DocumentSession {
           locator: { slideIndex: slide.position },
         },
       });
+      for (const shape of this.shapeViewsOf(slide.position, slide.partName)) {
+        objects.push({
+          object: {
+            partName: shape.partName,
+            kind: 'shape',
+            locator: shape.locator,
+            ...(shape.shapeId ? { objectId: shape.shapeId } : {}),
+          },
+          ...(shape.text ? { text: shape.text } : {}),
+        });
+        if (shape.table) {
+          objects.push({
+            object: {
+              partName: shape.partName,
+              kind: 'table',
+              locator: { slideIndex: shape.slideIndex, shapeId: shape.shapeId },
+              ...(shape.shapeId ? { objectId: shape.shapeId } : {}),
+            },
+          });
+        }
+      }
       for (const run of this.runs(slide.position)) {
         objects.push({
           object: {
@@ -384,7 +724,7 @@ export class PptxDocument implements DocumentSession {
     }
     return {
       identity: this.identity,
-      revision: this.current,
+      revision: this.revision,
       format: 'pptx',
       parts: this.pkg.manifest(),
       objects,
@@ -396,9 +736,13 @@ export class PptxDocument implements DocumentSession {
   /** 이 문서에 실제로 존재하지만 이 엔진이 모델링하지 않는 기능 — 항상 보존되고 보고된다. */
   unsupportedFeatures(): UnsupportedFeatureReport[] {
     const reports: UnsupportedFeatureReport[] = [];
-    const has = (prefix: string) => [...this.pkg.parts.keys()].some((name) => name.startsWith(prefix));
+    const parts = [...this.pkg.parts.keys()];
+    const has = (prefix: string) => parts.some((name) => name.startsWith(prefix));
     if (has('ppt/charts/')) {
       reports.push(unsupportedFeature('chart.part', { detail: '차트 파트는 읽지 않고 그대로 보존된다' }));
+    }
+    if (has('ppt/diagrams/')) {
+      reports.push(unsupportedFeature('smartArt', { detail: 'SmartArt 다이어그램 파트는 보존된다' }));
     }
     if (has('ppt/embeddings/')) {
       reports.push(unsupportedFeature('embedded.object', { detail: '임베디드 워크북/OLE는 바이트 그대로 보존된다' }));
@@ -409,110 +753,51 @@ export class PptxDocument implements DocumentSession {
     if (has('customXml/')) {
       reports.push(unsupportedFeature('customXml.item', { detail: 'customXml 파트는 보존된다' }));
     }
-    if (has('ppt/vbaProject.bin') || [...this.pkg.parts.keys()].some((name) => name.toLowerCase().endsWith('vbaproject.bin'))) {
-      reports.push(unsupportedFeature('macro.vbaProject', { detail: '매크로는 실행하지 않으며 식별만 한다', action: 'preserved' }));
+    if (has('ppt/media/')) {
+      reports.push(unsupportedFeature('media.image', { detail: '이미지 파트는 바이트 그대로 보존된다' }));
+    }
+    if (parts.some((name) => name.toLowerCase().endsWith('vbaproject.bin'))) {
+      reports.push(unsupportedFeature('macro.vbaProject', { detail: '매크로는 실행하지 않으며 식별만 한다' }));
+    }
+    if (parts.includes('EncryptedPackage') || parts.includes('EncryptionInfo')) {
+      reports.push(
+        unsupportedFeature('encrypted.package', {
+          detail: '암호화된 OOXML은 열지 않으며 바이트 그대로 유지된다',
+          action: 'blocked',
+        }),
+      );
     }
     return reports;
   }
 
   /** 계약 명령 디스패치. 카탈로그에 없는 함수는 `UNSUPPORTED_FEATURE`. */
   async execute<Res = unknown>(command: OfficeCommand): Promise<ExecutionResult<Res>> {
-    if (command.expectedRevision && command.expectedRevision !== this.current.revision) {
-      return this.fail(
-        'STALE_REVISION',
-        `문서 리비전이 ${this.current.revision}이다(기대 ${command.expectedRevision})`,
-        this.context(),
-      ) as ExecutionResult<Res>;
+    const operation = this.operations.get(command.functionId);
+    if (!operation) {
+      const error = operationError('UNSUPPORTED_FEATURE', `${command.functionId} 함수는 이 엔진 버전에 없다`);
+      return failResult<Res>(
+        error,
+        metaFor({
+          functionId: command.functionId,
+          functionVersion: FUNCTION_VERSION,
+          documentType: 'pptx',
+          revisionBefore: this.revision.revision,
+          revisionAfter: this.revision.revision,
+          bytesBefore: this.revision.byteLength,
+          bytesAfter: this.revision.byteLength,
+          durationMs: 0,
+          changedParts: [],
+          unsupported: this.unsupportedFeatures(),
+        }),
+      );
     }
-    switch (command.functionId) {
-      case 'pptx.text.set':
-        return this.setText(command.request as SetTextRequest) as ExecutionResult<Res>;
-      case 'pptx.text.setBatch':
-        return this.setTexts(command.request as SetTextsRequest) as ExecutionResult<Res>;
-      default:
-        return this.fail(
-          'UNSUPPORTED_FEATURE',
-          `${command.functionId} 함수는 이 엔진 버전에 없다`,
-          this.context(),
-        ) as ExecutionResult<Res>;
-    }
-  }
-
-  /* ---------------------------------------------------------------- */
-  /* 내부                                                              */
-  /* ---------------------------------------------------------------- */
-
-  private snapshot(): Snapshot {
-    return { parts: this.store.snapshot(), revision: this.current };
-  }
-
-  private rollback(snapshot: Snapshot): void {
-    this.store.restore(snapshot.parts);
-    this.current = snapshot.revision;
-  }
-
-  /** 쓰기 후 구조 검증. 실패하면 스냅샷으로 되돌리고 `INTERNAL`. */
-  /**
-   * 쓰기 후 구조 검증 + 이번 호출의 변경 파트 계산.
-   * `changedParts`는 **이 호출이** 바꾼 파트다(누적이 아니다). 그래야 같은 값을 다시 쓰는
-   * 멱등 호출이 `[]`를 보고하고, Workbench가 "저장할 것이 없다"를 정확히 알 수 있다.
-   */
-  private commitOrRollback(
-    snapshot: Snapshot,
-    context: ExecutionContext,
-    partName: string | undefined,
-    beforeManifest: PartRecord[],
-  ): { ok: true; changedParts: string[] } | { ok: false; error: OperationError; meta: ExecutionResult<unknown>['meta'] } {
-    const validation = this.store.validate();
-    if (!validation.ok) {
-      this.rollback(snapshot);
-      const failure = this.fail('INTERNAL', `패키지가 깨졌다: ${validation.errors.join('; ')}`, context, partName);
-      return { ok: false, error: failure.error, meta: failure.meta };
-    }
-    const diff = diffManifests(beforeManifest, this.pkg.manifest());
-    const changedParts = [...diff.changed, ...diff.added, ...diff.removed];
-    if (changedParts.length > 0) this.current = revisionOf(this.pkg.save(), snapshot.revision);
-    return { ok: true, changedParts };
-  }
-
-  private meta(functionId: string, context: ExecutionContext, changedParts: string[], started = monotonicMs()): ExecutionResult<unknown>['meta'] {
-    const wrote = changedParts.length > 0;
-    const bytesAfter = wrote ? this.pkg.save() : this.bytesIn;
-    return metaFor({
-      functionId,
-      functionVersion: FUNCTION_VERSION,
-      documentType: 'pptx',
-      revisionBefore: context.revision.revision,
-      revisionAfter: wrote ? revisionOf(bytesAfter).revision : context.revision.revision,
-      bytesBefore: this.bytesIn.length,
-      bytesAfter: wrote ? bytesAfter.length : this.bytesIn.length,
-      durationMs: Math.round((monotonicMs() - started) * 100) / 100,
-      changedParts,
-      unsupported: this.unsupportedFeatures(),
+    return this.kernel.execute(operation as KernelOperation<unknown, Res>, command.request, {
+      ...(command.expectedRevision ? { expectedRevision: command.expectedRevision } : {}),
     });
-  }
-
-  private fail(
-    code: Parameters<typeof operationError>[0],
-    message: string,
-    context: ExecutionContext,
-    partName?: string,
-    schema?: SchemaValidationResult,
-  ): { ok: false; error: OperationError; meta: ExecutionMeta } {
-    const error = operationError(code, message, {
-      ...(partName ? { partName } : {}),
-      ...(schema ? { details: { violations: schema.violations } } : {}),
-    });
-    return failResult<never>(error, this.meta('pptx.text.set', context, [])) as { ok: false; error: OperationError; meta: ExecutionMeta };
-  }
-
-  private failFromError(error: unknown, context: ExecutionContext): { ok: false; error: OperationError; meta: ExecutionMeta } {
-    const packageError = asPackageError(error);
-    return this.fail(packageError.code, packageError.message, context, packageError.partName);
   }
 }
 
-function toView(slideIndex: number, run: TextRunRecord): PptxRunView {
+function toRunView(slideIndex: number, run: TextRunRecord): PptxRunView {
   return {
     slideIndex,
     partName: run.partName,
@@ -525,10 +810,21 @@ function toView(slideIndex: number, run: TextRunRecord): PptxRunView {
   };
 }
 
-function validateRequest(schema: Parameters<typeof validateSchema>[1], request: unknown): SchemaValidationResult {
-  return validateSchema(request, schema);
+function toMatch(slideIndex: number, run: TextRunRecord, offset: number, text: string): PptxTextMatch {
+  return {
+    slideIndex,
+    partName: run.partName,
+    shapeId: run.shapeId ?? '',
+    shapeName: run.shapeName,
+    paragraphIndex: run.paragraphIndex,
+    runIndex: run.runIndex,
+    offset,
+    runText: run.text,
+    text,
+  };
 }
 
-function describeViolations(result: SchemaValidationResult): string {
-  return result.violations.map((violation) => `${violation.path}: ${violation.message}`).join('; ');
+/** 리비전을 바이트에서 다시 계산한다(어댑터·테스트 편의). */
+export function revisionOfBytes(bytes: Uint8Array): DocumentRevision {
+  return revisionOf(bytes);
 }
