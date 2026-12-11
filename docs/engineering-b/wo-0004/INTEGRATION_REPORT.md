@@ -104,6 +104,19 @@ B 방어선을 쓴다. **브라우저 엔진도 이제 같은 코드 집합(`INV
 - 픽스처는 결정적(재생성 시 MD5 18/18 동일)이라 리뷰에서 바이트 diff가 발생하지 않는다.
 - 테스트 아티팩트(`test-results/`, `playwright-report/`)는 기존 규칙대로 제외.
 
-## 6. 배포 결과
+## 6. 배포 결과 (최종)
 
-(머지 후 갱신 — beta SHA · PR 번호 · Pages URL · HTTP 상태 · 스크린샷 경로)
+| 항목 | 값 |
+| --- | --- |
+| PR #31 (Gate B4) | `https://github.com/HyangDan2/PKPilot0026/pull/31` → 스쿼시 **`1d2a800`** |
+| PR #32 (문자 참조 결함) | `https://github.com/HyangDan2/PKPilot0026/pull/32` → 스쿼시 **`469c814`** |
+| 최종 `beta` HEAD | **`469c814`** |
+| CI | Node 20·24 typecheck·test·build **pass**, Playwright smoke **pass**, schema oracle **pass** |
+| Pages 배포 | `Deploy Workbench (GitHub Pages)` run **48858116787** — build·deploy success |
+| 라이브 URL | `https://hyangdan2.github.io/PKPilot0026/` — **HTTP 200** (`index-e4xq9uUO.js`) |
+| 라이브 확인 | 헤더 `WO-0004B` 표시 · `14-large-2000.xlsx` 열기(68.2KB, 1,534ms, **워커**·패키지 보존 모드) · 헤더 셀이 `번호/항목/수량/단가/금액/비고`로 표시(문자 참조 디코딩 확인) |
+| 스크린샷 | `downloads/pkpilot0026_wo0004b_workbench.png` |
+
+라이브 확인은 별도 Chrome(원격 세션)으로 실제 배포 페이지에서 수행했다. 첫 배포(#31)에서
+`&#48264;` 표시 결함을 발견해 #32로 수정·재배포했고, 최종 배포본에서 한글이 정상 표시되는 것을
+확인했다(§ENGINEERING §2.10).
