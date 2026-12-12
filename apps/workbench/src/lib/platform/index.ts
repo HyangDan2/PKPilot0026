@@ -11,7 +11,10 @@ export type {
   FileFilter,
   OpenRequest,
   OpenedFile,
+  SaveConfirmation,
+  SaveFailureReason,
   SaveOutcome,
+  SavePicker,
   SaveRequest,
   WebFileAccessDeps,
 } from './file-access';
@@ -20,6 +23,7 @@ export {
   OFFICE_FILTERS,
   OFFICE_MIME,
   basenameOf,
+  browserSavePicker,
   createDesktopFileAccess,
   createLazyDesktopFileAccess,
   createWebFileAccess,
@@ -29,3 +33,4 @@ export {
   isTauriRuntime,
   sha256Hex,
 } from './file-access';
+export { registerBeforeUnloadGuard, registerDesktopCloseGuard, requestDesktopClose } from './close-guard';

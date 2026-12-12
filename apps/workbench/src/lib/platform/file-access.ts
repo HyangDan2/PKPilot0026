@@ -38,14 +38,29 @@ export interface SaveRequest {
 }
 
 export interface SaveOutcome {
-  /** 사용자가 저장 위치를 고르고 쓰기가 끝났으면 true, 취소면 false. */
+  /** 사용자가 저장 위치를 고르고 쓰기가 끝났으면 true, 취소·실패면 false. */
   readonly saved: boolean;
   readonly fileName: string;
   readonly byteLength: number;
   /** 저장된(=내보낸) 바이트의 sha256 — 웹/데스크톱 패리티 비교 키. */
   readonly digest: string;
   readonly path?: string;
+  /**
+   * 저장 성공의 **확정 수준**(WO-UI-0001 §7).
+   * - `written`: 파일 쓰기 완료를 안전하게 확인했다(데스크톱 FS 플러그인, 브라우저 File System Access API).
+   * - `download`: 브라우저에 바이트를 넘겼을 뿐, 실제 저장·취소는 알 수 없다(`<a download>` 폴백).
+   *   이 경로에서는 취소/실패를 추정하지 않는다 — 사용자가 다른 이름으로 저장하거나 취소해도
+   *   페이지는 알 수 없으므로, 추정으로 경고를 띄우면 오탐이 된다.
+   */
+  readonly confirmation?: SaveConfirmation;
+  /** `saved: false`의 사유 — 사용자가 닫은 것(`canceled`)과 실제 실패(`failed`)를 구분한다. */
+  readonly reason?: SaveFailureReason;
+  /** `reason: 'failed'`일 때의 사람이 읽는 메시지. */
+  readonly error?: string;
 }
+
+export type SaveConfirmation = 'written' | 'download';
+export type SaveFailureReason = 'canceled' | 'failed';
 
 export interface FileAccessCapabilities {
   readonly nativeDialog: boolean;
@@ -116,6 +131,14 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * File System Access API 저장 대화상자(있으면 원본 덮어쓰기·`written` 판정이 가능하다).
+ * `null`은 사용자가 대화상자를 닫은 것(=취소)이다.
+ */
+export type SavePicker = (
+  request: SaveRequest,
+) => Promise<{ readonly fileName: string } | null>;
+
 /** 웹 호스트 — 브라우저가 할 수 있는 두 가지(파일 선택·다운로드)만 주입받는다. */
 export interface WebFileAccessDeps {
   /** 다운로드 앵커로 바이트를 내보낸다. */
@@ -125,6 +148,18 @@ export interface WebFileAccessDeps {
    * (워크벤치의 `data-testid="file-input"`은 기존 DOM 드롭·E2E 경로라 서로 간섭하지 않는다.)
    */
   readonly pickFile?: (accept: string) => Promise<{ readonly name: string; readonly bytes: Uint8Array } | null>;
+  /**
+   * File System Access API 저장(있을 때만). 주입되면 저장은 이 대화상자로 나가고
+   * 파일 쓰기 완료를 확인해 `confirmation: 'written'`이 된다. 없으면 `<a download>` 폴백이다.
+   */
+  readonly savePicker?: SavePicker;
+}
+
+/** 저장 대화상자를 사용자가 닫았을 때 브라우저가 던지는 이름. */
+function isAbortError(cause: unknown): boolean {
+  if (typeof cause !== 'object' || cause === null) return false;
+  const name = (cause as { name?: unknown }).name;
+  return name === 'AbortError' || name === 'NotAllowedError';
 }
 
 export interface WebFileAccessOptions {
@@ -198,12 +233,66 @@ function pickFileWithInput(accept: string, cancelGraceMs: number): Promise<{ nam
   });
 }
 
+/** File System Access API의 최소 표면 — DOM 타입 정의에 의존하지 않도록 좁게 적는다. */
+interface FileSystemWritableLike {
+  write(data: Uint8Array): Promise<void>;
+  close(): Promise<void>;
+  abort?(): Promise<void>;
+}
+interface FileSystemHandleLike {
+  readonly name?: string;
+  createWritable(): Promise<FileSystemWritableLike>;
+}
+
+/**
+ * 브라우저 File System Access API 저장 대화상자 — 지원 브라우저에서만 정의된다.
+ *
+ * 워크벤치가 웹에서도 **쓰기 완료를 확인**할 수 있게 하는 유일한 경로다(WO-UI-0001 §7).
+ * 미지원 브라우저(예: Firefox·Safari, 그리고 헤드리스 CI 크로미움)에서는 `undefined`이고,
+ * 그때는 `<a download>` 폴백으로 내려가 `confirmation: 'download'`로 기록된다.
+ */
+export function browserSavePicker(): SavePicker | undefined {
+  if (typeof globalThis === 'undefined') return undefined;
+  const candidate = (globalThis as unknown as Record<string, unknown>)['showSaveFilePicker'];
+  if (typeof candidate !== 'function') return undefined;
+  return async (request: SaveRequest): Promise<{ readonly fileName: string } | null> => {
+    const show = candidate as (options: unknown) => Promise<FileSystemHandleLike>;
+    const types =
+      request.filters === undefined
+        ? []
+        : request.filters.map((filter) => ({
+            description: filter.name,
+            accept: { [request.mediaType]: filter.extensions.map((extension) => `.${extension}`) },
+          }));
+    let handle: FileSystemHandleLike;
+    try {
+      handle = await show({
+        suggestedName: request.fileName,
+        ...(types.length === 0 ? {} : { types }),
+      });
+    } catch (cause) {
+      if (isAbortError(cause)) return null; // 사용자가 대화상자를 닫았다.
+      throw cause;
+    }
+    const writable = await handle.createWritable();
+    try {
+      await writable.write(request.bytes);
+      await writable.close();
+    } catch (cause) {
+      await writable.abort?.().catch(() => undefined);
+      throw cause;
+    }
+    return { fileName: handle.name ?? request.fileName };
+  };
+}
+
 /** 브라우저 페이지용 어댑터 — 네이티브 대화상자도 경로 IO도 없다. */
 export function createWebFileAccess(deps: WebFileAccessDeps, options: WebFileAccessOptions = {}): FileAccessAdapter {
   const cancelGraceMs = options.cancelGraceMs ?? 1_200;
   const pick =
     deps.pickFile ??
     ((accept: string) => pickFileWithInput(accept, cancelGraceMs));
+  const savePicker = deps.savePicker;
 
   return {
     kind: 'web',
@@ -223,12 +312,34 @@ export function createWebFileAccess(deps: WebFileAccessDeps, options: WebFileAcc
     },
     async save(request: SaveRequest): Promise<SaveOutcome> {
       const digest = await sha256Hex(request.bytes);
+      const base = { byteLength: request.bytes.byteLength, digest } as const;
+      if (savePicker !== undefined) {
+        try {
+          const picked = await savePicker(request);
+          if (picked === null) {
+            return { saved: false, reason: 'canceled', fileName: request.fileName, ...base };
+          }
+          return { saved: true, confirmation: 'written', fileName: picked.fileName, ...base };
+        } catch (cause) {
+          if (isAbortError(cause)) {
+            return { saved: false, reason: 'canceled', fileName: request.fileName, ...base };
+          }
+          return {
+            saved: false,
+            reason: 'failed',
+            fileName: request.fileName,
+            error: `저장에 실패했습니다: ${cause instanceof Error ? cause.message : String(cause)}`,
+            ...base,
+          };
+        }
+      }
+      // `<a download>` 폴백 — 바이트는 브라우저에 넘어갔지만 쓰기 완료·취소는 알 수 없다.
       deps.download(request.bytes, request.fileName, request.mediaType);
       return {
         saved: true,
+        confirmation: 'download',
         fileName: request.fileName,
-        byteLength: request.bytes.byteLength,
-        digest,
+        ...base,
       };
     },
     onDrop(): null {
@@ -280,11 +391,30 @@ export function createDesktopFileAccess(bridge: DesktopBridge): FileAccessAdapte
         filters: request.filters ?? filtersFor(request.fileName),
       });
       if (path === null) {
-        return { saved: false, fileName: request.fileName, byteLength: request.bytes.byteLength, digest };
+        return {
+          saved: false,
+          reason: 'canceled',
+          fileName: request.fileName,
+          byteLength: request.bytes.byteLength,
+          digest,
+        };
       }
-      await bridge.writeFile(path, request.bytes);
+      try {
+        await bridge.writeFile(path, request.bytes);
+      } catch (cause) {
+        // 대화상자는 고른 뒤 쓰기가 실패한 경우 — 취소가 아니라 실패다.
+        return {
+          saved: false,
+          reason: 'failed',
+          fileName: request.fileName,
+          byteLength: request.bytes.byteLength,
+          digest,
+          error: `파일을 쓰지 못했습니다: ${cause instanceof Error ? cause.message : String(cause)}`,
+        };
+      }
       return {
         saved: true,
+        confirmation: 'written',
         fileName: bridge.basename(path),
         byteLength: request.bytes.byteLength,
         digest,
