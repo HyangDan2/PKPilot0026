@@ -160,6 +160,32 @@ test.describe('WO-UI-0001 P0 — 공통 Document Guard', () => {
     });
     await expect(page.getByTestId('office-run-input').first()).toHaveValue('미적용 입력 유지');
   });
+
+  test('XLSX 수식 입력줄의 미적용 입력도 저장에서 유실되지 않는다', async ({ page }) => {
+    await page.goto('/');
+    await openXlsx(page);
+    await page.locator('td[aria-label="C9"]').click();
+    // Enter 없이 입력만 한 상태 — 엔진 모델에는 아직 반영되지 않았다.
+    await page.getByTestId('cell-input').fill('입력줄-미반영');
+
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByTestId('btn-export').click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('browser-workbook.xlsx');
+    // 저장이 확인된 뒤에만 편집 표시가 풀린다.
+    await expect(page.getByTestId('header-file')).not.toContainText('편집됨');
+
+    // 저장본을 다시 열어 그 입력이 파일에 실제로 들어갔는지 확인한다.
+    const path = await download.path();
+    expect(path).not.toBeNull();
+    await page.getByTestId('file-input').setInputFiles({
+      name: '반영본.xlsx',
+      mimeType: XLSX_MIME,
+      buffer: readFileSync(path as string),
+    });
+    await expect(page.getByTestId('header-file')).toContainText('반영본.xlsx');
+    await expect(page.locator('td[aria-label="C9"]')).toContainText('입력줄-미반영');
+  });
 });
 
 test.describe('WO-UI-0001 P0 — 저장 실패 알림과 재시도', () => {
