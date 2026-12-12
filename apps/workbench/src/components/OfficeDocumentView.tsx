@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { fitScale } from '../lib/fit';
+import { friendlyGroupLabel } from '../lib/outline';
 import type { OfficeRunView } from '../lib/office';
 import { buildDocxPreview, buildSlidePreview } from '../lib/preview';
+import type { UiMode } from '../lib/ui-mode';
 import { DocxPreview } from './DocxPreview';
 import { PptxPreview } from './PptxPreview';
 
@@ -14,6 +17,9 @@ interface OfficeDocumentViewProps {
   readonly dirty: boolean;
   readonly selectedRunKey: string | null;
   readonly zoom: number;
+  /** 화면 맞춤 — 스테이지 폭에 맞춰 줄인다(요구사항 5). */
+  readonly fit: boolean;
+  readonly mode: UiMode;
   readonly slideSize: { widthIn: number; heightIn: number };
   readonly selectedShapeId: string | null;
   readonly onSelectShape: (shapeId: string) => void;
@@ -27,9 +33,15 @@ interface OfficeDocumentViewProps {
   readonly flushDraftsRef?: React.MutableRefObject<(() => Promise<boolean>) | null>;
 }
 
+/** 슬라이드·페이지의 기준 폭(px, 100%). */
+export const SLIDE_BASE_WIDTH = 960;
+export const PAGE_BASE_WIDTH = 794;
+
 /**
- * PPTX·DOCX 가운데 화면 — 구역 탭 + **실제 문서 프리뷰**(B305·B307) + 텍스트 런 편집.
- * 객체 계층·속성은 왼쪽 공통 탐색기(B305)와 오른쪽 공통 검사기(B308)가 맡는다.
+ * PPTX·DOCX 가운데 화면 — 구역 탭 + **실제 문서 프리뷰**(B305·B307) + 텍스트 편집.
+ *
+ * 일반 모드: 문서 이름·텍스트만. 개발자 모드: 파트/런 주소·documentId·리비전까지.
+ * 캔버스는 "맞춤" 상태에서 스테이지 폭에 맞춰 줄어들어 390px에도 가로 스크롤이 없다.
  */
 export function OfficeDocumentView({
   doc,
@@ -40,6 +52,8 @@ export function OfficeDocumentView({
   dirty,
   selectedRunKey,
   zoom,
+  fit,
+  mode,
   slideSize,
   selectedShapeId,
   onSelectShape,
@@ -57,10 +71,26 @@ export function OfficeDocumentView({
   const [applied, setApplied] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [showRuns, setShowRuns] = useState(true);
+  const [showRuns, setShowRuns] = useState(mode === 'developer');
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [stageWidth, setStageWidth] = useState(0);
+  const developer = mode === 'developer';
 
   // 리비전이 바뀌면 프리뷰 모델을 다시 만든다(편집 반영).
   const revision = doc.revision();
+
+  // 스테이지 폭 — "맞춤" 배율의 기준(창 폭·패널 접힘에 따라 바뀐다).
+  useEffect(() => {
+    const element = stageRef.current;
+    if (element === null) return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? element.clientWidth;
+      setStageWidth(Math.round(width));
+    });
+    observer.observe(element);
+    setStageWidth(Math.round(element.clientWidth));
+    return () => observer.disconnect();
+  }, []);
 
   // 되돌리기·트랜잭션 취소처럼 **엔진 상태가 밖에서** 바뀌면 입력 초안을 버린다.
   useEffect(() => {
@@ -78,6 +108,9 @@ export function OfficeDocumentView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [doc, groupIndex, revision],
   );
+
+  const baseWidth = doc.kind === 'pptx' ? SLIDE_BASE_WIDTH : PAGE_BASE_WIDTH;
+  const effectiveZoom = fit ? Math.round(fitScale(stageWidth, baseWidth) * 100) : zoom;
 
   const apply = async (run: OfficeRunView): Promise<boolean> => {
     const next = drafts[run.key] ?? run.text;
@@ -135,6 +168,8 @@ export function OfficeDocumentView({
       aria-label="문서 미리보기"
       data-testid="pane-preview"
       data-kind={doc.kind}
+      data-mode={mode}
+      data-fit={fit ? 'true' : 'false'}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
@@ -151,31 +186,31 @@ export function OfficeDocumentView({
             data-testid={`office-group-${item.index}`}
           >
             <span className="sheet__tab-dot" aria-hidden="true" />
-            {item.label}
-            <span className="tree__meta">{item.runCount}런</span>
+            {developer ? item.label : friendlyGroupLabel(item.label)}
+            {developer ? <span className="tree__meta">{item.runCount}런</span> : null}
           </button>
         ))}
       </div>
 
-      <div className="office__preview" data-testid="office-preview">
+      <div className="office__preview" data-testid="office-preview" ref={stageRef} data-zoom={effectiveZoom}>
         {slidePreview === null ? null : (
           <PptxPreview
             preview={slidePreview}
-            zoom={zoom}
+            zoom={effectiveZoom}
             selectedShapeId={selectedShapeId}
             onSelectShape={onSelectShape}
           />
         )}
         {docxPreview === null ? null : (
-          <DocxPreview preview={docxPreview} zoom={zoom} partLabel={group?.label ?? ''} />
+          <DocxPreview preview={docxPreview} zoom={effectiveZoom} partLabel={group?.label ?? ''} />
         )}
       </div>
 
       <div className={`office__runs${showRuns ? '' : ' office__runs--closed'}`} data-testid="office-runs">
         <div className="panel__head">
-          <span>텍스트 런</span>
+          <span>{developer ? '텍스트 런' : '텍스트'}</span>
           <span className="panel__count">
-            {runs.length}개 · Enter로 적용
+            {developer ? `${runs.length}개 · Enter로 적용` : `${runs.length}개`}
             <button
               type="button"
               className="btn btn--tiny office__runs-toggle"
@@ -190,14 +225,14 @@ export function OfficeDocumentView({
         {showRuns ? (
           <div className="office__body">
             {runs.length === 0 ? (
-              <p className="card__hint">이 구역에는 편집 가능한 텍스트 런이 없습니다.</p>
+              <p className="card__hint">이 구역에는 편집할 수 있는 텍스트가 없습니다.</p>
             ) : (
               <table className="runs">
                 <thead>
                   <tr>
-                    <th>#</th>
-                    <th>주소</th>
-                    <th>텍스트</th>
+                    {developer ? <th>#</th> : null}
+                    {developer ? <th>주소</th> : null}
+                    <th>{developer ? '텍스트' : '내용'}</th>
                     <th aria-label="적용" />
                   </tr>
                 </thead>
@@ -209,11 +244,13 @@ export function OfficeDocumentView({
                       data-selected={run.key === selectedRunKey}
                       className={run.key === selectedRunKey ? 'runs__row--selected' : undefined}
                     >
-                      <td className="runs__index">{index + 1}</td>
-                      <td className="runs__addr">
-                        {run.shapeId === undefined ? '' : `shape ${run.shapeId} · `}
-                        {`p${run.paragraphIndex + 1}/r${run.runIndex + 1}`}
-                      </td>
+                      {developer ? <td className="runs__index">{index + 1}</td> : null}
+                      {developer ? (
+                        <td className="runs__addr">
+                          {run.shapeId === undefined ? '' : `shape ${run.shapeId} · `}
+                          {`p${run.paragraphIndex + 1}/r${run.runIndex + 1}`}
+                        </td>
+                      ) : null}
                       <td>
                         <input
                           className="runs__input"
@@ -225,7 +262,8 @@ export function OfficeDocumentView({
                               event.preventDefault();
                               void apply(run);
                             }
-                          }}                          aria-label={`런 ${index + 1} 텍스트`}
+                          }}
+                          aria-label={developer ? `런 ${index + 1} 텍스트` : `텍스트 ${index + 1}`}
                         />
                         {errors[run.key] ? <span className="runs__error">{errors[run.key]}</span> : null}
                       </td>
@@ -253,11 +291,16 @@ export function OfficeDocumentView({
         <span className="chip">{doc.kind.toUpperCase()}</span>
         <span className="chip">{(sourceBytes / 1024).toFixed(1)} kB</span>
         <span className="chip" data-testid="office-dirty">{dirty ? '편집됨' : '원본'}</span>
-        <span className="chip chip--wide" data-testid="office-document-id">{doc.identity.documentId}</span>
-        <span className="chip chip--wide" data-testid="office-revision">{doc.revision().slice(0, 26)}…</span>
-        <span className="chip" data-testid="office-validation">
-          {doc.inventory.validation.ok ? '구조 정상' : `오류 ${doc.inventory.validation.errors.length}`}
-        </span>
+        {fit ? <span className="chip chip--accent" data-testid="office-fit">화면 맞춤</span> : null}
+        {developer ? (
+          <>
+            <span className="chip chip--wide" data-testid="office-document-id">{doc.identity.documentId}</span>
+            <span className="chip chip--wide" data-testid="office-revision">{doc.revision().slice(0, 26)}…</span>
+            <span className="chip" data-testid="office-validation">
+              {doc.inventory.validation.ok ? '구조 정상' : `오류 ${doc.inventory.validation.errors.length}`}
+            </span>
+          </>
+        ) : null}
       </div>
     </section>
   );

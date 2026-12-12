@@ -1,8 +1,12 @@
+import { useRef } from 'react';
+
 import type { XlsxObjectInventory } from '@pkpilot0026/xlsx';
 
 import type { CapabilityView } from '../lib/inspect';
 import type { EngineView, ExportView, GateView, InspectorPanelProps } from '../lib/inspector-view';
 import { formatBytes } from '../lib/format';
+import { useFocusTrap } from '../lib/use-focus-trap';
+import { Icon } from './Icon';
 
 export interface ValidationView {
   readonly ok: boolean;
@@ -222,19 +226,81 @@ function GatesCard({ gates }: { readonly gates: readonly GateView[] }): React.JS
   );
 }
 
-/** 형식 공통 객체 검사기 (B206·B308·B313). */
+export interface InspectorChromeProps {
+  /** 아이콘 레일로 접힌 상태 — 버튼 하나만 남긴다(요구사항 2). */
+  readonly collapsed?: boolean;
+  readonly onCollapse?: () => void;
+  readonly onExpand?: () => void;
+  /** 모바일 드로어 상태 — Esc·포커스 트랩. */
+  readonly drawerOpen?: boolean;
+  readonly onCloseDrawer?: () => void;
+}
+
+/** 형식 공통 객체 검사기 (B206·B308·B313) — 개발자 모드 전용 표면. */
 export function Inspector({
   model,
   engine,
   exportView,
   gates,
   extras,
-}: InspectorPanelProps & { readonly extras?: InspectorExtras }): React.JSX.Element {
+  collapsed = false,
+  onCollapse,
+  onExpand,
+  drawerOpen = false,
+  onCloseDrawer,
+}: InspectorPanelProps & { readonly extras?: InspectorExtras } & InspectorChromeProps): React.JSX.Element {
+  const panelRef = useRef<HTMLElement>(null);
+  useFocusTrap(panelRef, drawerOpen, onCloseDrawer);
+
+  if (collapsed) {
+    return (
+      <aside className="panel panel--rail panel--rail-right" aria-label="검사기 (접힘)" data-testid="pane-inspector-rail">
+        <button
+          type="button"
+          className="rail__btn"
+          onClick={onExpand}
+          aria-label="검사기 열기"
+          title="검사기 열기"
+          data-testid="panel-expand-inspector"
+        >
+          <Icon name="sliders" size={18} />
+        </button>
+        <span className="rail__label" aria-hidden="true">검사</span>
+      </aside>
+    );
+  }
+
   return (
-    <section className="panel panel--inspector" aria-label="검사기" data-testid="pane-inspector">
+    <section className="panel panel--inspector" aria-label="검사기" data-testid="pane-inspector" ref={panelRef}>
       <div className="panel__head">
         <span>검사기</span>
-        <span className="panel__count">{model.kindLabel}</span>
+        <span className="panel__actions">
+          <span className="panel__count">{model.kindLabel}</span>
+          {onCollapse === undefined ? null : (
+            <button
+              type="button"
+              className="icon-btn icon-btn--xs panel__collapse"
+              onClick={onCollapse}
+              aria-label="검사기 접기"
+              title="검사기 접기"
+              data-testid="panel-collapse-inspector"
+            >
+              <Icon name="chevron-right" size={15} />
+            </button>
+          )}
+          {onCloseDrawer === undefined ? null : (
+            <button
+              type="button"
+              className="icon-btn icon-btn--xs drawer-close"
+              onClick={onCloseDrawer}
+              aria-label="패널 닫기"
+              title="패널 닫기"
+              data-testid="drawer-close-inspector"
+            >
+              <Icon name="close" size={15} />
+            </button>
+          )}
+        </span>
       </div>
       <div className="panel__body">
         <div className="inspect">

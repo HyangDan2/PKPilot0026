@@ -1,5 +1,8 @@
+import { useRef } from 'react';
+
 import { GUARD_ACTION_LABEL } from '../lib/document-guard';
 import type { GuardActionKind } from '../lib/document-guard';
+import { useFocusTrap } from '../lib/use-focus-trap';
 
 interface GuardDialogProps {
   readonly action: GuardActionKind;
@@ -29,6 +32,11 @@ export function GuardDialog({
   onCancel,
 }: GuardDialogProps): React.JSX.Element {
   const actionLabel = GUARD_ACTION_LABEL[action];
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // 모달 포커스 트랩 — Tab이 배경으로 빠져나가지 않고, Esc는 취소와 같이 안전한 쪽으로 닫힌다.
+  useFocusTrap(dialogRef, true, () => {
+    if (!saving) onCancel();
+  });
   return (
     <div className="guard" data-testid="guard-dialog-root">
       <div
@@ -39,6 +47,7 @@ export function GuardDialog({
         aria-describedby="guard-detail"
         data-testid="guard-dialog"
         data-action={action}
+        ref={dialogRef}
       >
         <h2 className="guard__title" id="guard-title">
           변경사항을 저장할까요?

@@ -55,6 +55,7 @@ import { SaveAlert } from './components/SaveAlert';
 import { Header } from './components/Header';
 import { StatusBar } from './components/StatusBar';
 import { Toolbar } from './components/Toolbar';
+import { stepZoom } from './components/Toolbar';
 import type { BatchAtomicity, BatchRunOutcome, BatchStep, BatchStepOutcome } from './lib/batch';
 import { argsRecord, parseJsonObject } from './lib/batch';
 import { panelCommands, runOfficeCommand } from './lib/commands';
@@ -100,6 +101,11 @@ import type { ToolAction, ToolFile } from './lib/object-tools';
 import { buildOfficeTree, buildXlsxTree } from './lib/tree';
 import type { TreeNode } from './lib/tree';
 import { useTheme } from './lib/theme';
+import { officeOutline, xlsxOutline } from './lib/outline';
+import type { OutlineItem } from './lib/outline';
+import { isEditableTarget, shortcutFor } from './lib/shortcuts';
+import { useMediaQuery } from './lib/use-media-query';
+import { useUiMode } from './lib/ui-mode';
 
 export type Pane = 'explorer' | 'preview' | 'inspector';
 
@@ -125,7 +131,24 @@ interface TransactionSession {
 }
 
 const PANE_WIDTH_KEY = 'pkpilot0026.pane-widths';
+const PANELS_KEY = 'pkpilot0026.panels';
 const PANE_LIMITS = { explorer: [168, 420], inspector: [220, 480] } as const;
+/** 접힌 패널의 아이콘 레일 폭. */
+export const RAIL_WIDTH = 46;
+
+type PanelState = 'open' | 'rail';
+
+function loadPanels(): { left: PanelState; right: PanelState } {
+  try {
+    const raw = localStorage.getItem(PANELS_KEY);
+    if (raw === null) return { left: 'open', right: 'open' };
+    const parsed = JSON.parse(raw) as { left?: unknown; right?: unknown };
+    const pick = (value: unknown): PanelState => (value === 'rail' ? 'rail' : 'open');
+    return { left: pick(parsed.left), right: pick(parsed.right) };
+  } catch {
+    return { left: 'open', right: 'open' };
+  }
+}
 
 function loadPaneWidths(): { explorer: number; inspector: number } {
   try {
@@ -256,6 +279,9 @@ function exportViewFrom(
 
 export function App(): React.JSX.Element {
   const { theme, toggleTheme } = useTheme();
+  const { mode, toggle: toggleMode } = useUiMode();
+  const isMobile = useMediaQuery('(max-width: 860px)');
+  const developer = mode === 'developer';
 
   const [workbook, setWorkbook] = useState<Workbook>(INITIAL_WORKBOOK);
   const [pkg, setPkg] = useState<WorkbookPackage | null>(null);
@@ -266,6 +292,9 @@ export function App(): React.JSX.Element {
   const [selection, setSelection] = useState<Selection>({ row: 1, column: 5 });
   const [rangeFocus, setRangeFocus] = useState<Selection | null>(null);
   const [zoom, setZoom] = useState(100);
+  /** 화면 맞춤 — PPTX/DOCX를 스테이지 폭에 맞춰 줄인다(요구사항 5). */
+  const [zoomFit, setZoomFit] = useState(false);
+  const [panels, setPanels] = useState(loadPanels);
   const [pane, setPane] = useState<Pane>('preview');
   const [editText, setEditText] = useState<string | null>(null);
   const [history, setHistory] = useState<CommandResult[]>([]);
@@ -391,6 +420,14 @@ export function App(): React.JSX.Element {
       /* 저장 불가 환경은 무시 */
     }
   }, [paneWidths]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PANELS_KEY, JSON.stringify(panels));
+    } catch {
+      /* 저장 불가 환경은 무시 */
+    }
+  }, [panels]);
 
   const sheet = workbook.sheets[sheetIndex] ?? workbook.sheets[0];
   const summary = useMemo(() => workbookSummary(workbook), [workbook]);
@@ -886,7 +923,8 @@ export function App(): React.JSX.Element {
         persist: persistBytes,
         raiseAlert: raiseSaveAlert,
         showError: (text) => setNotice({ kind: 'error', text }),
-        showOk: (text) => setNotice({ kind: 'ok', text }),
+        showOk: (text) =>
+          setNotice({ kind: 'ok', text: developer ? text : `${fileName} · 저장했습니다.` }),
         submitHistory,
         markSaved: ({ result, artifact }) => {
           setDirty(false);
@@ -900,7 +938,9 @@ export function App(): React.JSX.Element {
     );
   }, [
     applyWorkbook,
+    developer,
     editText,
+    fileName,
     pkg,
     persistBytes,
     raiseSaveAlert,
@@ -964,7 +1004,9 @@ export function App(): React.JSX.Element {
         kind: 'ok',
         text: unchanged
           ? '변경 없음 — 원본 바이트를 그대로 내보냈습니다'
-          : `"${officeDoc.fileName}" · ${formatBytes(bytes.byteLength)} · 리비전 ${officeDoc.revision().slice(0, 22)}…`,
+          : developer
+            ? `"${officeDoc.fileName}" · ${formatBytes(bytes.byteLength)} · 리비전 ${officeDoc.revision().slice(0, 22)}…`
+            : `"${officeDoc.fileName}" · ${formatBytes(bytes.byteLength)} · 저장했습니다.`,
       });
       setOfficeTick((tick) => tick + 1);
       return attempt;
@@ -976,7 +1018,7 @@ export function App(): React.JSX.Element {
     } finally {
       setBusy(false);
     }
-  }, [officeDirty, officeDoc, officeSourceBytes, persistBytes, raiseSaveAlert, transaction]);
+  }, [developer, officeDirty, officeDoc, officeSourceBytes, persistBytes, raiseSaveAlert, transaction]);
 
   /** 단일 저장 진입점 — SaveGate가 진행 중 저장을 중복 실행하지 않는다(요구사항 6). */
   const saveActiveDocument = useCallback(async (): Promise<SaveAttempt> => {
@@ -1143,12 +1185,18 @@ export function App(): React.JSX.Element {
       setSaveAlert(null);
       applyWorkbook(workbook, {
         file: info,
-        notice: {
-          kind: packageWarning === '' ? 'ok' : 'error',
-          text: `${name} · ${formatBytes(bytes.byteLength)} · 시트 ${workbook.sheets.length}개 · ${Math.round(
-            durationMs,
-          )} ms · ${mode === 'worker' ? '워커' : '메인'} · ${nextPackage === null ? '모델 모드' : '패키지 보존 모드'}${packageWarning}`,
-        },
+        notice:
+          developer || packageWarning !== ''
+            ? {
+                kind: packageWarning === '' ? 'ok' : 'error',
+                text: `${name} · ${formatBytes(bytes.byteLength)} · 시트 ${workbook.sheets.length}개 · ${Math.round(
+                  durationMs,
+                )} ms · ${mode === 'worker' ? '워커' : '메인'} · ${nextPackage === null ? '모델 모드' : '패키지 보존 모드'}${packageWarning}`,
+              }
+            : {
+                kind: 'ok',
+                text: `${name} · ${formatBytes(bytes.byteLength)} · 시트 ${workbook.sheets.length}개 · 열었습니다.`,
+              },
       });
       setFileName(name);
       setSheetIndex(0);
@@ -1158,12 +1206,13 @@ export function App(): React.JSX.Element {
       setSelectedNode(null);
       setLastExport(null);
       setOfficeDoc(null);
+      setZoomFit(false);
       setOfficeHistory(null);
       setTransaction(null);
       historyRef.current.clear();
       setXlsxHistory(historyRef.current.state());
     },
-    [applyWorkbook],
+    [applyWorkbook, developer],
   );
 
   const openBytes = useCallback(
@@ -1194,8 +1243,11 @@ export function App(): React.JSX.Element {
           setSelectedNode(null);
           setNotice({
             kind: 'ok',
-            text: `${name} · ${kind.toUpperCase()} · ${formatBytes(bytes.byteLength)} · ${doc.inventory.validation.stats.parts}파트`,
+            text: developer
+              ? `${name} · ${kind.toUpperCase()} · ${formatBytes(bytes.byteLength)} · ${doc.inventory.validation.stats.parts}파트`
+              : `${name} · ${kind === 'pptx' ? '프레젠테이션' : '문서'} · ${formatBytes(bytes.byteLength)} · 열었습니다.`,
           });
+          setZoomFit(true);
           return;
         }
 
@@ -1210,7 +1262,7 @@ export function App(): React.JSX.Element {
         setBusy(false);
       }
     },
-    [loadWorkbookFile, readOfficeHistory],
+    [developer, loadWorkbookFile, readOfficeHistory],
   );
 
   /** 브라우저 DOM 드롭·`data-testid=file-input`이 준 File — 웹 경로의 기존 진입점. */
@@ -1269,6 +1321,7 @@ export function App(): React.JSX.Element {
     setLastExport(null);
     setSelectedNode(null);
     setDirty(true);
+    setZoomFit(false);
     historyRef.current.clear();
     setXlsxHistory(historyRef.current.state());
   }, [applyWorkbook]);
@@ -1413,6 +1466,99 @@ export function App(): React.JSX.Element {
     }
   }, [applyWorkbook, rangeText, recordXlsxEdit, sheet, workbook]);
 
+  /* ── 패널 전환·단축키 (Phase 2 요구사항 2·7) ───────────────────── */
+
+  /** 데스크톱: 왼쪽 패널을 아이콘 레일로 접거나 편다. 모바일: 드로어를 열고 닫는다. */
+  const toggleLeftPanel = useCallback(() => {
+    if (isMobile) {
+      setPane((current) => (current === 'explorer' ? 'preview' : 'explorer'));
+      return;
+    }
+    setPanels((current) => ({ ...current, left: current.left === 'open' ? 'rail' : 'open' }));
+  }, [isMobile]);
+
+  const toggleRightPanel = useCallback(() => {
+    if (isMobile) {
+      setPane((current) => (current === 'inspector' ? 'preview' : 'inspector'));
+      return;
+    }
+    setPanels((current) => ({ ...current, right: current.right === 'open' ? 'rail' : 'open' }));
+  }, [isMobile]);
+
+  const closeDrawer = useCallback(() => setPane('preview'), []);
+
+  // Esc — 열린 드로어를 닫는다. Guard 다이얼로그는 자체 포커스 트랩에서 Esc를 먼저 처리한다.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (guard !== null) return;
+      if (pane !== 'preview') setPane('preview');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [guard, pane]);
+
+  /** 기존 편집 동작의 표준 단축키 — 새 기능은 없다(요구사항 7). */
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const action = shortcutFor(event);
+      if (action === null) return;
+      if (action !== 'save' && isEditableTarget(event.target)) return;
+      switch (action) {
+        case 'save':
+          event.preventDefault();
+          void saveActiveDocument();
+          return;
+        case 'undo':
+          event.preventDefault();
+          void undoAction();
+          return;
+        case 'redo':
+          event.preventDefault();
+          void redoAction();
+          return;
+        case 'open':
+          event.preventDefault();
+          void openViaDialog();
+          return;
+        case 'new':
+          event.preventDefault();
+          newWorkbook();
+          return;
+        case 'bold':
+          if (officeDoc !== null || sheet === undefined) return;
+          event.preventDefault();
+          applyRangeStylePatch({ bold: selectedCell?.style?.bold === true ? false : true });
+          return;
+        case 'zoom-in':
+        case 'zoom-out':
+        case 'zoom-fit':
+          if (officeDoc === null) return;
+          event.preventDefault();
+          if (action === 'zoom-fit') setZoomFit(true);
+          else {
+            setZoomFit(false);
+            setZoom((current) => stepZoom(current, action === 'zoom-in' ? 1 : -1));
+          }
+          return;
+        default:
+          return;
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    applyRangeStylePatch,
+    newWorkbook,
+    officeDoc,
+    openViaDialog,
+    redoAction,
+    saveActiveDocument,
+    selectedCell,
+    sheet,
+    undoAction,
+  ]);
+
   const openCreatedOffice = useCallback(async (kind: 'pptx' | 'docx', bytes: Uint8Array, name: string) => {
     const doc = await openOfficeDocument(bytes, name, kind, newDocumentId());
     setOfficeDoc(doc);
@@ -1431,6 +1577,7 @@ export function App(): React.JSX.Element {
     setXlsxHistory(historyRef.current.state());
     void readOfficeHistory(doc);
     setNotice({ kind: 'ok', text: `${name} · ${kind.toUpperCase()} 새 문서` });
+    setZoomFit(true);
   }, [readOfficeHistory]);
 
   const newPresentationNow = useCallback(() => {
@@ -1478,13 +1625,15 @@ export function App(): React.JSX.Element {
         kind: 'ok',
         text:
           changed.length === 0
-            ? '같은 텍스트입니다 — 파트 변경 없음'
-            : `${changed.length}개 파트 갱신 · 리비전 ${result.meta.revisionAfter.slice(0, 22)}…`,
+            ? '같은 텍스트입니다 — 변경 없음'
+            : developer
+              ? `${changed.length}개 파트 갱신 · 리비전 ${result.meta.revisionAfter.slice(0, 22)}…`
+              : '텍스트를 반영했습니다.',
       });
       void readOfficeHistory(officeDoc);
       return null;
     },
-    [applyOfficeEdit, officeDoc, readOfficeHistory],
+    [applyOfficeEdit, developer, officeDoc, readOfficeHistory],
   );
 
   const exportXlsx = useCallback(() => {
@@ -1521,6 +1670,24 @@ export function App(): React.JSX.Element {
     () => (officeDoc === null ? buildXlsxTree(workbook, pkg, sheetIndex) : buildOfficeTree(officeDoc)),
     // officeTick: 엔진 편집 후 트리(슬라이드·문단)를 다시 만든다.
     [officeDoc, officeTick, pkg, sheetIndex, workbook],
+  );
+
+  /** 일반 모드의 단순 문서 목록 — 시트·슬라이드·구역 이름만(요구사항 3). */
+  const outline: readonly OutlineItem[] = useMemo(
+    () =>
+      officeDoc === null
+        ? xlsxOutline(workbook, sheetIndex)
+        : officeOutline(officeDoc, officeGroup),
+    // officeTick: 엔진 편집 뒤 슬라이드·구역이 늘어난다.
+    [officeDoc, officeGroup, officeTick, sheetIndex, workbook],
+  );
+
+  const onOutlineSelect = useCallback(
+    (index: number) => {
+      if (officeDoc === null) selectSheet(index);
+      else setOfficeGroup(index);
+    },
+    [officeDoc, selectSheet],
   );
 
   const inspectContext: InspectContext = useMemo(
@@ -1797,7 +1964,7 @@ export function App(): React.JSX.Element {
   );
 
   return (
-    <div className="app">
+    <div className="app" data-mode={mode}>
       <Header
         theme={theme}
         onToggleTheme={toggleTheme}
@@ -1805,6 +1972,11 @@ export function App(): React.JSX.Element {
         formulaCount={formulas}
         fileName={fileName}
         dirty={dirtyNow}
+        saving={saving}
+        saveError={saveAlert !== null}
+        mode={mode}
+        onToggleMode={toggleMode}
+        onExportCsv={exportCsv}
         {...(officeDoc === null
           ? {}
           : { metrics: `${officeDoc.kind.toUpperCase()} · ${officeDoc.groups().length}구역 · ${officeDoc
@@ -1812,10 +1984,20 @@ export function App(): React.JSX.Element {
               .reduce((sum, group) => sum + group.runCount, 0)}런` })}
       />
       <Toolbar
+        mode={mode}
         pane={pane}
         onPaneChange={setPane}
+        leftPanel={isMobile ? (pane === 'explorer' ? 'rail' : 'open') : panels.left}
+        rightPanel={developer ? (isMobile ? (pane === 'inspector' ? 'rail' : 'open') : panels.right) : 'none'}
+        onToggleLeft={toggleLeftPanel}
+        onToggleRight={toggleRightPanel}
         zoom={zoom}
-        onZoomChange={setZoom}
+        fit={zoomFit}
+        onZoomChange={(next) => {
+          setZoomFit(false);
+          setZoom(next);
+        }}
+        onToggleFit={() => setZoomFit((current) => !current)}
         onNewWorkbook={newWorkbook}
         onNewPresentation={newPresentation}
         onNewDocument={newDocument}
@@ -1827,6 +2009,7 @@ export function App(): React.JSX.Element {
         sheetName={officeDoc === null ? (sheet?.name ?? '—') : ''}
         busy={busy}
         saveLabel={officeDoc === null ? '저장 .xlsx' : '저장'}
+        format={officeDoc === null ? 'xlsx' : officeDoc.kind}
         onUndo={() => void undoAction()}
         onRedo={() => void redoAction()}
         canUndo={historyState.canUndo}
@@ -1845,6 +2028,25 @@ export function App(): React.JSX.Element {
                 onAbort: () => void finishTransaction(false),
               },
             })}
+        {...(officeDoc === null && !developer
+          ? {
+              rangeTools: (
+                <RangeBar
+                  compact
+                  range={rangeText}
+                  multi={rangeFocus !== null}
+                  disabled={busy || sheet === undefined}
+                  onBold={() => applyRangeStylePatch({ bold: selectedCell?.style?.bold === true ? false : true })}
+                  onColor={() => applyRangeStylePatch({ color: '#8B6CE8' })}
+                  onFill={(color) => applyRangeStylePatch({ fill: color })}
+                  onNumFmt={(code) => applyRangeStylePatch({ numFmt: code })}
+                  onMerge={mergeSelection}
+                  onUnmerge={unmergeSelection}
+                  onClear={clearSelection}
+                />
+              ),
+            }
+          : {})}
       />
       <input
         ref={fileInputRef}
@@ -1859,7 +2061,7 @@ export function App(): React.JSX.Element {
         }}
       />
 
-      {officeDoc === null ? (
+      {officeDoc === null && developer ? (
         <RangeBar
           range={rangeText}
           multi={rangeFocus !== null}
@@ -1879,12 +2081,20 @@ export function App(): React.JSX.Element {
         data-pane={pane}
         data-testid="workbench-layout"
         data-format={officeDoc === null ? 'xlsx' : officeDoc.kind}
+        data-mode={mode}
+        data-left={isMobile ? 'drawer' : panels.left}
+        data-right={developer ? (isMobile ? 'drawer' : panels.right) : 'none'}
         data-busy={busy ? 'true' : 'false'}
         aria-busy={busy}
         style={
           {
             '--explorer-w': `${paneWidths.explorer}px`,
             '--inspector-w': `${paneWidths.inspector}px`,
+            '--left-w': isMobile || panels.left === 'rail' ? `${RAIL_WIDTH}px` : `${paneWidths.explorer}px`,
+            '--left-grip': isMobile || panels.left === 'rail' ? '0px' : '5px',
+            '--right-w':
+              !developer || isMobile ? '0px' : panels.right === 'rail' ? `${RAIL_WIDTH}px` : `${paneWidths.inspector}px`,
+            '--right-grip': !developer || isMobile || panels.right === 'rail' ? '0px' : '5px',
           } as React.CSSProperties
         }
       >
@@ -1897,10 +2107,18 @@ export function App(): React.JSX.Element {
           dirty={dirtyNow}
           format={officeDoc === null ? 'XLSX' : officeDoc.kind.toUpperCase()}
           activeSheetName={sheet?.name}
+          mode={mode}
+          outline={outline}
+          onOutlineSelect={onOutlineSelect}
+          collapsed={!isMobile && panels.left === 'rail'}
+          onCollapse={() => setPanels((current) => ({ ...current, left: 'rail' }))}
+          onExpand={() => setPanels((current) => ({ ...current, left: 'open' }))}
+          drawerOpen={isMobile && pane === 'explorer'}
+          onCloseDrawer={closeDrawer}
           {...(sheetActions === undefined ? {} : { sheetActions })}
         />
         <div
-          className="resizer"
+          className="resizer resizer--left"
           role="separator"
           aria-orientation="vertical"
           aria-label="탐색기 크기 조절"
@@ -1940,6 +2158,8 @@ export function App(): React.JSX.Element {
               onEditRun={editOfficeRun}
               sourceBytes={officeSourceBytes}
               dirty={officeDirty}
+              mode={mode}
+              fit={zoomFit}
               selectedRunKey={selectedNode?.target?.format === 'docx' || selectedNode?.target?.format === 'pptx' ? selectedNode.id : null}
               zoom={zoom}
               slideSize={slideSize}
@@ -1971,7 +2191,7 @@ export function App(): React.JSX.Element {
           </div>
         )}
         <div
-          className="resizer"
+          className="resizer resizer--right"
           role="separator"
           aria-orientation="vertical"
           aria-label="검사기 크기 조절"
@@ -1980,7 +2200,20 @@ export function App(): React.JSX.Element {
           onDoubleClick={() => setPaneWidths((current) => ({ ...current, inspector: 288 }))}
           title="끌어서 크기 조절 · 더블클릭 초기화"
         />
-        <Inspector model={shownInspectorModel} engine={engineView} exportView={lastExport} gates={GATES_B3} extras={extras} />
+        {developer ? (
+          <Inspector
+            model={shownInspectorModel}
+            engine={engineView}
+            exportView={lastExport}
+            gates={GATES_B3}
+            extras={extras}
+            collapsed={!isMobile && panels.right === 'rail'}
+            onCollapse={() => setPanels((current) => ({ ...current, right: 'rail' }))}
+            onExpand={() => setPanels((current) => ({ ...current, right: 'open' }))}
+            drawerOpen={isMobile && pane === 'inspector'}
+            onCloseDrawer={closeDrawer}
+          />
+        ) : null}
       </div>
 
       {pane === 'preview' ? null : (
@@ -1993,7 +2226,7 @@ export function App(): React.JSX.Element {
         />
       )}
 
-      {commandOpen ? (
+      {commandOpen && developer ? (
         <CommandPanel
           commands={commands}
           format={officeDoc === null ? 'xlsx' : officeDoc.kind}
@@ -2015,13 +2248,17 @@ export function App(): React.JSX.Element {
       <StatusBar
         sheetName={officeDoc === null ? (sheet?.name ?? '—') : `${officeDoc.kind.toUpperCase()} 문서`}
         selection={selection}
-        sheetIndex={officeDoc === null ? sheetIndex : 0}
-        sheetCount={officeDoc === null ? workbook.sheets.length : 1}
+        sheetIndex={officeDoc === null ? sheetIndex : officeGroup}
+        sheetCount={officeDoc === null ? workbook.sheets.length : Math.max(1, officeDoc.groups().length)}
+        unitLabel={officeDoc === null ? '시트' : officeDoc.kind === 'pptx' ? '슬라이드' : '구역'}
         showCell={officeDoc === null}
-        zoom={zoom}
+        zoomLabel={zoomFit && officeDoc !== null ? '맞춤' : `${zoom}%`}
         fileName={fileName}
         dirty={dirtyNow}
+        saving={saving}
+        saveError={saveAlert !== null}
         notice={notice}
+        mode={mode}
       />
 
       {saving ? (

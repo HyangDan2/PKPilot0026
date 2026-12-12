@@ -1,8 +1,12 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import type { FileInfo } from '../App';
 import { formatBytes } from '../lib/format';
+import type { OutlineItem } from '../lib/outline';
 import type { TreeNode } from '../lib/tree';
+import type { UiMode } from '../lib/ui-mode';
+import { useFocusTrap } from '../lib/use-focus-trap';
+import { Icon } from './Icon';
 
 export interface SheetActions {
   readonly onAdd: () => void;
@@ -21,6 +25,17 @@ interface ExplorerProps {
   readonly format: string;
   readonly activeSheetName?: string;
   readonly sheetActions?: SheetActions;
+  readonly mode: UiMode;
+  /** 일반 모드의 단순 문서 목록(시트·슬라이드·구역). */
+  readonly outline: readonly OutlineItem[];
+  readonly onOutlineSelect: (index: number) => void;
+  /** 데스크톱에서 아이콘 레일로 접힌 상태. */
+  readonly collapsed: boolean;
+  readonly onCollapse: () => void;
+  readonly onExpand: () => void;
+  /** 모바일 드로어로 열린 상태 — Esc·포커스 트랩이 켜진다. */
+  readonly drawerOpen: boolean;
+  readonly onCloseDrawer: () => void;
 }
 
 const KIND_ICON: Readonly<Record<string, string>> = {
@@ -105,7 +120,12 @@ function NodeList({
   );
 }
 
-/** 형식 공통 문서 탐색기 (B205). */
+/**
+ * 문서 탐색기 (B205) + 접이식 아이콘 레일 (WO-UI-0001 Phase 2 요구사항 2·3).
+ *
+ * 일반 모드는 **시트·슬라이드·구역 이름**만 나열하고, 개발자 모드에서만 OPC 파트·pkref·런
+ * 주소가 있는 트리를 보여 준다. 모바일에서는 드로어로 열리며 Esc·포커스 트랩이 동작한다.
+ */
 export function Explorer({
   tree,
   selectedId,
@@ -116,12 +136,23 @@ export function Explorer({
   format,
   activeSheetName,
   sheetActions,
+  mode,
+  outline,
+  onOutlineSelect,
+  collapsed,
+  onCollapse,
+  onExpand,
+  drawerOpen,
+  onCloseDrawer,
 }: ExplorerProps): React.JSX.Element {
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [collapsedNodes, setCollapsedNodes] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState('');
+  const panelRef = useRef<HTMLElement>(null);
+  useFocusTrap(panelRef, drawerOpen, onCloseDrawer);
+
   const toggle = (id: string): void => {
-    setCollapsed((current) => {
+    setCollapsedNodes((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -129,14 +160,76 @@ export function Explorer({
     });
   };
 
+  if (collapsed) {
+    return (
+      <aside className="panel panel--rail" aria-label="탐색기 (접힘)" data-testid="pane-explorer-rail">
+        <button
+          type="button"
+          className="rail__btn"
+          onClick={onExpand}
+          aria-label="문서 구조 열기"
+          title="문서 구조 열기"
+          data-testid="panel-expand-explorer"
+        >
+          <Icon name="menu" size={18} />
+        </button>
+        <span className="rail__label" aria-hidden="true">구조</span>
+        <span className={`rail__dot${dirty ? ' rail__dot--dirty' : ''}`} aria-hidden="true" />
+      </aside>
+    );
+  }
+
+  const developer = mode === 'developer';
+
   return (
-    <section className="panel panel--explorer" aria-label="탐색기" data-testid="pane-explorer">
+    <section className="panel panel--explorer" aria-label="탐색기" data-testid="pane-explorer" ref={panelRef} data-mode={mode}>
       <div className="panel__head">
-        <span>탐색기</span>
-        <span className="panel__count">{format}</span>
+        <span>문서 구조</span>
+        <span className="panel__actions">
+          <span className="panel__count">{format}</span>
+          <button
+            type="button"
+            className="icon-btn icon-btn--xs panel__collapse"
+            onClick={onCollapse}
+            aria-label="탐색기 접기"
+            title="탐색기 접기"
+            data-testid="panel-collapse-explorer"
+          >
+            <Icon name="chevron-left" size={15} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn icon-btn--xs drawer-close"
+            onClick={onCloseDrawer}
+            aria-label="패널 닫기"
+            title="패널 닫기"
+            data-testid="drawer-close-explorer"
+          >
+            <Icon name="close" size={15} />
+          </button>
+        </span>
       </div>
       <div className="panel__body">
-        <NodeList nodes={tree} depth={0} selectedId={selectedId} collapsed={collapsed} onToggle={toggle} onSelect={onSelect} />
+        {developer ? (
+          <NodeList nodes={tree} depth={0} selectedId={selectedId} collapsed={collapsedNodes} onToggle={toggle} onSelect={onSelect} />
+        ) : (
+          <ul className="outline" data-testid="document-outline">
+            {outline.map((item, index) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className="outline__item"
+                  aria-current={item.active ? 'true' : 'false'}
+                  onClick={() => onOutlineSelect(index)}
+                  data-testid={`outline-item-${index}`}
+                >
+                  <Icon name={format === 'PPTX' ? 'slide' : format === 'DOCX' ? 'page' : 'sheet'} size={15} />
+                  <span className="outline__label">{item.label}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
 
         {sheetActions === undefined ? null : (
           <div className="tree-actions" data-testid="sheet-actions">
@@ -199,8 +292,8 @@ export function Explorer({
           <li>
             <span className="tree__item tree__item--static">
               <span className="tree__dot" aria-hidden="true" />
-              {fileInfo === null ? '메모리 모델' : `${formatBytes(fileInfo.bytes)} · 열기`}
-              <span className="tree__meta">{fileInfo === null ? '—' : 'OPC'}</span>
+              {fileInfo === null ? '새 문서' : `${formatBytes(fileInfo.bytes)} · 열기`}
+              {developer ? <span className="tree__meta">{fileInfo === null ? '—' : 'OPC'}</span> : null}
             </span>
           </li>
         </ul>

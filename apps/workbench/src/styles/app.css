@@ -2170,3 +2170,642 @@ button {
     flex-basis: 100%;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   WO-UI-0001 Phase 2 — Compact Office UI
+   컴팩트 타이틀 바 · 아이콘 툴바 · 접이식 패널/레일 · 모드 분리 · 맞춤/줌
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── 컴팩트 타이틀 바 ─────────────────────────────────────────────── */
+
+.header {
+  height: var(--header-h);
+  gap: 10px;
+  padding: 0 10px;
+}
+
+.brand {
+  gap: 7px;
+  flex: none;
+}
+
+.brand__mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  font-size: 9.5px;
+}
+
+.brand__title {
+  font-size: 12.5px;
+  letter-spacing: -0.015em;
+}
+
+.brand__sub {
+  display: none;
+}
+
+.titlebar__doc {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  min-width: 0;
+  max-width: min(38vw, 460px);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.titlebar__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.titlebar__dirty {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-body);
+  font-size: 10.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  flex: none;
+}
+
+.save-state__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.save-state[data-state='saved'] {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: color-mix(in srgb, var(--ok) 30%, transparent);
+}
+
+.save-state[data-state='dirty'] {
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-color: color-mix(in srgb, var(--warn) 30%, transparent);
+}
+
+.save-state[data-state='saving'] {
+  color: var(--info);
+  background: var(--info-soft);
+  border-color: color-mix(in srgb, var(--info) 30%, transparent);
+}
+
+.save-state[data-state='error'] {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: color-mix(in srgb, var(--danger) 32%, transparent);
+}
+
+.header__dev {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dev-mode-chip {
+  flex: none;
+}
+
+.header__meta {
+  gap: 6px;
+  flex: none;
+}
+
+.header .icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+
+.icon-btn--on {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.icon-btn--xs {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+
+.icon-btn--sm {
+  width: 24px;
+  height: 22px;
+  border-radius: 5px;
+}
+
+/* ── 메뉴(더보기·새로 만들기) ──────────────────────────────────────── */
+
+.menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.menu__list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 70;
+  min-width: 208px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.menu__list--start {
+  left: 0;
+  right: auto;
+  min-width: 238px;
+}
+
+.menu__item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-body);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu__item:hover,
+.menu__item:focus-visible {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.menu__item-main {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.menu__item-main small {
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.menu__kbd,
+.menu__state {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.menu__kbd {
+  font-family: var(--mono);
+}
+
+.menu__hint {
+  margin: 2px 8px 4px;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+/* ── 아이콘 툴바 ─────────────────────────────────────────────────── */
+
+.toolbar {
+  height: var(--toolbar-h);
+  gap: 6px;
+  padding: 0 8px;
+  flex-wrap: nowrap;
+  overflow: visible;
+}
+
+.toolbar .btn {
+  height: 26px;
+  padding: 0 8px;
+  gap: 5px;
+  font-size: 11.5px;
+}
+
+.toolbar .icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+
+.toolbar .divider {
+  display: block;
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  flex: none;
+}
+
+.toolbar .segmented {
+  height: 26px;
+}
+
+.toolbar .segmented__btn {
+  height: 26px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.segmented__btn--value {
+  min-width: 44px;
+  justify-content: center;
+  color: var(--text-body);
+  font-weight: 650;
+}
+
+.segmented__btn--on {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.toolbar__group--format {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+
+.toolbar__group--format::-webkit-scrollbar {
+  display: none;
+}
+
+.range-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: max-content;
+}
+
+.range-tools .range-bar__address {
+  min-width: 66px;
+  padding: 1px 6px;
+  font-size: 10.5px;
+  background: var(--surface-2);
+}
+
+.range-tools .range-bar__group {
+  gap: 3px;
+}
+
+.range-tools .field__input--tiny {
+  height: 22px;
+  min-width: 74px;
+  max-width: 92px;
+  padding: 0 4px;
+  font-size: 10.5px;
+}
+
+.btn__label {
+  white-space: nowrap;
+}
+
+kbd {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+/* ── 접이식 패널·아이콘 레일 ─────────────────────────────────────── */
+
+.layout {
+  grid-template-columns:
+    var(--left-w, var(--explorer-w, 232px)) var(--left-grip, 5px) minmax(0, 1fr)
+    var(--right-grip, 5px) var(--right-w, var(--inspector-w, 288px));
+}
+
+.layout[data-left='rail'] .resizer--left,
+.layout[data-right='rail'] .resizer--right,
+.layout[data-right='none'] .resizer--right {
+  width: 0;
+  border: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.panel__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.panel__head .icon-btn {
+  color: var(--text-secondary);
+}
+
+.panel--rail {
+  align-items: center;
+  gap: 4px;
+  padding: 5px 0;
+  border-right: 1px solid var(--border-soft);
+  background: var(--surface);
+}
+
+.panel--rail-right {
+  border-right: 0;
+  border-left: 1px solid var(--border-soft);
+}
+
+.rail__btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-body);
+  cursor: pointer;
+}
+
+.rail__btn:hover {
+  background: var(--surface-2);
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.rail__label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+
+.rail__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.rail__dot--dirty {
+  background: var(--warn);
+}
+
+.drawer-close {
+  display: none;
+  color: var(--text-secondary);
+}
+
+/* 일반 모드의 단순 문서 목록 */
+.outline {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.outline__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-body);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.outline__item:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.outline__item[aria-current='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.outline__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 상태바 ───────────────────────────────────────────────────────── */
+
+.status {
+  height: var(--status-h);
+  gap: 10px;
+  padding: 0 10px;
+  font-size: 10.5px;
+}
+
+.status__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.status__dot--dirty {
+  background: var(--warn);
+}
+
+.status__dot--error {
+  background: var(--danger);
+}
+
+.status__item--file {
+  max-width: 34vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status__notice {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 46vw;
+}
+
+/* ── PPTX/DOCX 스테이지: 맞춤 ─────────────────────────────────────── */
+
+.office__preview {
+  overflow: auto;
+}
+
+.office[data-fit='true'] .office__preview {
+  overflow-x: hidden;
+}
+
+.office[data-mode='standard'] .office__runs {
+  max-height: 32vh;
+}
+
+/* ── 모바일: 컴팩트 크롬 유지 + 드로어 ────────────────────────────── */
+
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .layout[data-left='rail'] .panel--explorer,
+  .layout[data-left='rail'] .panel--rail,
+  .layout[data-right='rail'] .panel--inspector,
+  .layout[data-right='rail'] .panel--rail-right {
+    display: none;
+  }
+
+  .resizer {
+    display: none;
+  }
+
+  .header {
+    gap: 8px;
+  }
+
+  .brand__title {
+    max-width: 40vw;
+  }
+
+  .titlebar__doc {
+    max-width: 42vw;
+  }
+
+  .header__dev {
+    display: none;
+  }
+
+  .dev-mode-chip {
+    display: none;
+  }
+
+  /* 범위 바(행 3)가 없는 일반 모드에서도 행 3이 남은 공간을 먹지 않게 6행을 유지한다. */
+  .app {
+    grid-template-rows: var(--header-h) auto auto minmax(0, 1fr) auto var(--status-h);
+  }
+
+  .toolbar {
+    height: auto;
+    min-height: var(--toolbar-h);
+    padding: 3px 8px;
+    flex-wrap: wrap;
+    row-gap: 4px;
+    column-gap: 4px;
+    overflow-x: visible;
+  }
+
+  .toolbar__group {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+
+  .toolbar .divider {
+    display: none;
+  }
+
+  .toolbar .segmented__btn {
+    padding: 0 4px;
+  }
+
+  .segmented__btn--value {
+    min-width: 36px;
+  }
+
+  .toolbar__spacer {
+    display: none;
+  }
+
+  .toolbar .btn__label {
+    display: none;
+  }
+
+  .toolbar .btn {
+    padding: 0 7px;
+  }
+
+  .toolbar__group--format {
+    flex: 1 0 100%;
+    order: 9;
+    overflow-x: auto;
+    padding: 2px 0 1px;
+    border-top: 1px solid var(--border-soft);
+  }
+
+  .panel__collapse {
+    display: none;
+  }
+
+  .drawer-close {
+    display: inline-grid;
+  }
+
+  .status__item--file {
+    display: none;
+  }
+
+  .status__notice {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 62vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .status [data-testid='status-zoom'] {
+    display: none;
+  }
+
+  .layout[data-pane='explorer'] .panel--explorer,
+  .layout[data-pane='inspector'] .panel--inspector {
+    position: fixed;
+    top: var(--header-h);
+    bottom: var(--status-h);
+    z-index: 45;
+    width: min(86vw, 340px);
+    box-shadow: 0 12px 40px rgb(0 0 0 / 28%);
+    background: var(--surface);
+  }
+
+  .layout[data-pane='explorer'] .panel--explorer {
+    left: 0;
+  }
+
+  .layout[data-pane='inspector'] .panel--inspector {
+    right: 0;
+  }
+}

@@ -20,21 +20,24 @@
   --text: #1d192b;
   --text-body: #544e68;
   --muted: #68627a;
-  --text-secondary: #7c7690;
+  /* 작은 텍스트도 WCAG AA(4.5:1)를 넘도록 조정 — 이전 #7c7690은 4.16이었다. */
+  --text-secondary: #6f6a82;
 
-  --accent: #8b6ce8;
+  /* 흰 글자가 얹히는 면(버튼)도 4.5:1 — 이전 #8b6ce8은 3.88이었다. */
+  --accent: #7a5ae0;
   --accent-hover: #6b4cd6;
   --accent-text: #6b4cd6;
   --accent-soft: #f1ecfe;
   --on-accent: #ffffff;
 
-  --ok: #0f9d76;
+  /* 상태색은 배경(soft) 위 작은 글자로도 읽혀야 한다. */
+  --ok: #0b7a5c;
   --ok-soft: #e6f7f0;
-  --warn: #b8760a;
+  --warn: #8a5a06;
   --warn-soft: #fdf3df;
-  --danger: #e0395c;
+  --danger: #c22547;
   --danger-soft: #fdecf0;
-  --info: #2f6fe4;
+  --info: #1f5bd0;
   --info-soft: #eaf1fe;
 
   --header-bg: rgb(250 250 253 / 92%);
@@ -64,9 +67,9 @@
   --shadow-modal: 0 28px 70px rgb(29 25 43 / 20%);
   --focus-ring: 0 0 0 3px rgb(139 108 232 / 28%);
 
-  --header-h: 56px;
-  --toolbar-h: 46px;
-  --status-h: 28px;
+  --header-h: 36px;
+  --toolbar-h: 32px;
+  --status-h: 22px;
 }
 
 :root[data-theme='dark'] {
