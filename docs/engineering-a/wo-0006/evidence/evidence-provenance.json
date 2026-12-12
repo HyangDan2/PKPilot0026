@@ -1,0 +1,136 @@
+{
+  "generatedBy": "pickle-a — WO-UI-0001-G10-A REV.00 §3",
+  "writtenAt": "2026-12-12T13:48:00Z",
+  "purpose": "릴리스 매니페스트·게이트 증빙이 각각 어느 커밋에서 측정된 것인지 고정한다. 후보 SHA를 숫자만 바꿔치기하지 않기 위한 출처 대장이며, 승계(501a323 측정 → 7cc3beb 적용)는 변경 0줄 근거와 함께만 인정한다.",
+  "candidate": {
+    "commit": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+    "branch": "beta",
+    "pullRequest": 46,
+    "pullRequestUrl": "https://github.com/HyangDan2/PKPilot0026/pull/46",
+    "mergedAt": "2026-12-12T06:49:58Z",
+    "mergeMethod": "squash",
+    "betaHeadAtIntake": "e198e3caa7948cf71bdeb305d793dc46e95990e",
+    "commitsAfterCandidate": [
+      "docs/collaboration/muse/MUSE-ACK-20261212-004.md",
+      "docs/collaboration/muse/MUSE-QA-PASS-20261212-005.md",
+      "docs/collaboration/pickle-b/PICKLE-B-ACK-20261212-006.md",
+      "docs/collaboration/pickle-b/PICKLE-B-BLOCKED-20261212-001.md",
+      "docs/collaboration/po/WO-UI-0001-G10-A-REV00.md",
+      "docs/collaboration/po/WO-UI-0001-G10-B-REV00.md"
+    ]
+  },
+  "invariant": {
+    "claim": "501a323에서 측정된 엔진 스위트는 후보 7cc3beb에서도 같은 바이트를 잰다.",
+    "command": "git diff --name-only 501a323..7cc3beb -- packages adapters scripts fixtures package.json package-lock.json tsconfig.base.json playwright.config.ts vitest.config.ts",
+    "changedFiles": 0,
+    "alsoChecked": [
+      "git diff --shortstat 501a323..7cc3beb → 70 files changed, 6980 insertions(+), 468 deletions(-) (전부 apps/workbench·tests·docs)",
+      "git diff --name-only 7cc3beb..e198e3c → docs 6건만"
+    ]
+  },
+  "entries": [
+    {
+      "evidence": "unit (Vitest)",
+      "gates": ["G13", "G14"],
+      "measuredAt": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "how": "CI run 48943666266 job 150534324145 (Node 20.20.2) · job 150534323918 (Node 24)",
+      "result": "596 tests / 51 files PASS"
+    },
+    {
+      "evidence": "typecheck",
+      "gates": ["G13"],
+      "measuredAt": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "how": "CI run 48943666266 job 150534324145 · job 150534323918",
+      "result": "PASS (packages · node · workbench · adapters · cli)"
+    },
+    {
+      "evidence": "build (workbench)",
+      "gates": ["G13"],
+      "measuredAt": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "how": "CI run 48943666266 job 150534324145 · Deploy Workbench run 48943666398 job 150534324447",
+      "result": "PASS — workbench-dist 2,215,963 B"
+    },
+    {
+      "evidence": "e2e (Playwright)",
+      "gates": ["G09", "G13"],
+      "measuredAt": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "how": "CI run 48943666266 job 150534642210 (Playwright smoke)",
+      "result": "145 passed"
+    },
+    {
+      "evidence": "ooxml (Open XML SDK 오라클)",
+      "gates": ["G07", "G13"],
+      "measuredAt": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "how": "OOXML Schema Oracle run 48943666297 job 150534324348 (Node 24)",
+      "result": "긍정 48 · 부정 1 PASS"
+    },
+    {
+      "evidence": "desktop 파일 접근 패리티",
+      "gates": ["G08", "G10"],
+      "measuredAt": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "how": "Desktop (Tauri) run 48943666310 job 150534324232 — docs/engineering-b/wo-0005/evidence/desktop-parity.json",
+      "result": "4/4 webSame=true · digestMatchesStored 4/4 (pptx 2 · docx 2)"
+    },
+    {
+      "evidence": "preservation (보존 계측 35종)",
+      "gates": ["G05"],
+      "measuredAt": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
+      "carriedTo": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "how": "로컬 실행 2026-12-11T23:25:13Z (PR #42) — packages·fixtures 0줄 변경으로 승계",
+      "result": "35/35 no-op byte · 손실 0"
+    },
+    {
+      "evidence": "parity (4런타임 16비교)",
+      "gates": ["G08"],
+      "measuredAt": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
+      "carriedTo": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "how": "로컬 실행 2026-12-11T23:25:13Z — packages 0줄 변경으로 승계",
+      "result": "pass=true"
+    },
+    {
+      "evidence": "xlsx-contract (G04)",
+      "gates": ["G04"],
+      "measuredAt": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
+      "carriedTo": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "how": "로컬 실행 2026-12-11T23:25:13Z — packages/xlsx 0줄 변경으로 승계",
+      "result": "14/14 PASS"
+    },
+    {
+      "evidence": "oss-license (G12)",
+      "gates": ["G12"],
+      "measuredAt": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
+      "carriedTo": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "how": "로컬 실행 2026-12-11T23:25:13Z — package.json·package-lock.json 0줄 변경으로 승계",
+      "result": "웹 배포물 37개 permissive · 차단 0건"
+    },
+    {
+      "evidence": "WO-UI-0001 Phase 3 통합 QA",
+      "gates": ["G09", "G14"],
+      "measuredAt": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "how": "Muse 독립 판정 docs/collaboration/muse/MUSE-QA-PASS-20261212-005.md (기록 대조 판정, 재실행 아님)",
+      "result": "Phase 2 요구사항 1–8 · 검수 기준 5항목 PASS · 회귀 0건"
+    }
+  ],
+  "desktopArtifacts": {
+    "run": 48943666310,
+    "runUrl": "https://github.com/HyangDan2/PKPilot0026/actions/runs/48943666310",
+    "headSha": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+    "conclusion": "success",
+    "verifiedBy": "pickle-a — GitHub API digest (ZIP 2종) + 내려받은 파일 로컬 sha256sum (MSI·EXE·DMG·App binary)",
+    "matchWith": "docs/collaboration/pickle-b/PICKLE-B-BLOCKED-20261212-001.md §2 (6/6)",
+    "items": [
+      { "name": "hd2lab-office-windows (ZIP)", "artifactId": 16604355977, "bytes": 6888070, "sha256": "ba6ed88e59bbcf3e769034f1bd66bfc2400e8f16ec8f7d6b3e17816216f45aa5" },
+      { "name": "HD2Lab Office_1.0.0_x64_en-US.msi", "artifactId": 16604355977, "bytes": 3801088, "sha256": "e8f9686d39a049750daeb03f767bff32b7d8a9f5550ea073c66d99fa08d47578" },
+      { "name": "HD2Lab Office_1.0.0_x64-setup.exe", "artifactId": 16604355977, "bytes": 3296019, "sha256": "35b135629559a91e9a37ec92fa0baab5dd18f42333779e052f0c272b436131a5" },
+      { "name": "hd2lab-office-macos (ZIP)", "artifactId": 16603568173, "bytes": 7281830, "sha256": "c6be7422a629a8db405e72d9cd5e1d0a656dfc3dc522423ab177941d90b9a55a" },
+      { "name": "HD2Lab Office_1.0.0_aarch64.dmg", "artifactId": 16603568173, "bytes": 3650504, "sha256": "f558befaf8ed00e3d1d8098b789b682a8acf187c6ae6f23bdec652ca40d2d0d6" },
+      { "name": "HD2Lab Office.app/Contents/MacOS/hd2lab-office", "artifactId": 16603568173, "bytes": 5650592, "sha256": "72dbe121747c5cd391e502dbf48e3be3ae5e4c4a38a939555605749d9c0b7e42" }
+    ]
+  },
+  "notPromoted": [
+    "G10 Desktop WebView — GUI 실행·설치·첫 실행 시간·유휴 RAM·네이티브 창 닫기/저장 대화상자·실제 쓰기 실패 전부 NOT RUN (PENDING_B 유지, PO UAT 이관)",
+    "코드 서명·공증 — 미확인",
+    "실제 iOS/Android 물리 기기 — 미실행 (390×844 에뮬레이션 기록만)",
+    "Muse의 테스트 스위트 재실행 — 판정은 기록 대조이며 새 실행이 아니다"
+  ]
+}

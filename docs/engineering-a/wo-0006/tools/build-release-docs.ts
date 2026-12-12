@@ -337,6 +337,15 @@ const desktopParityMacos = paritySummary(desktopEvidence.parityMacos);
 const desktopGuiRun = existsSync(desktopGuiEvidence);
 const g10Verdict = gateVerdicts.find((gate) => gate.id === 'G10')?.verdict ?? null;
 
+/** 릴리스 준비 판정 — 미달·미실행 항목을 그대로 싣고, 하나라도 있으면 releaseReady=false. */
+const releaseBlockers = gateVerdicts
+  .filter((gate) => gate.verdict !== 'PASS')
+  .map((gate) => ({ gate: gate.id, verdict: gate.verdict }));
+const releaseReady = gateVerdicts.length === 15 && releaseBlockers.length === 0 && desktopGuiRun;
+if (!desktopGuiRun && !releaseBlockers.some((blocker) => blocker.gate === 'G10')) {
+  releaseBlockers.push({ gate: 'G10', verdict: 'NOT_RUN' });
+}
+
 /**
  * 데스크톱 커버리지 — F06이 지적한 "매니페스트에 데스크톱 작업이 없다"를 갈음한다.
  * 빌드·패리티는 B의 증빙 파일에서 읽고, GUI 실행은 증빙 파일(`desktop-gui.json`)이 있을 때만 RUN이다.
@@ -436,6 +445,13 @@ const manifest = {
   product: 'PKPilot0026 — Office Standalone',
   releaseCandidate: CONTRACT_FREEZE.releaseCandidate,
   status: 'R1.0 RC — 통합 PO UAT 대기 (main 병합·정식 태그 금지)',
+  /**
+   * 릴리스 준비 여부 — 게이트 15개가 전부 PASS이고 GUI 실행 증빙이 있을 때만 true다.
+   * 실패·PENDING·미실행을 PASS로 올리지 않는다는 규칙을 사람 손이 아니라 여기서 기계가 건다.
+   * WO-UI-0001-G10-A REV.00 §3이 요구한 `releaseReady: false`(또는 스키마에 맞는 보류 상태)의 표현이다.
+   */
+  releaseReady,
+  releaseBlockers,
   generatedBy: 'docs/engineering-a/wo-0006/tools/build-release-docs.ts',
   contract: { version: CONTRACT_VERSION, freeze: CONTRACT_FREEZE.status, frozenAt: CONTRACT_FREEZE.frozenAt, areas: CONTRACT_FREEZE.areas },
   functions: {
