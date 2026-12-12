@@ -65,10 +65,9 @@ import {
   SaveGate,
   classifySaveOutcome,
   evaluateGuard,
-  pendingInputNeedsFlush,
-  shouldClearDirty,
 } from './lib/document-guard';
 import type { GuardActionKind, SaveAttempt } from './lib/document-guard';
+import { saveXlsxDocument } from './lib/xlsx-save';
 import {
   createLazyDesktopFileAccess,
   createWebFileAccess,
@@ -866,65 +865,39 @@ export function App(): React.JSX.Element {
   );
 
   const saveXlsxNow = useCallback(async (): Promise<SaveAttempt> => {
-    // 요구사항 6 — 저장 직전 미적용 입력(수식 입력줄)을 모델에 반영한다.
-    let target = workbook;
-    if (sheet !== undefined && pendingInputNeedsFlush(editText, cellInputText(selectedCell))) {
-      const reference = cellAddress(selection.row, selection.column);
-      try {
-        recordXlsxEdit(`${sheet.name}!${reference} 값 변경(저장 전 반영)`);
-        target = setCellInput(workbook, sheet.name, reference, editText ?? '').workbook;
-        applyWorkbook(target, { markDirty: true });
-        setEditText(null);
-      } catch (cause) {
-        setNotice({
-          kind: 'error',
-          text: `입력 반영 실패: ${cause instanceof Error ? cause.message : String(cause)}`,
-        });
-      }
-    }
-    setBusy(true);
-    try {
-      const outcome = await runXlsxExport(target, pkg, sheet?.name ?? '');
-      submitHistory(outcome.result);
-      if (outcome.result.status !== 'ok') {
-        const message = `저장 실패: ${outcome.result.summary} — 변경사항은 그대로 남아 있습니다.`;
-        raiseSaveAlert(message);
-        setNotice({ kind: 'error', text: message });
-        return { ok: false, reason: 'failed', message };
-      }
-      const artifact =
-        outcome.artifacts.find((entry) => entry.fileName.toLowerCase().endsWith('.xlsx')) ?? outcome.artifacts[0];
-      if (artifact === undefined) {
-        const message = '저장 실패: 저장할 .xlsx 바이트를 만들지 못했습니다 — 변경사항은 그대로 남아 있습니다.';
-        raiseSaveAlert(message);
-        setNotice({ kind: 'error', text: message });
-        return { ok: false, reason: 'failed', message };
-      }
-      const attempt = await persistBytes(artifact.bytes, artifact.fileName, artifact.mediaType);
-      if (!shouldClearDirty(outcome.result.status, attempt)) {
-        // 저장이 취소·실패했으므로 Dirty를 풀지 않는다(요구사항 4). 문서도 그대로다.
-        setNotice({ kind: 'error', text: outcome.result.summary });
-        return attempt;
-      }
-      setDirty(false);
-      setSaveAlert(null);
-      setLastExport(
-        exportViewFrom(outcome.result.data, artifact.fileName, artifact.bytes.byteLength, outcome.result.warnings),
-      );
-      setNotice({ kind: 'ok', text: outcome.result.summary });
-      for (const extra of outcome.artifacts) {
-        if (extra === artifact) continue;
-        await persistBytes(extra.bytes, extra.fileName, extra.mediaType);
-      }
-      return attempt;
-    } catch (cause) {
-      const message = `저장 실패: ${cause instanceof Error ? cause.message : String(cause)} — 변경사항은 그대로 남아 있습니다.`;
-      raiseSaveAlert(message);
-      setNotice({ kind: 'error', text: message });
-      return { ok: false, reason: 'failed', message };
-    } finally {
-      setBusy(false);
-    }
+    /* 파이프라인은 `lib/xlsx-save.ts`에 있다 — flush 실패 시 저장 중단, Dirty 해제는 본문·부가
+     * 산출물 쓰기가 모두 확인된 뒤 한 번만(요구사항 6, MUSE-QA-FAIL-20261212-001 §4·§6).
+     * 여기서는 화면 상태를 훅으로 넘겨 줄 뿐 순서를 다시 쓰지 않는다. */
+    return saveXlsxDocument(
+      {
+        workbook,
+        sheetName: sheet?.name,
+        reference: cellAddress(selection.row, selection.column),
+        pendingText: editText,
+        currentCellText: cellInputText(selectedCell),
+      },
+      {
+        recordFlushEdit: recordXlsxEdit,
+        applyFlushedWorkbook: (next) => {
+          applyWorkbook(next, { markDirty: true });
+          setEditText(null);
+        },
+        exportWorkbook: (target) => runXlsxExport(target, pkg, sheet?.name ?? ''),
+        persist: persistBytes,
+        raiseAlert: raiseSaveAlert,
+        showError: (text) => setNotice({ kind: 'error', text }),
+        showOk: (text) => setNotice({ kind: 'ok', text }),
+        submitHistory,
+        markSaved: ({ result, artifact }) => {
+          setDirty(false);
+          setSaveAlert(null);
+          setLastExport(
+            exportViewFrom(result.data, artifact.fileName, artifact.bytes.byteLength, result.warnings),
+          );
+        },
+        setBusy,
+      },
+    );
   }, [
     applyWorkbook,
     editText,
