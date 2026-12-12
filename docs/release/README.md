@@ -9,6 +9,7 @@
 | [`OSS_LICENSE_REPORT.md`](./OSS_LICENSE_REPORT.md) | 런타임 의존성 라이선스 판정(웹/Node 채널 분리) | **생성물** |
 | [`RELEASE_MANIFEST.json`](./RELEASE_MANIFEST.json) | 릴리스 매니페스트 — 계약·함수 digest·게이트 판정·문서 해시·SHA | **생성물** |
 | [`ENGINE_CLOSURE_REPORT.md`](./ENGINE_CLOSURE_REPORT.md) | Engine Closure 판정(G01~G15)·남은 항목·PO UAT 인계 | 손으로 관리 |
+| [`PO_UAT_HANDOFF.md`](./PO_UAT_HANDOFF.md) | PO UAT 인계서 — 설치본·해시·3형식·미저장 3경로·기록 양식 | 손으로 관리 |
 
 ## 생성물 다시 만들기
 
@@ -27,6 +28,7 @@ node docs/engineering-a/wo-0006/tools/run-release-qa.mjs            # 전체 회
 | --- | --- | --- |
 | GitHub Pages (워크벤치) | https://hyangdan2.github.io/PKPilot0026/ | `beta` |
 | npm 패키지 | 아직 배포하지 않음(모든 워크스페이스 `private: true`) | — |
-| 데스크톱(Tauri) | 미빌드 — G10(PENDING_B) | — |
+| 데스크톱(Tauri) | 번들 빌드 완료(run #48943666310) — 실기 검증은 G10(PENDING_B), PO UAT | — |
 
 정식 R1.0 릴리스(`main` 병합·태그·Release 발행)는 **PO 승인 이후**에만 한다.
+매니페스트의 `releaseReady`는 게이트가 전부 PASS이고 GUI 실행 증빙이 있을 때만 `true`가 된다 — 현재는 `false`.

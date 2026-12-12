@@ -1,0 +1,43 @@
+{
+  "kind": "C09·C01~C09 원문 실행 기록",
+  "workOrder": "WO-UI-0001-G10-A REV.00 §3",
+  "writtenBy": "pickle-a",
+  "writtenAt": "2026-12-12T14:02:00Z",
+  "note": "C09 PASS는 매니페스트가 기술한 커밋과 현재 트리의 출처 일치 판정일 뿐이며, G10 PASS도 릴리스 PASS도 아니다. G10은 PENDING_B·desktop.guiExecution NOT_RUN이고 releaseReady=false다. 이 기록 파일은 실행 뒤에 추가된 문서 커밋에 들어 있으므로, run.headSha가 그 실행 시점의 트리다.",
+  "environment": {
+    "repository": "/workspace/repos/PKPilot0026",
+    "gitFullHistory": true,
+    "isShallowRepository": false,
+    "node": "v22.14.0",
+    "platform": "linux-x64",
+    "dirtyAtRun": false
+  },
+  "runs": [
+    {
+      "id": "head",
+      "command": "node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs",
+      "npmAlias": "npm run qa:release-manifest",
+      "headRef": "HEAD",
+      "headSha": "b7b2d47b673cc5758d359e2b254384bd00c6846c",
+      "targetSha": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "exitCode": 0,
+      "verdict": "PASS (9/9)",
+      "stdout": "✓ C01 source.commit = source.betaHead = source.verifiedHead — 7cc3beb3686609c5e0c83ad0bf53712786b24df8\n✓ C02 verification.head = source.commit · dirty=false — 7cc3beb3686609c5e0c83ad0bf53712786b24df8 (dirty=false)\n✓ C03 gateSummary = gates[] 집계 — {\"pass\":14,\"pendingB\":1,\"unverified\":0,\"fail\":0,\"total\":15}\n✓ C04 G01~G15 존재 · 판정 enum — 15개 게이트\n✓ C05 문서 sha256 = 실제 파일 — 8건 일치\n✓ C06 함수 40·34·3 = 77 — {\"pptx\":40,\"docx\":34,\"xlsx\":3,\"total\":77}\n✓ C07 desktop 커버리지(패키징·패리티·GUI 상태) — Win/macOS BUILT · 패리티 4건 · GUI NOT_RUN → G10 PENDING_B\n✓ C08 기술 커밋이 HEAD의 조상 — 7cc3beb36866 ⊆ HEAD\n✓ C09 기술 커밋 이후 제품 경로 무변경 — 7cc3beb36866..HEAD 제품 경로 변경 0\n\n릴리스 매니페스트 점검: 9/9 PASS · SKIP 0 · FAIL 0 → PASS\n매니페스트: /workspace/repos/PKPilot0026/docs/release/RELEASE_MANIFEST.json · 기준 ref: HEAD"
+    },
+    {
+      "id": "beta",
+      "command": "node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs --head origin/beta",
+      "headRef": "origin/beta",
+      "headSha": "e198e3caa794a8cf71bdeb305d793dc46e95990e",
+      "targetSha": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "exitCode": 0,
+      "verdict": "PASS (9/9)",
+      "stdout": "✓ C01 source.commit = source.betaHead = source.verifiedHead — 7cc3beb3686609c5e0c83ad0bf53712786b24df8\n✓ C02 verification.head = source.commit · dirty=false — 7cc3beb3686609c5e0c83ad0bf53712786b24df8 (dirty=false)\n✓ C03 gateSummary = gates[] 집계 — {\"pass\":14,\"pendingB\":1,\"unverified\":0,\"fail\":0,\"total\":15}\n✓ C04 G01~G15 존재 · 판정 enum — 15개 게이트\n✓ C05 문서 sha256 = 실제 파일 — 8건 일치\n✓ C06 함수 40·34·3 = 77 — {\"pptx\":40,\"docx\":34,\"xlsx\":3,\"total\":77}\n✓ C07 desktop 커버리지(패키징·패리티·GUI 상태) — Win/macOS BUILT · 패리티 4건 · GUI NOT_RUN → G10 PENDING_B\n✓ C08 기술 커밋이 HEAD의 조상 — 7cc3beb36866 ⊆ origin/beta\n✓ C09 기술 커밋 이후 제품 경로 무변경 — 7cc3beb36866..origin/beta 제품 경로 변경 0\n\n릴리스 매니페스트 점검: 9/9 PASS · SKIP 0 · FAIL 0 → PASS\n매니페스트: /workspace/repos/PKPilot0026/docs/release/RELEASE_MANIFEST.json · 기준 ref: origin/beta"
+    }
+  ],
+  "preCorrection": {
+    "manifestSourceCommitBefore": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
+    "result": "8/9 PASS · FAIL 1 — C09 기술 커밋 이후 제품 경로 무변경: apps/workbench·tests 등 40건 변경(WO-UI-0001 Phase 1·2)",
+    "meaning": "교정 전 매니페스트는 501a323을 기술해 후보 트리(7cc3beb)와 갈라져 있었다."
+  }
+}

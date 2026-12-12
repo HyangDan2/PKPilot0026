@@ -1,19 +1,13 @@
 {
   "branch": "beta",
-  "commit": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
-  "betaHead": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
-  "recordedAt": "2026-12-12T08:28:26+09:00",
-  "pr": 42,
-  "prUrl": "https://github.com/HyangDan2/PKPilot0026/pull/42",
-  "mergedAt": "2026-12-11T23:24:40Z",
+  "commit": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+  "betaHead": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+  "recordedAt": "2026-12-12T22:42:00+09:00",
+  "pr": 46,
+  "prUrl": "https://github.com/HyangDan2/PKPilot0026/pull/46",
+  "mergedAt": "2026-12-12T06:49:58Z",
   "mergeMethod": "squash",
-  "baseline": "20a8912986a23539f366419ee8ae99529b90cf46",
-  "verifiedAt": "2026-12-11T23:25:13.262Z (run-release-qa, 이 커밋에서 9/9 PASS)",
-  "note": "MUSE-QF-20261212-002(F06) 교정 머지 커밋(PR #42 스쿼시). 이 커밋이 매니페스트가 기술하는 제품 트리다 — WO-0006A G04(deb0aa0) + WO-0005B 데스크톱 셸(dc4533e) + Muse QA 후속 수정(PR #38·#39) + Pickle B FIX(QF-001·003, PR #41) + WO-0006A 릴리스 기록 교정(PR #42)을 모두 포함한다. 이후 beta 커밋은 문서 전용이며 제품 경로(packages·apps·adapters·tests·scripts·fixtures·루트 설정)를 바꾸지 않는다. 회귀는 이 커밋에서 dirty=false로 다시 실행해 9/9 PASS(unit 540 tests/48 files · typecheck · build · E2E 111/111 · preservation 35 · ooxml 48+1 · parity 4런타임 · G04 14/14 · OSS 차단 0건)를 기록했다.",
-  "priorRecord": {
-    "commit": "deb0aa083c5cae0bab964c68ac739324913ad195",
-    "recordedAt": "2026-12-12T05:03:00+09:00",
-    "pr": 35,
-    "whyStale": "WO-0005B(dc4533e) 머지 전에 생성된 기록이라 데스크톱 작업을 기술하지 못했다 — MUSE-QF-20261212-002가 지적한 F06."
-  }
+  "baseline": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
+  "verifiedAt": "2026-12-12T06:53:24Z (후보 커밋의 CI 실행 · 엔진 스위트는 501a323 로컬 실행을 승계 — regression.json composition 참조)",
+  "note": "WO-UI-0001 Phase 2(P1) 스쿼시 머지 커밋(PR #46) — WO-UI-0001 Phase 1(P0, 7216f11·a45bb06)과 Phase 2(P1)의 워크벤치 제품 변경이 이 커밋에서 beta에 닫힌다. 이 커밋이 매니페스트가 기술하는 제품 트리이고, 이후 beta 커밋(1fc8ead·cfed833·eda70cc·e198e3c·본 증빙 정리 PR)은 문서 전용이다. 증빙 출처는 갈래가 둘이다: (1) 후보 커밋 7cc3beb에서 직접 실행된 것 — CI run 48943666266(Node 20/24 typecheck·Vitest 596/596·build, Playwright 145/145), OOXML Schema Oracle run 48943666297(긍정 48·부정 1), Desktop (Tauri) run 48943666310(파일 접근 패리티 4/4, Windows/macOS 번들 6종 아티팩트); (2) 501a323에서 실행된 엔진 스위트 — preservation 35/35, parity 4런타임, G04 14/14, OSS 차단 0건. 501a323..7cc3beb 사이 packages·adapters·scripts·fixtures·루트 설정 변경은 0줄이므로(이 작업에서 git diff로 확인) (2)는 같은 엔진 바이트에 대한 측정이다. 이 작업은 재빌드·제품 코드 변경을 하지 않았고, 실패·미실행 항목을 PASS로 올리지 않았다 — G10은 PENDING_B·NOT RUN 유지."
 }

@@ -1,30 +1,49 @@
 {
-  "ranAt": "2026-12-11T23:25:13.262Z",
+  "ranAt": "2026-12-12T06:53:24Z",
   "baseline": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
-  "head": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
+  "head": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
   "dirty": false,
-  "node": "v22.14.0",
-  "platform": "linux-x64",
+  "node": "CI Node 20.20.2 · Node 24.x / 로컬 v22.14.0",
+  "platform": "linux-x64 (CI ubuntu-26.04 · 로컬 linux-x64)",
+  "composition": "COMPOSITE — 단일 로컬 9스위트 실행이 아니다. head 커밋(7cc3beb)에서 직접 실행된 것은 typecheck·unit·build·e2e(CI run 48943666266)와 ooxml(OOXML Schema Oracle run 48943666297)이며, preservation·parity·xlsx-contract·oss-license는 501a323에서 실행된 기록을 승계한다(각 suite의 `commit`·`source`·`carriesForward` 필드). 승계 근거: `git diff --name-only 501a323..7cc3beb -- packages adapters scripts fixtures package.json package-lock.json tsconfig.base.json playwright.config.ts vitest.config.ts` = 0줄 — 이 스위트들이 재는 엔진·픽스처·의존성 바이트가 후보 커밋에서 동일하다. 새 PASS를 만들지 않았고, 이 작업(WO-UI-0001-G10-A REV.00)은 재빌드를 하지 않았다.",
+  "provenance": {
+    "candidate": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+    "candidatePr": 46,
+    "candidateMergedAt": "2026-12-12T06:49:58Z",
+    "measuredAtCandidate": [
+      "CI run 48943666266 — job 150534324145 (typecheck·test·build, Node 20.20.2) success 06:50:04Z→06:51:04Z",
+      "CI run 48943666266 — job 150534323918 (typecheck·test·build, Node 24) success 06:50:04Z→06:51:01Z",
+      "CI run 48943666266 — job 150534642210 (Playwright smoke) success 06:51:07Z→06:53:04Z",
+      "OOXML Schema Oracle run 48943666297 — job 150534324348 (Node 24) success 06:50:05Z→06:50:22Z",
+      "Desktop (Tauri) run 48943666310 — job 150534324232 파일 접근 패리티 4/4 webSame=true success 06:50:05Z→06:51:00Z"
+    ],
+    "carriedFrom": {
+      "commit": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
+      "ranAt": "2026-12-11T23:25:13.262Z",
+      "pr": 42,
+      "suites": ["preservation", "parity", "xlsx-contract", "oss-license"]
+    },
+    "invariantChecked": {
+      "command": "git diff --name-only 501a323..7cc3beb -- packages adapters scripts fixtures package.json package-lock.json tsconfig.base.json playwright.config.ts vitest.config.ts",
+      "changedFiles": 0
+    },
+    "notRerunBy": "pickle-a (WO-UI-0001-G10-A REV.00 §3 — 재빌드 금지, 문서·증빙만 갱신)"
+  },
   "suites": [
     {
       "name": "unit",
       "command": "npm test",
       "attempts": 1,
       "status": "PASS",
-      "summary": "540 tests / 48 files",
-      "durationMs": 53977,
+      "commit": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "source": "CI run 48943666266 (job 150534324145 Node 20.20.2 · job 150534323918 Node 24 — 둘 다 success)",
+      "summary": "596 tests / 51 files",
       "exitCode": 0,
       "tail": [
-        "✓ manifest가 두 포맷의 JSON Schema를 파일로 내고 digest를 보고한다  1596ms",
-        "✓ schema가 함수 스키마와 요청 검증 결과를 낸다  2959ms",
-        "✓ export가 변경 없는 문서를 원본 바이트 그대로 쓴다  1555ms",
-        "✓ tools가 manifest에서 생성한 도구 목록을 낸다  1464ms",
-        "✓ 사용법 오류는 구조화 JSON과 종료 코드 64로 끝난다  1509ms",
-        "✓ packages/xlsx/test/b408-preservation.test.ts (2 tests) 6ms",
-        "Test Files  48 passed (48)",
-        "Tests  540 passed (540)",
-        "Start at  08:25:17",
-        "Duration  49.62s (transform 4.76s, setup 0ms, import 26.71s, tests 96.54s, environment 4ms)"
+        "Test Files  51 passed (51)",
+        "Tests  596 passed (596)",
+        "Start at  06:50:24",
+        "Duration  34.59s (transform 2.27s, setup 0ms, import 9.32s, tests 80.19s, environment 7ms)"
       ]
     },
     {
@@ -32,8 +51,9 @@
       "command": "npm run typecheck",
       "attempts": 1,
       "status": "PASS",
+      "commit": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "source": "CI run 48943666266 (job 150534324145 Node 20.20.2 · job 150534323918 Node 24)",
       "summary": "tsc -b packages · node · workbench · adapters · cli",
-      "durationMs": 23552,
       "exitCode": 0,
       "tail": [
         "> pkpilot0026@0.1.0 typecheck:packages",
@@ -53,20 +73,13 @@
       "command": "npm run build",
       "attempts": 1,
       "status": "PASS",
-      "summary": "workbench production build",
-      "durationMs": 6517,
+      "commit": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "source": "CI run 48943666266 (job 150534324145) · Deploy Workbench run 48943666398 (job 150534324447)",
+      "summary": "workbench production build — workbench-dist 2,215,963 B",
       "exitCode": 0,
       "tail": [
-        "dist/assets/schemas-BLY32o5l.js                   13.01 kB │ gzip:   3.62 kB │ map:    39.43 kB",
-        "dist/assets/schemas-C88-jR5f.js                   15.77 kB │ gzip:   4.24 kB │ map:    48.14 kB",
-        "dist/assets/webview-DMtK0CJ4.js                   17.91 kB │ gzip:   3.96 kB │ map:   170.52 kB",
-        "dist/assets/part-store-I2hZcmnu.js                43.23 kB │ gzip:  14.42 kB │ map:   197.34 kB",
-        "dist/assets/src-CuP3QteH.js                       45.86 kB │ gzip:  12.53 kB │ map:   164.14 kB",
-        "dist/assets/src-Dsdz-BfE.js                       68.99 kB │ gzip:  20.39 kB │ map:   267.69 kB",
-        "dist/assets/create-Cg0JH_g8.js                   216.93 kB │ gzip:  64.79 kB │ map: 1,415.18 kB",
-        "dist/assets/create-Cdd3VVop.js                   369.67 kB │ gzip: 123.97 kB │ map:   913.02 kB",
-        "dist/assets/index-DBDuymi7.js                    553.36 kB │ gzip: 174.13 kB │ map: 2,419.62 kB",
-        "✓ built in 1.61s"
+        "✓ built in 417ms",
+        "Artifact workbench-dist has been successfully uploaded! Final size is 2215963 bytes. Artifact ID is 16603541833"
       ]
     },
     {
@@ -74,20 +87,13 @@
       "command": "npm run test:e2e",
       "attempts": 1,
       "status": "PASS",
-      "summary": "111 Playwright tests",
-      "durationMs": 64148,
+      "commit": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "source": "CI run 48943666266 (job 150534642210 Playwright smoke)",
+      "summary": "145 Playwright tests",
       "exitCode": 0,
       "tail": [
-        "✓  103 [chromium] › tests/e2e/workbench-xlsx.spec.ts:139:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 형식이 아닌 파일은 거부하고 원본 문서를 유지한다 (662ms)",
-        "✓  105 [chromium] › tests/e2e/workbench-xlsx.spec.ts:197:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 처리 중 외부 요청이 한 건도 없다 (868ms)",
-        "✓  106 [chromium] › tests/e2e/workbench.spec.ts:8:3 › 워크벤치 스모크 (WO-0000B / B008) › 헤더·툴바·3단 패널·그리드가 렌더된다 (409ms)",
-        "✓  107 [chromium] › tests/e2e/workbench.spec.ts:23:3 › 워크벤치 스모크 (WO-0000B / B008) › 시트 탭 4개를 오가며 내용이 바뀐다 (428ms)",
-        "✓  104 [chromium] › tests/e2e/workbench-xlsx.spec.ts:155:3 › WO-0001B — 브라우저 XLSX 워크벤치 › 명령 실행 패널이 명령·이력·결과 구조를 보여준다 (2.4s)",
-        "✓  108 [chromium] › tests/e2e/workbench.spec.ts:34:3 › 워크벤치 스모크 (WO-0000B / B008) › 셀 선택이 검사기에 반영되고 수식이 보인다 (492ms)",
-        "✓  109 [chromium] › tests/e2e/workbench.spec.ts:47:3 › 워크벤치 스모크 (WO-0000B / B008) › 테마 토글이 유지된다 (626ms)",
-        "✓  110 [chromium] › tests/e2e/workbench.spec.ts:57:3 › 워크벤치 스모크 (WO-0000B / B008) › 확대/축소와 CSV 내보내기가 동작한다 (685ms)",
-        "✓  111 [chromium] › tests/e2e/workbench.spec.ts:68:3 › 워크벤치 스모크 (WO-0000B / B008) › 좁은 화면에서는 탐색기·검사기가 드로어로 열린다 (774ms)",
-        "111 passed (1.0m)"
+        "Running 145 tests using 1 worker",
+        "145 passed (1.4m)"
       ]
     },
     {
@@ -95,16 +101,16 @@
       "command": "npm run qa:preservation",
       "attempts": 1,
       "status": "PASS",
-      "summary": "보존 계측 픽스처 35종",
-      "durationMs": 16444,
+      "commit": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
+      "source": "로컬 실행 2026-12-11T23:25:13Z (PR #42 교정 기록) — 501a323..7cc3beb packages·fixtures 0줄 변경으로 승계",
+      "carriesForward": true,
+      "summary": "보존 계측 픽스처 35종 (측정 커밋 501a323)",
       "exitCode": 0,
       "tail": [
-        "> pkpilot0026@0.1.0 qa:preservation",
-        "> tsx docs/engineering-a/wo-0004/tools/preservation-metrics.ts",
         "fixtures 35 (pptx 18 / docx 17) · parts 1301",
         "no-op byte 35/35 · reopen 35/35 · unrelated changes 0 · identity 100.00%",
         "rels 0 · contentTypes 0 · dataLoss 0 · imageLoss 0 · chartLoss 0 · themeLoss 0 · styleLoss 0 · fontLoss 0",
-        "evidence: /workspace/repos/PKPilot0026/docs/engineering-a/wo-0004/evidence/preservation-metrics.json"
+        "evidence: docs/engineering-a/wo-0004/evidence/preservation-metrics.json"
       ]
     },
     {
@@ -112,19 +118,12 @@
       "command": "npm run qa:ooxml",
       "attempts": 1,
       "status": "PASS",
-      "summary": "Open XML SDK 오라클",
-      "durationMs": 10823,
+      "commit": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "source": "OOXML Schema Oracle run 48943666297 (job 150534324348 Node 24)",
+      "summary": "Open XML SDK 오라클 — 긍정 48 · 부정 1",
       "exitCode": 0,
       "tail": [
-        "✓ 고급 픽스처 객체 편집 산출물 (표·차트): valid (기대: valid) — B301 — 차트 제목 패치 후 스키마",
-        "✓ 대형 워크북 (B306): valid (기대: valid)",
-        "✓ PPTX 기본 덱 (A 픽스처): valid (기대: valid)",
-        "✓ PPTX 복합 덱 (A 픽스처): valid (기대: valid)",
-        "✓ DOCX 기본 문서 (A 픽스처): valid (기대: valid)",
-        "✓ DOCX 복합 문서 (A 픽스처): valid (기대: valid)",
         "✓ 부정 통제 — [Content_Types].xml 제거: invalid (기대: invalid) — 스키마 오라클이 실제로 실패를 잡는지 확인",
-        "· A required part 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument' is missing.",
-        "▶ 입력 식별자 sha256:7d30e44351a5 · 7,636 bytes",
         "✓ 오라클 통과 (긍정 통제 48건 · 부정 통제 1건)"
       ]
     },
@@ -133,20 +132,16 @@
       "command": "npm run qa:parity",
       "attempts": 1,
       "status": "PASS",
-      "summary": "4런타임 패리티 pass=true",
-      "durationMs": 7000,
+      "commit": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
+      "source": "로컬 실행 2026-12-11T23:25:13Z (PR #42 교정 기록) — 501a323..7cc3beb packages 0줄 변경으로 승계. 참고: 데스크톱 파일 접근 패리티는 후보 커밋에서 CI run 48943666310 (job 150534324232)으로 4/4 webSame=true 재확인",
+      "carriesForward": true,
+      "summary": "4런타임 패리티 pass=true (측정 커밋 501a323)",
       "exitCode": 0,
       "tail": [
-        "\"pptx\": {",
-        "\"pptx-inspect-edit-transaction-export\": \"PASS\",",
+        "\"pptx-inspect-edit-transaction-export\": \"PASS\"",
         "\"pptx-error-contract\": \"PASS\"",
-        "},",
-        "\"docx\": {",
-        "\"docx-inspect-edit-export\": \"PASS\",",
-        "\"docx-error-contract\": \"PASS\"",
-        "}",
-        "}",
-        "}"
+        "\"docx-inspect-edit-export\": \"PASS\"",
+        "\"docx-error-contract\": \"PASS\""
       ]
     },
     {
@@ -154,12 +149,14 @@
       "command": "npx tsx docs/engineering-a/wo-0006/tools/xlsx-contract-report.ts",
       "attempts": 1,
       "status": "PASS",
-      "summary": "G04 14/14 checks",
-      "durationMs": 3471,
+      "commit": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
+      "source": "로컬 실행 2026-12-11T23:25:13Z — packages/xlsx 0줄 변경으로 승계",
+      "carriesForward": true,
+      "summary": "G04 14/14 checks (측정 커밋 501a323)",
       "exitCode": 0,
       "tail": [
         "G04 XLSX 계약 호환성: 14/14 PASS → PASS",
-        "증빙: /workspace/repos/PKPilot0026/docs/engineering-a/wo-0006/evidence/xlsx-contract.json"
+        "증빙: docs/engineering-a/wo-0006/evidence/xlsx-contract.json"
       ]
     },
     {
@@ -167,8 +164,10 @@
       "command": "node docs/engineering-a/wo-0006/tools/oss-license-report.mjs",
       "attempts": 1,
       "status": "PASS",
-      "summary": "G12 OSS 라이선스 보고서",
-      "durationMs": 287,
+      "commit": "501a3234e3f8dd1af9163db0d7488a5dd9649271",
+      "source": "로컬 실행 2026-12-11T23:25:13Z — package.json·package-lock.json 0줄 변경으로 승계",
+      "carriesForward": true,
+      "summary": "G12 OSS 라이선스 보고서 — 웹 배포물 차단 0건 (측정 커밋 501a323)",
       "exitCode": 0,
       "tail": [
         "OSS 라이선스: 런타임 203개(웹 37 · Node 전용 166), dev 제외 5개",
@@ -183,6 +182,7 @@
     "passed": 9,
     "failed": 0,
     "failedTracked": [],
-    "durationMs": 186219
+    "measuredAtCandidate": 5,
+    "carriedFrom501a323": 4
   }
 }
