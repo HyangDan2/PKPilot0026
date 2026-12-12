@@ -5,6 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
+import { enableDeveloperMode } from './dev-mode';
+
+// Phase 2 기본값은 일반 사용자 모드다 — 이 스펙은 기존 테스트벤치 표면을 검증한다.
+test.beforeEach(async ({ page }) => {
+  await enableDeveloperMode(page);
+});
+
 /**
  * WO-0002B — 객체 제어 · 공통 검사기 · 형식 인식 명령 패널 (Gate B2).
  *

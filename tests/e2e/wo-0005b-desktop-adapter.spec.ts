@@ -10,6 +10,13 @@ import { resolve } from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
+import { enableDeveloperMode } from './dev-mode';
+
+// Phase 2 기본값은 일반 사용자 모드다 — 이 스펙은 기존 테스트벤치 표면을 검증한다.
+test.beforeEach(async ({ page }) => {
+  await enableDeveloperMode(page);
+});
+
 const XLSX = resolve(process.cwd(), 'fixtures/xlsx/browser-workbook.xlsx');
 const PPTX = resolve(process.cwd(), 'fixtures/pptx/complex-deck.pptx');
 

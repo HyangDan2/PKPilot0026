@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
 
+import { enableDeveloperMode } from './dev-mode';
+
+// Phase 2 기본값은 일반 사용자 모드다 — 이 스펙은 기존 테스트벤치 표면을 검증한다.
+test.beforeEach(async ({ page }) => {
+  await enableDeveloperMode(page);
+});
+
 test.describe('워크벤치 스모크 (WO-0000B / B008)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
