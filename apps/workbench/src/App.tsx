@@ -1026,10 +1026,11 @@ export function App(): React.JSX.Element {
     const pending = pendingRef.current;
     pendingRef.current = null;
     setGuard(null);
-    // "저장 안 함"을 고른 경우에만 Dirty를 푼다 — 원하는 동작이 문서를 바꾸므로 지금 상태를 버린다.
-    setDirty(false);
-    setOfficeDirty(false);
-    setOfficeDraftPending(false);
+    /*
+     * 여기서 Dirty를 직접 풀지 않는다 — 보류 동작(새 문서·열기)이 자기 성공 시점에 문서와 함께
+     * Dirty를 정한다. 열기가 실패하면 현재 문서·변경사항이 그대로 남아야 하고, 그때 "저장됨"으로
+     * 보이면 안 되기 때문이다.
+     */
     if (pending !== null) void pending.run();
   }, []);
 
