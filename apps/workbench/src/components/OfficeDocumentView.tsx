@@ -21,6 +21,10 @@ interface OfficeDocumentViewProps {
   readonly onDragOver: (event: React.DragEvent<HTMLElement>) => void;
   readonly onDragLeave: () => void;
   readonly onDrop: (event: React.DragEvent<HTMLElement>) => void;
+  /** 아직 Enter/적용하지 않은 런 입력이 있는지 알린다 — Document Guard가 Dirty로 취급한다. */
+  readonly onPendingDraftsChange?: (pending: boolean) => void;
+  /** 저장 직전 호출 — 미적용 런 입력을 엔진에 반영한다(요구사항 6). 실패하면 false. */
+  readonly flushDraftsRef?: React.MutableRefObject<(() => Promise<boolean>) | null>;
 }
 
 /**
@@ -43,6 +47,8 @@ export function OfficeDocumentView({
   onDragOver,
   onDragLeave,
   onDrop,
+  onPendingDraftsChange,
+  flushDraftsRef,
 }: OfficeDocumentViewProps): React.JSX.Element {
   // 편집 후 엔진 상태가 바뀌므로 캐시하지 않는다(슬라이드 추가·삭제가 즉시 보여야 한다).
   const groups = doc.groups();
@@ -73,12 +79,12 @@ export function OfficeDocumentView({
     [doc, groupIndex, revision],
   );
 
-  const apply = async (run: OfficeRunView): Promise<void> => {
+  const apply = async (run: OfficeRunView): Promise<boolean> => {
     const next = drafts[run.key] ?? run.text;
     if (next === run.text) {
       setDrafts((current) => ({ ...current, [run.key]: run.text }));
       setErrors((current) => ({ ...current, [run.key]: '' }));
-      return;
+      return true;
     }
     setBusyKey(run.key);
     const error = await onEditRun(run, next);
@@ -87,10 +93,39 @@ export function OfficeDocumentView({
       setApplied((current) => ({ ...current, [run.key]: next }));
       setDrafts((current) => ({ ...current, [run.key]: next }));
       setErrors((current) => ({ ...current, [run.key]: '' }));
-    } else {
-      setErrors((current) => ({ ...current, [run.key]: error }));
+      return true;
     }
+    setErrors((current) => ({ ...current, [run.key]: error }));
+    return false;
   };
+
+  /**
+   * 저장 직전 미적용 입력 flush — 앱이 `flushDraftsRef`로 부른다.
+   * 입력칸에만 있던 텍스트를 엔진에 반영해 저장에서 빠지지 않게 한다.
+   */
+  const pendingRuns = runs.filter((run) => {
+    const next = drafts[run.key];
+    return next !== undefined && next !== run.text;
+  });
+  const hasPendingDrafts = pendingRuns.length > 0;
+
+  useEffect(() => {
+    onPendingDraftsChange?.(hasPendingDrafts);
+  }, [hasPendingDrafts, onPendingDraftsChange]);
+
+  useEffect(() => {
+    if (flushDraftsRef === undefined) return;
+    flushDraftsRef.current = async (): Promise<boolean> => {
+      let ok = true;
+      for (const run of pendingRuns) {
+        if (!(await apply(run))) ok = false;
+      }
+      return ok;
+    };
+    return () => {
+      flushDraftsRef.current = null;
+    };
+  });
 
   const group = groups[groupIndex];
 
@@ -190,8 +225,7 @@ export function OfficeDocumentView({
                               event.preventDefault();
                               void apply(run);
                             }
-                          }}
-                          aria-label={`런 ${index + 1} 텍스트`}
+                          }}                          aria-label={`런 ${index + 1} 텍스트`}
                         />
                         {errors[run.key] ? <span className="runs__error">{errors[run.key]}</span> : null}
                       </td>

@@ -44,12 +44,14 @@ import { BatchPanel } from './components/BatchPanel';
 import { CommandPanel } from './components/CommandPanel';
 import { Explorer } from './components/Explorer';
 import type { SheetActions } from './components/Explorer';
+import { GuardDialog } from './components/GuardDialog';
 import { Inspector } from './components/Inspector';
 import { ObjectTools } from './components/ObjectTools';
 import type { ToolRunResult } from './components/ObjectTools';
 import { OfficeDocumentView } from './components/OfficeDocumentView';
 import { Preview } from './components/Preview';
 import { RangeBar } from './components/RangeBar';
+import { SaveAlert } from './components/SaveAlert';
 import { Header } from './components/Header';
 import { StatusBar } from './components/StatusBar';
 import { Toolbar } from './components/Toolbar';
@@ -59,12 +61,24 @@ import { panelCommands, runOfficeCommand } from './lib/commands';
 import type { PanelCommand } from './lib/commands';
 import { documentIdFor, newDocumentId } from './lib/document-id';
 import {
+  GUARD_BLOCK_MESSAGE,
+  SaveGate,
+  classifySaveOutcome,
+  evaluateGuard,
+  pendingInputNeedsFlush,
+  shouldClearDirty,
+} from './lib/document-guard';
+import type { GuardActionKind, SaveAttempt } from './lib/document-guard';
+import {
   createLazyDesktopFileAccess,
   createWebFileAccess,
   filtersFor,
   isTauriRuntime,
+  registerBeforeUnloadGuard,
+  registerDesktopCloseGuard,
+  requestDesktopClose,
 } from './lib/platform';
-import type { FileAccessAdapter, SaveOutcome } from './lib/platform';
+import type { FileAccessAdapter } from './lib/platform';
 import { recordPerf } from './lib/perf';
 
 /** 이 크기(압축 바이트)를 넘는 XLSX는 워커에서 연다 — 작은 파일은 워커 시작 비용이 더 크다. */
@@ -274,13 +288,19 @@ export function App(): React.JSX.Element {
    * 플랫폼별 파일 접근 (WO-0005B B505) — 웹(다운로드·input)과 데스크톱(네이티브 대화상자·FS
    * 플러그인)의 **유일한 분기**다. 엔진·UI·명령 실행 경로는 두 런타임이 같다.
    */
-  const fileAccess = useMemo<FileAccessAdapter>(
-    () =>
-      isTauriRuntime()
-        ? createLazyDesktopFileAccess(async () => (await import('./lib/platform/tauri-bridge')).loadTauriFileAccess())
-        : createWebFileAccess({ download: downloadBytes }),
-    [],
-  );
+  const fileAccess = useMemo<FileAccessAdapter>(() => {
+    if (isTauriRuntime()) {
+      return createLazyDesktopFileAccess(async () => (await import('./lib/platform/tauri-bridge')).loadTauriFileAccess());
+    }
+    /*
+     * 웹은 기존 사용자 동선 그대로 `<a download>`로 내려보낸다(WO-UI-0001 §7).
+     * 이 경로는 저장 성공만 알리고 취소/실패를 알 수 없어 `confirmation: 'download'`로 기록된다.
+     * File System Access API(showSaveFilePicker) 경로는 어댑터(`createWebFileAccess({ savePicker })`)에
+     * 구현되어 있고 쓰기 완료(`written`)·취소(`canceled`)를 판정하지만, 제품 배선은 웹 저장 의미
+     * 자체를 바꾸는 결정(D04 — 원본 덮어쓰기·자동 저장 범위)이라 PO 승인 전에는 켜지 않는다.
+     */
+    return createWebFileAccess({ download: downloadBytes });
+  }, []);
 
   /* ── WO-0003B 상태 (B305~B313) ─────────────────────────────────── */
   const [paneWidths, setPaneWidths] = useState(loadPaneWidths);
@@ -291,6 +311,79 @@ export function App(): React.JSX.Element {
   const [slideSize, setSlideSize] = useState({ widthIn: 12191695 / 914400, heightIn: 6858000 / 914400 });
   const [batchOutcome, setBatchOutcome] = useState<BatchRunOutcome | null>(null);
   const [batchRunning, setBatchRunning] = useState(false);
+
+  /* ── WO-UI-0001 Phase 1: 공통 Document Guard(P0 데이터 손실 방지) ─────
+   *
+   *  · 네 이탈 경로(새 문서·열기·드롭·닫기)가 같은 판단(`evaluateGuard`)을 쓴다.
+   *  · 저장은 `SaveGate`로 한 번에 하나만 돌고, 실패·취소에는 Dirty를 풀지 않는다.
+   *  · 실패 알림은 자동 소멸하지 않는 `saveAlert`(상태바 `notice`와 다른 채널)로 띄운다.
+   */
+  /** PPTX·DOCX 런 입력칸에만 있는(엔진에 아직 반영 안 된) 텍스트 보유 여부. */
+  const [officeDraftPending, setOfficeDraftPending] = useState(false);
+  /** 저장 직전 미적용 런 입력을 반영하는 훅(OfficeDocumentView가 등록). */
+  const officeFlushRef = useRef<(() => Promise<boolean>) | null>(null);
+  const dirtyNow = officeDoc === null ? dirty : officeDirty || officeDraftPending;
+  const [saving, setSaving] = useState(false);
+  const [saveAlert, setSaveAlert] = useState<{ readonly message: string } | null>(null);
+  const [guard, setGuard] = useState<{ readonly action: GuardActionKind; readonly error: string | null } | null>(null);
+  const saveGateRef = useRef<SaveGate>(new SaveGate());
+  const pendingRef = useRef<{ run: () => void | Promise<void> } | null>(null);
+  const closeApprovedRef = useRef(false);
+  /* 현재상태 스넵샷 — beforeunload·Tauri close 핸들러가 stale closure 없이 읽는다. */
+  const guardStateRef = useRef({ dirty: dirtyNow, saving, transactionActive: transaction !== null });
+  guardStateRef.current = { dirty: dirtyNow, saving, transactionActive: transaction !== null };
+
+  const raiseSaveAlert = useCallback((message: string) => setSaveAlert({ message }), []);
+
+  /** 이탈 경로 하나를 Guard에 통과시키고, 허용되면 실제 동작을 실행한다. */
+  const requestGuarded = useCallback((action: GuardActionKind, run: () => void | Promise<void>): void => {
+    const decision = evaluateGuard(guardStateRef.current, action);
+    if (decision.kind === 'proceed') {
+      void run();
+      return;
+    }
+    if (decision.kind === 'blocked') {
+      setNotice({ kind: 'error', text: GUARD_BLOCK_MESSAGE[decision.reason] });
+      return;
+    }
+    pendingRef.current = { run };
+    setGuard({ action, error: null });
+  }, []);
+
+  // 창 닫기 — 웹은 beforeunload로 이탈만 붙잡고(브라우저가 문구·UI를 쥔다),
+  // 데스크톱은 Tauri close event를 막고 앱 안 3-way 다이얼로그로 되돌린다(§7).
+  const shouldBlockClose = useCallback(
+    () =>
+      !closeApprovedRef.current &&
+      (guardStateRef.current.dirty || guardStateRef.current.saving || guardStateRef.current.transactionActive),
+    [],
+  );
+
+  useEffect(() => registerBeforeUnloadGuard(shouldBlockClose), [shouldBlockClose]);
+
+  useEffect(() => {
+    let dispose: (() => void) | null = null;
+    let cancelled = false;
+    void registerDesktopCloseGuard({
+      shouldBlock: shouldBlockClose,
+      onBlocked: () =>
+        requestGuarded('close', async () => {
+          closeApprovedRef.current = true;
+          await requestDesktopClose();
+        }),
+    })
+      .then((off) => {
+        if (cancelled) off();
+        else dispose = off;
+      })
+      .catch(() => {
+        /* 데스크톱 이벤트 구독을 못 해도 웹 가드·앱 내 Guard는 그대로 동작한다 */
+      });
+    return () => {
+      cancelled = true;
+      dispose?.();
+    };
+  }, [requestGuarded, shouldBlockClose]);
 
   useEffect(() => {
     try {
@@ -704,6 +797,259 @@ export function App(): React.JSX.Element {
     setActiveResultId(result.id);
   }, []);
 
+  /* ── 저장 경로: Guard → SaveGate → 어댑터 → Dirty 판정 ─────────────
+   *
+   * 모든 저장(XLSX 버튼·명령 패널·PPTX/DOCX·Guard의 "저장 후 계속"·재시도)은
+   * `saveActiveDocument` 하나를 지난다. 그래서 중복 실행 차단·실패 시 Dirty 유지·
+   * 미소멸 재시도 배너가 한 곳에서 보장된다.
+   */
+
+  /** 내보낸 바이트를 플랫폼 어댑터로 저장하고 결과를 판정한다(실패하면 배너까지 띄운다). */
+  const persistBytes = useCallback(
+    async (bytes: Uint8Array, name: string, mediaType: string): Promise<SaveAttempt> => {
+      try {
+        const outcome = await fileAccess.save({ bytes, fileName: name, mediaType, filters: filtersFor(name) });
+        const attempt = classifySaveOutcome(outcome);
+        if (!attempt.ok) raiseSaveAlert(attempt.message);
+        return attempt;
+      } catch (cause) {
+        const attempt: SaveAttempt = {
+          ok: false,
+          reason: 'failed',
+          message: `저장에 실패했습니다: ${cause instanceof Error ? cause.message : String(cause)} — 변경사항은 그대로 남아 있습니다.`,
+        };
+        raiseSaveAlert(attempt.message);
+        return attempt;
+      }
+    },
+    [fileAccess, raiseSaveAlert],
+  );
+
+  /** XLSX 내보내기 명령 — 큰 워크북은 워커, 아니면 메인 스레드(기존 경로 그대로). */
+  const runXlsxExport = useCallback(
+    async (target: Workbook, pack: WorkbookPackage | null, currentSheetName: string) => {
+      const useWorkerExport =
+        pack !== null && workerEnabled() && target.sheets.some((candidate) => candidate.rows.length > WORKER_EXPORT_ROWS);
+      if (useWorkerExport && pack !== null) {
+        const startedAt = performance.now();
+        try {
+          const outcome = await exportWorkbookInWorker(target, pack, fileName, currentSheetName);
+          recordPerf({
+            op: 'export',
+            mode: 'worker',
+            durationMs: performance.now() - startedAt,
+            byteLength: outcome.artifacts[0]?.bytes.byteLength ?? 0,
+            at: new Date().toISOString(),
+          });
+          return outcome;
+        } catch {
+          // 워커가 없거나 실패하면 같은 엔진을 메인 스레드에서 돌린다(기능 저하 없음).
+        }
+      }
+      const startedAt = performance.now();
+      const outcome = await runCommand('export-xlsx', {}, {
+        workbook: target,
+        fileName,
+        currentSheet: currentSheetName,
+        ...(pack === null ? {} : { package: pack }),
+      });
+      recordPerf({
+        op: 'export',
+        mode: 'main',
+        durationMs: performance.now() - startedAt,
+        byteLength: outcome.artifacts[0]?.bytes.byteLength ?? 0,
+        at: new Date().toISOString(),
+      });
+      return outcome;
+    },
+    [fileName],
+  );
+
+  const saveXlsxNow = useCallback(async (): Promise<SaveAttempt> => {
+    // 요구사항 6 — 저장 직전 미적용 입력(수식 입력줄)을 모델에 반영한다.
+    let target = workbook;
+    if (sheet !== undefined && pendingInputNeedsFlush(editText, cellInputText(selectedCell))) {
+      const reference = cellAddress(selection.row, selection.column);
+      try {
+        recordXlsxEdit(`${sheet.name}!${reference} 값 변경(저장 전 반영)`);
+        target = setCellInput(workbook, sheet.name, reference, editText ?? '').workbook;
+        applyWorkbook(target, { markDirty: true });
+        setEditText(null);
+      } catch (cause) {
+        setNotice({
+          kind: 'error',
+          text: `입력 반영 실패: ${cause instanceof Error ? cause.message : String(cause)}`,
+        });
+      }
+    }
+    setBusy(true);
+    try {
+      const outcome = await runXlsxExport(target, pkg, sheet?.name ?? '');
+      submitHistory(outcome.result);
+      if (outcome.result.status !== 'ok') {
+        const message = `저장 실패: ${outcome.result.summary} — 변경사항은 그대로 남아 있습니다.`;
+        raiseSaveAlert(message);
+        setNotice({ kind: 'error', text: message });
+        return { ok: false, reason: 'failed', message };
+      }
+      const artifact =
+        outcome.artifacts.find((entry) => entry.fileName.toLowerCase().endsWith('.xlsx')) ?? outcome.artifacts[0];
+      if (artifact === undefined) {
+        const message = '저장 실패: 저장할 .xlsx 바이트를 만들지 못했습니다 — 변경사항은 그대로 남아 있습니다.';
+        raiseSaveAlert(message);
+        setNotice({ kind: 'error', text: message });
+        return { ok: false, reason: 'failed', message };
+      }
+      const attempt = await persistBytes(artifact.bytes, artifact.fileName, artifact.mediaType);
+      if (!shouldClearDirty(outcome.result.status, attempt)) {
+        // 저장이 취소·실패했으므로 Dirty를 풀지 않는다(요구사항 4). 문서도 그대로다.
+        setNotice({ kind: 'error', text: outcome.result.summary });
+        return attempt;
+      }
+      setDirty(false);
+      setSaveAlert(null);
+      setLastExport(
+        exportViewFrom(outcome.result.data, artifact.fileName, artifact.bytes.byteLength, outcome.result.warnings),
+      );
+      setNotice({ kind: 'ok', text: outcome.result.summary });
+      for (const extra of outcome.artifacts) {
+        if (extra === artifact) continue;
+        await persistBytes(extra.bytes, extra.fileName, extra.mediaType);
+      }
+      return attempt;
+    } catch (cause) {
+      const message = `저장 실패: ${cause instanceof Error ? cause.message : String(cause)} — 변경사항은 그대로 남아 있습니다.`;
+      raiseSaveAlert(message);
+      setNotice({ kind: 'error', text: message });
+      return { ok: false, reason: 'failed', message };
+    } finally {
+      setBusy(false);
+    }
+  }, [
+    applyWorkbook,
+    editText,
+    pkg,
+    persistBytes,
+    raiseSaveAlert,
+    recordXlsxEdit,
+    runXlsxExport,
+    selectedCell,
+    selection.column,
+    selection.row,
+    sheet,
+    submitHistory,
+    workbook,
+  ]);
+
+  const saveOfficeNow = useCallback(async (): Promise<SaveAttempt> => {
+    if (officeDoc === null) {
+      return { ok: false, reason: 'failed', message: '열린 문서가 없습니다.' };
+    }
+    if (transaction !== null) {
+      // 활성 Transaction 중 저장 — 스테이징된 편집이 빠진 채 저장되면 유실이므로 막는다(요구사항 6).
+      const message = GUARD_BLOCK_MESSAGE.transaction;
+      raiseSaveAlert(message);
+      setNotice({ kind: 'error', text: message });
+      return { ok: false, reason: 'blocked', message };
+    }
+    // 요구사항 6 — 런 입력칸에만 있던 텍스트를 저장 전에 엔진에 반영한다.
+    const flushDrafts = officeFlushRef.current;
+    if (flushDrafts !== null) {
+      const flushed = await flushDrafts();
+      if (!flushed) {
+        const message = '적용하지 못한 텍스트가 있습니다 — 저장하지 않았습니다. 변경사항은 그대로 남아 있습니다.';
+        raiseSaveAlert(message);
+        setNotice({ kind: 'error', text: message });
+        return { ok: false, reason: 'failed', message };
+      }
+    }
+    setBusy(true);
+    try {
+      const bytes = await officeDoc.export();
+      const unchanged = bytes.byteLength === officeSourceBytes && !officeDirty;
+      const attempt = await persistBytes(
+        bytes,
+        officeDoc.fileName,
+        officeDoc.kind === 'pptx' ? PPTX_MIME : DOCX_MIME,
+      );
+      if (!attempt.ok) {
+        setNotice({ kind: 'error', text: attempt.message });
+        return attempt;
+      }
+      setOfficeDirty(false);
+      setSaveAlert(null);
+      setLastExport({
+        fileName: officeDoc.fileName,
+        byteLength: bytes.byteLength,
+        durationMs: 0,
+        verified: true,
+        diffs: [],
+        partNames: officeDoc.inventory.parts.map((part) => part.partName),
+        warnings: unchanged ? ['변경 없음 — 원본 바이트를 그대로 내보냈습니다'] : [],
+      });
+      setNotice({
+        kind: 'ok',
+        text: unchanged
+          ? '변경 없음 — 원본 바이트를 그대로 내보냈습니다'
+          : `"${officeDoc.fileName}" · ${formatBytes(bytes.byteLength)} · 리비전 ${officeDoc.revision().slice(0, 22)}…`,
+      });
+      setOfficeTick((tick) => tick + 1);
+      return attempt;
+    } catch (cause) {
+      const message = `내보내기 실패: ${cause instanceof Error ? cause.message : String(cause)} — 변경사항은 그대로 남아 있습니다.`;
+      raiseSaveAlert(message);
+      setNotice({ kind: 'error', text: message });
+      return { ok: false, reason: 'failed', message };
+    } finally {
+      setBusy(false);
+    }
+  }, [officeDirty, officeDoc, officeSourceBytes, persistBytes, raiseSaveAlert, transaction]);
+
+  /** 단일 저장 진입점 — SaveGate가 진행 중 저장을 중복 실행하지 않는다(요구사항 6). */
+  const saveActiveDocument = useCallback(async (): Promise<SaveAttempt> => {
+    setSaving(true);
+    try {
+      return await saveGateRef.current.run(async () => (officeDoc === null ? saveXlsxNow() : saveOfficeNow()));
+    } finally {
+      setSaving(false);
+    }
+  }, [officeDoc, saveOfficeNow, saveXlsxNow]);
+
+  /* ── 3-way 확인 처리 ──────────────────────────────────────────── */
+
+  const guardCancel = useCallback(() => {
+    pendingRef.current = null;
+    setGuard(null);
+  }, []);
+
+  const guardDiscard = useCallback(() => {
+    const pending = pendingRef.current;
+    pendingRef.current = null;
+    setGuard(null);
+    /*
+     * 여기서 Dirty를 직접 풀지 않는다 — 보류 동작(새 문서·열기)이 자기 성공 시점에 문서와 함께
+     * Dirty를 정한다. 열기가 실패하면 현재 문서·변경사항이 그대로 남아야 하고, 그때 "저장됨"으로
+     * 보이면 안 되기 때문이다.
+     */
+    if (pending !== null) void pending.run();
+  }, []);
+
+  const guardSave = useCallback(() => {
+    setGuard((current) => (current === null ? null : { ...current, error: null }));
+    void (async () => {
+      const attempt = await saveActiveDocument();
+      if (!attempt.ok) {
+        // 저장 실패·취소 — 다이얼로그를 닫지 않고 문서·변경사항을 그대로 둔다(요구사항 3).
+        setGuard((current) => (current === null ? null : { ...current, error: attempt.message }));
+        return;
+      }
+      const pending = pendingRef.current;
+      pendingRef.current = null;
+      setGuard(null);
+      if (pending !== null) void pending.run();
+    })();
+  }, [saveActiveDocument]);
+
   /** 구조 변경을 패키지에도 적용한다. 실패하면 모델도 적용하지 않도록 false를 돌려준다. */
   const applyStructure = useCallback(
     (op: NonNullable<Awaited<ReturnType<typeof runCommand>>['structure']>): boolean => {
@@ -736,53 +1082,22 @@ export function App(): React.JSX.Element {
 
   const executeCommand = useCallback(
     async (name: string, args: Record<string, string>) => {
+      // 저장은 단일 진입점(saveActiveDocument)으로 보낸다 — Dirty 판정·중복 차단·재시도 배너가
+      // 한 곳에서만 일어난다(WO-UI-0001 §4·§6). 명령 패널에서 실행해도 같은 경로다.
+      if (name === 'export-xlsx') {
+        await saveActiveDocument();
+        return;
+      }
       if (sheet === undefined && officeDoc === null) return;
       setBusy(true);
       const before = { workbook, pkg, dirty };
       try {
-        const useWorkerExport =
-          name === 'export-xlsx' &&
-          pkg !== null &&
-          workerEnabled() &&
-          workbook.sheets.some((candidate) => candidate.rows.length > WORKER_EXPORT_ROWS);
-        let outcome: Awaited<ReturnType<typeof runCommand>>;
-        if (useWorkerExport && pkg !== null) {
-          const startedAt = performance.now();
-          try {
-            outcome = await exportWorkbookInWorker(workbook, pkg, fileName, sheet?.name ?? '');
-            recordPerf({
-              op: 'export',
-              mode: 'worker',
-              durationMs: performance.now() - startedAt,
-              byteLength: outcome.artifacts[0]?.bytes.byteLength ?? 0,
-              at: new Date().toISOString(),
-            });
-          } catch {
-            outcome = await runCommand(name, args, {
-              workbook,
-              fileName,
-              currentSheet: sheet?.name ?? '',
-              ...(pkg === null ? {} : { package: pkg }),
-            });
-          }
-        } else {
-          const startedAt = performance.now();
-          outcome = await runCommand(name, args, {
-            workbook,
-            fileName,
-            currentSheet: sheet?.name ?? '',
-            ...(pkg === null ? {} : { package: pkg }),
-          });
-          if (name === 'export-xlsx') {
-            recordPerf({
-              op: 'export',
-              mode: 'main',
-              durationMs: performance.now() - startedAt,
-              byteLength: outcome.artifacts[0]?.bytes.byteLength ?? 0,
-              at: new Date().toISOString(),
-            });
-          }
-        }
+        const outcome = await runCommand(name, args, {
+          workbook,
+          fileName,
+          currentSheet: sheet?.name ?? '',
+          ...(pkg === null ? {} : { package: pkg }),
+        });
         const structureApplied = outcome.structure === undefined ? true : applyStructure(outcome.structure);
         if (!structureApplied) {
           submitHistory({
@@ -806,13 +1121,6 @@ export function App(): React.JSX.Element {
             setSheetIndex(stillThere >= 0 ? stillThere : Math.max(0, outcome.workbook.sheets.length - 1));
           }
         }
-        for (const artifact of outcome.artifacts) {
-          await saveBytes(artifact.bytes, artifact.fileName, artifact.mediaType);
-          if (artifact.fileName.toLowerCase().endsWith('.xlsx')) {
-            setDirty(false);
-            setLastExport(exportViewFrom(outcome.result.data, artifact.fileName, artifact.bytes.byteLength, outcome.result.warnings));
-          }
-        }
         submitHistory(outcome.result);
         setNotice({ kind: outcome.result.status === 'ok' ? 'ok' : 'error', text: outcome.result.summary });
       } catch (cause) {
@@ -821,7 +1129,7 @@ export function App(): React.JSX.Element {
         setBusy(false);
       }
     },
-    [applyStructure, applyWorkbook, fileName, officeDoc, pkg, sheet, submitHistory, workbook],
+    [applyStructure, applyWorkbook, fileName, officeDoc, pkg, saveActiveDocument, sheet, submitHistory, workbook],
   );
 
   const loadWorkbookFile = useCallback(
@@ -859,6 +1167,7 @@ export function App(): React.JSX.Element {
       recordPerf({ op: 'open', mode, durationMs, byteLength: bytes.byteLength, at: new Date().toISOString() });
       const info: FileInfo = { name, bytes: bytes.byteLength, openedAt: new Date().toISOString() };
       setPkg(nextPackage);
+      setSaveAlert(null);
       applyWorkbook(workbook, {
         file: info,
         notice: {
@@ -901,6 +1210,8 @@ export function App(): React.JSX.Element {
           void readOfficeHistory(doc);
           setOfficeGroup(doc.groups()[0]?.index ?? 0);
           setOfficeDirty(false);
+          setOfficeDraftPending(false);
+          setSaveAlert(null);
           setOfficeSourceBytes(bytes.byteLength);
           setPkg(null);
           setFileName(name);
@@ -931,40 +1242,33 @@ export function App(): React.JSX.Element {
 
   /** 브라우저 DOM 드롭·`data-testid=file-input`이 준 File — 웹 경로의 기존 진입점. */
   const openFile = useCallback(
-    async (file: File) => openBytes(file.name, new Uint8Array(await file.arrayBuffer())),
-    [openBytes],
+    (file: File) =>
+      requestGuarded('drop', async () => {
+        // 가드가 파일을 잃지 않도록 바이트를 읽기 전에 보류 동작으로 감싼다.
+        await openBytes(file.name, new Uint8Array(await file.arrayBuffer()));
+      }),
+    [openBytes, requestGuarded],
   );
 
   /** 플랫폼 대화상자(웹: 파일 input, 데스크톱: 네이티브)로 문서를 연다. */
-  const openViaDialog = useCallback(async () => {
-    try {
-      const picked = await fileAccess.open();
-      if (picked === null) return;
-      await openBytes(picked.fileName, picked.bytes);
-    } catch (cause) {
-      setNotice({ kind: 'error', text: `열기 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
-    }
-  }, [fileAccess, openBytes]);
-
-  /** 내보내기 — 웹은 다운로드, 데스크톱은 저장 대화상자 + FS 플러그인 쓰기. */
-  const saveBytes = useCallback(
-    async (bytes: Uint8Array, name: string, mediaType: string): Promise<SaveOutcome | null> => {
-      try {
-        const outcome = await fileAccess.save({ bytes, fileName: name, mediaType, filters: filtersFor(name) });
-        if (!outcome.saved) setNotice({ kind: 'ok', text: '내보내기를 취소했습니다.' });
-        return outcome;
-      } catch (cause) {
-        setNotice({ kind: 'error', text: `내보내기 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
-        return null;
-      }
-    },
-    [fileAccess],
+  const openViaDialog = useCallback(
+    () =>
+      requestGuarded('open', async () => {
+        try {
+          const picked = await fileAccess.open();
+          if (picked === null) return;
+          await openBytes(picked.fileName, picked.bytes);
+        } catch (cause) {
+          setNotice({ kind: 'error', text: `열기 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
+        }
+      }),
+    [fileAccess, openBytes, requestGuarded],
   );
 
   // 데스크톱: OS가 준 경로로 드롭된 문서를 연다(웹은 dropzone이 처리한다).
   useEffect(() => {
     const unsubscribe = fileAccess.onDrop(
-      (dropped) => void openBytes(dropped.fileName, dropped.bytes),
+      (dropped) => requestGuarded('drop', () => openBytes(dropped.fileName, dropped.bytes)),
       (cause) =>
         setNotice({
           kind: 'error',
@@ -972,14 +1276,15 @@ export function App(): React.JSX.Element {
         }),
     );
     return () => unsubscribe?.();
-  }, [fileAccess, openBytes]);
+  }, [fileAccess, openBytes, requestGuarded]);
 
-  const newWorkbook = useCallback(() => {
+  const newWorkbookNow = useCallback(() => {
     const next = createWorkbook({
       meta: { title: '새 워크북', generator: '@pkpilot0026/xlsx browser' },
       sheets: [{ name: 'Sheet1', rows: [] }],
     });
     setOfficeDoc(null);
+    setSaveAlert(null);
     setPkg(null);
     applyWorkbook(next, { notice: { kind: 'ok', text: '빈 워크북을 만들었습니다.' } });
     setFileName('새-워크북.xlsx');
@@ -994,6 +1299,9 @@ export function App(): React.JSX.Element {
     historyRef.current.clear();
     setXlsxHistory(historyRef.current.state());
   }, [applyWorkbook]);
+
+  /** 새 문서 만들기 — 공통 Guard를 지난 뒤에만 현재 문서를 바꾼다(요구사항 1). */
+  const newWorkbook = useCallback(() => requestGuarded('new', newWorkbookNow), [newWorkbookNow, requestGuarded]);
 
   const addSheetQuick = useCallback(() => {
     recordXlsxEdit('시트 추가');
@@ -1137,6 +1445,8 @@ export function App(): React.JSX.Element {
     setOfficeDoc(doc);
     setOfficeGroup(doc.groups()[0]?.index ?? 0);
     setOfficeDirty(false);
+    setOfficeDraftPending(false);
+    setSaveAlert(null);
     setOfficeSourceBytes(bytes.byteLength);
     setPkg(null);
     setFileName(name);
@@ -1150,7 +1460,7 @@ export function App(): React.JSX.Element {
     setNotice({ kind: 'ok', text: `${name} · ${kind.toUpperCase()} 새 문서` });
   }, [readOfficeHistory]);
 
-  const newPresentation = useCallback(() => {
+  const newPresentationNow = useCallback(() => {
     setBusy(true);
     void (async () => {
       try {
@@ -1164,7 +1474,9 @@ export function App(): React.JSX.Element {
     })();
   }, [openCreatedOffice]);
 
-  const newDocument = useCallback(() => {
+  const newPresentation = useCallback(() => requestGuarded('new', newPresentationNow), [newPresentationNow, requestGuarded]);
+
+  const newDocumentNow = useCallback(() => {
     setBusy(true);
     void (async () => {
       try {
@@ -1177,6 +1489,8 @@ export function App(): React.JSX.Element {
       }
     })();
   }, [openCreatedOffice]);
+
+  const newDocument = useCallback(() => requestGuarded('new', newDocumentNow), [newDocumentNow, requestGuarded]);
 
   const editOfficeRun = useCallback(
     async (run: OfficeRunView, text: string): Promise<string | null> => {
@@ -1200,57 +1514,20 @@ export function App(): React.JSX.Element {
     [applyOfficeEdit, officeDoc, readOfficeHistory],
   );
 
-  const exportOffice = useCallback(async () => {
-    if (officeDoc === null) return;
-    setBusy(true);
-    try {
-      const bytes = await officeDoc.export();
-      const unchanged = bytes.byteLength === officeSourceBytes && !officeDirty;
-      const saved = await saveBytes(
-        bytes,
-        officeDoc.fileName,
-        officeDoc.kind === 'pptx' ? PPTX_MIME : DOCX_MIME,
-      );
-      if (saved === null || !saved.saved) return;
-      setOfficeDirty(false);
-      setLastExport({
-        fileName: officeDoc.fileName,
-        byteLength: bytes.byteLength,
-        durationMs: 0,
-        verified: true,
-        diffs: [],
-        partNames: officeDoc.inventory.parts.map((part) => part.partName),
-        warnings: unchanged ? ['변경 없음 — 원본 바이트를 그대로 내보냈습니다'] : [],
-      });
-      setNotice({
-        kind: 'ok',
-        text: unchanged
-          ? '변경 없음 — 원본 바이트를 그대로 내보냈습니다'
-          : `"${officeDoc.fileName}" · ${formatBytes(bytes.byteLength)} · 리비전 ${officeDoc.revision().slice(0, 22)}…`,
-      });
-      setOfficeTick((tick) => tick + 1);
-    } catch (cause) {
-      setNotice({ kind: 'error', text: `내보내기 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
-    } finally {
-      setBusy(false);
-    }
-  }, [officeDirty, officeDoc, officeSourceBytes, saveBytes]);
-
   const exportXlsx = useCallback(() => {
-    if (officeDoc !== null) {
-      void exportOffice();
-      return;
-    }
-    void executeCommand('export-xlsx', {});
-  }, [executeCommand, exportOffice, officeDoc]);
+    // XLSX·PPTX·DOCX 모두 같은 저장 진입점을 쓴다( 그것이 Guard의 "저장 후 계속"과도 같은 경로다).
+    void saveActiveDocument();
+  }, [saveActiveDocument]);
 
   const exportCsv = useCallback(() => {
     if (sheet === undefined) return;
     const csv = sheetToCsv(sheet, { bom: true });
-    void saveBytes(new TextEncoder().encode(csv), `${sheet.name}.csv`, 'text/csv;charset=utf-8').then((outcome) => {
-      if (outcome?.saved === true) setNotice({ kind: 'ok', text: `"${sheet.name}.csv"를 내보냈습니다.` });
-    });
-  }, [saveBytes, sheet]);
+    void persistBytes(new TextEncoder().encode(csv), `${sheet.name}.csv`, 'text/csv;charset=utf-8').then(
+      (attempt) => {
+        if (attempt.ok) setNotice({ kind: 'ok', text: `"${sheet.name}.csv"를 내보냈습니다.` });
+      },
+    );
+  }, [persistBytes, sheet]);
 
   const onDrop = useCallback(
     (event: React.DragEvent<HTMLElement>) => {
@@ -1449,7 +1726,6 @@ export function App(): React.JSX.Element {
   );
 
   const editingValue = editText ?? cellInputText(selectedCell);
-  const dirtyNow = officeDoc === null ? dirty : officeDirty;
   const sheetActions: SheetActions | undefined =
     officeDoc === null && sheet !== undefined
       ? { onAdd: addSheetQuick, onDuplicate: duplicateSheetQuick, onDelete: deleteSheetQuick, onRename: renameSheetQuick }
@@ -1705,6 +1981,8 @@ export function App(): React.JSX.Element {
               }}
               onDrop={onDrop}
               dragging={dragging}
+              onPendingDraftsChange={setOfficeDraftPending}
+              flushDraftsRef={officeFlushRef}
               onDragOver={(event) => {
                 event.preventDefault();
                 setDragging(true);
@@ -1772,6 +2050,33 @@ export function App(): React.JSX.Element {
         dirty={dirtyNow}
         notice={notice}
       />
+
+      {saving ? (
+        <span className="chip chip--accent" data-testid="saving-indicator" role="status">
+          저장 중…
+        </span>
+      ) : null}
+
+      {saveAlert === null ? null : (
+        <SaveAlert
+          message={saveAlert.message}
+          retrying={saving}
+          onRetry={() => void saveActiveDocument()}
+          onDismiss={() => setSaveAlert(null)}
+        />
+      )}
+
+      {guard === null ? null : (
+        <GuardDialog
+          action={guard.action}
+          fileName={fileName}
+          saving={saving}
+          error={guard.error}
+          onSave={guardSave}
+          onDiscard={guardDiscard}
+          onCancel={guardCancel}
+        />
+      )}
 
       {dragging ? (
         <div className="dropzone" data-testid="dropzone" aria-hidden="true">
