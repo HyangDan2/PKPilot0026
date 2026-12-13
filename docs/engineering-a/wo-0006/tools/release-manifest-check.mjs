@@ -368,16 +368,25 @@ export function checkReleaseManifest({ repoRoot, manifest: given, ref = null, au
     if (!SHA.test(String(recorded.sha ?? ''))) problems.push('audit.sha 형식 위반');
     if (typeof recorded.recordedAt !== 'string' || recorded.recordedAt.length === 0) problems.push('audit.recordedAt 없음');
 
-    /* 기록된 감사 ref를 이 checkout에서 해석할 수 있을 때만 SHA를 대조한다(얕은 클론에서는 출처를 확인할 수 없다). */
+    /* 감사 기록은 "그 ref의 과거 상태"여야 한다. ref 이력에 없는 SHA(PR 브랜치 head)는 F7이 지적한 바로 그 상태다. */
     const recordedRef = git(repoRoot, ['rev-parse', '--verify', `${String(recorded.ref ?? 'HEAD')}^{commit}`]);
-    if (problems.length === 0 && !recordedRef.ok) {
-      add('C13', '감사 기록(F7) — 제품 SHA와 감사 beta SHA 분리', 'SKIP', `${recorded.ref}를 로컬에서 해석할 수 없다(얕은 클론·단일 ref 체크아웃) — 전체 이력 checkout에서 확인하라`);
-    } else if (problems.length > 0) {
+    const recordedExists = SHA.test(String(recorded.sha ?? '')) ? git(repoRoot, ['cat-file', '-e', `${recorded.sha}^{commit}`]) : { ok: false };
+    if (problems.length > 0) {
       add('C13', '감사 기록(F7) — 제품 SHA와 감사 beta SHA 분리', 'FAIL', problems.join(' · '));
-    } else if (recorded.sha !== recordedRef.out) {
-      add('C13', '감사 기록(F7) — 제품 SHA와 감사 beta SHA 분리', 'FAIL', `audit.sha(${String(recorded.sha).slice(0, 12)}) ≠ 실제 ${recorded.ref}@${recordedRef.out.slice(0, 12)} — 다른 트리를 감사하고 있다`);
+    } else if (!recordedRef.ok || !recordedExists.ok) {
+      add('C13', '감사 기록(F7) — 제품 SHA와 감사 beta SHA 분리', 'SKIP', `${recorded.ref} 또는 감사 SHA를 이 checkout에서 해석할 수 없다(얕은 클론·단일 ref) — 전체 이력 checkout에서 확인하라`);
     } else {
-      add('C13', '감사 기록(F7) — 제품 SHA와 감사 beta SHA 분리', 'PASS', `제품 ${commit.slice(0, 12)} · 감사 ${recorded.ref}@${String(recorded.sha).slice(0, 12)} (${recorded.recordedAt})`);
+      const ancestor = git(repoRoot, ['merge-base', '--is-ancestor', String(recorded.sha), recordedRef.out]);
+      if (!ancestor.ok) {
+        add('C13', '감사 기록(F7) — 제품 SHA와 감사 beta SHA 분리', 'FAIL', `감사 SHA ${String(recorded.sha).slice(0, 12)}가 ${recorded.ref}의 이력에 없다 — 그 커밋은 beta에 없는 브랜치 기록이다(F7)`);
+      } else {
+        add(
+          'C13',
+          '감사 기록(F7) — 제품 SHA와 감사 beta SHA 분리',
+          'PASS',
+          `제품 ${commit.slice(0, 12)} · 감사 ${recorded.ref}@${String(recorded.sha).slice(0, 12)} (${recorded.recordedAt}) · ${recorded.ref} 현재 ${recordedRef.out.slice(0, 12)}`,
+        );
+      }
     }
   }
 
