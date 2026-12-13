@@ -72,6 +72,7 @@ import { saveXlsxDocument } from './lib/xlsx-save';
 import {
   createLazyDesktopFileAccess,
   createWebFileAccess,
+  closeFailureMessage,
   filtersFor,
   isTauriRuntime,
   registerBeforeUnloadGuard,
@@ -363,6 +364,22 @@ export function App(): React.JSX.Element {
 
   const raiseSaveAlert = useCallback((message: string) => setSaveAlert({ message }), []);
 
+  /**
+   * 승인된 창 닫기 — 실패하면 **소리 내어** 알리고 다시 시도할 수 있게 승인 플래그를 되돌린다(F2).
+   * `close()` 거절을 `void`로 흘리면 창이 닫히지 않은 것을 아무도 모른다.
+   * 승인 플래그를 되돌려 두므로 다음 닫기 요청은 다시 3-way 확인을 거친다(그게 재시도 경로다).
+   */
+  const closeWindow = useCallback(async (): Promise<void> => {
+    if (!isTauriRuntime()) return;
+    closeApprovedRef.current = true;
+    try {
+      await requestDesktopClose();
+    } catch (cause) {
+      closeApprovedRef.current = false;
+      setNotice({ kind: 'error', text: closeFailureMessage(cause) });
+    }
+  }, []);
+
   /** 이탈 경로 하나를 Guard에 통과시키고, 허용되면 실제 동작을 실행한다. */
   const requestGuarded = useCallback((action: GuardActionKind, run: () => void | Promise<void>): void => {
     const decision = evaluateGuard(guardStateRef.current, action);
@@ -396,22 +413,28 @@ export function App(): React.JSX.Element {
       shouldBlock: shouldBlockClose,
       onBlocked: () =>
         requestGuarded('close', async () => {
-          closeApprovedRef.current = true;
-          await requestDesktopClose();
+          await closeWindow();
         }),
     })
       .then((off) => {
         if (cancelled) off();
         else dispose = off;
       })
-      .catch(() => {
-        /* 데스크톱 이벤트 구독을 못 해도 웹 가드·앱 내 Guard는 그대로 동작한다 */
+      .catch((cause: unknown) => {
+        /*
+         * 구독에 실패하면 창 닫기 보호가 아예 없어진다 — 조용히 삼키면 사용자는 미저장 변경이
+         * 있는 채로 창이 그냥 닫히는 것을 경험한다. 실패 자체를 알린다(F2).
+         */
+        setNotice({
+          kind: 'error',
+          text: `창 닫기 보호를 시작하지 못했습니다 — 미저장 변경이 있으면 앱에서 먼저 저장하세요(${closeFailureMessage(cause)})`,
+        });
       });
     return () => {
       cancelled = true;
       dispose?.();
     };
-  }, [requestGuarded, shouldBlockClose]);
+  }, [closeWindow, requestGuarded, shouldBlockClose]);
 
   useEffect(() => {
     try {
@@ -577,7 +600,8 @@ export function App(): React.JSX.Element {
   }, [dirty, officeDoc, pkg, readOfficeHistory, workbook]);
 
   const beginTransaction = useCallback(async (): Promise<void> => {
-    if (officeDoc === null) return;
+    // 트랜잭션 제어는 개발자 모드 전용이다 — 일반 모드에는 버튼도 없지만, 호출 경로도 닫아 둔다(F3).
+    if (officeDoc === null || !developer) return;
     setBusy(true);
     try {
       const result = await officeDoc.execute(`${officeDoc.kind}.transaction.begin`, {});
@@ -587,11 +611,16 @@ export function App(): React.JSX.Element {
       }
       const status = result.value as { transactionId: string };
       setTransaction({ id: status.transactionId, staged: 0 });
-      setNotice({ kind: 'ok', text: `트랜잭션 시작 — 편집을 모아 한 번에 커밋합니다(${status.transactionId}).` });
+      setNotice({
+        kind: 'ok',
+        text: developer
+          ? `트랜잭션 시작 — 편집을 모아 한 번에 커밋합니다(${status.transactionId}).`
+          : '트랜잭션을 시작했습니다.',
+      });
     } finally {
       setBusy(false);
     }
-  }, [officeDoc]);
+  }, [developer, officeDoc]);
 
   const finishTransaction = useCallback(
     async (commit: boolean): Promise<void> => {
@@ -986,7 +1015,16 @@ export function App(): React.JSX.Element {
         officeDoc.kind === 'pptx' ? PPTX_MIME : DOCX_MIME,
       );
       if (!attempt.ok) {
-        setNotice({ kind: 'error', text: attempt.message });
+        /*
+         * 취소와 실패를 구분한다 — 둘 다 Dirty·미저장 상태를 그대로 둔다(요구사항 3·F2).
+         * 실패는 자동 소멸하지 않는 배너(재시도 있음)로, 취소는 상태바 알림으로 남긴다.
+         */
+        const message =
+          attempt.reason === 'canceled'
+            ? '저장을 취소했습니다 — 변경사항은 그대로 남아 있습니다. 다시 저장할 수 있습니다.'
+            : attempt.message;
+        setNotice({ kind: attempt.reason === 'canceled' ? 'ok' : 'error', text: message });
+        if (attempt.reason !== 'canceled') raiseSaveAlert(message);
         return attempt;
       }
       setOfficeDirty(false);
@@ -1976,7 +2014,7 @@ export function App(): React.JSX.Element {
         saveError={saveAlert !== null}
         mode={mode}
         onToggleMode={toggleMode}
-        onExportCsv={exportCsv}
+        {...(officeDoc === null ? { onExportCsv: exportCsv } : {})}
         {...(officeDoc === null
           ? {}
           : { metrics: `${officeDoc.kind.toUpperCase()} · ${officeDoc.groups().length}구역 · ${officeDoc
@@ -2016,7 +2054,7 @@ export function App(): React.JSX.Element {
         canRedo={historyState.canRedo}
         historyLabel={historyLabel}
         historyTitle={historyTitle}
-        {...(officeDoc === null
+        {...(officeDoc === null || !developer
           ? {}
           : {
               transaction: {

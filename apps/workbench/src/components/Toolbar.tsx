@@ -336,9 +336,12 @@ export function Toolbar({
 
       {developer ? (
         <div className="toolbar__group toolbar__group--dev">
-          <button type="button" className="icon-btn" onClick={onExportCsv} data-testid="export-csv" aria-label="CSV 내보내기" title="CSV 내보내기">
-            <Icon name="download" size={16} />
-          </button>
+          {/* CSV는 시트(XLSX)에만 뜻이 있다 — PPTX·DOCX 화면의 부적합한 진입점을 막는다(F3). */}
+          {format === 'xlsx' ? (
+            <button type="button" className="icon-btn" onClick={onExportCsv} data-testid="export-csv" aria-label="CSV 내보내기" title="CSV 내보내기">
+              <Icon name="download" size={16} />
+            </button>
+          ) : null}
           <button
             type="button"
             className={`icon-btn${commandOpen ? ' icon-btn--on' : ''}`}

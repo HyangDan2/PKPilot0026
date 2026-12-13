@@ -257,7 +257,7 @@ function pptxModel(context: InspectContext, target: Extract<InspectTarget, { for
       kindLabel: '슬라이드',
       subtitle: slide?.partName,
       rows: [
-        { label: '번호', value: String(target.index + 1) },
+        { label: '번호', value: String(slide?.position ?? target.index + 1), testId: 'inspector-slide-number' },
         { label: '파트', value: slide?.partName ?? '—', mono: true },
         { label: '도형', value: `${slide?.shapeCount ?? 0}개` },
         { label: '텍스트 런', value: `${slide?.runCount ?? 0}개` },

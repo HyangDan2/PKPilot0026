@@ -54,8 +54,10 @@ function text(values: Readonly<Record<string, string>>, key: string): string | u
 /** 선택 객체의 `pkref1:` 참조(있으면). */
 export function refForTarget(doc: OfficeDocument, target: InspectTarget): string | null {
   if (target.format === 'pptx') {
+    // 엔진 인벤토리의 로케이터는 1부터(position)이고, 화면 인덱스는 0부터다(F4).
+    const slideIndex = doc.slides()[target.index]?.position ?? target.index + 1;
     if (target.kind === 'slide') {
-      return doc.objects().find((object) => object.object.kind === 'slide' && Number(object.object.locator['slideIndex']) === target.index)?.ref ?? null;
+      return doc.objects().find((object) => object.object.kind === 'slide' && Number(object.object.locator['slideIndex']) === slideIndex)?.ref ?? null;
     }
     if (target.kind === 'shape') {
       return (
@@ -64,13 +66,18 @@ export function refForTarget(doc: OfficeDocument, target: InspectTarget): string
           .find(
             (object) =>
               object.object.kind === 'shape' &&
-              Number(object.object.locator['slideIndex']) === target.index &&
+              Number(object.object.locator['slideIndex']) === slideIndex &&
               String(object.object.locator['shapeId'] ?? object.object.objectId ?? '') === target.shapeId,
           )?.ref ?? null
       );
     }
   }
   return null;
+}
+
+/** 화면 슬라이드 인덱스(0부터)를 계약 함수가 받는 슬라이드 번호(1부터)로 바꾼다. */
+export function slidePositionOf(doc: OfficeDocument, index: number): number {
+  return doc.slides()[index]?.position ?? index + 1;
 }
 
 function pptxSlideTools(index: number): ToolAction[] {
@@ -391,10 +398,11 @@ function docxImageTools(partName: string): ToolAction[] {
 export function toolsFor(doc: OfficeDocument, target: InspectTarget | null): ToolAction[] {
   if (target === null) return [];
   if (target.format === 'pptx') {
-    if (target.kind === 'slide') return pptxSlideTools(target.index);
+    const slideIndex = slidePositionOf(doc, target.index);
+    if (target.kind === 'slide') return pptxSlideTools(slideIndex);
     if (target.kind === 'shape') {
       const shape = doc.shapes(target.index).find((candidate) => candidate.shapeId === target.shapeId);
-      return pptxShapeTools(target.index, target.shapeId, shape);
+      return pptxShapeTools(slideIndex, target.shapeId, shape);
     }
     return [];
   }

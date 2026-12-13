@@ -160,7 +160,7 @@ export function OfficeDocumentView({
     };
   });
 
-  const group = groups[groupIndex];
+  const group = groups.find((candidate) => candidate.index === groupIndex);
 
   return (
     <section
@@ -183,7 +183,7 @@ export function OfficeDocumentView({
             className="sheet__tab"
             aria-selected={item.index === groupIndex}
             onClick={() => onSelectGroup(item.index)}
-            data-testid={`office-group-${item.index}`}
+            data-testid={`office-group-${item.position}`}
           >
             <span className="sheet__tab-dot" aria-hidden="true" />
             {developer ? item.label : friendlyGroupLabel(item.label)}
@@ -197,6 +197,7 @@ export function OfficeDocumentView({
           <PptxPreview
             preview={slidePreview}
             zoom={effectiveZoom}
+            mode={mode}
             selectedShapeId={selectedShapeId}
             onSelectShape={onSelectShape}
           />

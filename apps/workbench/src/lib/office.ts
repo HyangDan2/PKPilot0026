@@ -15,7 +15,7 @@ import type {
 export type OfficeKind = 'pptx' | 'docx';
 
 export interface OfficeRunView {
-  /** 화면 키 — `${groupIndex}:${partName}:${paragraphIndex}:${runIndex}` */
+  /** 화면 키 — 구역·파트·도형·셀·문단·런을 모두 포함한다(F1). */
   readonly key: string;
   readonly partName: string;
   readonly groupIndex: number;
@@ -27,7 +27,10 @@ export interface OfficeRunView {
 }
 
 export interface OfficeGroupView {
+  /** 화면·배열 주소 — 0부터. `groups()[index]`가 곧 이 구역이다(F4). */
   readonly index: number;
+  /** 엔진 주소·화면 표시 번호 — PPTX 슬라이드는 1부터(position), DOCX 구역은 1부터. */
+  readonly position: number;
   readonly label: string;
   readonly partName: string;
   readonly runCount: number;
@@ -35,7 +38,10 @@ export interface OfficeGroupView {
 
 /** 슬라이드/구역의 요약 — 공통 탐색기 트리가 쓴다. */
 export interface OfficeSlideView {
+  /** 화면·배열 주소 — 0부터. */
   readonly index: number;
+  /** 엔진 주소·화면 표시 번호 — PPTX 슬라이드는 1부터. */
+  readonly position: number;
   readonly label: string;
   readonly partName: string;
   readonly shapeCount: number;
@@ -90,8 +96,30 @@ export interface OfficeDocument {
   export(): Promise<Uint8Array>;
 }
 
-function runKey(groupIndex: number, partName: string, paragraphIndex: number, runIndex: number): string {
-  return `${groupIndex}:${partName}:${paragraphIndex}:${runIndex}`;
+export interface OfficeCellRef {
+  readonly table: number;
+  readonly row: number;
+  readonly col: number;
+}
+
+/**
+ * 런 키 — 화면의 초안·flush가 **실제 객체 하나**를 가리키게 한다(F1).
+ *
+ * 구역·파트만으로는 같은 슬라이드의 두 도형이 문단 0·런 0에서 같은 키를 가졌다. 도형 ID와
+ * 표 셀(표·행·열)까지 넣어, 같은 위치 번호를 쓰는 다른 객체가 서로의 초안을 덮어쓰지 않게 한다.
+ * 도형 ID가 없는 런은 `-`, 표 셀이 아닌 런은 `-`로 적어 키 길이를 일정하게 둔다.
+ */
+export function officeRunKey(
+  groupIndex: number,
+  partName: string,
+  shapeId: string | null | undefined,
+  cell: OfficeCellRef | null | undefined,
+  paragraphIndex: number,
+  runIndex: number,
+): string {
+  const shape = shapeId === undefined || shapeId === null || shapeId === '' ? '-' : shapeId;
+  const cellRef = cell === undefined || cell === null ? '-' : `t${cell.table}r${cell.row}c${cell.col}`;
+  return `${groupIndex}:${partName}:${shape}:${cellRef}:${paragraphIndex}:${runIndex}`;
 }
 
 class PptxAdapter implements OfficeDocument {
@@ -118,17 +146,26 @@ class PptxAdapter implements OfficeDocument {
   }
 
   groups(): OfficeGroupView[] {
-    return this.#doc.slides().map((slide) => ({
-      index: slide.position,
+    return this.#doc.slides().map((slide, index) => ({
+      index,
+      position: slide.position,
       label: `슬라이드 ${slide.position}`,
       partName: slide.partName,
       runCount: this.#doc.runs(slide.position).length,
     }));
   }
 
+  /** 화면·배열 주소(0부터)를 엔진의 슬라이드로 푼다 — 엔진 주소는 `position`(1부터)이다. */
+  #slideAt(groupIndex: number): { readonly position: number; readonly partName: string } | null {
+    const slide = this.#doc.slides()[groupIndex];
+    return slide === undefined ? null : { position: slide.position, partName: slide.partName };
+  }
+
   runs(groupIndex: number): OfficeRunView[] {
-    return this.#doc.runs(groupIndex).map((run) => ({
-      key: runKey(groupIndex, run.partName, run.paragraphIndex, run.runIndex),
+    const slide = this.#slideAt(groupIndex);
+    if (slide === null) return [];
+    return this.#doc.runs(slide.position).map((run) => ({
+      key: officeRunKey(groupIndex, run.partName, run.shapeId, run.cell, run.paragraphIndex, run.runIndex),
       partName: run.partName,
       groupIndex,
       paragraphIndex: run.paragraphIndex,
@@ -142,15 +179,18 @@ class PptxAdapter implements OfficeDocument {
   slides(): OfficeSlideView[] {
     return this.groups().map((group) => ({
       index: group.index,
+      position: group.position,
       label: group.label,
       partName: group.partName,
-      shapeCount: this.#doc.shapes(group.index).length,
+      shapeCount: this.#doc.shapes(group.position).length,
       runCount: group.runCount,
     }));
   }
 
   shapes(slideIndex: number): OfficeShapeView[] {
-    return this.#doc.shapes(slideIndex).map((shape) => ({
+    const slide = this.#slideAt(slideIndex);
+    if (slide === null) return [];
+    return this.#doc.shapes(slide.position).map((shape) => ({
       slideIndex,
       shapeId: shape.shapeId,
       name: shape.name,
@@ -182,18 +222,18 @@ class PptxAdapter implements OfficeDocument {
   }
 
   findText(text: string): OfficeRunView[] {
-    const groupOf = new Map(this.#doc.slides().map((slide) => [slide.partName, slide.position]));
+    const groupOf = new Map(this.#doc.slides().map((slide, index) => [slide.partName, index]));
     return this.#doc.findRuns(text, { exact: false }).map((run) => {
       const groupIndex = groupOf.get(run.partName) ?? 0;
       return {
-        key: runKey(groupIndex, run.partName, run.paragraphIndex, run.runIndex),
+        key: officeRunKey(groupIndex, run.partName, run.shapeId, run.cell, run.paragraphIndex, run.runIndex),
         partName: run.partName,
         groupIndex,
         paragraphIndex: run.paragraphIndex,
         runIndex: run.runIndex,
         text: run.text,
         ...(run.shapeId === '' ? {} : { shapeId: run.shapeId }),
-        cell: null,
+        cell: run.cell === null ? null : { table: run.cell.table, row: run.cell.row, col: run.cell.col },
       };
     });
   }
@@ -209,10 +249,11 @@ class PptxAdapter implements OfficeDocument {
   }
 
   textRequest(run: OfficeRunView, text: string): { readonly functionId: string; readonly request: unknown } {
+    const slide = this.#slideAt(run.groupIndex);
     return {
       functionId: 'pptx.text.set',
       request: {
-        slideIndex: run.groupIndex,
+        slideIndex: slide?.position ?? run.groupIndex + 1,
         ...(run.shapeId === undefined ? {} : { shapeId: run.shapeId }),
         paragraphIndex: run.paragraphIndex,
         runIndex: run.runIndex,
@@ -258,6 +299,7 @@ class DocxAdapter implements OfficeDocument {
     const parts = [this.#doc.bodyPartName, ...this.#doc.headerFooterParts()];
     return parts.map((partName, index) => ({
       index,
+      position: index + 1,
       label: index === 0 ? '본문' : partName.split('/').pop() ?? partName,
       partName,
       runCount: this.#doc.runs(partName).length,
@@ -269,7 +311,7 @@ class DocxAdapter implements OfficeDocument {
     if (group === undefined) return [];
     return this.#doc.runs(group.partName).map((run) =>
       ({
-        key: runKey(groupIndex, run.partName, run.paragraphIndex, run.runIndex),
+        key: officeRunKey(groupIndex, run.partName, null, run.cell, run.paragraphIndex, run.runIndex),
         partName: run.partName,
         groupIndex,
         paragraphIndex: run.paragraphIndex,
@@ -283,6 +325,7 @@ class DocxAdapter implements OfficeDocument {
   slides(): OfficeSlideView[] {
     return this.groups().map((group) => ({
       index: group.index,
+      position: group.position,
       label: group.label,
       partName: group.partName,
       shapeCount: 0,
@@ -313,7 +356,7 @@ class DocxAdapter implements OfficeDocument {
       if (group === undefined) return [];
       return [
         {
-          key: runKey(group.index, run.partName, run.paragraphIndex, run.runIndex),
+          key: officeRunKey(group.index, run.partName, null, run.cell, run.paragraphIndex, run.runIndex),
           partName: run.partName,
           groupIndex: group.index,
           paragraphIndex: run.paragraphIndex,
@@ -353,7 +396,10 @@ class DocxAdapter implements OfficeDocument {
           table: run.cell.table,
           row: run.cell.row,
           col: run.cell.col,
-          runIndex: run.runIndex,
+          // 엔진의 표 셀 주소는 **셀 안의 런 순번**이다(문단별 runIndex가 아니다).
+          // 한 셀에 문단이 둘 이상이면 문단마다 첫 런이 runIndex 0이라 그대로 보내면 다른 문단을
+          // 가리키거나 STALE_REVISION으로 거줈된다 — 여기서 셀 순번으로 환산한다(F1).
+          runIndex: this.cellRunOrdinal(run),
           text,
           expectedText: run.text,
         },
@@ -370,6 +416,25 @@ class DocxAdapter implements OfficeDocument {
         expectedText: run.text,
       },
     };
+  }
+
+  /** 표 셀 안에서의 런 순번(0부터) — 엔진 `docx.text.set`의 `tableCell` 주소와 같은 뜻. */
+  private cellRunOrdinal(run: OfficeRunView): number {
+    const cell = run.cell;
+    if (cell === null || cell === undefined) return run.runIndex;
+    const runs = this.#doc
+      .runs(run.partName)
+      .filter(
+        (candidate) =>
+          candidate.cell !== null &&
+          candidate.cell.table === cell.table &&
+          candidate.cell.row === cell.row &&
+          candidate.cell.col === cell.col,
+      );
+    const ordinal = runs.findIndex(
+      (candidate) => candidate.paragraphIndex === run.paragraphIndex && candidate.runIndex === run.runIndex,
+    );
+    return ordinal >= 0 ? ordinal : run.runIndex;
   }
 
   async setText(run: OfficeRunView, text: string): Promise<ExecutionResult<unknown>> {
