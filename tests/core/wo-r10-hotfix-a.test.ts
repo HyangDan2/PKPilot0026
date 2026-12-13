@@ -438,16 +438,18 @@ describe('F7 — 검증 대상 ref와 작업 트리 분리', () => {
     expect(manifest.source.commit).toBe(manifest.candidate.candidate.sourceSha);
     expect(audit.sha).not.toBe(undefined);
 
-    // 감사 ref를 이 checkout에서 해석할 수 있으면 대조하고(PASS), 얕은·단일 ref 체크아웃이면 SKIP이다.
-    let recordedRefResolvable = true;
+    // 감사 ref와 감사 SHA를 **둘 다** 이 checkout에서 해석할 수 있을 때만 대조한다(PASS).
+    // 얕은·단일 ref 체크아웃(CI)에서는 SHA 객체가 없어 SKIP이다.
+    let resolvable = true;
     try {
       execFileSync('git', ['rev-parse', '--verify', `${audit.ref}^{commit}`], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] });
+      execFileSync('git', ['cat-file', '-e', `${audit.sha}^{commit}`], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch {
-      recordedRefResolvable = false;
+      resolvable = false;
     }
     const c13 = checkReleaseManifest({ repoRoot, ref: null, auditRef: 'HEAD' }).checks.find((check) => check.id === 'C13');
-    expect(c13?.status, c13?.detail).toBe(recordedRefResolvable ? 'PASS' : 'SKIP');
     expect(c13?.status).not.toBe('FAIL');
+    expect(c13?.status, c13?.detail).toBe(resolvable ? 'PASS' : 'SKIP');
   });
 
   it('C09 실행 증빙은 명령·exit code·stdout·검증 SHA를 남긴다', () => {
