@@ -1,5 +1,11 @@
 # ENGINE CLOSURE REPORT — R1.0 RC
 
+> **이 문서는 WO-0006A Engine Closure 시점의 판정 기록이다.** 이후 R1.0 후보는
+> `docs/engineering-a/wo-0006/evidence/release-candidate.json`(단일 출처)과
+> `RELEASE_MANIFEST.json` `candidate{}`·`audit{}`가 기술한다 — WO-R10-HOTFIX-A 이후 후보·설치본
+> 표는 생성기가 채운다. 아래 본문의 `7cc3beb`·설치본 run #48943666310·C01~C09 9/9는 그 시점의 사실이고,
+> 현재 후보의 판정은 `npm run qa:release-manifest`(C01~C13)가 낸다.
+
 **PKPilot0026 — Office Standalone** · WO-0006A Engine Closure & Integrated Release Handoff
 계약 **v1.0.0 (rc-frozen)** · 엔진 함수 **77개** · 최종 SHA는 `RELEASE_MANIFEST.json` `source{}` — 그 커밋이 이 문서가 기술하는 제품 트리다(WO-0006A G04 PASS `deb0aa0` + WO-0005B 데스크톱 셸 `dc4533e` + WO-UI-0001 P0/P1 `7cc3beb` 이후 트리)
 판정 표는 `RELEASE_MANIFEST.json`의 `gates[]`와 1:1이다.
