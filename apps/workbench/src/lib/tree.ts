@@ -225,7 +225,8 @@ export function buildOfficeTree(doc: OfficeDocument): TreeNode[] {
             String(object.object.locator['shapeId'] ?? object.object.objectId ?? '') === String(locator['shapeId'] ?? '')),
       )?.ref ?? undefined;
     const slides: TreeNode[] = doc.slides().slice(0, MAX_CHILDREN).map((slide) => {
-      const slideRef = refOf('slide', { slideIndex: slide.index });
+      // pkref1 로케이터의 `slideIndex`는 엔진 주소(position, 1부터)다 — 화면 인덱스가 아니다(F4).
+      const slideRef = refOf('slide', { slideIndex: slide.position });
       return {
         id: `pptx:slide:${slide.index}`,
         label: slide.label,
@@ -234,7 +235,7 @@ export function buildOfficeTree(doc: OfficeDocument): TreeNode[] {
         ...(slideRef === undefined ? {} : { ref: slideRef }),
         target: { format: 'pptx', kind: 'slide', index: slide.index },
         children: doc.shapes(slide.index).slice(0, MAX_CHILDREN).map((shape) => {
-          const ref = refOf('shape', { slideIndex: slide.index, shapeId: shape.shapeId });
+          const ref = refOf('shape', { slideIndex: slide.position, shapeId: shape.shapeId });
           return {
             id: `pptx:slide:${slide.index}:shape:${shape.shapeId}`,
             label: shape.name ?? `도형 ${shape.shapeId}`,

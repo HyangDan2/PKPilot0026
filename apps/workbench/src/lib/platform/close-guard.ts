@@ -63,3 +63,14 @@ export async function requestDesktopClose(): Promise<void> {
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
   await getCurrentWindow().close();
 }
+
+/**
+ * 창 닫기 실패를 사람이 읽고 **다시 시도할 수 있는** 문장으로 만든다(F2).
+ *
+ * 권한 부족(`core:window:allow-close` 누락)·이벤트 루프 오류·WebView 종료 거절이 모두 이 경로로
+ * 온다. 조용히 삼키면 창이 안 닫힌 것을 사용자가 모르므로 호출자는 이 문장을 배너로 남긴다.
+ */
+export function closeFailureMessage(cause: unknown): string {
+  const detail = cause instanceof Error ? cause.message : String(cause);
+  return `창을 닫지 못했습니다(${detail}). 저장 상태와 편집 내용은 그대로이니 다시 닫기를 시도하거나 저장한 뒤 앱을 종료하세요.`;
+}

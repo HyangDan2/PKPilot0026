@@ -33,4 +33,4 @@ export {
   isTauriRuntime,
   sha256Hex,
 } from './file-access';
-export { registerBeforeUnloadGuard, registerDesktopCloseGuard, requestDesktopClose } from './close-guard';
+export { registerBeforeUnloadGuard, registerDesktopCloseGuard, closeFailureMessage, requestDesktopClose } from './close-guard';
