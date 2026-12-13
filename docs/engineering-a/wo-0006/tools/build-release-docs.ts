@@ -19,8 +19,9 @@
  *
  * 실행: `npx tsx docs/engineering-a/wo-0006/tools/build-release-docs.ts`
  */
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
@@ -130,8 +131,95 @@ const desktopEvidence = {
   parityMacos: readJson<DesktopParityFile>(join(desktopEvidenceDir, 'desktop-parity-macos.json')),
 };
 
-/** GUI(WebView) 세션에서 엔진을 돌린 증빙 — 있으면 RUN, 없으면 NOT_RUN(G10을 PASS로 올릴 수 없다). */
+/** GUI(WebView) 세션에서 엔진을 돌린 증빙 — 검증을 통과해야만 RUN(G10을 PASS로 올릴 수 있다). */
 const desktopGuiEvidence = join(desktopEvidenceDir, 'desktop-gui.json');
+
+/* ── F5/F6/F8 모듈 — 후보 단일 출처·GUI 증거 검증·이월 검증 ──────────── */
+
+type Check = { id: string; title: string; status: 'PASS' | 'FAIL' | 'SKIP'; detail: string };
+
+/** 이번 생성에서 발견한 기록 불변식 위반 — 하나라도 있으면 exit 1로 끝난다. */
+const releaseRecordIssues: string[] = [];
+
+const candidateModule = (await import(new URL('./release-candidate.mjs', import.meta.url).href)) as {
+  CANDIDATE_PATH: string;
+  flattenInstallers: (value: any) => Array<any>;
+  installerSummary: (value: any) => Record<string, { count: number; totalBytes: number }>;
+  renderCandidateBlock: (value: any, extra?: any) => string;
+  validateCandidate: (value: any, options?: any) => { ok: boolean; checks: Check[] };
+};
+const guiModule = (await import(new URL('./gui-evidence.mjs', import.meta.url).href)) as {
+  GUI_EVIDENCE_PATH: string;
+  guiExecutionOf: (state: string) => string;
+  g10VerdictOf: (state: string) => string;
+  validateGuiEvidence: (input: any) => { state: string; problems: string[]; present: boolean; scenarios: Record<string, string>; runs?: number; platforms?: string[]; filePath: string };
+};
+const carryModule = (await import(new URL('./carry-over-check.mjs', import.meta.url).href)) as {
+  validateCarryOver: (input: any) => { ok: boolean; checks: Check[]; suites: Array<{ name: string; effectiveStatus: string; reasons: string[] }> };
+};
+const manifestCheckModule = (await import(new URL('./release-manifest-check.mjs', import.meta.url).href)) as {
+  HANDOFF_BEGIN: string;
+  HANDOFF_END: string;
+  HANDOFF_PATH: string;
+  PRODUCT_PATHS: string[];
+  checkReleaseManifest: (options: { repoRoot: string; ref?: string | null; auditRef?: string | null }) => { ok: boolean; checks: Check[]; manifestPath: string; manifestSource: { label: string }; audit: { ref: string; sha: string } };
+  formatChecks: (checks: Check[], options?: any) => string;
+};
+
+/** 이 트리(작업 트리)의 파일 읽기 — 방금 쓴 산출물을 그대로 검사한다. */
+const worktreeReader = {
+  exists: (path: string) => existsSync(join(repoRoot, path)),
+  text: (path: string) => readFileSync(join(repoRoot, path), 'utf8'),
+  sha256: (path: string) => sha256File(join(repoRoot, path)),
+  size: (path: string) => (existsSync(join(repoRoot, path)) ? statSync(join(repoRoot, path)).size : 0),
+};
+
+function gitOut(args: string[]): string {
+  try {
+    return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  } catch {
+    return '';
+  }
+}
+
+/* F5 — 후보 단일 출처. 없으면 후보 블록 없이 내보내고 검증기 C10이 FAIL한다(추측해서 채우지 않는다). */
+const candidateSource = readJson<any>(join(evidenceDir, 'release-candidate.json'));
+const candidateSha = String(candidateSource?.candidate?.sourceSha ?? '');
+const installers = candidateSource ? candidateModule.flattenInstallers(candidateSource) : [];
+const candidateChecks = candidateSource
+  ? candidateModule.validateCandidate(candidateSource, { reader: worktreeReader }).checks
+  : [{ id: 'F5-00', title: '후보 파일', status: 'FAIL' as const, detail: 'evidence/release-candidate.json 없음' }];
+if (candidateChecks.some((check) => check.status === 'FAIL')) {
+  releaseRecordIssues.push(...candidateChecks.filter((check) => check.status === 'FAIL').map((check) => `${check.id} ${check.detail}`));
+}
+
+/* F6 — GUI 증거는 존재가 아니라 내용으로 판정한다. */
+const gui = guiModule.validateGuiEvidence({ reader: worktreeReader, candidate: candidateSource ?? undefined, filePath: guiModule.GUI_EVIDENCE_PATH });
+const guiExecution = guiModule.guiExecutionOf(gui.state);
+const effectiveG10 = guiModule.g10VerdictOf(gui.state);
+
+/* F8 — 이월은 엔진 범위만, 불변 근거를 git으로 다시 계산한다. */
+const releaseVerification = readJson<any>(join(evidenceDir, 'release-verification.json'));
+const verificationMatchesCandidate = releaseVerification !== null && String(releaseVerification?.candidateSha ?? '') === candidateSha && candidateSha.length === 40;
+const carryResult = releaseVerification
+  ? carryModule.validateCarryOver({
+      verification: releaseVerification,
+      candidateSha: candidateSha || releaseVerification.candidateSha,
+      gitChangedFiles: (fromSha: string, toSha: string, paths: string[]) => {
+        try {
+          const out = gitOut(['diff', '--name-only', `${fromSha}..${toSha}`, '--', ...paths]);
+          return out.split('\n').map((line) => line.trim()).filter(Boolean);
+        } catch {
+          return null;
+        }
+      },
+    })
+  : { ok: false, checks: [] as Check[], suites: [] as Array<{ name: string; effectiveStatus: string; reasons: string[] }> };
+const carryStatus = new Map(carryResult.suites.map((suite) => [suite.name, suite.effectiveStatus]));
+if (releaseVerification && carryResult.checks.some((check) => check.status === 'FAIL')) {
+  releaseRecordIssues.push(...carryResult.checks.filter((check) => check.status === 'FAIL').map((check) => `${check.id} ${check.detail}`));
+}
+
 
 const functionCounts = {
   pptx: PPTX_MANIFEST.functions.length,
@@ -305,11 +393,6 @@ await writeFile(join(releaseDir, 'CAPABILITY_MATRIX.md'), `${lines.join('\n')}\n
 /* ── 3. RELEASE_MANIFEST.json ──────────────────────────────────────── */
 
 const releaseDocs = ['ENGINE_API.md', 'CAPABILITY_MATRIX.md', 'OSS_LICENSE_REPORT.md', 'ENGINE_CLOSURE_REPORT.md'];
-const docs = releaseDocs.map((name) => {
-  const path = join(releaseDir, name);
-  const present = existsSync(path);
-  return { path: `docs/release/${name}`, sha256: present ? sha256File(path) : null, present };
-});
 
 const engineDocs = ['ENGINEERING_REPORT.md', 'QA_REPORT.md', 'HANDOFF_TO_B.md'].map((name) => {
   const path = join(repoRoot, 'docs/engineering-a/wo-0006', name);
@@ -317,7 +400,16 @@ const engineDocs = ['ENGINEERING_REPORT.md', 'QA_REPORT.md', 'HANDOFF_TO_B.md'].
   return { path: `docs/engineering-a/wo-0006/${name}`, sha256: present ? sha256File(path) : null, present };
 });
 
-const gateVerdicts = gates?.gates ?? [];
+/** G10은 gates.json의 손 판정을 그대로 쓰지 않는다 — GUI 증거 검증(F6) 결과가 최종이다. */
+const gateVerdicts = (gates?.gates ?? []).map((gate) =>
+  gate.id === 'G10'
+    ? {
+        ...gate,
+        verdict: effectiveG10 as GateRecord['verdict'],
+        note: `${gate.note ?? ''} [F6] desktop-gui.json 검증: ${gui.state} → G10 ${effectiveG10}${gui.problems.length > 0 ? ` (${gui.problems.slice(0, 3).join(' · ')})` : ''}`,
+      }
+    : gate,
+);
 
 function paritySummary(file: DesktopParityFile | null) {
   const rows = Object.entries(file?.comparison ?? {}).flatMap(([format, scenarios]) =>
@@ -331,24 +423,45 @@ function paritySummary(file: DesktopParityFile | null) {
   };
 }
 
-const desktopParity = paritySummary(desktopEvidence.parity);
-const desktopParityWindows = paritySummary(desktopEvidence.parityWindows);
-const desktopParityMacos = paritySummary(desktopEvidence.parityMacos);
-const desktopGuiRun = existsSync(desktopGuiEvidence);
+/** 데스크톱 파일 접근 패리티 — 이 후보의 CI 증빙 스냅샷에서 읽는다(없으면 B의 옛 증빙으로 되돌아간다). */
+const candidateParityDir = 'docs/engineering-a/wo-0006/evidence/candidate';
+const candidateParity = {
+  linux: readJson<DesktopParityFile>(join(repoRoot, candidateParityDir, 'desktop-parity.json')) ?? desktopEvidence.parity,
+  windows: readJson<DesktopParityFile>(join(repoRoot, candidateParityDir, 'desktop-parity-windows.json')) ?? desktopEvidence.parityWindows,
+  macos: readJson<DesktopParityFile>(join(repoRoot, candidateParityDir, 'desktop-parity-macos.json')) ?? desktopEvidence.parityMacos,
+};
+const desktopParity = paritySummary(candidateParity.linux);
+const desktopParityWindows = paritySummary(candidateParity.windows);
+const desktopParityMacos = paritySummary(candidateParity.macos);
 const g10Verdict = gateVerdicts.find((gate) => gate.id === 'G10')?.verdict ?? null;
 
-/** 릴리스 준비 판정 — 미달·미실행 항목을 그대로 싣고, 하나라도 있으면 releaseReady=false. */
-const releaseBlockers = gateVerdicts
-  .filter((gate) => gate.verdict !== 'PASS')
-  .map((gate) => ({ gate: gate.id, verdict: gate.verdict }));
-const releaseReady = gateVerdicts.length === 15 && releaseBlockers.length === 0 && desktopGuiRun;
-if (!desktopGuiRun && !releaseBlockers.some((blocker) => blocker.gate === 'G10')) {
-  releaseBlockers.push({ gate: 'G10', verdict: 'NOT_RUN' });
+const historicalWindowsEvidence = 'docs/engineering-b/wo-0005/evidence/desktop-artifacts-windows.json';
+const historicalMacosEvidence = 'docs/engineering-b/wo-0005/evidence/desktop-artifacts-macos.json';
+
+function packagingOf(osName: 'windows' | 'macos') {
+  const selected = installers.filter((installer: any) => installer.os === osName);
+  const snapshot = (Array.isArray(candidateSource?.evidenceSnapshots) ? candidateSource.evidenceSnapshots : []).find(
+    (entry: any) => String(entry?.path ?? '').includes(osName === 'windows' ? 'desktop-artifacts-windows' : 'desktop-artifacts-macos'),
+  );
+  return {
+    status: selected.length > 0 ? 'BUILT' : 'NOT_RUN',
+    artifacts: selected.length,
+    totalBytes: selected.reduce((sum: number, installer: any) => sum + Number(installer.bytes ?? 0), 0),
+    generatedAt: snapshot?.generatedAt ?? null,
+    candidateSha: candidateSha || null,
+    runId: candidateSource?.ci?.runId ?? null,
+    installers: selected.map((installer: any) => ({ filename: installer.filename, bytes: installer.bytes, sha256: installer.sha256 })),
+    evidence: snapshot?.path ?? (osName === 'windows' ? historicalWindowsEvidence : historicalMacosEvidence),
+    historicalEvidence: osName === 'windows' ? historicalWindowsEvidence : historicalMacosEvidence,
+    note: selected.length > 0 ? `이 후보의 CI 설치본 ${selected.length}종 — 크기·SHA-256은 evidence/candidate 스냅샷과 같다(C10이 검사).` : '이 후보의 설치본이 없다.',
+  };
 }
 
 /**
- * 데스크톱 커버리지 — F06이 지적한 "매니페스트에 데스크톱 작업이 없다"를 갈음한다.
- * 빌드·패리티는 B의 증빙 파일에서 읽고, GUI 실행은 증빙 파일(`desktop-gui.json`)이 있을 때만 RUN이다.
+ * 데스크톱 커버리지.
+ *  - 패키징: 이 후보의 CI 설치본(단일 출처에서 파생, F5)
+ *  - 패리티: 이 후보의 CI 패리티 스냅샷(Windows/macOS digest 일치)
+ *  - GUI: 증빙 파일의 **내용** 검증 결과(F6) — 존재만으로 RUN이 되지 않는다.
  */
 const desktop = {
   owner: 'pickle-b',
@@ -360,23 +473,17 @@ const desktop = {
     present: existsSync(join(repoRoot, 'apps/desktop')) && existsSync(join(repoRoot, 'apps/desktop/src-tauri/tauri.conf.json')),
   },
   packaging: {
-    windows: {
-      status: (desktopEvidence.windowsArtifacts?.artifacts?.length ?? 0) > 0 ? 'BUILT' : 'NOT_RUN',
-      artifacts: desktopEvidence.windowsArtifacts?.artifacts?.length ?? 0,
-      totalBytes: desktopEvidence.windowsArtifacts?.totalBytes ?? null,
-      generatedAt: desktopEvidence.windowsArtifacts?.generatedAt ?? null,
-      evidence: 'docs/engineering-b/wo-0005/evidence/desktop-artifacts-windows.json',
-    },
-    macos: {
-      status: (desktopEvidence.macosArtifacts?.artifacts?.length ?? 0) > 0 ? 'BUILT' : 'NOT_RUN',
-      artifacts: desktopEvidence.macosArtifacts?.artifacts?.length ?? 0,
-      totalBytes: desktopEvidence.macosArtifacts?.totalBytes ?? null,
-      generatedAt: desktopEvidence.macosArtifacts?.generatedAt ?? null,
-      evidence: 'docs/engineering-b/wo-0005/evidence/desktop-artifacts-macos.json',
-    },
+    windows: packagingOf('windows'),
+    macos: packagingOf('macos'),
   },
   fileAccessParity: {
-    status: desktopParity.scenarios > 0 && desktopParity.webSame === desktopParity.scenarios ? 'PASS' : 'NOT_RUN',
+    status:
+      desktopParity.scenarios > 0 &&
+      desktopParity.webSame === desktopParity.scenarios &&
+      desktopParityWindows.digestMatchesStored === desktopParityWindows.scenarios &&
+      desktopParityMacos.digestMatchesStored === desktopParityMacos.scenarios
+        ? 'PASS'
+        : 'NOT_RUN',
     comparisons: desktopParity.scenarios,
     webSame: desktopParity.webSame,
     digestMatchesStored: desktopParity.digestMatchesStored,
@@ -385,21 +492,93 @@ const desktop = {
       windows: { scenarios: desktopParityWindows.scenarios, digestMatchesStored: desktopParityWindows.digestMatchesStored },
       macos: { scenarios: desktopParityMacos.scenarios, digestMatchesStored: desktopParityMacos.digestMatchesStored },
     },
+    measuredAtCandidate: {
+      runId: candidateSource?.ci?.runId ?? null,
+      generatedAt: candidateParity.linux?.generatedAt ?? null,
+      snapshots: [`${candidateParityDir}/desktop-parity.json`, `${candidateParityDir}/desktop-parity-windows.json`, `${candidateParityDir}/desktop-parity-macos.json`],
+    },
     evidence: [
+      ...(existsSync(join(repoRoot, candidateParityDir, 'desktop-parity.json')) ? [`${candidateParityDir}/desktop-parity.json`] : []),
+      ...(existsSync(join(repoRoot, candidateParityDir, 'desktop-parity-windows.json')) ? [`${candidateParityDir}/desktop-parity-windows.json`] : []),
+      ...(existsSync(join(repoRoot, candidateParityDir, 'desktop-parity-macos.json')) ? [`${candidateParityDir}/desktop-parity-macos.json`] : []),
       'docs/engineering-b/wo-0005/evidence/desktop-parity.json',
       'docs/engineering-b/wo-0005/evidence/desktop-parity-windows.json',
       'docs/engineering-b/wo-0005/evidence/desktop-parity-macos.json',
     ],
   },
-  guiExecution: desktopGuiRun ? 'RUN' : 'NOT_RUN',
+  guiExecution,
+  guiEvidence: {
+    state: gui.state,
+    filePath: gui.filePath,
+    runs: gui.runs ?? 0,
+    platforms: gui.platforms ?? [],
+    scenarios: gui.scenarios,
+    problems: gui.problems.slice(0, 10),
+    note:
+      gui.state === 'PASS'
+        ? '필수 시나리오 전부가 이 후보의 설치본·플랫폼에서 입증됐다 — G10을 PASS로 올릴 수 있다.'
+        : gui.state === 'FAIL'
+          ? '실기에서 실패한 시나리오가 있다 — FAIL을 그대로 보존한다(G10 FAIL).'
+          : gui.state === 'BLOCKED'
+            ? '증빙 파일은 있으나 검증할 수 없다(빈 파일·스키마·낡은 SHA·틀린 해시·시나리오 누락·증거 없음) — G10을 올리지 않는다.'
+            : 'GUI 실행 증빙이 없다 — 빌드·패리티 PASS는 GUI PASS가 아니다. G10은 PENDING_B다.',
+  },
   installAndRuntimeMetrics: 'NOT_RUN',
   codeSigning: 'NOT_RUN',
   gate: 'G10',
   gateVerdict: g10Verdict,
-  note: desktopGuiRun
-    ? 'WebView GUI 실행 증빙이 있다 — G10 판정은 gates.json을 따른다.'
-    : '빌드(Windows/macOS)와 파일 접근 패리티는 PASS지만, WebView GUI에서의 엔진 실행·설치·RAM 실측은 NOT RUN이다. 그래서 G10은 PENDING_B를 유지한다.',
+  note: '빌드(Windows/macOS)와 파일 접근 패리티는 이 후보의 CI에서 확인됐지만, WebView GUI에서의 엔진 실행·설치·RAM·창 닫기 실측은 PO UAT 항목이다. GUI 증거 검증 결과가 PASS일 때만 G10을 올린다(F6).',
 };
+
+/** F5 — 인계서의 후보·설치본 블록은 이 파일 하나(release-candidate.json)에서 생성한다. */
+const candidateBlockText = candidateSource
+  ? candidateModule.renderCandidateBlock(candidateSource, {
+      releaseReady: false,
+      blockers: [] as Array<{ gate: string; verdict: string }>,
+    })
+  : '후보 단일 출처(`docs/engineering-a/wo-0006/evidence/release-candidate.json`)가 없어 후보·설치본 표를 생성하지 않았다.';
+
+/** 릴리스 준비 판정 — 미달·미실행 항목을 그대로 싣고, 하나라도 있으면 releaseReady=false. */
+const designationState = String(candidateSource?.designation?.state ?? 'AWAITING_PO');
+const releaseBlockers = gateVerdicts
+  .filter((gate) => gate.verdict !== 'PASS')
+  .map((gate) => ({ gate: gate.id, verdict: gate.verdict }));
+if (designationState !== 'DESIGNATED') releaseBlockers.push({ gate: 'CANDIDATE', verdict: designationState });
+const releaseReady = gateVerdicts.length === 15 && releaseBlockers.length === 0 && gui.state === 'PASS' && designationState === 'DESIGNATED';
+
+/* 인계서 생성 블록을 다시 쓴다 — 릴리스 상태 값이 확정된 뒤에 한 번 더 그린다. */
+const candidateBlockFinal = candidateSource
+  ? candidateModule.renderCandidateBlock(candidateSource, { releaseReady, blockers: releaseBlockers })
+  : candidateBlockText;
+{
+  const handoffPath = join(releaseDir, 'PO_UAT_HANDOFF.md');
+  if (!existsSync(handoffPath)) {
+    releaseRecordIssues.push('docs/release/PO_UAT_HANDOFF.md 없음 — 후보 표를 생성할 수 없다');
+  } else {
+    const text = readFileSync(handoffPath, 'utf8');
+    const begin = text.indexOf(manifestCheckModule.HANDOFF_BEGIN);
+    const end = text.indexOf(manifestCheckModule.HANDOFF_END);
+    if (begin < 0 || end <= begin) {
+      releaseRecordIssues.push('PO_UAT_HANDOFF.md에 후보 생성 블록 표식(candidate:begin/end)이 없다');
+    } else {
+      await writeFile(handoffPath, `${text.slice(0, begin + manifestCheckModule.HANDOFF_BEGIN.length)}\n${candidateBlockFinal}\n${text.slice(end)}`, 'utf8');
+    }
+  }
+}
+
+const docs = [
+  ...releaseDocs.map((name) => {
+    const path = join(releaseDir, name);
+    const present = existsSync(path);
+    return { path: `docs/release/${name}`, sha256: present ? sha256File(path) : null, present };
+  }),
+  {
+    path: manifestCheckModule.HANDOFF_PATH,
+    sha256: existsSync(join(repoRoot, manifestCheckModule.HANDOFF_PATH)) ? sha256File(join(repoRoot, manifestCheckModule.HANDOFF_PATH)) : null,
+    present: existsSync(join(repoRoot, manifestCheckModule.HANDOFF_PATH)),
+    note: '후보·설치본 블록은 생성기가 단일 출처에서 채운다 — 손으로 고치면 C10이 잡는다(F5)',
+  },
+];
 
 /** 제품 구성 — 매니페스트가 어느 디렉터리를 기술하는지 한눈에 보이게 한다. */
 const components = [
@@ -421,23 +600,91 @@ const components = [
  * 여기서 어긋나면 아래에서 매니페스트를 내보내지 않고 실패한다.
  */
 const SHA_PATTERN = /^[0-9a-f]{40}$/;
-const describedCommit = finalSha?.commit ?? 'PENDING';
-const verifiedHead = verification?.head ?? 'NOT_RUN';
-const releaseRecordIssues: string[] = [];
+const describedCommit = candidateSha || 'PENDING_PO_DESIGNATION';
+
+/** F8 — 이 후보에서 측정된 검증 기록. 후보 SHA가 다른 기록은 쓰지 않는다. */
+const verificationSuites = verificationMatchesCandidate
+  ? (releaseVerification.suites as any[]).map((suite) => ({ ...suite, status: carryStatus.get(String(suite.name)) ?? suite.status }))
+  : [];
+const notRunEntries: any[] = verificationMatchesCandidate ? (releaseVerification.notRun ?? []) : [];
+const manifestVerification = verificationMatchesCandidate
+  ? {
+      ranAt: releaseVerification.ranAt,
+      baseline: releaseVerification?.history?.[0]?.candidateSha ?? null,
+      head: candidateSha,
+      dirty: false,
+      node: releaseVerification?.environment?.local?.node ?? null,
+      platform: releaseVerification?.environment?.local?.platform ?? null,
+      composition: releaseVerification.composition,
+      classification: {
+        engineInvariant: verificationSuites.filter((suite) => suite.classification === 'engine-invariant').map((suite) => suite.name),
+        uiWorkbench: verificationSuites.filter((suite) => suite.classification === 'ui-workbench').map((suite) => suite.name),
+        carriedOver: verificationSuites.filter((suite) => suite.carriesForward === true).map((suite) => suite.name),
+        atCandidate: verificationSuites.filter((suite) => suite.carriesForward !== true).map((suite) => suite.name),
+        notRun: notRunEntries.map((entry) => entry.name),
+      },
+      suites: verificationSuites,
+      notRun: notRunEntries,
+      history: releaseVerification?.history ?? [],
+      totals: {
+        suites: verificationSuites.length,
+        passed: verificationSuites.filter((suite) => suite.status === 'PASS').length,
+        failed: verificationSuites.filter((suite) => suite.status === 'FAIL').length,
+        notRun: notRunEntries.length,
+        carriedForward: verificationSuites.filter((suite) => suite.carriesForward === true).length,
+      },
+    }
+  : (verification ?? { status: 'NOT_RUN' });
+if (!verificationMatchesCandidate) {
+  releaseRecordIssues.push('evidence/release-verification.json이 이 후보 SHA의 기록이 아니다 — 후보 커밋에서 검증을 다시 돌려 기록하라');
+}
+
+/** F7 — 감사한 원격 beta SHA는 제품 RC SHA와 다른 필드다. */
+const auditRef = 'origin/beta';
+const auditSha = gitOut(['rev-parse', '--verify', `${auditRef}^{commit}`]);
+
 if (!SHA_PATTERN.test(describedCommit) && !/^PENDING[A-Z_]*$/.test(describedCommit)) {
   releaseRecordIssues.push(`source.commit 형식이 40hex도 PENDING*도 아니다: ${describedCommit}`);
 }
 if (SHA_PATTERN.test(describedCommit)) {
-  if (finalSha?.betaHead && finalSha.betaHead !== describedCommit) {
-    releaseRecordIssues.push(`source.betaHead(${finalSha.betaHead}) ≠ source.commit(${describedCommit})`);
-  }
-  if (SHA_PATTERN.test(verifiedHead) && verifiedHead !== describedCommit) {
-    releaseRecordIssues.push(`source.verifiedHead(${verifiedHead}) ≠ source.commit(${describedCommit}) — ${describedCommit}에서 run-release-qa를 다시 돌린 뒤 생성하라`);
-  }
-  if (verification !== null && verification.dirty !== false) {
-    releaseRecordIssues.push('regression.json dirty=true — 커밋되지 않은 트리에서 잰 수치다');
+  if (SHA_PATTERN.test(String(manifestVerification.head ?? '')) && manifestVerification.head !== describedCommit) {
+    releaseRecordIssues.push(`source.verifiedHead(${manifestVerification.head}) ≠ source.commit(${describedCommit})`);
   }
 }
+if (!SHA_PATTERN.test(auditSha)) {
+  releaseRecordIssues.push(`감사 ref ${auditRef}를 해석할 수 없다 — origin/beta를 fetch한 뒤 생성하라`);
+}
+
+/** F5 — `final-sha.json`도 후보 단일 출처에서 파생한다(옛 RC SHA를 "최종"으로 남기지 않는다). */
+await writeFile(
+  join(evidenceDir, 'final-sha.json'),
+  `${JSON.stringify(
+    {
+      generatedBy: 'docs/engineering-a/wo-0006/tools/build-release-docs.ts (evidence/release-candidate.json에서 파생)',
+      branch: candidateSource?.candidate?.sourceRef ?? 'beta',
+      commit: describedCommit,
+      betaHead: describedCommit,
+      recordedAt: candidateSource?.candidate?.recordedAt ?? null,
+      designation: candidateSource?.designation ?? null,
+      auditedRef: auditRef,
+      auditedSha: auditSha || null,
+      pr: null,
+      prUrl: null,
+      mergeMethod: null,
+      baseline: releaseVerification?.history?.[0]?.candidateSha ?? null,
+      history: (Array.isArray(candidateSource?.history) ? candidateSource.history : []).map((prior: any) => ({
+        label: prior.label,
+        commit: prior.sourceSha,
+        supersededAt: prior.supersededAt ?? null,
+        reason: prior.reason ?? null,
+      })),
+      note: '이 파일은 후보 단일 출처에서 생성된다. 과거 후보는 history[]에만 남긴다. PO가 후보 SHA를 지정하면 designation.state가 DESIGNATED가 된다.',
+    },
+    null,
+    2,
+  )}\n`,
+  'utf8',
+);
 
 const manifest = {
   $schema: 'https://hyangdan2.github.io/PKPilot0026/schemas/release-manifest-1.json',
@@ -450,9 +697,16 @@ const manifest = {
    * 실패·PENDING·미실행을 PASS로 올리지 않는다는 규칙을 사람 손이 아니라 여기서 기계가 건다.
    * WO-UI-0001-G10-A REV.00 §3이 요구한 `releaseReady: false`(또는 스키마에 맞는 보류 상태)의 표현이다.
    */
+  /**
+   * 릴리스 준비 여부 — 게이트 15개가 전부 PASS이고, GUI 증거가 실제로 시나리오를 입증하고,
+   * PO가 후보 SHA를 지정했을 때만 true다. 실패·PENDING·미실행을 PASS로 올리지 않는다는
+   * 규칙을 사람 손이 아니라 여기서 기계가 건다(F6).
+   */
   releaseReady,
   releaseBlockers,
   generatedBy: 'docs/engineering-a/wo-0006/tools/build-release-docs.ts',
+  /** F5 — 후보·설치본의 단일 출처. 매니페스트의 후보 블록과 인계서 표가 모두 여기서 나온다. */
+  candidate: candidateSource ?? undefined,
   contract: { version: CONTRACT_VERSION, freeze: CONTRACT_FREEZE.status, frozenAt: CONTRACT_FREEZE.frozenAt, areas: CONTRACT_FREEZE.areas },
   functions: {
     counts: { ...functionCounts, total: totalFunctions },
@@ -465,17 +719,28 @@ const manifest = {
     { format: 'xlsx', package: '@pkpilot0026/xlsx', owner: 'pickle-b', create: null },
   ],
   source: {
-    branch: finalSha?.branch ?? 'beta',
+    branch: candidateSource?.candidate?.sourceRef ?? 'beta',
     commit: describedCommit,
-    betaHead: finalSha?.betaHead ?? 'PENDING_BETA',
-    recordedAt: finalSha?.recordedAt ?? null,
-    pr: finalSha?.pr ?? null,
-    prUrl: finalSha?.prUrl ?? null,
-    mergeMethod: finalSha?.mergeMethod ?? null,
-    baseline: finalSha?.baseline ?? null,
-    /** 회귀(regression.json)를 실제로 돌린 커밋 — source.commit과 같아야 한다. */
-    verifiedHead,
-    note: finalSha?.note ?? undefined,
+    betaHead: describedCommit,
+    recordedAt: candidateSource?.candidate?.recordedAt ?? null,
+    pr: null,
+    prUrl: null,
+    mergeMethod: null,
+    baseline: releaseVerification?.history?.[0]?.candidateSha ?? null,
+    /** 회귀(evidence/release-verification.json)를 실제로 잰 커밋 — source.commit과 같아야 한다. */
+    verifiedHead: String(manifestVerification.head ?? 'NOT_RUN'),
+    note: candidateSource?.candidate?.note ?? undefined,
+  },
+  /**
+   * F7 — 제품 RC SHA(`source.commit`)와 감사한 원격 beta SHA(`audit.sha`)는 **별도 필드**다.
+   * 인계 명령은 이 감사 기록을 기준으로 돌린다(`verify-release-manifest.mjs --ref <sha>`).
+   */
+  audit: {
+    ref: auditRef,
+    sha: auditSha || 'PENDING_AUDIT',
+    recordedAt: new Date().toISOString(),
+    manifestReadFrom: 'worktree(생성기 산출 직후) — 독립 재검증은 `node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs --ref <sha>`로 그 ref의 git 객체를 읽는다',
+    note: '제품 RC SHA(source.commit)와 감사한 beta SHA(audit.sha)가 다를 수 있다. C09는 source.commit..audit.sha 제품 경로 변경이 0인지 본다.',
   },
   /**
    * 릴리스 기록의 자기 설명 — 이 매니페스트가 어느 트리를 말하는지, 어떻게 검증하는지.
@@ -488,7 +753,7 @@ const manifest = {
       'source.commit = source.betaHead = source.verifiedHead 은 이 매니페스트가 기술하는 제품 트리 커밋이다. 이 커밋 이후 beta의 커밋은 문서 전용이며 제품 경로(packages·apps·adapters·tests·scripts·fixtures·루트 설정)를 바꾸지 않는다.',
     verify: 'node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs',
     verifySuites: 'npm run qa:release-manifest',
-    checks: 'C01 source SHA 일치 · C02 회귀 커밋 일치 · C03 게이트 요약 · C04 G01~G15 · C05 문서 해시 · C06 함수 수 · C07 데스크톱 커버리지 · C08 기술 커밋 조상 · C09 제품 경로 무변경',
+    checks: 'C01 source SHA 일치 · C02 회귀 커밋 일치 · C03 게이트 요약 · C04 G01~G15 · C05 문서 해시 · C06 함수 수 · C07 데스크톱 커버리지 · C08 기술 커밋 조상 · C09 제품 경로 무변경 · C10 후보·설치본 단일 출처(F5) · C11 GUI 증거 검증(F6) · C12 이월 검증(F8) · C13 감사 기록(F7)',
     productPaths: ['packages', 'apps', 'adapters', 'tests', 'scripts', 'fixtures', 'package.json', 'package-lock.json', 'tsconfig.base.json', 'playwright.config.ts', 'vitest.config.ts'],
   },
   components,
@@ -502,7 +767,7 @@ const manifest = {
     total: gateVerdicts.length,
   },
   documents: [...docs, { path: 'docs/release/RELEASE_MANIFEST.json', sha256: null, present: true, note: '자기 자신은 해시 대상에서 제외' }, ...engineDocs],
-  verification: verification ?? { status: 'NOT_RUN' },
+  verification: manifestVerification,
   knownLimitations: [
     '데스크톱(Tauri WebView) 설치·실행·RAM 실측과 G10 WebView 패리티는 미실행 — 빌드(Windows/macOS)와 파일 접근 패리티만 PASS다(desktop 블록)',
     'XLSX 엔진은 트랜잭션·함수 manifest가 없다(B 소유, R1.0 범위 밖)',
@@ -518,17 +783,12 @@ await writeFile(join(releaseDir, 'RELEASE_MANIFEST.json'), `${JSON.stringify(man
  * SHA가 서로 다른 커밋을 가리키거나, 기술한 커밋 뒤에 제품 경로가 바뀌었으면 여기서 실패한다.
  * (생성기가 먼저 쓰고 나서 검사하므로, 실패하면 산출물을 커밋하지 말고 원인을 고친다.)
  */
-const checkModuleUrl = new URL('./release-manifest-check.mjs', import.meta.url).href;
-const { checkReleaseManifest, formatChecks } = (await import(checkModuleUrl)) as {
-  checkReleaseManifest: (options: { repoRoot: string; headRef?: string }) => { ok: boolean; checks: Array<{ id: string; title: string; status: 'PASS' | 'FAIL' | 'SKIP'; detail: string }> };
-  formatChecks: (checks: Array<{ id: string; title: string; status: 'PASS' | 'FAIL' | 'SKIP'; detail: string }>) => string;
-};
-const selfCheck = checkReleaseManifest({ repoRoot, headRef: 'HEAD' });
+const selfCheck = manifestCheckModule.checkReleaseManifest({ repoRoot, ref: null, auditRef });
 
 console.log(`inventory: ${evidenceDir}/inventory.json`);
 console.log(`capability matrix: ${releaseDir}/CAPABILITY_MATRIX.md (${totalFunctions} 함수)`);
 console.log(`release manifest: ${releaseDir}/RELEASE_MANIFEST.json (게이트 ${gateVerdicts.length}건, source ${manifest.source.commit}, desktop GUI ${desktop.guiExecution})`);
-console.log(formatChecks(selfCheck.checks));
+console.log(manifestCheckModule.formatChecks(selfCheck.checks, { manifestPath: selfCheck.manifestPath, manifestSource: selfCheck.manifestSource, audit: selfCheck.audit }));
 
 if (releaseRecordIssues.length > 0) {
   console.error('\n릴리스 기록 불변식 위반 — 매니페스트를 그대로 쓰지 말고 증빙을 먼저 맞춰라:');

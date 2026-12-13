@@ -1,0 +1,178 @@
+{
+  "kind": "후보 커밋 검증 기록 (F8 — 엔진 불변 증거와 Workbench 결과 분리)",
+  "schemaVersion": 1,
+  "writtenBy": "pickle-a",
+  "workOrder": "PO-PKP0026-WO-R10-HOTFIX-A-REV00",
+  "candidateSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c",
+  "ranAt": "2026-12-13T22:34:00Z",
+  "note": "RC1(7cc3beb)에서 이월했던 preservation·parity·xlsx-contract·oss-license를 이번 후보에서 **다시 쟀다**(apps/workbench가 B 핫픽스로 바뀌었으므로 이월 금지 — 감사 F8). 그래서 이 후보의 이월 항목은 0건이고, 모든 스위트가 후보 커밋에서 측정됐다. 이월 기구와 불변 재계산은 그대로 남아 있다(다음 후보가 엔진 무변경이면 이월할 수 있다) — tests/core/wo-r10-hotfix-a.test.ts가 검증한다.",
+  "environment": {
+    "local": {
+      "node": "v22.14.0",
+      "platform": "linux-x64",
+      "tree": "git worktree at ab116f5 (깨끗한 체크아웃) · node_modules는 저장소 것을 심볼릭 링크",
+      "browser": "Chromium (playwright 1259 headless shell) · LD_LIBRARY_PATH=/workspace/.tools/syslibs/usr/lib/x86_64-linux-gnu"
+    },
+    "ci": {
+      "workflow": "CI",
+      "runId": 49119323993,
+      "headSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c"
+    }
+  },
+  "composition": "COMPOSITE — 후보 커밋 기준. unit·typecheck·build·preservation·parity·xlsx-contract·oss-license는 이 후보 트리(worktree @ ab116f5)에서 로컬 실행했고, e2e·ooxml은 같은 후보 커밋의 CI 실행(CI run 49119323993·OOXML Schema Oracle run 49119323974)에서 가져왔다. 이월(carriesForward) 항목은 없다.",
+  "suites": [
+    {
+      "name": "unit",
+      "command": "npx vitest run",
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "613 tests / 52 files",
+      "classification": "ui-workbench",
+      "pathScopes": ["tests", "packages", "apps"],
+      "measuredAtSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c",
+      "measuredAt": "2026-12-13T22:29:05Z",
+      "carriesForward": false,
+      "provenance": { "kind": "local-run", "detail": "worktree @ ab116f5 · 52 files 613 passed (Dur 50.63s)", "crossCheck": "CI run 49119323993 job 151096760167 (Node 20) — 52 files 613 passed" },
+      "tail": ["Test Files  52 passed (52)", "Tests  613 passed (613)"]
+    },
+    {
+      "name": "typecheck",
+      "command": "npm run typecheck",
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "tsc -b packages · node · workbench · adapters · cli",
+      "classification": "ui-workbench",
+      "pathScopes": ["packages", "apps", "adapters", "tests"],
+      "measuredAtSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c",
+      "measuredAt": "2026-12-13T22:30:00Z",
+      "carriesForward": false,
+      "provenance": { "kind": "local-run", "detail": "worktree @ ab116f5 · exit 0", "crossCheck": "CI run 49119323993 job 151096760167" }
+    },
+    {
+      "name": "build",
+      "command": "npm run build",
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "workbench production build (565 모듈 · index-B89DbXwT.js 587.13 kB)",
+      "classification": "ui-workbench",
+      "pathScopes": ["apps", "packages"],
+      "measuredAtSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c",
+      "measuredAt": "2026-12-13T22:31:00Z",
+      "carriesForward": false,
+      "provenance": { "kind": "local-run", "detail": "저장소 체크아웃과 동일 소스(후보 트리)에서 빌드 · ✓ built in 2.68s", "crossCheck": "CI run 49119323993 job 151096760167 (build)" },
+      "tail": ["✓ built in 2.68s", "dist/assets/index-B89DbXwT.js 587.13 kB"]
+    },
+    {
+      "name": "e2e",
+      "command": "npm run test:e2e",
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "156 Playwright tests (chromium)",
+      "classification": "ui-workbench",
+      "pathScopes": ["tests", "apps"],
+      "measuredAtSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c",
+      "measuredAt": "2026-12-13T14:07:50Z",
+      "carriesForward": false,
+      "provenance": { "kind": "ci-run", "workflow": "CI", "runId": 49119323993, "jobId": 151097180509, "jobName": "Playwright smoke", "window": "14:07:50Z–14:10:09Z", "detail": "이 환경에서는 preview 웹서버를 띄울 수 없어(워크트리 symlink) 로컬 실행 불가 — 같은 후보 커밋의 CI 실행 기록을 쓴다." },
+      "tail": ["156 passed (1.7m)"]
+    },
+    {
+      "name": "preservation",
+      "command": "npm run qa:preservation",
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "보존 계측 픽스처 35종 (pptx 18 / docx 17)",
+      "classification": "engine-invariant",
+      "pathScopes": ["packages", "fixtures"],
+      "measuredAtSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c",
+      "measuredAt": "2026-12-13T22:31:30Z",
+      "carriesForward": false,
+      "provenance": { "kind": "local-run", "detail": "worktree @ ab116f5 — RC1에서 이월했던 스위트를 후보에서 재측정" },
+      "tail": ["no-op byte 35/35 · reopen 35/35 · unrelated changes 0 · identity 100.00%", "rels 0 · contentTypes 0 · dataLoss 0 · imageLoss 0 · chartLoss 0 · themeLoss 0 · styleLoss 0 · fontLoss 0"]
+    },
+    {
+      "name": "ooxml",
+      "command": "npm run qa:ooxml",
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "Open XML SDK 오라클 — 긍정 48 · 부정 1",
+      "classification": "ui-workbench",
+      "pathScopes": ["scripts", "fixtures", "packages"],
+      "measuredAtSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c",
+      "measuredAt": "2026-12-13T14:06:47Z",
+      "carriesForward": false,
+      "provenance": { "kind": "ci-run", "workflow": "OOXML Schema Oracle", "runId": 49119323974, "jobId": 151096759771, "jobName": "schema oracle (Node 24)", "detail": "ooxml-validate 0.0.5(dotnet) 오라클 — 이 환경에 dotnet이 없어 같은 후보 커밋의 CI 실행 기록을 쓴다." },
+      "tail": ["✓ 오라클 통과 (긍정 통제 48건 · 부정 통제 1건)"]
+    },
+    {
+      "name": "parity",
+      "command": "npm run qa:parity",
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "4런타임 × 4시나리오 16비교 차이 0 (node · chromium-page · chromium-worker · workbench-page)",
+      "classification": "ui-workbench",
+      "pathScopes": ["packages", "apps"],
+      "runtimes": ["node", "chromium-page", "chromium-worker", "workbench-page"],
+      "measuredAtSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c",
+      "measuredAt": "2026-12-13T22:32:30Z",
+      "carriesForward": false,
+      "provenance": { "kind": "local-run", "detail": "worktree @ ab116f5 — Workbench 페이지(wapps/workbench dist)까지 4런타임 재측정(감사 F8이 지적한 이월 항목)", "crossCheck": "데스크톱 파일 접근 패리티는 Desktop run 49119324014 job 151096759581 (4/4 webSame=true)" },
+      "tail": ["pass: true · runners node·chromium-page·chromium-worker·workbench-page"]
+    },
+    {
+      "name": "xlsx-contract",
+      "command": "npx tsx docs/engineering-a/wo-0006/tools/xlsx-contract-report.ts",
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "G04 XLSX 계약 호환 14/14",
+      "classification": "engine-invariant",
+      "pathScopes": ["packages"],
+      "measuredAtSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c",
+      "measuredAt": "2026-12-13T22:33:00Z",
+      "carriesForward": false,
+      "provenance": { "kind": "local-run", "detail": "worktree @ ab116f5 — RC1에서 이월했던 스위트를 후보에서 재측정" },
+      "tail": ["G04 XLSX 계약 호환성: 14/14 PASS → PASS"]
+    },
+    {
+      "name": "oss-license",
+      "command": "node docs/engineering-a/wo-0006/tools/oss-license-report.mjs",
+      "status": "PASS",
+      "exitCode": 0,
+      "summary": "G12 OSS 라이선스 — 런타임 203개(웹 37 · Node 전용 166) · 배포물 차단 0건",
+      "classification": "engine-invariant",
+      "pathScopes": ["package.json", "package-lock.json"],
+      "measuredAtSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c",
+      "measuredAt": "2026-12-13T22:33:20Z",
+      "carriesForward": false,
+      "provenance": { "kind": "local-run", "detail": "worktree @ ab116f5 — RC1에서 이월했던 스위트를 후보에서 재측정" },
+      "tail": ["분포: permissive=202, unknown=1", "웹 배포물 차단: 0건 → PASS", "REVIEW(node-only) buffers@0.1.1 (none)"]
+    }
+  ],
+  "notRun": [
+    {
+      "name": "desktop-webview-gui",
+      "status": "NOT_RUN",
+      "reason": "Windows x64 / macOS arm64 실기 GUI 세션이 없다 — 설치·첫 실행·네이티브 대화상자·창 닫기·쓰기 실패·기동 시간·유휴 RAM은 PO UAT 항목이다. CI 빌드 성공은 GUI PASS가 아니다.",
+      "evidencePath": "docs/engineering-b/wo-0005/evidence/desktop-gui.json",
+      "owner": "PO"
+    },
+    {
+      "name": "desktop-installer-runtime-metrics",
+      "status": "NOT_RUN",
+      "reason": "설치본(MSI/EXE/DMG) 실행 실측과 코드 서명·공증 확인 없음"
+    }
+  ],
+  "history": [
+    {
+      "label": "R1.0-RC1",
+      "candidateSha": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
+      "note": "RC1은 엔진 스위트 4종을 501a323에서 이월했고 그 런타임 목록에 Workbench가 포함돼 있었다(감사 F8). 이 후보에서는 4종을 모두 후보에서 다시 쟀다.",
+      "carriedOver": [
+        { "name": "preservation", "originalSha": "501a3234e3f8dd1af9163db0d7488a5dd9649271", "pathScopes": ["packages", "fixtures"], "immutability": { "command": "git diff --name-only 501a323..7cc3beb -- packages fixtures", "changedFiles": 0 } },
+        { "name": "parity", "originalSha": "501a3234e3f8dd1af9163db0d7488a5dd9649271", "pathScopes": ["packages"], "immutability": { "command": "git diff --name-only 501a323..7cc3beb -- packages", "changedFiles": 0 } },
+        { "name": "xlsx-contract", "originalSha": "501a3234e3f8dd1af9163db0d7488a5dd9649271", "pathScopes": ["packages"], "immutability": { "command": "git diff --name-only 501a323..7cc3beb -- packages", "changedFiles": 0 } },
+        { "name": "oss-license", "originalSha": "501a3234e3f8dd1af9163db0d7488a5dd9649271", "pathScopes": ["package.json"], "immutability": { "command": "git diff --name-only 501a323..7cc3beb -- package.json", "changedFiles": 0 } }
+      ]
+    }
+  ]
+}
