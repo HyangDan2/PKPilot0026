@@ -56,7 +56,7 @@
       "title": "Browser / Node Parity",
       "verdict": "PASS",
       "evidence": "npm run qa:parity · docs/engineering-a/wo-0005/evidence/parity.json",
-      "note": "Node·Chromium 페이지·Web Worker·Workbench 페이지 4런타임 × 4시나리오 16비교 차이 0. 후보 ab116f5에서 다시 쟀다(2026-12-13, docs/engineering-a/wo-0005/evidence/parity.json pass=true·runners 4) — RC1에서 이월했던 항목을 후보에서 재측정했다(감사 F8). 데스크톱 파일 접근 패리티도 이 후보의 CI(Desktop run 49119324014 job 151096759581)에서 4/4 webSame=true다."
+      "note": "Node·Chromium 페이지·Web Worker·Workbench 페이지 4런타임 × 4시나리오 16비교 차이 0. 후보 b7bbe60에서 빌드한 workbench dist로 다시 쟀다(2026-12-13, docs/engineering-a/wo-0005/evidence/parity.json pass=true·runners 4) — RC1·RC2에서 이월했던 항목을 후보에서 재측정했다(감사 F8). 데스크톱 파일 접근 패리티도 이 후보의 CI(Desktop run 49174977665 job 151274271977)에서 Linux/chromium 4/4 webSame=true, Windows/macOS digest 4/4다."
     },
     {
       "id": "G09",
@@ -70,7 +70,7 @@
       "title": "Desktop WebView Integration",
       "verdict": "PENDING_B",
       "evidence": "docs/engineering-b/wo-0005/QA_REPORT.md §1·§4·§5·§7 · docs/engineering-b/wo-0005/evidence/desktop-artifacts-{windows,macos}.json · docs/engineering-b/wo-0005/evidence/desktop-parity.json · docs/collaboration/pickle-b/PICKLE-B-BLOCKED-20261212-001.md §2 · docs/release/PO_UAT_HANDOFF.md · RELEASE_MANIFEST.json desktop{} · docs/engineering-a/wo-0005/HANDOFF_TO_B.md §3",
-      "note": "WO-0005B(B5)에서 Tauri 데스크톱 셸·파일 접근 어댑터가 들어왔고 Windows(.exe/.msi)·macOS(.app/.dmg) 번들이 이 후보(ab116f5)의 CI(Desktop run 49119324014)에서 빌드됐다. 설치본 4종의 이름·크기·SHA-256은 evidence/release-candidate.json과 evidence/candidate/ 스냅샷이 일치한다(C10). 그러나 WebView GUI 안에서 엔진을 돌린 실행 증거는 없고(설치→첫 실행·기동시간·RAM·네이티브 창 닫기·쓰기 실패 실측 NOT RUN) PO UAT 항목이다. F6 이후 G10은 desktop-gui.json의 **내용 검증**(gui-evidence.mjs) 결과로만 올라간다 — 파일 존재만으로 RUN이 되지 않는다. 현재: 증빙 없음 → NOT_RUN → PENDING_B."
+      "note": "Tauri 데스크톱 셸·파일 접근 어댑터가 WO-0005B로 들어왔고 Windows(.exe/.msi)·macOS(.app/.dmg) 번들이 이 후보(b7bbe60)의 CI(Desktop run 49174977665)에서 빌드됐다. 설치본 4종의 이름·크기·SHA-256은 evidence/release-candidate.json과 evidence/candidate/ 스냅샷이 일치한다(C10). 그러나 WebView GUI 안에서 엔진을 돌린 실행 증거는 없고(설치→첫 실행·기동시간·RAM·네이티브 창 닫기·쓰기 실패 실측 NOT RUN) PO UAT 항목이다. F6 이후 G10은 desktop-gui.json의 **내용 검증**(gui-evidence.mjs) 결과로만 올라간다 — 파일 존재만으로 RUN이 되지 않는다. 현재: 증빙 없음 → NOT_RUN → PENDING_B."
     },
     {
       "id": "G11",
@@ -91,21 +91,21 @@
       "title": "Full Engine Regression",
       "verdict": "PASS",
       "evidence": "evidence/regression.json (npm test · typecheck · build · E2E · qa:*) · evidence/evidence-provenance.json",
-      "note": "후보 ab116f5에서 직접 측정: vitest 613/613(52 files)·typecheck·build·Playwright 156/156(CI run 49119323993)·OOXML 오라클 48+1(OOXML run 49119323974)·preservation 35/35·parity 4런타임·xlsx-contract 14/14·oss-license 차단 0건. 이월(carriesForward) 항목 0건 — RC1에서 이월했던 4종을 후보에서 다시 쟀다(감사 F8). 기록은 evidence/release-verification.json이며 생성기가 verification{}으로 옮긴다."
+      "note": "후보 b7bbe60에서 직접 측정: vitest 643/643(53 files, WO-R10-HOTFIX-A 신규 30 포함)·typecheck·build, Playwright 156/156(CI run 49174302357, 트리 동일한 97026e0), OOXML 오라클 48+1(run 49174302379), preservation 35/35·parity 4런타임·xlsx-contract 14/14·oss-license 차단 0건. 이월(carriesForward) 0건 — RC1·RC2에서 이월했던 4종을 후보에서 다시 쟀다(감사 F8). 기록은 evidence/release-verification.json이며 생성기가 verification{}으로 옮긴다."
     },
     {
       "id": "G14",
       "title": "API / Capability / Release Documentation",
       "verdict": "PASS",
       "evidence": "docs/release/{ENGINE_API,CAPABILITY_MATRIX,OSS_LICENSE_REPORT,RELEASE_MANIFEST,ENGINE_CLOSURE_REPORT} + docs/engineering-a/wo-0006/*",
-      "note": "CAPABILITY_MATRIX·RELEASE_MANIFEST는 생성기 산출물이고 tests/core/gate-a6.test.ts가 실제 manifest와 대조한다. 후보 ab116f5 기준으로 재생성했고 `npm run qa:release-manifest` C01~C13 PASS(원문은 evidence/c09-release-manifest-*.json — 제품 RC SHA와 감사한 beta SHA를 따로 기록한다). C09 PASS는 출처 일치 판정일 뿐 G10·릴리스 PASS가 아니다."
+      "note": "CAPABILITY_MATRIX·RELEASE_MANIFEST는 생성기 산출물이고 tests/core/gate-a6.test.ts가 실제 manifest와 대조한다. 후보 b7bbe60 기준으로 재생성했고 `npm run qa:release-manifest` C01~C13 PASS(원문은 evidence/c09-release-manifest-*.json — 제품 RC SHA와 감사한 beta SHA를 따로 기록한다). C09 PASS는 출처 일치 판정일 뿐 G10·릴리스 PASS가 아니다."
     },
     {
       "id": "G15",
       "title": "Final SHA 및 B 인수 확인",
       "verdict": "PASS",
       "evidence": "RELEASE_MANIFEST.json source{} · docs/engineering-a/wo-0006/HANDOFF_TO_B.md",
-      "note": "엔진 최종 SHA는 beta 머지 커밋으로 고정하고, 인수 항목·절차는 HANDOFF_TO_B.md에 명령 단위로 있다. 현재 후보는 ab116f5(B 핫픽스 4d184f8 통합 후)이며 PO가 최종 RC SHA를 아직 지정하지 않았다(designation AWAITING_PO → releaseReady=false). RC1 7cc3beb는 evidence/release-candidate.json의 history로만 남긴다."
+      "note": "엔진 최종 SHA는 beta 머지 커밋으로 고정하고, 인수 항목·절차는 HANDOFF_TO_B.md에 명령 단위로 있다. 현재 후보는 b7bbe60(B 핫픽스 4d184f8 + A 증빙 교정 #51)이며 PO가 최종 RC SHA를 아직 지정하지 않았다(designation AWAITING_PO → releaseReady=false). RC1 7cc3beb·RC2 ab116f5는 evidence/release-candidate.json의 history로만 남긴다."
     }
   ]
 }

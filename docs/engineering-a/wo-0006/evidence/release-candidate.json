@@ -11,33 +11,33 @@
     "note": "PO가 A·B 통합 후 제품 RC SHA를 지정한다(WO-R10-HOTFIX-A). 지정 전까지 이 후보는 릴리스 확정이 아니며 releaseReady는 false다."
   },
   "candidate": {
-    "label": "R1.0-RC2 (B 핫픽스 통합 후보)",
-    "sourceSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c",
+    "label": "R1.0-RC3 (A·B 교정 통합 후보)",
+    "sourceSha": "b7bbe6036e542304bb64147b375ae9f8f28f49ed",
     "sourceRef": "beta",
-    "productTreeSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c",
-    "recordedAt": "2026-12-13T22:34:58Z",
-    "note": "B의 WO-R10-HOTFIX-B 스쿼시 머지 4d184f8(PR #49, F1 런 키·F2 창 닫기 권한·F3 일반 모드 차단·F4 슬라이드 번호)와 그 증빙 addendum ab116f5(PR #50)가 beta에 들어온 뒤의 후보. 제품 경로 이력: 7cc3beb(RC1) → 4d184f8(제품 변경) → ab116f5(문서만). CI 설치본은 ab116f5 트리에서 빌드됐다."
+    "productTreeSha": "b7bbe6036e542304bb64147b375ae9f8f28f49ed",
+    "recordedAt": "2026-12-13T23:05:00Z",
+    "note": "이 후보는 B의 WO-R10-HOTFIX-B(4d184f8, F1 런 키·F2 창 닫기 권한·F3 일반 모드 차단·F4 슬라이드 번호)와 A의 WO-R10-HOTFIX-A(b7bbe60, F5~F8 증빙 도구·검증기·테스트)를 함께 포함한다. 제품 경로 이력: 7cc3beb(RC1) → 4d184f8·ab116f5(RC2) → b7bbe60(RC3, 제품 코드는 RC2와 같고 검증 도구·테스트가 늘었다). CI 설치본은 b7bbe60 트리에서 빌드됐다(Desktop run 49174977665)."
   },
   "ci": {
     "workflow": "Desktop (Tauri)",
-    "runId": 49119324014,
-    "runUrl": "https://github.com/HyangDan2/PKPilot0026/actions/runs/49119324014",
-    "headSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c",
+    "runId": 49174977665,
+    "runUrl": "https://github.com/HyangDan2/PKPilot0026/actions/runs/49174977665",
+    "headSha": "b7bbe6036e542304bb64147b375ae9f8f28f49ed",
     "conclusion": "success",
-    "createdAt": "2026-12-13T14:06:29Z",
-    "completedAt": "2026-12-13T14:10:04Z",
+    "createdAt": "2026-12-13T22:50:51Z",
+    "completedAt": "2026-12-13T22:54:37Z",
     "jobs": [
-      { "id": 151096759581, "name": "파일 접근 패리티 (web · desktop/Node)", "conclusion": "success" },
-      { "id": 151096759858, "name": "macos — tauri build", "conclusion": "success" },
-      { "id": 151096760001, "name": "windows — tauri build", "conclusion": "success" }
+      { "id": 151274271977, "name": "파일 접근 패리티 (web · desktop/Node)", "conclusion": "success" },
+      { "id": 151274272431, "name": "macos — tauri build", "conclusion": "success" },
+      { "id": 151274272596, "name": "windows — tauri build", "conclusion": "success" }
     ]
   },
   "artifacts": [
-    { "name": "hd2lab-office-windows", "id": 16678930183, "sizeBytes": 6810279, "digest": "sha256:32970dd22ebdd4eb04ea7ebe2f44a015369b30654338254491937b189d9278df" },
-    { "name": "hd2lab-office-macos", "id": 16678372057, "sizeBytes": 7121119, "digest": "sha256:30924a500a0bf6c19146049eba5934420882138b18adbbb26bbf5398ac2571d4" },
-    { "name": "desktop-evidence-windows", "id": 16678935408, "sizeBytes": 9309, "digest": "sha256:3fb5a69be3ea9ec36e13d5863fc0ba79006036865d56baa902a9ef1e463b7216" },
-    { "name": "desktop-evidence-macos", "id": 16678227529, "sizeBytes": 9244, "digest": "sha256:55c39d55e9c2127a33a5009b8d85e13429048ee05119f39ea5e0049d13421159" },
-    { "name": "desktop-parity-evidence", "id": 16677738643, "sizeBytes": 2792, "digest": "sha256:0dc64db107aa1de43b0aaf0cae54f30a8971e2aaf50503993e4ecca07ff054f3" }
+    { "name": "hd2lab-office-windows", "id": 16701223913, "sizeBytes": 6810327, "digest": "sha256:7618c25c0fc0ce48e7eb44e5dc23865eb01fbec8fcc83c5033c6f185d2d055f7" },
+    { "name": "hd2lab-office-macos", "id": 16701417557, "sizeBytes": 7121122, "digest": "sha256:e096b63c980e36ed3a865c1bcedbdc5949eeb2811bdde45399defc9c95afeb49" },
+    { "name": "desktop-evidence-windows", "id": 16701778027, "sizeBytes": 9308, "digest": "sha256:6118d79b2149842bf70fef0b9cb2c287ee763c9ef160496f60c117757ff8b5d2" },
+    { "name": "desktop-evidence-macos", "id": 16701950732, "sizeBytes": 9249, "digest": "sha256:cd36c55faff6a0fcd11c25a8a494e8adc5db14de1d805de44382ad046c9771c8" },
+    { "name": "desktop-parity-evidence", "id": 16701613215, "sizeBytes": 2793, "digest": "sha256:a14cc01e78c3a21e1b38b39a78758365775c0ce87e0ec9ee72be236363dfc416" }
   ],
   "installers": [
     {
@@ -46,11 +46,11 @@
       "format": "msi",
       "filename": "HD2Lab Office_1.0.0_x64_en-US.msi",
       "bytes": 3756032,
-      "sha256": "c8e2b995501534f2f333e4585e460a980b10855e8a907ff54db1a836a51602db",
+      "sha256": "45b0a36a3d337c65395c819edc9c7ef240ba35bb218c23e82b7da80e464c8e98",
       "artifact": "hd2lab-office-windows",
-      "artifactId": 16678930183,
+      "artifactId": 16701223913,
       "evidenceArtifact": "desktop-evidence-windows",
-      "evidenceArtifactId": 16678935408,
+      "evidenceArtifactId": 16701778027,
       "evidenceFile": "docs/engineering-a/wo-0006/evidence/candidate/desktop-artifacts-windows.json"
     },
     {
@@ -58,12 +58,12 @@
       "arch": "x64",
       "format": "nsis",
       "filename": "HD2Lab Office_1.0.0_x64-setup.exe",
-      "bytes": 3264039,
-      "sha256": "3dc7f4d4c76dc7ae012269e3d782987756cd348641af913a3fcc94eb6dd58435",
+      "bytes": 3264098,
+      "sha256": "73c4ade396a7e5d284b13068a2a3f918890083b1117e24813599c07aea282f1e",
       "artifact": "hd2lab-office-windows",
-      "artifactId": 16678930183,
+      "artifactId": 16701223913,
       "evidenceArtifact": "desktop-evidence-windows",
-      "evidenceArtifactId": 16678935408,
+      "evidenceArtifactId": 16701778027,
       "evidenceFile": "docs/engineering-a/wo-0006/evidence/candidate/desktop-artifacts-windows.json"
     },
     {
@@ -71,12 +71,12 @@
       "arch": "arm64",
       "format": "dmg",
       "filename": "HD2Lab Office_1.0.0_aarch64.dmg",
-      "bytes": 3571974,
-      "sha256": "22b5feb96f592cf2cf10b68623b3b08141ae9e866fd5ecddad8a18b4f3b6e552",
+      "bytes": 3571976,
+      "sha256": "014c6b3a5276adf6005bb1d6946cd6c24d73fed54097f2d049f4fc45ab80e229",
       "artifact": "hd2lab-office-macos",
-      "artifactId": 16678372057,
+      "artifactId": 16701417557,
       "evidenceArtifact": "desktop-evidence-macos",
-      "evidenceArtifactId": 16678227529,
+      "evidenceArtifactId": 16701950732,
       "evidenceFile": "docs/engineering-a/wo-0006/evidence/candidate/desktop-artifacts-macos.json"
     },
     {
@@ -87,56 +87,56 @@
       "bytes": 5568874,
       "sha256": "0324c68e967e5294aaf0d293307bb2991a002d192468f581c54d2a4f65f3cdc4",
       "artifact": "hd2lab-office-macos",
-      "artifactId": 16678372057,
+      "artifactId": 16701417557,
       "evidenceArtifact": "desktop-evidence-macos",
-      "evidenceArtifactId": 16678227529,
+      "evidenceArtifactId": 16701950732,
       "evidenceFile": "docs/engineering-a/wo-0006/evidence/candidate/desktop-artifacts-macos.json"
     }
   ],
   "installerSummary": {
-    "windows": { "count": 2, "totalBytes": 7020071, "formats": ["msi", "nsis"] },
-    "macos": { "count": 2, "totalBytes": 9140848, "formats": ["dmg", "app"] }
+    "windows": { "count": 2, "totalBytes": 7020130, "formats": ["msi", "nsis"] },
+    "macos": { "count": 2, "totalBytes": 9140850, "formats": ["dmg", "app"] }
   },
   "evidenceSnapshots": [
     {
       "artifact": "desktop-evidence-windows",
-      "artifactId": 16678935408,
-      "digest": "sha256:3fb5a69be3ea9ec36e13d5863fc0ba79006036865d56baa902a9ef1e463b7216",
+      "artifactId": 16701778027,
+      "digest": "sha256:6118d79b2149842bf70fef0b9cb2c287ee763c9ef160496f60c117757ff8b5d2",
       "path": "docs/engineering-a/wo-0006/evidence/candidate/desktop-artifacts-windows.json",
       "sourceFile": "desktop-artifacts-windows.json",
-      "generatedAt": "2026-12-13T14:09:55.844Z"
+      "generatedAt": "2026-12-13T22:54:30.892Z"
     },
     {
       "artifact": "desktop-evidence-macos",
-      "artifactId": 16678227529,
-      "digest": "sha256:55c39d55e9c2127a33a5009b8d85e13429048ee05119f39ea5e0049d13421159",
+      "artifactId": 16701950732,
+      "digest": "sha256:cd36c55faff6a0fcd11c25a8a494e8adc5db14de1d805de44382ad046c9771c8",
       "path": "docs/engineering-a/wo-0006/evidence/candidate/desktop-artifacts-macos.json",
       "sourceFile": "desktop-artifacts-macos.json",
-      "generatedAt": "2026-12-13T14:09:27.400Z"
+      "generatedAt": "2026-12-13T22:54:14.662Z"
     },
     {
       "artifact": "desktop-parity-evidence",
-      "artifactId": 16677738643,
-      "digest": "sha256:0dc64db107aa1de43b0aaf0cae54f30a8971e2aaf50503993e4ecca07ff054f3",
+      "artifactId": 16701613215,
+      "digest": "sha256:a14cc01e78c3a21e1b38b39a78758365775c0ce87e0ec9ee72be236363dfc416",
       "path": "docs/engineering-a/wo-0006/evidence/candidate/desktop-parity.json",
       "sourceFile": "desktop-parity.json",
-      "generatedAt": "2026-12-13T14:07:27.789Z"
+      "generatedAt": "2026-12-13T22:51:28.172Z"
     },
     {
       "artifact": "desktop-evidence-windows",
-      "artifactId": 16678935408,
-      "digest": "sha256:3fb5a69be3ea9ec36e13d5863fc0ba79006036865d56baa902a9ef1e463b7216",
+      "artifactId": 16701778027,
+      "digest": "sha256:6118d79b2149842bf70fef0b9cb2c287ee763c9ef160496f60c117757ff8b5d2",
       "path": "docs/engineering-a/wo-0006/evidence/candidate/desktop-parity-windows.json",
       "sourceFile": "desktop-parity-windows.json",
-      "generatedAt": "2026-12-13T14:07:20.887Z"
+      "generatedAt": "2026-12-13T22:51:40.670Z"
     },
     {
       "artifact": "desktop-evidence-macos",
-      "artifactId": 16678227529,
-      "digest": "sha256:55c39d55e9c2127a33a5009b8d85e13429048ee05119f39ea5e0049d13421159",
+      "artifactId": 16701950732,
+      "digest": "sha256:cd36c55faff6a0fcd11c25a8a494e8adc5db14de1d805de44382ad046c9771c8",
       "path": "docs/engineering-a/wo-0006/evidence/candidate/desktop-parity-macos.json",
       "sourceFile": "desktop-parity-macos.json",
-      "generatedAt": "2026-12-13T14:07:02.962Z"
+      "generatedAt": "2026-12-13T22:51:21.965Z"
     }
   ],
   "workbenchPageUrl": "https://hyangdan2.github.io/PKPilot0026/",
@@ -152,6 +152,20 @@
         { "filename": "HD2Lab Office_1.0.0_x64-setup.exe", "bytes": 3296019, "sha256": "35b135629559a91e9a37ec92fa0baab5dd18f42333779e052f0c272b436131a5" },
         { "filename": "HD2Lab Office_1.0.0_aarch64.dmg", "bytes": 3650504, "sha256": "f558befaf8ed00e3d1d8098b789b682a8acf187c6ae6f23bdec652ca40d2d0d6" },
         { "filename": "HD2Lab Office.app/Contents/MacOS/hd2lab-office", "bytes": 5650592, "sha256": "72dbe121747c5cd391e502dbf48e3be3ae5e4c4a38a939555605749d9c0b7e42" }
+      ]
+    },
+    {
+      "label": "R1.0-RC2",
+      "sourceSha": "ab116f5bbd213dd8d4632b77c73b4bf191afcc7c",
+      "supersededAt": "2026-12-13T22:49:12Z",
+      "reason": "A의 WO-R10-HOTFIX-A(F5~F8 증빙 도구·검증기·테스트)가 PR #51로 머지되어 b7bbe60이 새 후보가 됐다 — 제품 코드는 그대로이고 릴리스 증빙 체계만 바뀌었다",
+      "ciRunId": 49119324014,
+      "evidenceDir": "docs/engineering-a/wo-0006/evidence/candidate/ab116f5/",
+      "installers": [
+        { "filename": "HD2Lab Office_1.0.0_x64_en-US.msi", "bytes": 3756032, "sha256": "c8e2b995501534f2f333e4585e460a980b10855e8a907ff54db1a836a51602db" },
+        { "filename": "HD2Lab Office_1.0.0_x64-setup.exe", "bytes": 3264039, "sha256": "3dc7f4d4c76dc7ae012269e3d782987756cd348641af913a3fcc94eb6dd58435" },
+        { "filename": "HD2Lab Office_1.0.0_aarch64.dmg", "bytes": 3571974, "sha256": "22b5feb96f592cf2cf10b68623b3b08141ae9e866fd5ecddad8a18b4f3b6e552" },
+        { "filename": "HD2Lab Office.app", "bytes": 5568874, "sha256": "0324c68e967e5294aaf0d293307bb2991a002d192468f581c54d2a4f65f3cdc4" }
       ]
     }
   ]

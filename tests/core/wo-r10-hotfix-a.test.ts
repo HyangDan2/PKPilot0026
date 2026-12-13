@@ -16,7 +16,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -395,6 +395,39 @@ describe('F7 — 검증 대상 ref와 작업 트리 분리', () => {
     expect(worktreeRun.manifestSource.kind).toBe('worktree');
   });
 
+  it('beta 이력에 없는 브랜치 커밋을 감사 SHA로 적으면 C13이 거부한다(감사 F7의 실패 형태)', () => {
+    const root = mkdtempSync(join(tmpdir(), 'pkp26-f7-c13-'));
+    gitIn(root, ['init', '-q', '-b', 'main']);
+    gitIn(root, ['config', 'user.name', 'HD2']);
+    gitIn(root, ['config', 'user.email', 'chunxiang2022@gmail.com']);
+    mkdirSync(join(root, 'docs/release'), { recursive: true });
+    writeFileSync(join(root, 'docs/release/RELEASE_MANIFEST.json'), '{"v":1}\n');
+    gitIn(root, ['add', '-A']);
+    gitIn(root, ['commit', '-q', '-m', 'base']);
+
+    // beta(main)에 들어가지 않은 브랜치 커밋 — 감사 F7이 기록했던 PR 브랜치 head와 같은 상태
+    gitIn(root, ['checkout', '-q', '-b', 'feature']);
+    writeFileSync(join(root, 'only-on-branch.txt'), 'x\n');
+    gitIn(root, ['add', '-A']);
+    gitIn(root, ['commit', '-q', '-m', 'feature-only']);
+    const branchSha = gitIn(root, ['rev-parse', 'HEAD']);
+    gitIn(root, ['checkout', '-q', 'main']);
+
+    const manifestWithAudit = {
+      source: { commit: 'PENDING_PO_DESIGNATION', betaHead: 'PENDING_PO_DESIGNATION', verifiedHead: 'PENDING_PO_DESIGNATION' },
+      audit: { ref: 'main', sha: branchSha, recordedAt: '2026-12-13T12:00:00Z' },
+      gates: [],
+      gateSummary: { pass: 0, pendingB: 0, unverified: 0, fail: 0, total: 0 },
+      documents: [],
+    };
+    writeFileSync(join(root, 'docs/release/RELEASE_MANIFEST.json'), `${JSON.stringify(manifestWithAudit, null, 2)}\n`);
+
+    const result = checkReleaseManifest({ repoRoot: root, ref: null, auditRef: 'main' });
+    const c13 = result.checks.find((check) => check.id === 'C13');
+    expect(c13?.status).toBe('FAIL');
+    expect(c13?.detail).toContain('이력에 없다');
+  });
+
   it('매니페스트는 제품 RC SHA와 감사한 beta SHA를 따로 기록한다(C13)', () => {
     const audit = manifest.audit;
     expect(audit).toBeTruthy();
@@ -418,21 +451,24 @@ describe('F7 — 검증 대상 ref와 작업 트리 분리', () => {
   });
 
   it('C09 실행 증빙은 명령·exit code·stdout·검증 SHA를 남긴다', () => {
-    const evidenceFiles = ['docs/engineering-a/wo-0006/evidence/c09-release-manifest-20261213.json', 'docs/engineering-a/wo-0006/evidence/c09-release-manifest-20261214.json'];
-    const present = evidenceFiles.filter((path) => existsSync(join(repoRoot, path)));
-    expect(present.length).toBeGreaterThan(0);
-    const evidence = JSON.parse(readFileSync(join(repoRoot, present[present.length - 1]), 'utf8'));
-    expect(evidence.target.productRcSha).toMatch(/^[0-9a-f]{40}$|^PENDING/);
-    expect(evidence.target.auditedBetaSha).toMatch(/^[0-9a-f]{40}$/);
-    expect(Array.isArray(evidence.runs)).toBe(true);
-    expect(evidence.runs.length).toBeGreaterThan(0);
-    for (const run of evidence.runs) {
+    const dir = join(repoRoot, 'docs/engineering-a/wo-0006/evidence');
+    const files = readdirSync(dir).filter((name) => /^c09-release-manifest-.*\.json$/.test(name));
+    expect(files.length).toBeGreaterThan(0);
+    const records = files.map((name) => JSON.parse(readFileSync(join(dir, name), 'utf8')));
+    const current = records.find((record) => record?.target?.productRcSha === manifest.source.commit);
+    expect(current, `현재 후보(${manifest.source.commit})의 C09 실행 기록`).toBeTruthy();
+    expect(current.target.productRcSha).toMatch(/^[0-9a-f]{40}$/);
+    expect(current.target.auditedBetaSha).toMatch(/^[0-9a-f]{40}$/);
+    expect(current.environment.gitFullHistory).toBe(true);
+    expect(Array.isArray(current.runs)).toBe(true);
+    expect(current.runs.length).toBeGreaterThan(0);
+    for (const run of current.runs) {
       expect(run.command).toContain('verify-release-manifest.mjs');
       expect(typeof run.exitCode).toBe('number');
       expect(typeof run.stdout).toBe('string');
       expect(run.stdout.length).toBeGreaterThan(0);
+      expect(run.stdout).toContain('릴리스 매니페스트 점검');
     }
-    expect(evidence.environment.gitFullHistory).toBe(true);
   });
 });
 

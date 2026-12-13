@@ -58,17 +58,6 @@ export function installerSummary(candidate) {
   return summary;
 }
 
-/** 이전 후보에 이미 쓰인 설치본 SHA-256 — 같은 digest면 "이전 후보 설치본을 새 후보로 착각"한 것이다. */
-function priorInstallerDigests(candidate) {
-  const digests = new Map();
-  for (const prior of Array.isArray(candidate?.history) ? candidate.history : []) {
-    for (const installer of Array.isArray(prior?.installers) ? prior.installers : []) {
-      if (typeof installer?.sha256 === 'string') digests.set(installer.sha256, prior.label ?? prior.sourceSha ?? '이전 후보');
-    }
-  }
-  return digests;
-}
-
 /**
  * 후보 파일 정합성 검사.
  *
@@ -235,19 +224,27 @@ export function validateCandidate(candidate, options = {}) {
 
   /* F5-08 — 이전 후보 재사용 금지 */
   {
-    const priorShas = new Set((Array.isArray(candidate.history) ? candidate.history : []).map((entry) => String(entry?.sourceSha ?? '')));
-    const priorDigests = priorInstallerDigests(candidate);
+    const history = Array.isArray(candidate.history) ? candidate.history : [];
+    const priorShas = new Set(history.map((entry) => String(entry?.sourceSha ?? '')));
+    const currentDigests = new Set(installers.map((installer) => String(installer?.sha256 ?? '')));
     const problems = [];
     if (pinned && priorShas.has(sourceSha)) problems.push(`후보 SHA ${sourceSha.slice(0, 12)}가 이전 후보와 같다`);
-    for (const installer of installers) {
-      const prior = priorDigests.get(installer?.sha256);
-      if (prior) problems.push(`${installer?.filename ?? '?'}: 이전 후보(${prior})의 설치본과 SHA-256이 같다`);
+    /*
+     * 설치본 세트가 통째로 이전 후보와 같으면 "이전 후보의 설치본을 새 후보로 착각"한 것이다.
+     * 파일 하나(예: 재현 가능한 .app 번들)가 같은 것은 정상이므로 세트 단위로 본다.
+     */
+    for (const prior of history) {
+      const priorDigests = (Array.isArray(prior?.installers) ? prior.installers : []).map((installer) => String(installer?.sha256 ?? '')).filter(Boolean);
+      if (priorDigests.length === 0 || priorDigests.length !== installers.length) continue;
+      if (priorDigests.every((digest) => currentDigests.has(digest))) {
+        problems.push(`설치본 ${installers.length}종 세트가 이전 후보(${prior.label ?? prior.sourceSha ?? '?'})와 완전히 같다`);
+      }
     }
     add(
       'F5-08',
       '이전 후보·이전 설치본 재사용 금지',
       status(problems.length === 0),
-      problems.length === 0 ? `이전 후보 ${Array.isArray(candidate.history) ? candidate.history.length : 0}건과 겹침 없음` : problems.join(' · '),
+      problems.length === 0 ? `이전 후보 ${history.length}건과 겹침 없음` : problems.join(' · '),
     );
   }
 

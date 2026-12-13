@@ -1,12 +1,12 @@
 {
   "workOrder": "WO-0005B",
   "gate": "B5",
-  "generatedAt": "2026-12-13T14:07:27.789Z",
+  "generatedAt": "2026-12-13T22:51:28.172Z",
   "environment": {
     "platform": "linux",
     "arch": "x64",
     "node": "v20.20.2",
-    "temp": "/tmp/pkpilot0026-b5-parity-y2pyO6",
+    "temp": "/tmp/pkpilot0026-b5-parity-MFpCnZ",
     "webRuntime": "chromium"
   },
   "fixtures": {
