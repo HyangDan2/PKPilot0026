@@ -366,17 +366,19 @@ export function checkReleaseManifest({ repoRoot, manifest: given, ref = null, au
     const problems = [];
     if (typeof recorded.ref !== 'string' || recorded.ref.length === 0) problems.push('audit.ref 없음');
     if (!SHA.test(String(recorded.sha ?? ''))) problems.push('audit.sha 형식 위반');
-    if (SHA.test(String(recorded.sha ?? '')) && SHA.test(audit.sha) && recorded.sha !== audit.sha) {
-      problems.push(`audit.sha(${String(recorded.sha).slice(0, 12)}) ≠ 실제 ${audit.ref}@${audit.sha.slice(0, 12)}`);
+    if (typeof recorded.recordedAt !== 'string' || recorded.recordedAt.length === 0) problems.push('audit.recordedAt 없음');
+
+    /* 기록된 감사 ref를 이 checkout에서 해석할 수 있을 때만 SHA를 대조한다(얕은 클론에서는 출처를 확인할 수 없다). */
+    const recordedRef = git(repoRoot, ['rev-parse', '--verify', `${String(recorded.ref ?? 'HEAD')}^{commit}`]);
+    if (problems.length === 0 && !recordedRef.ok) {
+      add('C13', '감사 기록(F7) — 제품 SHA와 감사 beta SHA 분리', 'SKIP', `${recorded.ref}를 로컬에서 해석할 수 없다(얕은 클론·단일 ref 체크아웃) — 전체 이력 checkout에서 확인하라`);
+    } else if (problems.length > 0) {
+      add('C13', '감사 기록(F7) — 제품 SHA와 감사 beta SHA 분리', 'FAIL', problems.join(' · '));
+    } else if (recorded.sha !== recordedRef.out) {
+      add('C13', '감사 기록(F7) — 제품 SHA와 감사 beta SHA 분리', 'FAIL', `audit.sha(${String(recorded.sha).slice(0, 12)}) ≠ 실제 ${recorded.ref}@${recordedRef.out.slice(0, 12)} — 다른 트리를 감사하고 있다`);
+    } else {
+      add('C13', '감사 기록(F7) — 제품 SHA와 감사 beta SHA 분리', 'PASS', `제품 ${commit.slice(0, 12)} · 감사 ${recorded.ref}@${String(recorded.sha).slice(0, 12)} (${recorded.recordedAt})`);
     }
-    if (pinned && recorded.sha === commit && recorded.ref !== audit.ref) {
-      // 제품 트리와 감사 ref가 같은 커밋이면 ref 표기가 달라도 된다 — 다만 감사 시점 표기는 있어야 한다.
-      if (typeof recorded.recordedAt !== 'string' || recorded.recordedAt.length === 0) problems.push('audit.recordedAt 없음');
-    }
-    add('C13', '감사 기록(F7) — 제품 SHA와 감사 beta SHA 분리', problems.length === 0 ? 'PASS' : 'FAIL',
-      problems.length === 0
-        ? `제품 ${commit.slice(0, 12)} · 감사 ${recorded.ref}@${String(recorded.sha).slice(0, 12)} (${recorded.recordedAt ?? '시각 없음'})`
-        : problems.join(' · '));
   }
 
   return { ok: checks.every((check) => check.status !== 'FAIL'), checks, manifestPath, manifestSource, audit };

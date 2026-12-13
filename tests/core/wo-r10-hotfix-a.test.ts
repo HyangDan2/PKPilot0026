@@ -404,8 +404,17 @@ describe('F7 — 검증 대상 ref와 작업 트리 분리', () => {
     // 제품 트리 커밋과 감사 ref는 별개 필드다(같은 값일 수 있지만 저장 위치가 다르다)
     expect(manifest.source.commit).toBe(manifest.candidate.candidate.sourceSha);
     expect(audit.sha).not.toBe(undefined);
+
+    // 감사 ref를 이 checkout에서 해석할 수 있으면 대조하고(PASS), 얕은·단일 ref 체크아웃이면 SKIP이다.
+    let recordedRefResolvable = true;
+    try {
+      execFileSync('git', ['rev-parse', '--verify', `${audit.ref}^{commit}`], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch {
+      recordedRefResolvable = false;
+    }
     const c13 = checkReleaseManifest({ repoRoot, ref: null, auditRef: 'HEAD' }).checks.find((check) => check.id === 'C13');
-    expect(c13?.status, c13?.detail).toBe('PASS');
+    expect(c13?.status, c13?.detail).toBe(recordedRefResolvable ? 'PASS' : 'SKIP');
+    expect(c13?.status).not.toBe('FAIL');
   });
 
   it('C09 실행 증빙은 명령·exit code·stdout·검증 SHA를 남긴다', () => {
