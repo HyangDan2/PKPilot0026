@@ -2,7 +2,7 @@
   "$schema": "https://hyangdan2.github.io/PKPilot0026/schemas/release-manifest-1.json",
   "manifestVersion": "1.0",
   "product": "PKPilot0026 — Office Standalone",
-  "releaseCandidate": "R1.0-RC1",
+  "releaseCandidate": "R1.0-RC4",
   "status": "R1.0 RC — 통합 PO UAT 대기 (main 병합·정식 태그 금지)",
   "releaseReady": false,
   "releaseBlockers": [
@@ -383,8 +383,8 @@
   },
   "audit": {
     "ref": "origin/beta",
-    "sha": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-    "recordedAt": "2026-12-13T23:23:31.570Z",
+    "sha": "262d32b5a1d9dc415d9a330e6fb27d1973efb148",
+    "recordedAt": "2026-12-14T08:31:02.407Z",
     "manifestReadFrom": "worktree(생성기 산출 직후) — 독립 재검증은 `node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs --ref <sha>`로 그 ref의 git 객체를 읽는다",
     "note": "제품 RC SHA(source.commit)와 감사한 beta SHA(audit.sha)가 다를 수 있다. C09는 source.commit..audit.sha 제품 경로 변경이 0인지 본다."
   },
@@ -579,6 +579,11 @@
       "filePath": "docs/engineering-b/wo-0005/evidence/desktop-gui.json",
       "runs": 0,
       "platforms": [],
+      "targets": {},
+      "requiredTargets": [
+        "windows/x64",
+        "macos/arm64"
+      ],
       "scenarios": {},
       "problems": [],
       "note": "GUI 실행 증빙이 없다 — 빌드·패리티 PASS는 GUI PASS가 아니다. G10은 PENDING_B다."
@@ -726,7 +731,7 @@
     },
     {
       "path": "docs/release/PO_UAT_HANDOFF.md",
-      "sha256": "e77a33d54371d6813cebd897255aff674a35ee3295e76a9bfaceac061d0dd453",
+      "sha256": "ce5d5f6696bbdc66c7907e5c96cd093947b15e275eac0f4016dda19cdd05c246",
       "present": true,
       "note": "후보·설치본 블록은 생성기가 단일 출처에서 채운다 — 손으로 고치면 C10이 잡는다(F5)"
     },

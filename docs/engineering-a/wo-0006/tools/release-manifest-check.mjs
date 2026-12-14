@@ -291,6 +291,12 @@ export function checkReleaseManifest({ repoRoot, manifest: given, ref = null, au
       const problems = result.checks.filter((check) => check.status === 'FAIL').map((check) => `${check.id} ${check.detail}`);
       if (pinned && candidateSha !== commit) problems.push(`candidate.sourceSha(${candidateSha.slice(0, 12)}) ≠ source.commit(${commit.slice(0, 12)})`);
 
+      /* 최상단 releaseCandidate도 후보 단일 출처의 RC 표기를 따라야 한다 — 계약 동결 시점의 RC1 표기를 릴리스 후보로 쓰지 않는다(F5·RC4 EVIDENCE). */
+      const candidateRc = String(candidate?.candidate?.label ?? '').match(/R\d+\.\d+-RC\d+/)?.[0] ?? '';
+      if (candidateRc && String(manifest.releaseCandidate ?? '') !== candidateRc) {
+        problems.push(`releaseCandidate(${JSON.stringify(manifest.releaseCandidate)}) ≠ 후보 label RC(${candidateRc}) — 생성기를 다시 돌려 단일 출처에서 파생하라`);
+      }
+
       /* 인계서 생성 블록이 같은 출처에서 나왔는가 */
       const handoff = reader.exists(HANDOFF_PATH) ? reader.text(HANDOFF_PATH) : null;
       const block = extractCandidateBlock(handoff);
@@ -338,9 +344,9 @@ export function checkReleaseManifest({ repoRoot, manifest: given, ref = null, au
     if (gui.state === 'FAIL' && (manifest.releaseReady === true || g10?.verdict === 'PASS')) problems.push('실기 FAIL을 PASS/릴리스 가능으로 승격했다');
     if (gui.state !== 'NOT_RUN' && gui.present && gui.problems?.length > 0) problems.push(...gui.problems.slice(0, 5));
 
-    add('C11', 'GUI 증거 검증(F6) — 존재≠RUN', problems.length === 0 ? 'PASS' : 'FAIL',
+    add('C11', 'GUI 증거 검증(F6) — 존재≠RUN · Windows x64/macOS arm64 각각', problems.length === 0 ? 'PASS' : 'FAIL',
       problems.length === 0
-        ? `${GUI_EVIDENCE_PATH}: ${gui.state}${gui.state === 'NOT_RUN' ? ' (파일 없음 → RUN 금지)' : ` · run ${gui.runs ?? 1}`} → G10 ${g10?.verdict}`
+        ? `${GUI_EVIDENCE_PATH}: ${gui.state}${gui.state === 'NOT_RUN' ? ' (파일 없음 → RUN 금지)' : ` · run ${gui.runs ?? 1} · ${Object.entries(gui.summary?.targets ?? {}).map(([key, value]) => `${key} ${value}`).join(' / ')}`} → G10 ${g10?.verdict}`
         : `${gui.state} · ${problems.join(' · ')}`);
   }
 

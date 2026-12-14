@@ -130,7 +130,7 @@
 | `schemaVersion` | 정수 1 이상 |
 | `candidateSha` | §2의 후보 커밋 SHA와 같아야 한다 — 다르면 낡은 증빙으로 보고 차단한다 |
 | `installer.filename` / `installer.sha256` | §2의 그 OS 설치본과 이름·SHA-256이 같아야 한다 — 틀리면 차단한다 |
-| `platform.os` / `arch` | `windows`(x64) 또는 `macos`(arm64), 실기 GUI 세션 |
+| `platform.os` / `arch` | `windows`/`x64`와 `macos`/`arm64` — **둘 다** 필요하다(출시 대상). 실기 GUI 세션(`session: "gui"`)이어야 한다 |
 | `executedAt` / `executedBy` | 실행 시각(UTC)과 실행자 |
 | `scenarios[]` | `3-1 3-2 3-3 3-4 3-5 3-6 4-a 4-b 4-c 5` 전부, 각 `verdict` ∈ `PASS`/`FAIL`/`NOT_RUN`/`BLOCKED` |
 | `scenarios[].evidence[]` | PASS·FAIL 항목은 실제 증거 파일 경로(비어 있지 않은 파일) — 스크린샷·로그 |
@@ -139,8 +139,10 @@
 
 - 파일이 없으면 `NOT_RUN` — G10을 PASS로 올릴 수 없다.
 - 빈 파일·스키마 위반·낡은 SHA·틀린 해시·시나리오 누락·증거 없음은 `BLOCKED` — 릴리스 차단.
-- 실기에서 실패한 시나리오가 있으면 `FAIL` — 그대로 보존한다(생성기가 G10을 FAIL로 내린다).
-- 필수 시나리오 전부가 이 후보의 설치본·플랫폼에서 `PASS`일 때만 `RUN`/G10 PASS 후보가 된다. 최종 승격은 PO가 후보 SHA를 지정한 뒤다.
+- **출시 대상은 Windows x64와 macOS arm64 둘 다다.** `runs[]`에 한쪽만 있거나(Windows 단독·macOS 단독), 같은 OS가 두 번 오면(동일 OS 중복) 전역 PASS가 되지 않는다 — `BLOCKED`(GU-TARGET-MISSING / GU-TARGET-DUP).
+- 실기에서 실패한 시나리오가 있으면 `FAIL` — 그대로 보존한다(생성기가 G10을 FAIL로 내린다). 한쪽이 FAIL이면 반대쪽 PASS가 이를 덮지 않는다.
+- OS별 판정·증빙은 `targets`(`windows/x64`, `macos/arm64`)에 따로 남는다 — 어느 쪽이 왜 미달인지 매니페스트 `desktop.guiEvidence.targets`에서 확인한다.
+- 두 OS의 필수 시나리오가 **각각** `PASS`일 때만 `RUN`/G10 PASS 후보가 된다. 최종 승격은 PO가 후보 SHA를 지정한 뒤다.
 
 검증 명령:
 

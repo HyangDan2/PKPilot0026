@@ -24,6 +24,7 @@ node docs/engineering-a/wo-0006/tools/run-release-qa.mjs            # 전체 회
 후보·설치본의 **유일한 출처**는 `docs/engineering-a/wo-0006/evidence/release-candidate.json`이다.
 매니페스트 `candidate{}`·`desktop.packaging{}`과 인계서 §2 블록이 여기서 파생되고, 검증기 C10이 어긋남을 잡는다.
 GUI 증빙(`docs/engineering-b/wo-0005/evidence/desktop-gui.json`)은 존재가 아니라 내용으로 판정한다(C11, `gui-evidence.mjs`).
+출시 대상은 **Windows x64와 macOS arm64 둘 다**다 — 한쪽만 있거나 같은 OS가 두 번 오면 전역 PASS(G10)가 되지 않는다.
 
 생성물을 손으로 고치면 `tests/core/gate-a6.test.ts`의 G14 검사가 깨진다(매니페스트 해시·수치 대조).
 

@@ -34,6 +34,10 @@
  * }
  * ```
  * 여러 OS를 한 파일로 낼 때는 `{ "schemaVersion": 1, "runs": [ …위 객체… ] }`를 쓴다.
+ *
+ * F6 재검증(PO-PKP0026-WO-R10-HOTFIX-A-RC4-G10-REV00): 이전에는 run 하나만 PASS여도(Windows만,
+ * macOS만, Windows 2건) 전역 PASS가 됐다. 출시 대상은 **Windows x64와 macOS arm64 둘 다**이고,
+ * 한쪽 누락·동일 OS 중복은 전역 PASS가 아니다. OS별 판정은 `targets`에 따로 남긴다.
  */
 
 /** GUI 증빙 파일 기본 경로(저장소 루트 기준). */
@@ -41,6 +45,20 @@ export const GUI_EVIDENCE_PATH = 'docs/engineering-b/wo-0005/evidence/desktop-gu
 
 /** 이 후보가 입증해야 하는 시나리오 — PO UAT 인계서 §3~§5와 1:1이다. */
 export const REQUIRED_SCENARIOS = ['3-1', '3-2', '3-3', '3-4', '3-5', '3-6', '4-a', '4-b', '4-c', '5'];
+
+/**
+ * 출시 대상 실행 환경 — **둘 다** 실기에서 입증되어야 전역 PASS다.
+ * 하나만 있거나 같은 OS가 두 번 오면 전역 PASS가 되지 않는다(F6 재검증).
+ */
+export const REQUIRED_TARGETS = [
+  { os: 'windows', arch: 'x64' },
+  { os: 'macos', arch: 'arm64' },
+];
+
+/** 실행 1건의 출시 대상 키 — `windows/x64`, `macos/arm64`. */
+export function targetKeyOf(run) {
+  return `${String(run?.platform?.os ?? '?')}/${String(run?.platform?.arch ?? '?')}`;
+}
 
 export const SCENARIO_VERDICTS = ['PASS', 'FAIL', 'NOT_RUN', 'BLOCKED'];
 
@@ -179,24 +197,85 @@ export function validateGuiEvidence({ reader, candidate, filePath = GUI_EVIDENCE
   if (runs.length === 0) return { ...emptyResult('BLOCKED', ['GU-SCHEMA: runs 배열이 비었다']), filePath };
 
   const results = runs.map((run) => validateGuiRun({ run, candidate, reader }));
-  const problems = results.flatMap((result) => result.problems);
-  const scenarios = Object.assign({}, ...results.map((result) => result.scenarios));
   const platforms = runs.map((run) => String(run?.platform?.os ?? '?'));
+  const blocking = [];
+
+  /* 1. 출시 대상별 판정 — Windows x64와 macOS arm64를 **각각** 센다. */
+  const targets = {};
+  for (const required of REQUIRED_TARGETS) {
+    const key = `${required.os}/${required.arch}`;
+    const members = runs.map((run, index) => ({ run, index })).filter(({ run }) => targetKeyOf(run) === key);
+    if (members.length === 0) {
+      targets[key] = {
+        os: required.os,
+        arch: required.arch,
+        state: 'MISSING',
+        runs: 0,
+        scenarios: {},
+        problems: [`GU-TARGET-MISSING: ${key} 실기 증빙 없음 — 출시 대상 두 OS를 각각 입증해야 전역 PASS다`],
+      };
+    } else if (members.length > 1) {
+      targets[key] = {
+        os: required.os,
+        arch: required.arch,
+        state: 'DUPLICATE',
+        runs: members.length,
+        scenarios: {},
+        problems: [`GU-TARGET-DUP: ${key} 실행 ${members.length}건 — 동일 OS 중복 제출은 어느 것이 판정인지 확정되지 않아 PASS가 아니다`],
+      };
+    } else {
+      const result = results[members[0].index];
+      targets[key] = {
+        os: required.os,
+        arch: required.arch,
+        state: result.state,
+        runs: 1,
+        scenarios: result.scenarios,
+        problems: result.problems,
+      };
+    }
+    if (targets[key].state !== 'PASS' && targets[key].state !== 'FAIL') blocking.push(...targets[key].problems);
+  }
+
+  /* 2. 출시 대상이 아닌 실행 — PASS 계산에 넣지 않는다. */
+  const unexpected = [...new Set(runs.map(targetKeyOf).filter((key) => !REQUIRED_TARGETS.some((required) => `${required.os}/${required.arch}` === key)))];
+  for (const key of unexpected) blocking.push(`GU-TARGET-UNEXPECTED: ${key} 실행은 출시 대상(${REQUIRED_TARGETS.map((required) => `${required.os}/${required.arch}`).join(', ')})이 아니다`);
+
+  /* 3. 시나리오 집계 — 한 OS의 PASS가 다른 OS의 FAIL/누락을 덮지 않는다(최악값 보존). */
+  const complete = REQUIRED_TARGETS.every((required) => targets[`${required.os}/${required.arch}`].runs === 1);
+  const scenarios = {};
+  for (const id of REQUIRED_SCENARIOS) {
+    const verdicts = results.map((result) => String(result.scenarios?.[id] ?? 'MISSING'));
+    if (verdicts.includes('FAIL')) scenarios[id] = 'FAIL';
+    else if (complete && verdicts.length === results.length && verdicts.every((verdict) => verdict === 'PASS')) scenarios[id] = 'PASS';
+    else if (verdicts.some((verdict) => verdict === 'MISSING')) scenarios[id] = 'MISSING';
+    else scenarios[id] = 'BLOCKED';
+  }
+
+  const targetStates = REQUIRED_TARGETS.map((required) => targets[`${required.os}/${required.arch}`].state);
+  const problems = [...new Set([...blocking, ...results.flatMap((result) => (result.state === 'FAIL' ? [] : result.problems))])];
 
   let state;
-  if (results.some((result) => result.state === 'FAIL')) state = 'FAIL';
-  else if (results.some((result) => result.state === 'BLOCKED')) state = 'BLOCKED';
-  else state = 'PASS';
+  if (targetStates.includes('FAIL')) state = 'FAIL';
+  else if (targetStates.every((value) => value === 'PASS') && unexpected.length === 0) state = 'PASS';
+  else state = 'BLOCKED';
 
   return {
     state,
-    problems,
+    /* 실기 FAIL은 보존하되, PASS로 승격하지 않는다는 판단은 targets/problems에 그대로 남긴다. */
+    problems: state === 'FAIL' ? [] : problems,
     present: true,
     filePath,
     platforms,
+    targets,
     runs: results.length,
     scenarios,
-    summary: { platforms, runs: results.length, proven: Object.values(scenarios).filter((verdict) => verdict === 'PASS').length },
+    summary: {
+      platforms,
+      runs: results.length,
+      targets: Object.fromEntries(REQUIRED_TARGETS.map((required) => [`${required.os}/${required.arch}`, targets[`${required.os}/${required.arch}`].state])),
+      proven: Object.values(scenarios).filter((verdict) => verdict === 'PASS').length,
+    },
   };
 }
 

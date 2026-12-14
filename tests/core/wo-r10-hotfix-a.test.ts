@@ -81,6 +81,7 @@ function fixture(files: Record<string, string | Uint8Array>) {
 }
 
 const windowsInstaller = candidateFile.installers.find((installer: any) => installer.os === 'windows' && installer.format === 'msi');
+const macosInstaller = candidateFile.installers.find((installer: any) => installer.os === 'macos' && installer.format === 'dmg');
 
 /** 정상 GUI 증빙 1건 — 후보 SHA·설치본 해시·플랫폼·시나리오·증거가 모두 맞다. */
 function validGuiRun(overrides: Record<string, unknown> = {}) {
@@ -101,6 +102,22 @@ function validGuiRun(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** macOS arm64 실행 1건 — 출시 대상 두 번째 OS. */
+function validMacosGuiRun(overrides: Record<string, unknown> = {}) {
+  return {
+    ...validGuiRun(),
+    installer: { filename: macosInstaller.filename, sha256: macosInstaller.sha256 },
+    platform: { os: 'macos', version: '14.5', arch: 'arm64', session: 'gui' },
+    executedBy: 'PO (macOS arm64 실기)',
+    ...overrides,
+  };
+}
+
+/** 출시 대상 양쪽이 모두 PASS인 증빙 파일 내용. */
+function validGuiEvidenceText() {
+  return JSON.stringify({ schemaVersion: 1, runs: [validGuiRun(), validMacosGuiRun()] });
+}
+
 const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 
 /* ──────────────────────────────────────────────────────────────────── */
@@ -114,6 +131,23 @@ describe('F5 — 후보·설치본 단일 출처', () => {
     expect(failed, failed.map((check) => `${check.id} ${check.detail}`).join(' | ')).toHaveLength(0);
     expect(result.checks.find((check) => check.id === 'F5-03')?.status).toBe('PASS');
     expect(result.checks.find((check) => check.id === 'F5-06')?.status).toBe('PASS');
+  });
+
+  it('매니페스트 최상단 releaseCandidate가 후보 단일 출처의 RC4를 따른다', () => {
+    // 계약 동결 시점 표기(RC1)는 contract/inventory의 이력으로만 남고, 릴리스 후보 표기는 후보 파일에서 파생된다
+    expect(manifest.releaseCandidate).toBe('R1.0-RC4');
+    expect(candidateFile.candidate.label).toContain('R1.0-RC4');
+    expect(manifest.contract.freeze).toBe('rc-frozen');
+  });
+
+  it('최상단 releaseCandidate가 후보와 다르면 C10이 거부한다(RC1로 되돌린 상태)', () => {
+    const stale = clone(manifest);
+    stale.releaseCandidate = 'R1.0-RC1';
+    const result = checkReleaseManifest({ repoRoot, manifest: stale, ref: null, auditRef: 'HEAD' });
+    const c10 = result.checks.find((check) => check.id === 'C10');
+    expect(c10?.status).toBe('FAIL');
+    expect(c10?.detail).toContain('releaseCandidate');
+    expect(c10?.detail).toContain('R1.0-RC4');
   });
 
   it('매니페스트의 후보 블록과 인계서 생성 블록이 같은 출처에서 나온다', () => {
@@ -200,7 +234,7 @@ describe('F5 — 후보·설치본 단일 출처', () => {
 /* F6 — GUI 증빙: 존재 ≠ RUN/PASS                                        */
 /* ──────────────────────────────────────────────────────────────────── */
 
-describe('F6 — GUI 증빙 검증', () => {
+describe('F6 — GUI 증빙 검증 (출시 대상 OS별 판정)', () => {
   it('증빙 파일이 없으면 NOT_RUN이다(빌드·해시 일치는 GUI PASS가 아니다)', () => {
     const { reader } = fixture({});
     const result = validateGuiEvidence({ reader, candidate: candidateFile });
@@ -272,16 +306,94 @@ describe('F6 — GUI 증빙 검증', () => {
     expect(result.scenarios['3-1']).toBe('FAIL');
   });
 
-  it('필수 시나리오가 전부 PASS이고 증거가 있으면 PASS(=RUN 후보)', () => {
+  it('출시 대상 양쪽(Windows x64 + macOS arm64)이 전부 PASS이고 증거가 있으면 PASS(=RUN 후보)', () => {
     const { reader } = fixture({
-      'docs/engineering-b/wo-0005/evidence/desktop-gui.json': JSON.stringify(validGuiRun()),
+      'docs/engineering-b/wo-0005/evidence/desktop-gui.json': validGuiEvidenceText(),
       'evidence/shot.png': pngBytes,
     });
     const result = validateGuiEvidence({ reader, candidate: candidateFile });
     expect(result.problems).toEqual([]);
     expect(result.state).toBe('PASS');
+    expect(result.targets['windows/x64'].state).toBe('PASS');
+    expect(result.targets['macos/arm64'].state).toBe('PASS');
+    expect(result.summary.targets).toEqual({ 'windows/x64': 'PASS', 'macos/arm64': 'PASS' });
     expect(guiExecutionOf(result.state)).toBe('RUN');
     expect(g10VerdictOf(result.state)).toBe('PASS');
+  });
+
+  it('Windows 단독 제출은 PASS가 아니다 — macOS arm64 누락(G10 재검증)', () => {
+    const { reader } = fixture({
+      'docs/engineering-b/wo-0005/evidence/desktop-gui.json': JSON.stringify({ schemaVersion: 1, runs: [validGuiRun()] }),
+      'evidence/shot.png': pngBytes,
+    });
+    const result = validateGuiEvidence({ reader, candidate: candidateFile });
+    expect(result.state).toBe('BLOCKED');
+    expect(result.targets['windows/x64'].state).toBe('PASS');
+    expect(result.targets['macos/arm64'].state).toBe('MISSING');
+    expect(result.problems.join(' ')).toContain('GU-TARGET-MISSING');
+    expect(result.problems.join(' ')).toContain('macos/arm64');
+    expect(g10VerdictOf(result.state)).not.toBe('PASS');
+  });
+
+  it('macOS 단독 제출은 PASS가 아니다 — Windows x64 누락(G10 재검증)', () => {
+    const { reader } = fixture({
+      'docs/engineering-b/wo-0005/evidence/desktop-gui.json': JSON.stringify({ schemaVersion: 1, runs: [validMacosGuiRun()] }),
+      'evidence/shot.png': pngBytes,
+    });
+    const result = validateGuiEvidence({ reader, candidate: candidateFile });
+    expect(result.state).toBe('BLOCKED');
+    expect(result.targets['macos/arm64'].state).toBe('PASS');
+    expect(result.targets['windows/x64'].state).toBe('MISSING');
+    expect(result.problems.join(' ')).toContain('GU-TARGET-MISSING');
+    expect(result.problems.join(' ')).toContain('windows/x64');
+    expect(g10VerdictOf(result.state)).not.toBe('PASS');
+  });
+
+  it('동일 OS 중복(Windows 2건)만으로는 PASS가 아니다', () => {
+    const duplicate = validGuiRun({ executedAt: '2026-12-14T02:00:00Z', executedBy: 'PO (Windows x64 재실행)' });
+    const { reader } = fixture({
+      'docs/engineering-b/wo-0005/evidence/desktop-gui.json': JSON.stringify({ schemaVersion: 1, runs: [validGuiRun(), duplicate] }),
+      'evidence/shot.png': pngBytes,
+    });
+    const result = validateGuiEvidence({ reader, candidate: candidateFile });
+    expect(result.state).toBe('BLOCKED');
+    expect(result.targets['windows/x64'].state).toBe('DUPLICATE');
+    expect(result.targets['macos/arm64'].state).toBe('MISSING');
+    expect(result.problems.join(' ')).toContain('GU-TARGET-DUP');
+    expect(result.problems.join(' ')).toContain('GU-TARGET-MISSING');
+    expect(result.scenarios['3-1']).not.toBe('PASS');
+    expect(g10VerdictOf(result.state)).not.toBe('PASS');
+  });
+
+  it('한쪽은 PASS하고 반대쪽이 실기 FAIL이면 전역 FAIL을 보존한다(OS별 판정은 따로)', () => {
+    const macos = validMacosGuiRun();
+    macos.scenarios = macos.scenarios.map((scenario: any) => (scenario.id === '3-3' ? { ...scenario, verdict: 'FAIL', note: 'DMG 설치 후 첫 실행 실패' } : scenario));
+    const { reader } = fixture({
+      'docs/engineering-b/wo-0005/evidence/desktop-gui.json': JSON.stringify({ schemaVersion: 1, runs: [validGuiRun(), macos] }),
+      'evidence/shot.png': pngBytes,
+    });
+    const result = validateGuiEvidence({ reader, candidate: candidateFile });
+    expect(result.state).toBe('FAIL');
+    expect(result.targets['windows/x64'].state).toBe('PASS');
+    expect(result.targets['macos/arm64'].state).toBe('FAIL');
+    expect(result.targets['macos/arm64'].scenarios['3-3']).toBe('FAIL');
+    expect(result.scenarios['3-3']).toBe('FAIL');
+    // Windows의 PASS가 macOS의 FAIL을 덮지 않는다
+    expect(result.scenarios['3-1']).toBe('PASS');
+    expect(g10VerdictOf(result.state)).toBe('FAIL');
+  });
+
+  it('출시 대상이 아닌 실행(windows arm64)은 PASS로 세지 않는다', () => {
+    const oddRun = validGuiRun({ platform: { os: 'windows', version: '11', arch: 'arm64', session: 'gui' } });
+    const { reader } = fixture({
+      'docs/engineering-b/wo-0005/evidence/desktop-gui.json': JSON.stringify({ schemaVersion: 1, runs: [oddRun, validMacosGuiRun()] }),
+      'evidence/shot.png': pngBytes,
+    });
+    const result = validateGuiEvidence({ reader, candidate: candidateFile });
+    expect(result.state).toBe('BLOCKED');
+    expect(result.targets['windows/x64'].state).toBe('MISSING');
+    expect(result.problems.join(' ')).toContain('GU-TARGET-UNEXPECTED');
+    expect(result.problems.join(' ')).toContain('windows/arm64');
   });
 
   it('GUI 세션이 아니거나 플랫폼이 다르면 차단한다', () => {
