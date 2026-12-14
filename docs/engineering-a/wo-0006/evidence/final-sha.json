@@ -11,7 +11,7 @@
     "note": "PO가 A·B 통합 후 제품 RC SHA를 지정한다(WO-R10-HOTFIX-A). 지정 전까지 이 후보는 릴리스 확정이 아니며 releaseReady는 false다."
   },
   "auditedRef": "origin/beta",
-  "auditedSha": "262d32b5a1d9dc415d9a330e6fb27d1973efb148",
+  "auditedSha": "5cd598894602e6139de16273f3d592669b5921ad",
   "pr": null,
   "prUrl": null,
   "mergeMethod": null,
