@@ -152,7 +152,7 @@ const guiModule = (await import(new URL('./gui-evidence.mjs', import.meta.url).h
   GUI_EVIDENCE_PATH: string;
   guiExecutionOf: (state: string) => string;
   g10VerdictOf: (state: string) => string;
-  validateGuiEvidence: (input: any) => { state: string; problems: string[]; present: boolean; scenarios: Record<string, string>; runs?: number; platforms?: string[]; filePath: string };
+  validateGuiEvidence: (input: any) => { state: string; problems: string[]; present: boolean; scenarios: Record<string, string>; targets?: Record<string, any>; summary?: { targets?: Record<string, string> }; runs?: number; platforms?: string[]; filePath: string };
 };
 const carryModule = (await import(new URL('./carry-over-check.mjs', import.meta.url).href)) as {
   validateCarryOver: (input: any) => { ok: boolean; checks: Check[]; suites: Array<{ name: string; effectiveStatus: string; reasons: string[] }> };
@@ -185,6 +185,14 @@ function gitOut(args: string[]): string {
 /* F5 — 후보 단일 출처. 없으면 후보 블록 없이 내보내고 검증기 C10이 FAIL한다(추측해서 채우지 않는다). */
 const candidateSource = readJson<any>(join(evidenceDir, 'release-candidate.json'));
 const candidateSha = String(candidateSource?.candidate?.sourceSha ?? '');
+/**
+ * F5·RC4 EVIDENCE — 최상단 `releaseCandidate`도 후보 단일 출처에서 파생한다.
+ * 이전에는 계약 동결 기록(`CONTRACT_FREEZE.releaseCandidate` = 계약을 동결한 RC1)을 그대로 쓴 탓에
+ * 같은 파일 안에서 최상단은 RC1, `candidate.candidate.label`은 RC4로 갈렸다. 동결 시점 표기는
+ * `contract`/`inventory.contractFreeze`의 이력으로만 남기고, 릴리스 후보 표기는 후보 파일을 따른다.
+ */
+const candidateRcLabel = String(candidateSource?.candidate?.label ?? '').match(/R\d+\.\d+-RC\d+/)?.[0] ?? '';
+const releaseCandidateLabel = candidateRcLabel || CONTRACT_FREEZE.releaseCandidate;
 const installers = candidateSource ? candidateModule.flattenInstallers(candidateSource) : [];
 const candidateChecks = candidateSource
   ? candidateModule.validateCandidate(candidateSource, { reader: worktreeReader }).checks
@@ -512,15 +520,18 @@ const desktop = {
     filePath: gui.filePath,
     runs: gui.runs ?? 0,
     platforms: gui.platforms ?? [],
+    /** F6 재검증 — 출시 대상 OS별 판정. Windows x64와 macOS arm64 둘 다 PASS여야 전역 PASS다. */
+    targets: gui.summary?.targets ?? {},
+    requiredTargets: ['windows/x64', 'macos/arm64'],
     scenarios: gui.scenarios,
     problems: gui.problems.slice(0, 10),
     note:
       gui.state === 'PASS'
-        ? '필수 시나리오 전부가 이 후보의 설치본·플랫폼에서 입증됐다 — G10을 PASS로 올릴 수 있다.'
+        ? '필수 시나리오 전부가 이 후보의 설치본·Windows x64/macOS arm64 실기에서 각각 입증됐다 — G10을 PASS로 올릴 수 있다.'
         : gui.state === 'FAIL'
-          ? '실기에서 실패한 시나리오가 있다 — FAIL을 그대로 보존한다(G10 FAIL).'
+          ? '실기에서 실패한 시나리오가 있다 — FAIL을 그대로 보존한다(G10 FAIL). OS별 판정은 targets에 따로 남긴다.'
           : gui.state === 'BLOCKED'
-            ? '증빙 파일은 있으나 검증할 수 없다(빈 파일·스키마·낡은 SHA·틀린 해시·시나리오 누락·증거 없음) — G10을 올리지 않는다.'
+            ? '증빙 파일은 있으나 검증할 수 없다(빈 파일·스키마·낡은 SHA·틀린 해시·시나리오 누락·증거 없음·한쪽 OS 누락·동일 OS 중복) — G10을 올리지 않는다.'
             : 'GUI 실행 증빙이 없다 — 빌드·패리티 PASS는 GUI PASS가 아니다. G10은 PENDING_B다.',
   },
   installAndRuntimeMetrics: 'NOT_RUN',
@@ -690,7 +701,7 @@ const manifest = {
   $schema: 'https://hyangdan2.github.io/PKPilot0026/schemas/release-manifest-1.json',
   manifestVersion: '1.0',
   product: 'PKPilot0026 — Office Standalone',
-  releaseCandidate: CONTRACT_FREEZE.releaseCandidate,
+  releaseCandidate: releaseCandidateLabel,
   status: 'R1.0 RC — 통합 PO UAT 대기 (main 병합·정식 태그 금지)',
   /**
    * 릴리스 준비 여부 — 게이트 15개가 전부 PASS이고 GUI 실행 증빙이 있을 때만 true다.
