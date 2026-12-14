@@ -2,44 +2,52 @@
   "kind": "후보 커밋 검증 기록 (F8 — 엔진 불변 증거와 Workbench 결과 분리)",
   "schemaVersion": 1,
   "writtenBy": "pickle-a",
-  "workOrder": "PO-PKP0026-WO-R10-HOTFIX-A-REV00",
-  "candidateSha": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-  "ranAt": "2026-12-13T23:24:00Z",
-  "note": "이번 후보는 CI가 후보 커밋(a75afaf)에서 직접 돌았다 — unit·typecheck·build·e2e·ooxml은 beta push CI 실행 기록이고, preservation·parity·xlsx-contract·oss-license는 같은 체크아웃에서 로컬 재측정했다. RC1·RC2·RC3에서 이월했던 엔진 스위트는 전부 후보에서 다시 쟀다(이월 0건).",
+  "workOrder": "PO-PKP0026-WO-R10-HOTFIX-A-RC5-PIN-REV00",
+  "candidateSha": "5cd598894602e6139de16273f3d592669b5921ad",
+  "ranAt": "2026-12-14T13:32:00Z",
+  "note": "이번 후보(5cd5988)는 CI가 후보 커밋에서 직접 돌았다 — unit·typecheck·build·e2e는 beta push CI run 49248124996, ooxml은 OOXML Schema Oracle run 49248124889 기록이다. preservation·parity·xlsx-contract·oss-license는 후보 SHA를 그대로 체크아웃한 전체 이력 worktree(깨끗, 변경 0건)에서 로컬 재측정했다(vitest·Playwright는 CI에서, 로컬에서는 build만 확인). 이월(carriesForward) 0건 — RC4에서 이월 없이 전부 후보에서 다시 쟀다.",
   "measurementTree": {
-    "candidate": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-    "ciHead": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-    "note": "CI run 49177575738(unit·typecheck·build·e2e)·OOXML run 49177575736은 후보 커밋에서 직접 실행됐다. 로컬 측정도 같은 beta 체크아웃에서 했다."
+    "candidate": "5cd598894602e6139de16273f3d592669b5921ad",
+    "ciHead": "5cd598894602e6139de16273f3d592669b5921ad",
+    "note": "CI run 49248124996(unit·typecheck·build·e2e)·OOXML run 49248124889은 후보 커밋에서 직접 실행됐다. 로컬 측정은 /workspace/pk26-5cd5988 — 5cd5988을 그대로 체크아웃한 detached worktree(git status 변경 0건)에서 했다."
   },
   "environment": {
     "local": {
       "node": "v22.14.0",
       "platform": "linux-x64",
-      "tree": "beta a75afaf 체크아웃(깨끗) · workbench dist를 먼저 빌드해 workbench-page 패리티까지 측정",
-      "browser": "Chromium (playwright 1259 headless shell) · LD_LIBRARY_PATH=/workspace/.tools/syslibs/usr/lib/x86_64-linux-gnu"
+      "tree": "5cd5988 체크아웃(깨끗, detached HEAD) · workbench dist를 먼저 빌드해 workbench-page 패리티까지 측정",
+      "browser": "Chromium (playwright headless shell) · LD_LIBRARY_PATH=/workspace/.tools/syslibs/usr/lib/x86_64-linux-gnu"
     },
     "ci": {
       "workflow": "CI",
-      "runId": 49177575738,
-      "headSha": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
+      "runId": 49248124996,
+      "headSha": "5cd598894602e6139de16273f3d592669b5921ad",
       "note": "beta push(push) 실행 — typecheck·test·build(Node 20/24)와 Playwright smoke"
     }
   },
-  "composition": "COMPOSITE — 후보 커밋 기준. unit·typecheck·build·e2e는 이 후보의 CI 실행(run 49177575738), ooxml은 OOXML run 49177575736, preservation·parity·xlsx-contract·oss-license는 후보 체크아웃 로컬 실행이다. 이월(carriesForward) 항목은 없다.",
+  "composition": "COMPOSITE — 후보 커밋 기준. unit·typecheck·e2e는 이 후보의 CI 실행(run 49248124996), ooxml은 OOXML run 49248124889, build·preservation·parity·xlsx-contract·oss-license는 후보 체크아웃 로컬 실행이다. 이월(carriesForward) 항목은 없다.",
   "suites": [
     {
       "name": "unit",
       "command": "npx vitest run",
       "status": "PASS",
       "exitCode": 0,
-      "summary": "644 tests / 53 files (WO-R10-HOTFIX-A 신규 31 포함)",
+      "summary": "659 tests / 54 files (WO-R10-HOTFIX-A F6 8건 · WO-R10-HOTFIX-B RC4-MODE 포함)",
       "classification": "ui-workbench",
       "pathScopes": ["tests", "packages", "apps"],
-      "measuredAtSha": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-      "measuredAt": "2026-12-13T23:16:55Z",
+      "measuredAtSha": "5cd598894602e6139de16273f3d592669b5921ad",
+      "measuredAt": "2026-12-14T08:52:32Z",
       "carriesForward": false,
-      "provenance": { "kind": "ci-run", "workflow": "CI", "runId": 49177575738, "jobId": 151282530140, "jobName": "typecheck · test · build (Node 20)", "detail": "후보 커밋에서 직접 실행 — 53 files 644 passed", "crossCheck": "로컬 재실행(v22.14.0)도 53 files 644 passed" },
-      "tail": ["Test Files  53 passed (53)", "Tests  644 passed (644)"]
+      "provenance": {
+        "kind": "ci-run",
+        "workflow": "CI",
+        "runId": 49248124996,
+        "jobId": 151511106244,
+        "jobName": "typecheck · test · build (Node 20)",
+        "detail": "후보 커밋에서 직접 실행 — 54 files 659 passed",
+        "crossCheck": "job 151511105689 (Node 24) 같은 결과"
+      },
+      "tail": ["Test Files  54 passed (54)", "Tests  659 passed (659)"]
     },
     {
       "name": "typecheck",
@@ -49,52 +57,69 @@
       "summary": "tsc -b packages · node · workbench · adapters · cli",
       "classification": "ui-workbench",
       "pathScopes": ["packages", "apps", "adapters", "tests"],
-      "measuredAtSha": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-      "measuredAt": "2026-12-13T23:16:40Z",
+      "measuredAtSha": "5cd598894602e6139de16273f3d592669b5921ad",
+      "measuredAt": "2026-12-14T08:52:10Z",
       "carriesForward": false,
-      "provenance": { "kind": "ci-run", "workflow": "CI", "runId": 49177575738, "jobId": 151282530140, "jobName": "typecheck · test · build (Node 20)", "crossCheck": "job 151282530528 (Node 24)" }
+      "provenance": {
+        "kind": "ci-run",
+        "workflow": "CI",
+        "runId": 49248124996,
+        "jobId": 151511106244,
+        "jobName": "typecheck · test · build (Node 20)",
+        "crossCheck": "job 151511105689 (Node 24)"
+      }
     },
     {
       "name": "build",
       "command": "npm run build",
       "status": "PASS",
       "exitCode": 0,
-      "summary": "workbench production build (565 모듈 · index-B89DbXwT.js 587.13 kB)",
+      "summary": "workbench production build (index-DzZTRcON.js 590.00 kB)",
       "classification": "ui-workbench",
       "pathScopes": ["apps", "packages"],
-      "measuredAtSha": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-      "measuredAt": "2026-12-13T23:22:00Z",
+      "measuredAtSha": "5cd598894602e6139de16273f3d592669b5921ad",
+      "measuredAt": "2026-12-14T13:20:30Z",
       "carriesForward": false,
-      "provenance": { "kind": "local-run", "detail": "beta a75afaf · ✓ built in 1.73s", "crossCheck": "CI run 49177575738 (build step)" },
-      "tail": ["✓ built in 1.73s", "dist/assets/index-B89DbXwT.js 587.13 kB"]
+      "provenance": { "kind": "local-run", "detail": "5cd5988 worktree · ✓ built in 806ms", "crossCheck": "CI run 49248124996 (build step, Node 20/24)" },
+      "tail": ["✓ built in 806ms", "dist/assets/index-DzZTRcON.js 590.00 kB"]
     },
     {
       "name": "e2e",
       "command": "npm run test:e2e",
       "status": "PASS",
       "exitCode": 0,
-      "summary": "156 Playwright tests (chromium)",
+      "summary": "162 Playwright tests (chromium)",
       "classification": "ui-workbench",
       "pathScopes": ["tests", "apps"],
-      "measuredAtSha": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-      "measuredAt": "2026-12-13T23:19:47Z",
+      "measuredAtSha": "5cd598894602e6139de16273f3d592669b5921ad",
+      "measuredAt": "2026-12-14T08:55:00Z",
       "carriesForward": false,
-      "provenance": { "kind": "ci-run", "workflow": "CI", "runId": 49177575738, "jobId": 151283048268, "jobName": "Playwright smoke", "detail": "후보 커밋에서 직접 실행 — 156 passed (2.1m)" },
-      "tail": ["156 passed (2.1m)"]
+      "provenance": {
+        "kind": "ci-run",
+        "workflow": "CI",
+        "runId": 49248124996,
+        "jobId": 151511895479,
+        "jobName": "Playwright smoke",
+        "detail": "후보 커밋에서 직접 실행 — 162 passed (1.8m)"
+      },
+      "tail": ["162 passed (1.8m)"]
     },
     {
       "name": "preservation",
       "command": "npm run qa:preservation",
       "status": "PASS",
       "exitCode": 0,
-      "summary": "보존 계측 픽스처 35종 (pptx 18 / docx 17)",
+      "summary": "보존 계측 픽스처 35종 (pptx 18 / docx 17 · parts 1301)",
       "classification": "engine-invariant",
       "pathScopes": ["packages", "fixtures"],
-      "measuredAtSha": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-      "measuredAt": "2026-12-13T23:22:30Z",
+      "measuredAtSha": "5cd598894602e6139de16273f3d592669b5921ad",
+      "measuredAt": "2026-12-14T13:17:10Z",
       "carriesForward": false,
-      "provenance": { "kind": "local-run", "detail": "beta a75afaf — 이월했던 스위트를 후보에서 재측정" },
-      "tail": ["no-op byte 35/35 · reopen 35/35 · unrelated changes 0 · identity 100.00%", "rels 0 · contentTypes 0 · dataLoss 0 · imageLoss 0 · chartLoss 0 · themeLoss 0 · styleLoss 0 · fontLoss 0"]
+      "provenance": { "kind": "local-run", "detail": "5cd5988 worktree — 엔진 스위트를 후보에서 재측정" },
+      "tail": [
+        "no-op byte 35/35 · reopen 35/35 · unrelated changes 0 · identity 100.00%",
+        "rels 0 · contentTypes 0 · dataLoss 0 · imageLoss 0 · chartLoss 0 · themeLoss 0 · styleLoss 0 · fontLoss 0"
+      ]
     },
     {
       "name": "ooxml",
@@ -104,10 +129,17 @@
       "summary": "Open XML SDK 오라클 — 긍정 48 · 부정 1",
       "classification": "ui-workbench",
       "pathScopes": ["scripts", "fixtures", "packages"],
-      "measuredAtSha": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-      "measuredAt": "2026-12-13T23:15:45Z",
+      "measuredAtSha": "5cd598894602e6139de16273f3d592669b5921ad",
+      "measuredAt": "2026-12-14T08:51:29Z",
       "carriesForward": false,
-      "provenance": { "kind": "ci-run", "workflow": "OOXML Schema Oracle", "runId": 49177575736, "jobId": 151282530554, "jobName": "schema oracle (Node 24)", "detail": "후보 커밋에서 직접 실행(ooxml-validate 0.0.5 · dotnet)" },
+      "provenance": {
+        "kind": "ci-run",
+        "workflow": "OOXML Schema Oracle",
+        "runId": 49248124889,
+        "jobId": 151511104613,
+        "jobName": "schema oracle (Node 24)",
+        "detail": "후보 커밋에서 직접 실행(ooxml-validate 0.0.5 · dotnet)"
+      },
       "tail": ["✓ 오라클 통과 (긍정 통제 48건 · 부정 통제 1건)"]
     },
     {
@@ -119,10 +151,14 @@
       "classification": "ui-workbench",
       "pathScopes": ["packages", "apps"],
       "runtimes": ["node", "chromium-page", "chromium-worker", "workbench-page"],
-      "measuredAtSha": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-      "measuredAt": "2026-12-13T23:23:10Z",
+      "measuredAtSha": "5cd598894602e6139de16273f3d592669b5921ad",
+      "measuredAt": "2026-12-14T13:22:40Z",
       "carriesForward": false,
-      "provenance": { "kind": "local-run", "detail": "beta a75afaf + 이 트리에서 빌드한 workbench dist — Workbench 페이지 런타임까지 재측정(감사 F8)", "crossCheck": "데스크톱 파일 접근 패리티: Desktop run 49177575731 job 151282530274 (Linux/chromium 4/4 webSame=true, Windows/macOS digest 4/4)" },
+      "provenance": {
+        "kind": "local-run",
+        "detail": "5cd5988 worktree + 이 트리에서 빌드한 workbench dist — Workbench 페이지 런타임까지 재측정(감사 F8)",
+        "crossCheck": "데스크톱 파일 접근 패리티: Desktop run 49248124752 job 151664540054 (Linux/chromium 4/4 webSame=true) · Windows job 151664474317·macOS job 151664472236 digest 4/4 (evidence/candidate/desktop-parity-{windows,macos}.json)"
+      },
       "tail": ["pass: true · runners node·chromium-page·chromium-worker·workbench-page"]
     },
     {
@@ -133,10 +169,10 @@
       "summary": "G04 XLSX 계약 호환 14/14",
       "classification": "engine-invariant",
       "pathScopes": ["packages"],
-      "measuredAtSha": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-      "measuredAt": "2026-12-13T23:22:40Z",
+      "measuredAtSha": "5cd598894602e6139de16273f3d592669b5921ad",
+      "measuredAt": "2026-12-14T13:21:25Z",
       "carriesForward": false,
-      "provenance": { "kind": "local-run", "detail": "beta a75afaf — 이월했던 스위트를 후보에서 재측정" },
+      "provenance": { "kind": "local-run", "detail": "5cd5988 worktree — 엔진 스위트를 후보에서 재측정" },
       "tail": ["G04 XLSX 계약 호환성: 14/14 PASS → PASS"]
     },
     {
@@ -147,10 +183,10 @@
       "summary": "G12 OSS 라이선스 — 런타임 203개(웹 37 · Node 전용 166) · 배포물 차단 0건",
       "classification": "engine-invariant",
       "pathScopes": ["package.json", "package-lock.json"],
-      "measuredAtSha": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-      "measuredAt": "2026-12-13T23:22:50Z",
+      "measuredAtSha": "5cd598894602e6139de16273f3d592669b5921ad",
+      "measuredAt": "2026-12-14T13:21:50Z",
       "carriesForward": false,
-      "provenance": { "kind": "local-run", "detail": "beta a75afaf — 이월했던 스위트를 후보에서 재측정" },
+      "provenance": { "kind": "local-run", "detail": "5cd5988 worktree — 엔진 스위트를 후보에서 재측정" },
       "tail": ["분포: permissive=202, unknown=1", "웹 배포물 차단: 0건 → PASS", "REVIEW(node-only) buffers@0.1.1 (none)"]
     }
   ],
@@ -190,6 +226,12 @@
       "label": "R1.0-RC3",
       "candidateSha": "b7bbe6036e542304bb64147b375ae9f8f28f49ed",
       "note": "RC3(A F5~F8 도구 통합)에서도 엔진 4종을 후보에서 재측정했고 이월은 0건이었다.",
+      "carriedOver": []
+    },
+    {
+      "label": "R1.0-RC4",
+      "candidateSha": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
+      "note": "RC4에서도 엔진 4종을 후보에서 재측정했고 이월은 0건이었다. RC4의 기록(vitest 644/53 · Playwright 156)은 그 후보 커밋에 대한 사실이며, B의 RC4-MODE 병합(e61aab8) 이후 제품 경로가 바뀌어 RC5(5cd5988)에서 다시 측정했다.",
       "carriedOver": []
     }
   ]

@@ -1,17 +1,17 @@
 {
   "generatedBy": "docs/engineering-a/wo-0006/tools/build-release-docs.ts (evidence/release-candidate.json에서 파생)",
   "branch": "beta",
-  "commit": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-  "betaHead": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
-  "recordedAt": "2026-12-13T23:25:00Z",
+  "commit": "5cd598894602e6139de16273f3d592669b5921ad",
+  "betaHead": "5cd598894602e6139de16273f3d592669b5921ad",
+  "recordedAt": "2026-12-14T13:30:00Z",
   "designation": {
     "state": "AWAITING_PO",
     "designatedBy": null,
     "designatedAt": null,
-    "note": "PO가 A·B 통합 후 제품 RC SHA를 지정한다(WO-R10-HOTFIX-A). 지정 전까지 이 후보는 릴리스 확정이 아니며 releaseReady는 false다."
+    "note": "PO 오더 PO-PKP0026-WO-R10-HOTFIX-A-RC5-PIN-REV00(2026-12-14)이 후보 SHA를 5cd5988로 지정했고 A는 그 SHA를 단일 신규 RC 후보로 고정했다. 다만 PO의 후보 인수(인수 후 독립 QA/Duet 별도 발행)와 최종 출하 승인은 아직 없으므로 지정 기록은 AWAITING_PO로 둔다 — releaseReady는 false다."
   },
   "auditedRef": "origin/beta",
-  "auditedSha": "5cd598894602e6139de16273f3d592669b5921ad",
+  "auditedSha": "adba80656b1f911279a895625b95f4f80c94ee84",
   "pr": null,
   "prUrl": null,
   "mergeMethod": null,
@@ -34,6 +34,12 @@
       "commit": "b7bbe6036e542304bb64147b375ae9f8f28f49ed",
       "supersededAt": "2026-12-13T23:14:13Z",
       "reason": "C13 테스트 기대값 교정(#53)이 머지되어 a75afaf가 새 후보가 됐다 — 제품 코드는 그대로이고 릴리스 검증 기대값만 바뀌었다"
+    },
+    {
+      "label": "R1.0-RC4",
+      "commit": "a75afafb4ea81049f9d3cc4137a97c559b290e81",
+      "supersededAt": "2026-12-14T13:30:00Z",
+      "reason": "B의 RC4-MODE 제품 병합 e61aab8(PR #55)과 A의 RC4 교정 #56(5cd5988)이 beta에 들어와 a75afaf 이후 제품 경로 5파일이 바뀌었다 — C09 FAIL(후보가 낡음). PO 오더 PO-PKP0026-WO-R10-HOTFIX-A-RC5-PIN-REV00이 5cd5988을 통합 후보로 지정했다. RC4 증빙은 역사 기록으로만 보존한다."
     }
   ],
   "note": "이 파일은 후보 단일 출처에서 생성된다. 과거 후보는 history[]에만 남긴다. PO가 후보 SHA를 지정하면 designation.state가 DESIGNATED가 된다."
