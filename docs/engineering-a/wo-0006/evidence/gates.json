@@ -56,21 +56,21 @@
       "title": "Browser / Node Parity",
       "verdict": "PASS",
       "evidence": "npm run qa:parity · docs/engineering-a/wo-0005/evidence/parity.json",
-      "note": "Node·Chromium 페이지·Web Worker·Workbench 페이지 4런타임 × 4시나리오 16비교 차이 0. 후보 a75afaf에서 빌드한 workbench dist로 다시 쟀다(docs/engineering-a/wo-0005/evidence/parity.json pass=true·runners 4) — RC1·RC2·RC3에서 이월했던 항목을 후보에서 재측정했다(감사 F8). 데스크톱 파일 접근 패리티도 이 후보의 CI(Desktop run 49177575731 job 151282530274)에서 Linux/chromium 4/4 webSame=true, Windows/macOS digest 4/4다."
+      "note": "Node·Chromium 페이지·Web Worker·Workbench 페이지 4런타임 × 4시나리오 16비교 차이 0. 후보 30a0d21에서 빌드한 workbench dist로 다시 쟀다(docs/engineering-a/wo-0005/evidence/parity.json pass=true·runners 4, 2026-12-14T16:00:29Z) — RC1~RC4에서 이월했던 항목을 후보에서 재측정했다(감사 F8). 데스크톱 파일 접근 패리티도 이 후보의 CI(Desktop run 49325346847 parity job 151779547278)에서 Linux/chromium 4/4 webSame=true, Windows/macOS digest 4/4다."
     },
     {
       "id": "G09",
       "title": "Static Workbench Integration",
       "verdict": "PASS",
       "evidence": "npm run test:e2e (Playwright) · docs/engineering-b/wo-0003/QA_REPORT.md · CI run 48943666266 (job 150534642210, head 7cc3beb)",
-      "note": "B의 정적 Workbench가 A 엔진을 import해 편집·내보내기. 후보 커밋 7cc3beb에서 Playwright 145/145 PASS(CI job 150534642210, 06:51:07Z→06:53:04Z). WO-UI-0001 P0·P1 신규 34건 포함 수치다."
+      "note": "B의 정적 Workbench가 A 엔진을 import해 편집·내보내기. RC5 후보(30a0d21)에서 Playwright **162/162 PASS**(CI run 49325346914 · Playwright smoke job 151780563102, 15:44:42Z→15:47:21Z). RC1(7cc3beb) 때의 145/145(CI job 150534642210)에 WO-UI-0001 P0·P1 신규 34건과 이후 교정분이 더해진 수치다. evidence 필드의 run 48943666266·head 7cc3beb는 최초 145/145 측정 기록이다."
     },
     {
       "id": "G10",
       "title": "Desktop WebView Integration",
       "verdict": "PENDING_B",
       "evidence": "docs/engineering-b/wo-0005/QA_REPORT.md §1·§4·§5·§7 · docs/engineering-b/wo-0005/evidence/desktop-artifacts-{windows,macos}.json · docs/engineering-b/wo-0005/evidence/desktop-parity.json · docs/collaboration/pickle-b/PICKLE-B-BLOCKED-20261212-001.md §2 · docs/release/PO_UAT_HANDOFF.md · RELEASE_MANIFEST.json desktop{} · docs/engineering-a/wo-0005/HANDOFF_TO_B.md §3",
-      "note": "Tauri 데스크톱 셸·파일 접근 어댑터가 WO-0005B로 들어왔고 Windows(.exe/.msi)·macOS(.app/.dmg) 번들이 이 후보(a75afaf)의 CI(Desktop run 49177575731)에서 빌드됐다. 설치본 4종의 이름·크기·SHA-256은 evidence/release-candidate.json과 evidence/candidate/ 스냅샷이 일치한다(C10). 그러나 WebView GUI 안에서 엔진을 돌린 실행 증거는 없고(설치→첫 실행·기동시간·RAM·네이티브 창 닫기·쓰기 실패 실측 NOT RUN) PO UAT 항목이다. F6 이후 G10은 desktop-gui.json의 **내용 검증**(gui-evidence.mjs) 결과로만 올라간다 — 파일 존재만으로 RUN이 되지 않는다. 현재: 증빙 없음 → NOT_RUN → PENDING_B."
+      "note": "Tauri 데스크톱 셸·파일 접근 어댑터가 WO-0005B로 들어왔고 Windows(.exe/.msi)·macOS(.app/.dmg) 번들이 이 후보(30a0d21)의 CI(Desktop run 49325346847 — Windows job 151779546758 · macOS job 151779547288 · 패리티 job 151779547278, attempt 1 전부 성공, head SHA 불변)에서 빌드됐다. 설치본 4종의 이름·크기·SHA-256은 evidence/release-candidate.json과 evidence/candidate/30a0d21/ 스냅샷이 일치한다(C10). 그러나 WebView GUI 안에서 엔진을 돌린 실행 증거는 없다 — 설치→첫 실행·기동시간·RAM·네이티브 창 닫기·쓰기 실패를 **Windows x64와 macOS arm64 각각** 실기로 확인해야 한다(둘 다 NOT RUN → PENDING_B). F6 이후 G10은 desktop-gui.json의 **내용 검증**(gui-evidence.mjs) 결과로만 올라간다 — 파일 존재·빌드 성공만으로 RUN/PASS가 되지 않는다. 현재: 증빙 없음 → NOT_RUN → PENDING_B."
     },
     {
       "id": "G11",
@@ -91,7 +91,7 @@
       "title": "Full Engine Regression",
       "verdict": "PASS",
       "evidence": "evidence/regression.json (npm test · typecheck · build · E2E · qa:*) · evidence/evidence-provenance.json",
-      "note": "후보 a75afaf에서 직접 측정: vitest 644/644(53 files, WO-R10-HOTFIX-A 신규 31 포함)·typecheck·build, Playwright 156/156(CI run 49177575738), OOXML 오라클 48+1(run 49177575736), preservation 35/35·parity 4런타임·xlsx-contract 14/14·oss-license 차단 0건. 이월(carriesForward) 0건 — 이월했던 4종을 후보에서 다시 쟀다(감사 F8). 기록은 evidence/release-verification.json이며 생성기가 verification{}으로 옮긴다."
+      "note": "후보 30a0d21에서 직접 측정: vitest 660/660(54 files, PR #60의 두 후보 라벨 정상/불일치 검증 포함)·typecheck, Playwright 162/162(CI run 49325346914), OOXML 오라클 48+1(run 49325346704), build·preservation 35/35(parts 1301)·parity 4런타임·xlsx-contract 14/14·oss-license 차단 0건(후보 SHA 체크아웃 로컬 재측정). 이월(carriesForward) 0건 — 이월했던 4종을 후보에서 다시 쟀다(감사 F8). 기록은 evidence/release-verification.json이며 생성기가 verification{}으로 옮긴다."
     },
     {
       "id": "G14",
@@ -105,7 +105,7 @@
       "title": "Final SHA 및 B 인수 확인",
       "verdict": "PASS",
       "evidence": "RELEASE_MANIFEST.json source{} · docs/engineering-a/wo-0006/HANDOFF_TO_B.md",
-      "note": "엔진 최종 SHA는 beta 머지 커밋으로 고정하고, 인수 항목·절차는 HANDOFF_TO_B.md에 명령 단위로 있다. 현재 후보는 a75afaf(B 핫픽스 4d184f8 + A 증빙 교정 #51·#52·#53)이며 PO가 최종 RC SHA를 아직 지정하지 않았다(designation AWAITING_PO → releaseReady=false). RC1 7cc3beb·RC2 ab116f5·RC3 b7bbe60은 evidence/release-candidate.json의 history로만 남긴다."
+      "note": "엔진 최종 SHA는 beta 머지 커밋으로 고정하고, 인수 항목·절차는 HANDOFF_TO_B.md에 명령 단위로 있다. 현재 후보는 30a0d21(PR #60 머지 — 제품 경로 변경은 테스트 파일 1개)이며 PO-PKP0026-R10-FINAL-CLOSURE 3항에 따라 이 머지 SHA를 RC5 최종 후보로 지정·동결했다. PO 인수(초설이 → Claude Duet 최종 QA)와 출하 승인은 아직이라 designation은 AWAITING_PO이고 releaseReady=false다. RC1 7cc3beb·RC2 ab116f5·RC3 b7bbe60·RC4 a75afaf, 그리고 미채택 중간 검증 기록 5cd5988은 evidence/release-candidate.json의 history로만 남긴다."
     }
   ]
 }
