@@ -1,0 +1,30 @@
+{
+  "workOrder": "WO-0005B",
+  "gate": "B5",
+  "generatedAt": "2026-12-14T15:46:00.976Z",
+  "environment": {
+    "platform": "win32",
+    "arch": "x64",
+    "node": "v20.20.2"
+  },
+  "bundleDir": "apps/desktop/src-tauri/target/release/bundle",
+  "artifacts": [
+    {
+      "path": "apps/desktop/src-tauri/target/release/bundle/msi/HD2Lab Office_1.0.0_x64_en-US.msi",
+      "kind": "file",
+      "bytes": 3760128,
+      "mib": 3.59,
+      "files": 1,
+      "sha256": "ddc10dbb4bb5773010c9851f9abf3687f5dd3b04356f62484b2a006208aee8b0"
+    },
+    {
+      "path": "apps/desktop/src-tauri/target/release/bundle/nsis/HD2Lab Office_1.0.0_x64-setup.exe",
+      "kind": "file",
+      "bytes": 3267768,
+      "mib": 3.12,
+      "files": 1,
+      "sha256": "b3bd8184f766c8f1ec581a41330437b8fd6c4b4844f6e6c0c249c23baa828b47"
+    }
+  ],
+  "totalBytes": 7027896
+}
