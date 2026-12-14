@@ -133,10 +133,13 @@ describe('F5 — 후보·설치본 단일 출처', () => {
     expect(result.checks.find((check) => check.id === 'F5-06')?.status).toBe('PASS');
   });
 
-  it('매니페스트 최상단 releaseCandidate가 후보 단일 출처의 RC4를 따른다', () => {
-    // 계약 동결 시점 표기(RC1)는 contract/inventory의 이력으로만 남고, 릴리스 후보 표기는 후보 파일에서 파생된다
-    expect(manifest.releaseCandidate).toBe('R1.0-RC4');
-    expect(candidateFile.candidate.label).toContain('R1.0-RC4');
+  it('매니페스트 최상단 releaseCandidate가 후보 단일 출처의 RC 표기를 따른다', () => {
+    // 계약 동결 시점 표기(RC1)는 contract/inventory의 이력으로만 남고, 릴리스 후보 표기는 후보 파일에서 파생된다.
+    // 후보 라벨의 RC 표기를 리터럴로 박지 않는다 — 후보를 새로 고정할 때마다 이 테스트가 낡는다(RC5 PIN에서 확인).
+    const candidateRc = String(candidateFile.candidate.label).match(/R\d+\.\d+-RC\d+/)?.[0] ?? '';
+    expect(candidateRc, '후보 라벨에서 RC 표기를 읽는다').not.toBe('');
+    expect(manifest.releaseCandidate).toBe(candidateRc);
+    expect(candidateFile.candidate.label).toContain(candidateRc);
     expect(manifest.contract.freeze).toBe('rc-frozen');
   });
 
@@ -147,7 +150,8 @@ describe('F5 — 후보·설치본 단일 출처', () => {
     const c10 = result.checks.find((check) => check.id === 'C10');
     expect(c10?.status).toBe('FAIL');
     expect(c10?.detail).toContain('releaseCandidate');
-    expect(c10?.detail).toContain('R1.0-RC4');
+    const candidateRc = String(candidateFile.candidate.label).match(/R\d+\.\d+-RC\d+/)?.[0] ?? '';
+    expect(c10?.detail).toContain(candidateRc);
   });
 
   it('매니페스트의 후보 블록과 인계서 생성 블록이 같은 출처에서 나온다', () => {
