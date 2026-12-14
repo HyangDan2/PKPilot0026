@@ -120,6 +120,33 @@ function validGuiEvidenceText() {
 
 const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 
+/** 후보 라벨에서 RC 표기(R1.0-RC5)만 읽는다 — 매니페스트 releaseCandidate와 같은 형식. */
+const RC_PATTERN = /R\d+\.\d+-RC\d+/;
+const rcOf = (label: unknown): string => String(label ?? '').match(RC_PATTERN)?.[0] ?? '';
+
+/**
+ * 주어진 RC 표기와 **반드시 다른** RC 표기를 만든다 — 같은 계열에서 RC 번호를 올린다.
+ * 불일치 케이스에 리터럴을 박으면 후보가 그 라벨로 넘어가는 순간 불일치가 일치가 되어 검증이 사라진다(PR #60 리뷰).
+ */
+function rcLabelDifferentFrom(label: string): string {
+  const current = rcOf(label);
+  const match = current.match(/^(R\d+\.\d+)-RC(\d+)$/);
+  if (!match) throw new Error(`RC 표기를 읽을 수 없다: ${JSON.stringify(label)}`);
+  const series = match[1];
+  let next = Number(match[2]) + 1;
+  while (`${series}-RC${next}` === current) next += 1;
+  return `${series}-RC${next}`;
+}
+
+/** 후보 라벨과 매니페스트 최상단 releaseCandidate만 바꾼 매니페스트로 C10을 다시 판정한다. */
+function c10WithReleaseCandidate(candidateLabel: string, releaseCandidate: string) {
+  const fixtureManifest = clone(manifest);
+  fixtureManifest.candidate.candidate.label = candidateLabel;
+  fixtureManifest.releaseCandidate = releaseCandidate;
+  return checkReleaseManifest({ repoRoot, manifest: fixtureManifest, ref: null, auditRef: 'HEAD' })
+    .checks.find((check) => check.id === 'C10');
+}
+
 /* ──────────────────────────────────────────────────────────────────── */
 /* F5 — 후보·설치본 단일 출처                                            */
 /* ──────────────────────────────────────────────────────────────────── */
@@ -133,21 +160,58 @@ describe('F5 — 후보·설치본 단일 출처', () => {
     expect(result.checks.find((check) => check.id === 'F5-06')?.status).toBe('PASS');
   });
 
-  it('매니페스트 최상단 releaseCandidate가 후보 단일 출처의 RC4를 따른다', () => {
-    // 계약 동결 시점 표기(RC1)는 contract/inventory의 이력으로만 남고, 릴리스 후보 표기는 후보 파일에서 파생된다
-    expect(manifest.releaseCandidate).toBe('R1.0-RC4');
-    expect(candidateFile.candidate.label).toContain('R1.0-RC4');
+  it('매니페스트 최상단 releaseCandidate가 후보 단일 출처의 RC 표기를 따른다', () => {
+    // 계약 동결 시점 표기(RC1)는 contract/inventory의 이력으로만 남고, 릴리스 후보 표기는 후보 파일에서 파생된다.
+    // 후보 라벨의 RC 표기를 리터럴로 박지 않는다 — 후보를 새로 고정할 때마다 이 테스트가 낡는다(RC5 PIN에서 확인).
+    const candidateRc = String(candidateFile.candidate.label).match(/R\d+\.\d+-RC\d+/)?.[0] ?? '';
+    expect(candidateRc, '후보 라벨에서 RC 표기를 읽는다').not.toBe('');
+    expect(manifest.releaseCandidate).toBe(candidateRc);
+    expect(candidateFile.candidate.label).toContain(candidateRc);
     expect(manifest.contract.freeze).toBe('rc-frozen');
   });
 
-  it('최상단 releaseCandidate가 후보와 다르면 C10이 거부한다(RC1로 되돌린 상태)', () => {
+  it('최상단 releaseCandidate가 후보와 다르면 C10이 거부한다(현재 라벨과 반드시 다른 값)', () => {
+    const candidateRc = rcOf(candidateFile.candidate.label);
+    expect(candidateRc, '후보 라벨에서 RC 표기를 읽는다').not.toBe('');
+    // RC1 같은 고정 리터럴이 아니라 현재 후보 라벨에서 파생한, 절대 같을 수 없는 값으로 검사한다.
+    const different = rcLabelDifferentFrom(candidateFile.candidate.label);
+    expect(different).not.toBe(candidateRc);
+
     const stale = clone(manifest);
-    stale.releaseCandidate = 'R1.0-RC1';
+    stale.releaseCandidate = different;
     const result = checkReleaseManifest({ repoRoot, manifest: stale, ref: null, auditRef: 'HEAD' });
     const c10 = result.checks.find((check) => check.id === 'C10');
     expect(c10?.status).toBe('FAIL');
     expect(c10?.detail).toContain('releaseCandidate');
-    expect(c10?.detail).toContain('R1.0-RC4');
+    expect(c10?.detail, '불일치 값이 그대로 남는다').toContain(`releaseCandidate(${JSON.stringify(different)})`);
+    expect(c10?.detail, '후보 라벨의 RC와 비교한다').toContain(`후보 label RC(${candidateRc})`);
+  });
+
+  it('서로 다른 두 후보 라벨에서 releaseCandidate 일치/불일치 규칙이 같게 성립한다', () => {
+    // 라벨 하나에만 맞춘 검증은 다른 라벨에서 불일치를 놓칠 수 있다 — 두 라벨 × (정상·불일치)를 모두 확인한다.
+    // 두 번째 라벨은 실제 후보로 쓰이지 않는 계열(R2.3-RC12)이라, 후보를 다시 고정해도 이 테스트가 낡지 않는다.
+    const labels = [String(candidateFile.candidate.label), 'R2.3-RC12 (두 번째 후보 라벨)'];
+    const seenRc = new Set<string>();
+
+    for (const label of labels) {
+      const rc = rcOf(label);
+      expect(rc, `${label}에서 RC 표기를 읽는다`).not.toBe('');
+      seenRc.add(rc);
+
+      // 정상: 매니페스트 releaseCandidate가 후보 라벨의 RC와 같으면 불일치로 거부하지 않는다
+      const matched = c10WithReleaseCandidate(label, rc);
+      expect(matched?.detail ?? '', `${label} 정상 케이스`).not.toContain('releaseCandidate(');
+
+      // 불일치: 후보 라벨과 반드시 다른 RC를 넣으면 C10 FAIL, 두 값이 상세에 남는다
+      const different = rcLabelDifferentFrom(label);
+      expect(different, `${label} 불일치 값은 현재 라벨과 달라야 한다`).not.toBe(rc);
+      const mismatched = c10WithReleaseCandidate(label, different);
+      expect(mismatched?.status, `${label} 불일치 케이스`).toBe('FAIL');
+      expect(mismatched?.detail ?? '', `${label} 불일치 상세`).toContain(`releaseCandidate(${JSON.stringify(different)})`);
+      expect(mismatched?.detail ?? '', `${label} 불일치 상세`).toContain(`후보 label RC(${rc})`);
+    }
+
+    expect(seenRc.size, '서로 다른 두 라벨을 실제로 검사했다').toBe(2);
   });
 
   it('매니페스트의 후보 블록과 인계서 생성 블록이 같은 출처에서 나온다', () => {
