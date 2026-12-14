@@ -55,6 +55,7 @@ import { SaveAlert } from './components/SaveAlert';
 import { Header } from './components/Header';
 import { StatusBar } from './components/StatusBar';
 import { Toolbar } from './components/Toolbar';
+import { TransactionModeDialog } from './components/TransactionModeDialog';
 import { stepZoom } from './components/Toolbar';
 import type { BatchAtomicity, BatchRunOutcome, BatchStep, BatchStepOutcome } from './lib/batch';
 import { argsRecord, parseJsonObject } from './lib/batch';
@@ -355,6 +356,12 @@ export function App(): React.JSX.Element {
   const [saving, setSaving] = useState(false);
   const [saveAlert, setSaveAlert] = useState<{ readonly message: string } | null>(null);
   const [guard, setGuard] = useState<{ readonly action: GuardActionKind; readonly error: string | null } | null>(null);
+  /**
+   * 모드 전환 게이트 — 열린 Transaction을 남긴 채 일반 모드로 넘어가면 제어가 사라져 편집이
+   * 갇히고 저장이 막힌다(F3 RC4). 편집을 암묵적으로 커밋·폐기하지 않고 사용자가 고른 종료를
+   * 받은 뒤에만 전환한다.
+   */
+  const [modeGate, setModeGate] = useState<{ readonly error: string | null } | null>(null);
   const saveGateRef = useRef<SaveGate>(new SaveGate());
   const pendingRef = useRef<{ run: () => void | Promise<void> } | null>(null);
   const closeApprovedRef = useRef(false);
@@ -611,20 +618,24 @@ export function App(): React.JSX.Element {
       }
       const status = result.value as { transactionId: string };
       setTransaction({ id: status.transactionId, staged: 0 });
+      // 내부 트랜잭션 ID는 화면에 쓰지 않는다 — 모드를 내린 뒤 알림에 남으면 일반 모드에
+      // 내부 식별자가 노출된다(WO-R10-HOTFIX-B-RC4-MODE). ID는 상태에만 보관한다.
       setNotice({
         kind: 'ok',
-        text: developer
-          ? `트랜잭션 시작 — 편집을 모아 한 번에 커밋합니다(${status.transactionId}).`
-          : '트랜잭션을 시작했습니다.',
+        text: '트랜잭션을 시작했습니다 — 편집을 모아 한 번에 커밋합니다.',
       });
     } finally {
       setBusy(false);
     }
   }, [developer, officeDoc]);
 
+  /**
+   * 열린 Transaction을 명시적으로 끝낸다. 반환값은 "끝났는가" — 모드 전환 게이트가 이 값으로
+   * 전환 여부를 정한다(실패했는데 모드를 내리면 편집이 다시 갇힌다).
+   */
   const finishTransaction = useCallback(
-    async (commit: boolean): Promise<void> => {
-      if (officeDoc === null || transaction === null) return;
+    async (commit: boolean): Promise<boolean> => {
+      if (officeDoc === null || transaction === null) return false;
       setBusy(true);
       try {
         const result = await officeDoc.execute(`${officeDoc.kind}.transaction.${commit ? 'commit' : 'abort'}`, {
@@ -632,7 +643,7 @@ export function App(): React.JSX.Element {
         });
         if (!result.ok) {
           setNotice({ kind: 'error', text: `트랜잭션 ${commit ? '커밋' : '취소'} 실패: ${result.error.code} — ${result.error.message}` });
-          return;
+          return false;
         }
         const value = result.value as { operations?: number; undoPointCreated?: boolean; changedParts?: readonly string[] };
         setTransaction(null);
@@ -646,11 +657,59 @@ export function App(): React.JSX.Element {
             : '트랜잭션을 취소하고 시작 시점으로 되돌렸습니다.',
         });
         void readOfficeHistory(officeDoc);
+        return true;
+      } catch (cause) {
+        // 예외로 끝나도 "끝났다"고 답하지 않는다 — 게이트가 열린 채로 남아 사용자가 다시 고른다.
+        setNotice({ kind: 'error', text: `트랜잭션 ${commit ? '커밋' : '취소'} 중 예외: ${cause instanceof Error ? cause.message : String(cause)}` });
+        return false;
       } finally {
         setBusy(false);
       }
     },
     [officeDoc, readOfficeHistory, transaction],
+  );
+
+  /**
+   * 일반/개발자 모드 전환 요청 — 열린 Transaction이 있으면 전환하지 않고 종료 안내를 띄운다.
+   * 개발자 모드 전용 제어(커밋/취소)가 사라진 일반 모드에서 편집이 갇히던 경로를 닫는다.
+   */
+  const requestModeToggle = useCallback((): void => {
+    if (transaction !== null) {
+      setModeGate({ error: null });
+      return;
+    }
+    toggleMode();
+  }, [toggleMode, transaction]);
+
+  /** 모드 전환 게이트의 선택 실행 — 사용자가 고른 종료가 성공한 뒤에만 일반 모드로 넘어간다. */
+  const resolveModeGate = useCallback(
+    async (choice: 'commit' | 'abort' | 'cancel'): Promise<void> => {
+      if (choice === 'cancel') {
+        setModeGate(null);
+        return;
+      }
+      const commit = choice === 'commit';
+      const finished = await finishTransaction(commit);
+      if (!finished) {
+        setModeGate({
+          error: commit
+            ? '커밋하지 못했습니다 — 편집 내용은 그대로 남아 있습니다. 다시 시도하거나 되돌리기를 골라 주세요.'
+            : '되돌리지 못했습니다 — 편집 내용은 그대로 남아 있습니다. 다시 시도하거나 반영을 골라 주세요.',
+        });
+        return;
+      }
+      setModeGate(null);
+      // 개발자 모드에서 내려올 때만 토글한다(다른 경로로 일반 모드에 와 있던 경우 되돌리지 않는다).
+      if (developer) toggleMode();
+      // 일반 모드에서도 읽히는 문장으로 남긴다 — 내부 트랜잭션 용어·ID를 끌고 가지 않는다.
+      setNotice({
+        kind: 'ok',
+        text: commit
+          ? '편집 내용을 반영하고 일반 모드로 전환했습니다.'
+          : '편집 내용을 시작 시점으로 되돌리고 일반 모드로 전환했습니다.',
+      });
+    },
+    [developer, finishTransaction, toggleMode],
   );
 
   const startResize = useCallback(
@@ -989,7 +1048,10 @@ export function App(): React.JSX.Element {
     }
     if (transaction !== null) {
       // 활성 Transaction 중 저장 — 스테이징된 편집이 빠진 채 저장되면 유실이므로 막는다(요구사항 6).
-      const message = GUARD_BLOCK_MESSAGE.transaction;
+      // 일반 모드에는 내부 용어를 쓰지 않는다(방어 경로 — 전환 게이트가 먼저 막는다).
+      const message = developer
+        ? GUARD_BLOCK_MESSAGE.transaction
+        : '아직 마무리하지 않은 편집이 있습니다 — 마무리한 뒤에 저장할 수 있습니다.';
       raiseSaveAlert(message);
       setNotice({ kind: 'error', text: message });
       return { ok: false, reason: 'blocked', message };
@@ -2013,7 +2075,7 @@ export function App(): React.JSX.Element {
         saving={saving}
         saveError={saveAlert !== null}
         mode={mode}
-        onToggleMode={toggleMode}
+        onToggleMode={requestModeToggle}
         {...(officeDoc === null ? { onExportCsv: exportCsv } : {})}
         {...(officeDoc === null
           ? {}
@@ -2311,6 +2373,17 @@ export function App(): React.JSX.Element {
           retrying={saving}
           onRetry={() => void saveActiveDocument()}
           onDismiss={() => setSaveAlert(null)}
+        />
+      )}
+
+      {modeGate === null ? null : (
+        <TransactionModeDialog
+          fileName={fileName}
+          busy={busy}
+          error={modeGate.error}
+          onCommit={() => void resolveModeGate('commit')}
+          onAbort={() => void resolveModeGate('abort')}
+          onCancel={() => void resolveModeGate('cancel')}
         />
       )}
 
