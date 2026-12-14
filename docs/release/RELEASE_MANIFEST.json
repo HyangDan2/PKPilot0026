@@ -474,8 +474,8 @@
   },
   "audit": {
     "ref": "origin/beta",
-    "sha": "30a0d21be1a0975d351f476f3c6538bc609289a5",
-    "recordedAt": "2026-12-14T16:02:15.697Z",
+    "sha": "d942f76fc40bc53ac5c89ba46d647a07226c1824",
+    "recordedAt": "2026-12-14T16:30:14.872Z",
     "manifestReadFrom": "worktree(생성기 산출 직후) — 독립 재검증은 `node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs --ref <sha>`로 그 ref의 git 객체를 읽는다",
     "note": "제품 RC SHA(source.commit)와 감사한 beta SHA(audit.sha)가 다를 수 있다. C09는 source.commit..audit.sha 제품 경로 변경이 0인지 본다."
   },
