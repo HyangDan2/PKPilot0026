@@ -1,0 +1,50 @@
+{
+  "kind": "C09·C01~C13 원문 실행 기록 (F7)",
+  "workOrder": "PO-PKP0026-WO-R10-HOTFIX-A-REV00",
+  "writtenBy": "pickle-a",
+  "writtenAt": "2026-12-14T16:30:19.646Z",
+  "note": "C09 PASS는 매니페스트가 기술한 제품 트리 커밋과 감사한 beta SHA의 출처 일치 판정일 뿐이며, G10 PASS도 릴리스 PASS도 아니다(GUI 증거가 없으면 G10은 PENDING_B, releaseReady=false). `ref` 실행은 매니페스트·문서·증빙을 그 ref의 git 객체에서 읽었고, `worktree` 실행은 같은 감사 ref로 작업 트리를 읽었다.",
+  "environment": {
+    "repository": "/workspace/pk26-rc5",
+    "gitFullHistory": true,
+    "isShallowRepository": false,
+    "headSha": "d1332fad7ac0d9abe55086934f048708058e005c",
+    "node": "v20.18.1",
+    "platform": "linux-x64",
+    "dirtyAtRun": false,
+    "dirtyPaths": []
+  },
+  "target": {
+    "productRcSha": "30a0d21be1a0975d351f476f3c6538bc609289a5",
+    "verifiedRef": "HEAD",
+    "verifiedRefSha": "d1332fad7ac0d9abe55086934f048708058e005c",
+    "auditedRef": "origin/beta",
+    "auditedBetaSha": "d942f76fc40bc53ac5c89ba46d647a07226c1824",
+    "releaseReady": false,
+    "guiExecution": "NOT_RUN"
+  },
+  "runs": [
+    {
+      "id": "ref",
+      "headRef": "HEAD",
+      "headSha": "d1332fad7ac0d9abe55086934f048708058e005c",
+      "worktree": false,
+      "command": "node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs --ref HEAD --audit origin/beta",
+      "exitCode": 0,
+      "stdout": "✓ C01 source.commit = source.betaHead = source.verifiedHead — 30a0d21be1a0975d351f476f3c6538bc609289a5\n✓ C02 verification.head = source.commit · dirty=false — 30a0d21be1a0975d351f476f3c6538bc609289a5 (dirty=false)\n✓ C03 gateSummary = gates[] 집계 — {\"pass\":14,\"pendingB\":1,\"unverified\":0,\"fail\":0,\"total\":15}\n✓ C04 G01~G15 존재 · 판정 enum — 15개 게이트\n✓ C05 문서 sha256 = ref(HEAD@d1332fad7ac0) 파일 — 9건 일치\n✓ C06 함수 40·34·3 = 77 — {\"pptx\":40,\"docx\":34,\"xlsx\":3,\"total\":77}\n✓ C07 desktop 커버리지(패키징·패리티·GUI 상태) — Win/macOS BUILT · 패리티 4건 · GUI NOT_RUN → G10 PENDING_B\n✓ C08 기술 커밋이 감사 ref의 조상 — 30a0d21be1a0 ⊆ origin/beta@d942f76fc40b\n✓ C09 기술 커밋 이후 제품 경로 무변경 — 30a0d21be1a0..origin/beta@d942f76fc40b 제품 경로 변경 0 · `git diff --name-only 30a0d21be1a0..origin/beta -- packages apps adapters tests scripts fixtures package.json package-lock.json tsconfig.base.json playwright.config.ts vitest.config.ts`\n✓ C10 후보·설치본 단일 출처(F5) — 30a0d21be1a0 · run #49325346847 · 설치본 4종 · 인계서 블록 일치\n✓ C11 GUI 증거 검증(F6) — 존재≠RUN · Windows x64/macOS arm64 각각 — docs/engineering-b/wo-0005/evidence/desktop-gui.json: NOT_RUN (파일 없음 → RUN 금지) → G10 PENDING_B\n✓ C12 이월 검증(F8) — 엔진 불변/Workbench 분리 — F8-01 9개 스위트 분류 일치 · F8-05 이월 0건(전부 엔진 범위) · 후보 측정 9건\n✓ C13 감사 기록(F7) — 제품 SHA와 감사 beta SHA 분리 — 제품 30a0d21be1a0 · 감사 origin/beta@d942f76fc40b (2026-12-14T16:30:14.872Z) · origin/beta 현재 d942f76fc40b\n\n릴리스 매니페스트 점검: 13/13 PASS · SKIP 0 · FAIL 0 → PASS\n매니페스트: /workspace/pk26-rc5/docs/release/RELEASE_MANIFEST.json · 읽은 출처 HEAD@d1332fad7ac0\n감사 ref: origin/beta@d942f76fc40b"
+    },
+    {
+      "id": "worktree",
+      "headRef": "origin/beta",
+      "headSha": "d1332fad7ac0d9abe55086934f048708058e005c",
+      "worktree": true,
+      "command": "node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs --worktree --audit origin/beta",
+      "exitCode": 0,
+      "stdout": "✓ C01 source.commit = source.betaHead = source.verifiedHead — 30a0d21be1a0975d351f476f3c6538bc609289a5\n✓ C02 verification.head = source.commit · dirty=false — 30a0d21be1a0975d351f476f3c6538bc609289a5 (dirty=false)\n✓ C03 gateSummary = gates[] 집계 — {\"pass\":14,\"pendingB\":1,\"unverified\":0,\"fail\":0,\"total\":15}\n✓ C04 G01~G15 존재 · 판정 enum — 15개 게이트\n✓ C05 문서 sha256 = 작업 트리 파일 — 9건 일치\n✓ C06 함수 40·34·3 = 77 — {\"pptx\":40,\"docx\":34,\"xlsx\":3,\"total\":77}\n✓ C07 desktop 커버리지(패키징·패리티·GUI 상태) — Win/macOS BUILT · 패리티 4건 · GUI NOT_RUN → G10 PENDING_B\n✓ C08 기술 커밋이 감사 ref의 조상 — 30a0d21be1a0 ⊆ origin/beta@d942f76fc40b\n✓ C09 기술 커밋 이후 제품 경로 무변경 — 30a0d21be1a0..origin/beta@d942f76fc40b 제품 경로 변경 0 · `git diff --name-only 30a0d21be1a0..origin/beta -- packages apps adapters tests scripts fixtures package.json package-lock.json tsconfig.base.json playwright.config.ts vitest.config.ts`\n✓ C10 후보·설치본 단일 출처(F5) — 30a0d21be1a0 · run #49325346847 · 설치본 4종 · 인계서 블록 일치\n✓ C11 GUI 증거 검증(F6) — 존재≠RUN · Windows x64/macOS arm64 각각 — docs/engineering-b/wo-0005/evidence/desktop-gui.json: NOT_RUN (파일 없음 → RUN 금지) → G10 PENDING_B\n✓ C12 이월 검증(F8) — 엔진 불변/Workbench 분리 — F8-01 9개 스위트 분류 일치 · F8-05 이월 0건(전부 엔진 범위) · 후보 측정 9건\n✓ C13 감사 기록(F7) — 제품 SHA와 감사 beta SHA 분리 — 제품 30a0d21be1a0 · 감사 origin/beta@d942f76fc40b (2026-12-14T16:30:14.872Z) · origin/beta 현재 d942f76fc40b\n\n릴리스 매니페스트 점검: 13/13 PASS · SKIP 0 · FAIL 0 → PASS\n매니페스트: /workspace/pk26-rc5/docs/release/RELEASE_MANIFEST.json · 읽은 출처 worktree\n감사 ref: origin/beta@d942f76fc40b"
+    }
+  ],
+  "verdict": {
+    "ref": "PASS",
+    "worktree": "PASS"
+  }
+}
