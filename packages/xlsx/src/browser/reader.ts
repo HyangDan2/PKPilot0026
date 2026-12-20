@@ -6,6 +6,8 @@
  * - 날짜는 시리얼 숫자 그대로 둔다(표시 형식은 `numFmt`로 보존) — 재계산·표시는 상위 계층
  * - 공유 수식(shared formula)은 마스터 기준 상대 참조를 이동해 셀별 수식으로 푼다
  */
+import { strFromU8 } from 'fflate';
+
 import { parseCellAddress } from '../address.js';
 import { isFormula } from '../model.js';
 import type { Cell, CellScalar, CellStyle, ColumnDefinition, Sheet, Workbook } from '../model.js';
@@ -17,7 +19,6 @@ import type { Stylesheet } from './styles.js';
 import { attr, child, childText, children, parseXml } from './xml.js';
 import type { XmlNode } from './xml.js';
 import { entryText, hasEntry, readZip } from './zip.js';
-import type { ZipReadResult } from './zip.js';
 
 export interface ReadOptions {
   /** 확장자 검증에 쓸 파일명(선택). */
@@ -381,31 +382,49 @@ export function readXlsxSync(bytes: Uint8Array, options: ReadOptions = {}): Work
   };
   const probe = assertXlsx(bytes, options.fileName, assertOptions);
   const archive = readZip(bytes, options.limits);
-
   const mainPart = probe.mainPart ?? 'xl/workbook.xml';
-  if (!hasEntry(archive, mainPart)) {
-    throw new Error(`주 파트가 ZIP에 없습니다: ${mainPart}`);
+  const readText = (name: string): string | undefined => (hasEntry(archive, name) ? entryText(archive, name) : undefined);
+  return readWorkbookFromSource(readText, mainPart);
+}
+
+/**
+ * 파트 맵에서 직접 모델을 읽는다 — ZIP 재압축/전개 없음(D-6 `afterRestore` 재파싱).
+ *
+ * 세션은 `DocumentKernel.restore()`가 파트 맵을 되돌린 직후 이 경로로 모델을 다시 만든다.
+ * 파싱 결과는 지역 변수로 먼저 만들어 성공했을 때만 호출자가 교체한다.
+ */
+export function readWorkbookFromParts(
+  parts: ReadonlyMap<string, Uint8Array>,
+  mainPart = 'xl/workbook.xml',
+): Workbook {
+  const readText = (name: string): string | undefined => {
+    const data = parts.get(name);
+    return data === undefined ? undefined : strFromU8(data);
+  };
+  if (!parts.has(mainPart)) throw new Error(`주 파트가 파트 맵에 없습니다: ${mainPart}`);
+  return readWorkbookFromSource(readText, mainPart);
+}
+
+function readWorkbookFromSource(readText: (name: string) => string | undefined, mainPart: string): Workbook {
+  const workbookXml = readText(mainPart);
+  if (workbookXml === undefined) {
+    throw new Error(`주 파트가 없습니다: ${mainPart}`);
   }
-  const workbookXml = entryText(archive, mainPart);
   const workbookNode = child(parseXml(workbookXml), 'workbook');
   if (workbookNode === undefined) {
     throw new Error('xl/workbook.xml 구조를 해석할 수 없습니다.');
   }
 
-  const rels = readRelationships(
-    readOptionalEntry(archive, relsPartOf(mainPart)),
-  );
+  const rels = readRelationships(readText(relsPartOf(mainPart)));
   const relById = new Map(rels.map((rel) => [rel.id, rel]));
 
   const styleRel = rels.find((rel) => rel.type.endsWith('/styles'));
   const sharedStringRel = rels.find((rel) => rel.type.endsWith('/sharedStrings'));
   const styles = readStylesheet(
-    styleRel === undefined ? undefined : readOptionalEntry(archive, resolvePartName(dirOf(mainPart), styleRel.target)),
+    styleRel === undefined ? undefined : readText(resolvePartName(dirOf(mainPart), styleRel.target)),
   );
   const sharedStrings = readSharedStrings(
-    sharedStringRel === undefined
-      ? undefined
-      : readOptionalEntry(archive, resolvePartName(dirOf(mainPart), sharedStringRel.target)),
+    sharedStringRel === undefined ? undefined : readText(resolvePartName(dirOf(mainPart), sharedStringRel.target)),
   );
 
   const sheets: Sheet[] = [];
@@ -415,17 +434,18 @@ export function readXlsxSync(bytes: Uint8Array, options: ReadOptions = {}): Work
     if (name === undefined) continue;
     const rel = relId === undefined ? undefined : relById.get(relId);
     const partName = rel === undefined ? undefined : resolvePartName(dirOf(mainPart), rel.target);
-    if (partName === undefined || !hasEntry(archive, partName)) {
+    const sheetXml = partName === undefined ? undefined : readText(partName);
+    if (partName === undefined || sheetXml === undefined) {
       // 시트 관계를 찾지 못하면 빈 시트로 둔다(파일 전체를 버리지 않는다).
       sheets.push({ name, rows: [] });
       continue;
     }
-    const sheetRoot = child(parseXml(entryText(archive, partName)), 'worksheet');
+    const sheetRoot = child(parseXml(sheetXml), 'worksheet');
     sheets.push(readSheet(name, sheetRoot ?? {}, sharedStrings, styles));
   }
 
-  const coreProperties = readCoreProperties(readOptionalEntry(archive, 'docProps/core.xml'));
-  const application = readAppProperties(readOptionalEntry(archive, 'docProps/app.xml'));
+  const coreProperties = readCoreProperties(readText('docProps/core.xml'));
+  const application = readAppProperties(readText('docProps/app.xml'));
 
   return {
     meta: {
@@ -434,11 +454,6 @@ export function readXlsxSync(bytes: Uint8Array, options: ReadOptions = {}): Work
     },
     sheets,
   };
-}
-
-function readOptionalEntry(archive: ZipReadResult, name: string): string | undefined {
-  if (!hasEntry(archive, name)) return undefined;
-  return entryText(archive, name);
 }
 
 /** 모델이 수식 셀을 포함하는지(참고용). */

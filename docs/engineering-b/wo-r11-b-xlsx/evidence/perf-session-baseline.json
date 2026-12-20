@@ -1,0 +1,80 @@
+{
+  "label": "baseline",
+  "generatedAt": "2026-12-20T13:57:13.199Z",
+  "environment": {
+    "node": "v24.11.0",
+    "platform": "linux",
+    "release": "6.12.118-guest-1.2",
+    "cpus": 4,
+    "totalMemBytes": 4120367104,
+    "iterations": 5,
+    "warmup": 1
+  },
+  "note": "median ms over 5 measured runs after 1 warmup. editHeapDeltaBytes: heapUsed after full open→edit→undo/redo→export→reopen cycle minus before open (GC not forced).",
+  "fixtures": [
+    {
+      "fixture": "01-minimal",
+      "bytes": 4983,
+      "sheets": 1,
+      "openMs": 5.46,
+      "listMs": 0.05,
+      "readMs": 0.06,
+      "cellSetMs": 3.27,
+      "rangeSetMs": null,
+      "undoMs": 0.02,
+      "redoMs": 0.01,
+      "exportMs": 3.92,
+      "reopenMs": 3.93,
+      "editHeapDeltaBytes": -2969352,
+      "exportedBytes": 5065
+    },
+    {
+      "fixture": "15-mixed-complex",
+      "bytes": 8934,
+      "sheets": 1,
+      "openMs": 5.4,
+      "listMs": 0.06,
+      "readMs": 0.06,
+      "cellSetMs": 2.93,
+      "rangeSetMs": null,
+      "undoMs": 0.02,
+      "redoMs": 0.01,
+      "exportMs": 1.45,
+      "reopenMs": 4.7,
+      "editHeapDeltaBytes": 539728,
+      "exportedBytes": 8915
+    },
+    {
+      "fixture": "14-large-2000",
+      "bytes": 69883,
+      "sheets": 1,
+      "openMs": 154.93,
+      "listMs": 0.72,
+      "readMs": 1.97,
+      "cellSetMs": 53.27,
+      "rangeSetMs": null,
+      "undoMs": 0.99,
+      "redoMs": 1,
+      "exportMs": 24.16,
+      "reopenMs": 135.46,
+      "editHeapDeltaBytes": -27514200,
+      "exportedBytes": 68944
+    },
+    {
+      "fixture": "synthetic-5000",
+      "bytes": 186209,
+      "sheets": 1,
+      "openMs": 323.03,
+      "listMs": 1.33,
+      "readMs": 5.79,
+      "cellSetMs": 134.92,
+      "rangeSetMs": null,
+      "undoMs": 1.29,
+      "redoMs": 1.81,
+      "exportMs": 61.82,
+      "reopenMs": 334.47,
+      "editHeapDeltaBytes": 56710928,
+      "exportedBytes": 186218
+    }
+  ]
+}
