@@ -14,7 +14,6 @@
  *     참일 때만 일어난다(§6 관찰: 예전에는 ② 뒤에 풀어, 부가 산출물 실패 시 이미 "저장됨"이었다).
  *  3. 저장이 중단된 모든 경로는 비소멸 배너(`raiseAlert`)와 상태바(`showError`)에 같은 사유를 남긴다.
  */
-import { setCellInput } from '@pkpilot0026/xlsx';
 import type { CommandResult, Workbook } from '@pkpilot0026/xlsx';
 
 import { pendingInputNeedsFlush, shouldClearDirty } from './document-guard';
@@ -110,12 +109,18 @@ export interface XlsxSaveHooks {
   readonly markSaved: (args: { readonly result: CommandResult; readonly artifact: XlsxExportArtifact }) => void;
   /** 저장 진행 표시(선택). */
   readonly setBusy?: (busy: boolean) => void;
-  /** flush에 쓰는 엔진 함수 — 기본값은 실제 `setCellInput`(테스트가 실패 주입을 위해 바꿔 끼운다). */
-  readonly applyCellInput?: typeof setCellInput;
+  /** 저장 직전 flush에 쓰는 계약 함수 경로 — 기본 없음(App이 `xlsx.cell.set` 세션 경유로 넘긴다). 실패 주입을 위해 테스트가 바꿔 끼운다. */
+  readonly applyCellInput?: XlsxCellInputApplier;
 }
 
+export type XlsxCellInputApplier = (
+  workbook: Workbook,
+  sheetName: string,
+  reference: string,
+  input: string,
+) => { readonly workbook: Workbook } | Promise<{ readonly workbook: Workbook }>;
+
 export async function saveXlsxDocument(request: XlsxSaveRequest, hooks: XlsxSaveHooks): Promise<SaveAttempt> {
-  const applyCellInput = hooks.applyCellInput ?? setCellInput;
   let target = request.workbook;
 
   // 요구사항 6 — 반영하지 못한 입력이 있으면 저장 자체를 시작하지 않는다(QA_FAIL §4).
@@ -124,16 +129,24 @@ export async function saveXlsxDocument(request: XlsxSaveRequest, hooks: XlsxSave
     pendingInputNeedsFlush(request.pendingText, request.currentCellText)
   ) {
     const sheetName = request.sheetName;
-    const flushed = flushPendingInput(() => {
-      hooks.recordFlushEdit(`${sheetName}!${request.reference} 값 변경(저장 전 반영)`);
-      return applyCellInput(request.workbook, sheetName, request.reference, request.pendingText ?? '').workbook;
-    });
-    if (!flushed.ok) {
-      hooks.raiseAlert(flushed.message);
-      hooks.showError(flushed.message);
-      return { ok: false, reason: 'failed', message: flushed.message };
+    const applyCellInput = hooks.applyCellInput;
+    if (applyCellInput === undefined) {
+      const message = `${FLUSH_FAILED_MESSAGE} (계약 세션 없음)`;
+      hooks.raiseAlert(message);
+      hooks.showError(message);
+      return { ok: false, reason: 'failed', message };
     }
-    target = flushed.value;
+    hooks.recordFlushEdit(`${sheetName}!${request.reference} 값 변경(저장 전 반영)`);
+    let flushedWorkbook: Workbook;
+    try {
+      flushedWorkbook = (await applyCellInput(request.workbook, sheetName, request.reference, request.pendingText ?? '')).workbook;
+    } catch (cause) {
+      const message = `${FLUSH_FAILED_MESSAGE} (${defaultCauseText(cause)})`;
+      hooks.raiseAlert(message);
+      hooks.showError(message);
+      return { ok: false, reason: 'failed', message };
+    }
+    target = flushedWorkbook;
     hooks.applyFlushedWorkbook(target);
   }
 

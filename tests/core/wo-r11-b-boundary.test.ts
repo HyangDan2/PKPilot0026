@@ -81,26 +81,10 @@ const FORBIDDEN_XLSX_EDIT_FUNCTIONS = new Set([
 ]);
 
 /**
- * 현재(2026-12-20, beta@d0feb1b 기반) R1.0 Workbench가 남긴 직접 import — R1.1 전환 대상.
- * 새 항목을 여기 추가하지 않는다(추가하면 D-1 실패가 정당하다). 전환되면 이 목록에서 지운다.
+ * 현재(2026-12-20, R1.1 통합) B 소유 직접 import — 전환 완료로 **0건**이다.
+ * 새 항목을 여기 추가하지 않는다(추가하면 D-1 실패가 정당하다).
  */
-const KNOWN_VIOLATIONS: Readonly<Record<string, readonly string[]>> = {
-  'apps/workbench/src/App.tsx': [
-    'addSheet',
-    'addSheetToPackage',
-    'clearRange',
-    'deleteSheetFromPackage',
-    'duplicateSheetInPackage',
-    'mergeRange',
-    'removeSheet',
-    'renameSheet',
-    'renameSheetInPackage',
-    'setCellInput',
-    'setRangeStyle',
-    'unmergeRange',
-  ],
-  'apps/workbench/src/lib/xlsx-save.ts': ['setCellInput'],
-};
+const KNOWN_VIOLATIONS: Readonly<Record<string, readonly string[]>> = {};
 
 interface ImportRecord {
   readonly source: string;
@@ -210,12 +194,16 @@ describe('WO-R11-B D-1 — Workbench 경계 정적 검사', () => {
     expect(staleEntries).toEqual([]);
   });
 
-  it('참고 — SnapshotHistory는 아직 2개 파일(정의+사용)에 남아 있다(R1.1 전환 대기, 늘어나면 실패)', () => {
-    // 제거 선행 조건: App.tsx XLSX 편집을 XlsxDocument.execute로 전환해야 하며, 병합 체인 종료(D-7)
-    // 표면(`markSaved`·`HistoryOptions.breakChain`)은 A의 core 랜딩 후 연결한다.
+  it('④ 엔진 히스토리 일원화(D-7) — 워크벤치 소스에 SnapshotHistory 참조 0건', () => {
     const holders = walk(workbenchSrc)
       .map((full) => relative(repoRoot, full).replaceAll('\\', '/'))
       .filter((rel) => readFileSync(join(repoRoot, rel), 'utf8').includes('SnapshotHistory'));
-    expect(holders).toEqual(['apps/workbench/src/App.tsx', 'apps/workbench/src/lib/history.ts']);
+    expect(holders).toEqual([]);
+    // XLSX Undo/Redo·상태 표시는 계약 함수(`xlsx.history.*`)에서만 파생한다.
+    const appSource = readFileSync(join(workbenchSrc, 'App.tsx'), 'utf8');
+    expect(appSource).toContain("'xlsx.history.undo'");
+    expect(appSource).toContain("'xlsx.history.redo'");
+    expect(appSource).toContain("'xlsx.history.state'");
+    expect(appSource).toContain('.markSaved(');
   });
 });
