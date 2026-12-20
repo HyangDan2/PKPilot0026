@@ -43,6 +43,12 @@ export const PPTX_TRANSACTION_STATUS_SCHEMA_ID = 'pptx.transaction.status/input@
 export const PPTX_EMPTY_SCHEMA_ID = 'pptx.history.state/input@1';
 export const PPTX_REF_CHECK_SCHEMA_ID = 'pptx.ref.check/input@1';
 export const PPTX_CAPABILITY_INVENTORY_SCHEMA_ID = 'pptx.capability.inventory/input@1';
+export const PPTX_TEXT_EDIT_SCHEMA_ID = 'pptx.text.edit/input@1';
+export const PPTX_PARAGRAPH_INSERT_SCHEMA_ID = 'pptx.paragraph.insert/input@1';
+export const PPTX_PARAGRAPH_SPLIT_SCHEMA_ID = 'pptx.paragraph.split/input@1';
+export const PPTX_PARAGRAPH_MERGE_SCHEMA_ID = 'pptx.paragraph.merge/input@1';
+export const PPTX_SHAPE_SET_ZORDER_SCHEMA_ID = 'pptx.shape.setZOrder/input@1';
+export const PPTX_SHAPE_DUPLICATE_SCHEMA_ID = 'pptx.shape.duplicate/input@1';
 
 export const PPTX_TEXT_SET_OUTPUT_SCHEMA_ID = 'pptx.text.set/output@1';
 export const PPTX_TEXT_SET_BATCH_OUTPUT_SCHEMA_ID = 'pptx.text.setBatch/output@1';
@@ -548,6 +554,184 @@ export const CAPABILITY_INVENTORY_INPUT_SCHEMA: JsonSchema = {
   properties: {},
 };
 
+/* ── R1.1 Contract v1.1.0 신규 6함수 ─────────────────────────────────── */
+
+export const TEXT_EDIT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxTextEditRequest',
+  additionalProperties: false,
+  required: ['paragraphIndex', 'start', 'end', 'text'],
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    paragraphIndex: { type: 'integer', minimum: 0, description: 'p:txBody의 a:p 순번(0부터)' },
+    start: { type: 'integer', minimum: 0 },
+    end: { type: 'integer', minimum: 0 },
+    text: { type: 'string', maxLength: 32767 },
+    expectedText: { type: 'string', description: '낙관적 잠금 — 현재 문단 평문과 다르면 STALE_REVISION' },
+  },
+};
+
+export const PARAGRAPH_INSERT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxParagraphInsertRequest',
+  additionalProperties: false,
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    paragraphIndex: { type: 'integer', minimum: 0, description: '이 위치 앞에 삽입. 없으면 끝' },
+    text: { type: 'string', maxLength: 32767 },
+    templateParagraphIndex: { type: 'integer', minimum: 0, description: '서식을 복제할 문단 순번' },
+  },
+};
+
+export const PARAGRAPH_SPLIT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxParagraphSplitRequest',
+  additionalProperties: false,
+  required: ['paragraphIndex', 'offset'],
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    paragraphIndex: { type: 'integer', minimum: 0 },
+    offset: { type: 'integer', minimum: 0 },
+    expectedText: { type: 'string' },
+  },
+};
+
+export const PARAGRAPH_MERGE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxParagraphMergeRequest',
+  additionalProperties: false,
+  required: ['paragraphIndex'],
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    paragraphIndex: { type: 'integer', minimum: 0, description: '이 문단에 paragraphIndex+1을 병합' },
+  },
+};
+
+export const SHAPE_SET_ZORDER_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxShapeSetZOrderRequest',
+  additionalProperties: false,
+  required: ['order'],
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    order: { type: 'string', enum: ['front', 'back', 'forward', 'backward'] },
+  },
+};
+
+export const SHAPE_DUPLICATE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxShapeDuplicateRequest',
+  additionalProperties: false,
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    dx: { type: 'integer', minimum: -2147483648, maximum: 2147483648, description: 'EMU 오프셋(기본 0)' },
+    dy: { type: 'integer', minimum: -2147483648, maximum: 2147483648, description: 'EMU 오프셋(기본 0)' },
+  },
+};
+
+export const TEXT_EDIT_OUTPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxTextEditValue',
+  required: ['partName', 'slideIndex', 'shapeId', 'paragraphIndex', 'before', 'after'],
+  properties: {
+    partName: { type: 'string' },
+    slideIndex: { type: 'integer', minimum: 1 },
+    shapeId: { type: 'string' },
+    paragraphIndex: { type: 'integer', minimum: 0 },
+    before: { type: 'string' },
+    after: { type: 'string' },
+  },
+};
+
+export const PARAGRAPH_INSERT_OUTPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxParagraphInsertValue',
+  required: ['partName', 'slideIndex', 'shapeId', 'paragraphIndex', 'paragraphCount'],
+  properties: {
+    partName: { type: 'string' },
+    slideIndex: { type: 'integer', minimum: 1 },
+    shapeId: { type: 'string' },
+    paragraphIndex: { type: 'integer', minimum: 0 },
+    paragraphCount: { type: 'integer', minimum: 0 },
+  },
+};
+
+export const PARAGRAPH_SPLIT_OUTPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxParagraphSplitValue',
+  required: ['partName', 'slideIndex', 'shapeId', 'paragraphIndex', 'before', 'left', 'right'],
+  properties: {
+    partName: { type: 'string' },
+    slideIndex: { type: 'integer', minimum: 1 },
+    shapeId: { type: 'string' },
+    paragraphIndex: { type: 'integer', minimum: 0 },
+    before: { type: 'string' },
+    left: { type: 'string' },
+    right: { type: 'string' },
+  },
+};
+
+export const PARAGRAPH_MERGE_OUTPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxParagraphMergeValue',
+  required: ['partName', 'slideIndex', 'shapeId', 'paragraphIndex', 'beforeLeft', 'beforeRight', 'after'],
+  properties: {
+    partName: { type: 'string' },
+    slideIndex: { type: 'integer', minimum: 1 },
+    shapeId: { type: 'string' },
+    paragraphIndex: { type: 'integer', minimum: 0 },
+    beforeLeft: { type: 'string' },
+    beforeRight: { type: 'string' },
+    after: { type: 'string' },
+  },
+};
+
+export const SHAPE_SET_ZORDER_OUTPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxShapeSetZOrderValue',
+  required: ['partName', 'slideIndex', 'shapeId', 'ref', 'order', 'zIndexBefore', 'zIndexAfter', 'siblingCount'],
+  properties: {
+    partName: { type: 'string' },
+    slideIndex: { type: 'integer', minimum: 1 },
+    shapeId: { type: 'string' },
+    ref: { type: 'string' },
+    order: { type: 'string', enum: ['front', 'back', 'forward', 'backward'] },
+    zIndexBefore: { type: 'integer', minimum: 0 },
+    zIndexAfter: { type: 'integer', minimum: 0 },
+    siblingCount: { type: 'integer', minimum: 0 },
+  },
+};
+
+export const SHAPE_DUPLICATE_OUTPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxShapeDuplicateValue',
+  required: ['partName', 'slideIndex', 'sourceShapeId', 'shapeId', 'ref', 'geometry'],
+  properties: {
+    partName: { type: 'string' },
+    slideIndex: { type: 'integer', minimum: 1 },
+    sourceShapeId: { type: 'string' },
+    shapeId: { type: 'string' },
+    ref: { type: 'string' },
+    geometry: {
+      oneOf: [
+        { type: 'null' },
+        {
+          type: 'object',
+          properties: {
+            x: { type: 'number' },
+            y: { type: 'number' },
+            cx: { type: 'number' },
+            cy: { type: 'number' },
+            rotation: { type: 'number' },
+            flipH: { type: 'boolean' },
+            flipV: { type: 'boolean' },
+          },
+        },
+      ],
+    },
+  },
+};
+
 const ERROR_CODES = [
   'INVALID_PACKAGE',
   'INVALID_REQUEST',
@@ -929,6 +1113,54 @@ export const PPTX_FUNCTIONS: FunctionRegistryEntry[] = [
     creates: true,
     evidence: ['packages/pptx/test/create.test.ts', 'packages/pptx/test/export-reopen.test.ts'],
   },
+  entry(
+    'pptx.text.edit',
+    '문단 문자 범위 편집',
+    'Edit paragraph text range',
+    PPTX_TEXT_EDIT_SCHEMA_ID,
+    PPTX_TEXT_EDIT_SCHEMA_ID.replace('/input@1', '/output@1'),
+    ['packages/pptx/test/text-edit-preservation.test.ts'],
+  ),
+  entry(
+    'pptx.paragraph.insert',
+    '문단 삽입',
+    'Insert paragraph',
+    PPTX_PARAGRAPH_INSERT_SCHEMA_ID,
+    PPTX_PARAGRAPH_INSERT_SCHEMA_ID.replace('/input@1', '/output@1'),
+    ['packages/pptx/test/text-edit-preservation.test.ts'],
+  ),
+  entry(
+    'pptx.paragraph.split',
+    '문단 분할',
+    'Split paragraph',
+    PPTX_PARAGRAPH_SPLIT_SCHEMA_ID,
+    PPTX_PARAGRAPH_SPLIT_SCHEMA_ID.replace('/input@1', '/output@1'),
+    ['packages/pptx/test/text-edit-preservation.test.ts'],
+  ),
+  entry(
+    'pptx.paragraph.merge',
+    '문단 병합',
+    'Merge paragraphs',
+    PPTX_PARAGRAPH_MERGE_SCHEMA_ID,
+    PPTX_PARAGRAPH_MERGE_SCHEMA_ID.replace('/input@1', '/output@1'),
+    ['packages/pptx/test/text-edit-preservation.test.ts'],
+  ),
+  entry(
+    'pptx.shape.setZOrder',
+    '도형 z-order 조정',
+    'Set shape z-order',
+    PPTX_SHAPE_SET_ZORDER_SCHEMA_ID,
+    PPTX_SHAPE_SET_ZORDER_SCHEMA_ID.replace('/input@1', '/output@1'),
+    ['packages/pptx/test/zorder-duplicate.test.ts'],
+  ),
+  entry(
+    'pptx.shape.duplicate',
+    '도형 복제',
+    'Duplicate shape',
+    PPTX_SHAPE_DUPLICATE_SCHEMA_ID,
+    PPTX_SHAPE_DUPLICATE_SCHEMA_ID.replace('/input@1', '/output@1'),
+    ['packages/pptx/test/zorder-duplicate.test.ts'],
+  ),
 ];
 
 
@@ -1002,6 +1234,12 @@ export const PPTX_INPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'pptx.transaction.status/input@1': TRANSACTION_STATUS_INPUT_SCHEMA,
   'pptx.ref.check/input@1': REF_CHECK_INPUT_SCHEMA,
   'pptx.capability.inventory/input@1': CAPABILITY_INVENTORY_INPUT_SCHEMA,
+  'pptx.text.edit/input@1': TEXT_EDIT_INPUT_SCHEMA,
+  'pptx.paragraph.insert/input@1': PARAGRAPH_INSERT_INPUT_SCHEMA,
+  'pptx.paragraph.split/input@1': PARAGRAPH_SPLIT_INPUT_SCHEMA,
+  'pptx.paragraph.merge/input@1': PARAGRAPH_MERGE_INPUT_SCHEMA,
+  'pptx.shape.setZOrder/input@1': SHAPE_SET_ZORDER_INPUT_SCHEMA,
+  'pptx.shape.duplicate/input@1': SHAPE_DUPLICATE_INPUT_SCHEMA,
   [PPTX_CREATE_SCHEMA_ID]: PPTX_CREATE_INPUT_SCHEMA,
 };
 
@@ -1011,6 +1249,12 @@ export const PPTX_OUTPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   [PPTX_TEXT_FIND_OUTPUT_SCHEMA_ID]: TEXT_FIND_OUTPUT_SCHEMA,
   [PPTX_TEXT_REPLACE_OUTPUT_SCHEMA_ID]: TEXT_REPLACE_OUTPUT_SCHEMA,
   [PPTX_SLIDE_INSPECT_OUTPUT_SCHEMA_ID]: SLIDE_INSPECT_OUTPUT_SCHEMA,
+  'pptx.text.edit/output@1': TEXT_EDIT_OUTPUT_SCHEMA,
+  'pptx.paragraph.insert/output@1': PARAGRAPH_INSERT_OUTPUT_SCHEMA,
+  'pptx.paragraph.split/output@1': PARAGRAPH_SPLIT_OUTPUT_SCHEMA,
+  'pptx.paragraph.merge/output@1': PARAGRAPH_MERGE_OUTPUT_SCHEMA,
+  'pptx.shape.setZOrder/output@1': SHAPE_SET_ZORDER_OUTPUT_SCHEMA,
+  'pptx.shape.duplicate/output@1': SHAPE_DUPLICATE_OUTPUT_SCHEMA,
 };
 
 /** CLI·Workbench가 함수 목록을 읽는 단일 지점. */
