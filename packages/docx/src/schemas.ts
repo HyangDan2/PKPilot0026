@@ -40,6 +40,19 @@ export const DOCX_CAPABILITY_INVENTORY_SCHEMA_ID = 'docx.capability.inventory/in
 export const DOCX_PARAGRAPH_SCHEMA_ID = 'docx.paragraph.set/input@1';
 export const DOCX_CREATE_SCHEMA_ID = 'docx.document.create/input@1';
 
+/* ── R1.1 Contract v1.1.0: 6함수 /input@2 (ref형 추가, @1은 바이트 불변 보존) ── */
+
+export const DOCX_TEXT_SET_V2_SCHEMA_ID = 'docx.text.set/input@2';
+export const DOCX_PARAGRAPH_SET_TEXT_V2_SCHEMA_ID = 'docx.paragraph.setText/input@2';
+export const DOCX_PARAGRAPH_DELETE_V2_SCHEMA_ID = 'docx.paragraph.delete/input@2';
+export const DOCX_TABLE_SET_CELL_TEXT_V2_SCHEMA_ID = 'docx.table.setCellText/input@2';
+export const DOCX_TABLE_INSERT_ROW_V2_SCHEMA_ID = 'docx.table.insertRow/input@2';
+export const DOCX_TABLE_DELETE_ROW_V2_SCHEMA_ID = 'docx.table.deleteRow/input@2';
+
+export const DOCX_TEXT_EDIT_SCHEMA_ID = 'docx.text.edit/input@1';
+export const DOCX_PARAGRAPH_SPLIT_SCHEMA_ID = 'docx.paragraph.split/input@1';
+export const DOCX_PARAGRAPH_MERGE_SCHEMA_ID = 'docx.paragraph.merge/input@1';
+
 const RUN_FIELDS: Record<string, JsonSchema> = {
   partName: { type: 'string', description: '기본값은 본문 파트' },
   runIndex: { type: 'integer', minimum: 0 },
@@ -186,6 +199,236 @@ export const DOCX_TABLE_DELETE_ROW_INPUT_SCHEMA: JsonSchema = {
     partName: { type: 'string' },
     table: { type: 'integer', minimum: 0 },
     row: { type: 'integer', minimum: 0 },
+  },
+};
+
+/* ── /input@2 — 주소형(@1과 동일) 또는 ref형 oneOf ─────────────────── */
+
+const REF_FIELD: JsonSchema = {
+  type: 'string',
+  minLength: 8,
+  maxLength: 4096,
+  description: 'Stable Object Reference — docx.ref.check/input@1과 같은 제약',
+};
+
+export const DOCX_TEXT_SET_V2_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxSetTextRequestV2',
+  oneOf: [
+    DOCX_SET_TEXT_INPUT_SCHEMA,
+    {
+      type: 'object',
+      title: 'DocxSetTextByRef',
+      additionalProperties: false,
+      required: ['ref', 'text'],
+      properties: {
+        ref: REF_FIELD,
+        text: { type: 'string', maxLength: 32767 },
+        expectedText: { type: 'string', description: '낙관적 잠금. 다르면 STALE_REVISION' },
+      },
+    },
+  ],
+};
+
+export const DOCX_PARAGRAPH_SET_TEXT_V2_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxParagraphSetTextRequestV2',
+  oneOf: [
+    DOCX_PARAGRAPH_SET_TEXT_INPUT_SCHEMA,
+    {
+      type: 'object',
+      title: 'DocxParagraphSetTextByRef',
+      additionalProperties: false,
+      required: ['ref', 'text'],
+      properties: {
+        ref: REF_FIELD,
+        text: { type: 'string', maxLength: 32767 },
+      },
+    },
+  ],
+};
+
+export const DOCX_PARAGRAPH_DELETE_V2_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxParagraphDeleteRequestV2',
+  oneOf: [
+    DOCX_PARAGRAPH_DELETE_INPUT_SCHEMA,
+    {
+      type: 'object',
+      title: 'DocxParagraphDeleteByRef',
+      additionalProperties: false,
+      required: ['ref'],
+      properties: { ref: REF_FIELD },
+    },
+  ],
+};
+
+export const DOCX_TABLE_SET_CELL_TEXT_V2_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxTableSetCellTextRequestV2',
+  oneOf: [
+    DOCX_TABLE_SET_CELL_TEXT_INPUT_SCHEMA,
+    {
+      type: 'object',
+      title: 'DocxTableSetCellTextByRef',
+      additionalProperties: false,
+      required: ['ref', 'row', 'col', 'text'],
+      properties: {
+        ref: REF_FIELD,
+        row: { type: 'integer', minimum: 0 },
+        col: { type: 'integer', minimum: 0 },
+        text: { type: 'string', maxLength: 32767 },
+      },
+    },
+  ],
+};
+
+export const DOCX_TABLE_INSERT_ROW_V2_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxTableInsertRowRequestV2',
+  oneOf: [
+    DOCX_TABLE_INSERT_ROW_INPUT_SCHEMA,
+    {
+      type: 'object',
+      title: 'DocxTableInsertRowByRef',
+      additionalProperties: false,
+      required: ['ref'],
+      properties: {
+        ref: REF_FIELD,
+        at: { type: 'integer', minimum: 0 },
+        templateRow: { type: 'integer', minimum: 0 },
+      },
+    },
+  ],
+};
+
+export const DOCX_TABLE_DELETE_ROW_V2_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxTableDeleteRowRequestV2',
+  oneOf: [
+    DOCX_TABLE_DELETE_ROW_INPUT_SCHEMA,
+    {
+      type: 'object',
+      title: 'DocxTableDeleteRowByRef',
+      additionalProperties: false,
+      required: ['ref', 'row'],
+      properties: {
+        ref: REF_FIELD,
+        row: { type: 'integer', minimum: 0 },
+      },
+    },
+  ],
+};
+
+/* ── R1.1 Contract v1.1.0 신규 3함수 ─────────────────────────────────── */
+
+export const DOCX_TEXT_EDIT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxTextEditRequest',
+  additionalProperties: false,
+  required: ['start', 'end', 'text'],
+  properties: {
+    kind: { type: 'string', enum: ['paragraph', 'tableCell'] },
+    ref: REF_FIELD,
+    partName: { type: 'string' },
+    paragraphIndex: { type: 'integer', minimum: 0 },
+    table: { type: 'integer', minimum: 0 },
+    row: { type: 'integer', minimum: 0 },
+    col: { type: 'integer', minimum: 0 },
+    cellParagraphIndex: { type: 'integer', minimum: 0, description: '셀 안 문단 순번(기본 0)' },
+    start: { type: 'integer', minimum: 0 },
+    end: { type: 'integer', minimum: 0 },
+    text: { type: 'string', maxLength: 32767 },
+    expectedText: { type: 'string', description: '낙관적 잠금 — 현재 문단 평문과 다르면 STALE_REVISION' },
+  },
+};
+
+export const DOCX_PARAGRAPH_SPLIT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxParagraphSplitRequest',
+  additionalProperties: false,
+  required: ['offset'],
+  properties: {
+    index: { type: 'integer', minimum: 0 },
+    ref: REF_FIELD,
+    offset: { type: 'integer', minimum: 0 },
+    expectedText: { type: 'string' },
+  },
+};
+
+export const DOCX_PARAGRAPH_MERGE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxParagraphMergeRequest',
+  additionalProperties: false,
+  properties: {
+    index: { type: 'integer', minimum: 0 },
+    ref: REF_FIELD,
+  },
+};
+
+export const DOCX_TEXT_EDIT_OUTPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxTextEditValue',
+  required: ['partName', 'before', 'after', 'target'],
+  properties: {
+    partName: { type: 'string' },
+    before: { type: 'string' },
+    after: { type: 'string' },
+    target: {
+      oneOf: [
+        {
+          type: 'object',
+          title: 'DocxParagraphAddress',
+          required: ['kind', 'partName', 'paragraphIndex', 'runIndex'],
+          properties: {
+            kind: { type: 'string', enum: ['paragraph'] },
+            partName: { type: 'string' },
+            paragraphIndex: { type: 'integer', minimum: 0 },
+            runIndex: { type: 'integer', minimum: 0 },
+          },
+        },
+        {
+          type: 'object',
+          title: 'DocxTableCellAddress',
+          required: ['kind', 'partName', 'table', 'row', 'col', 'runIndex'],
+          properties: {
+            kind: { type: 'string', enum: ['tableCell'] },
+            partName: { type: 'string' },
+            table: { type: 'integer', minimum: 0 },
+            row: { type: 'integer', minimum: 0 },
+            col: { type: 'integer', minimum: 0 },
+            runIndex: { type: 'integer', minimum: 0 },
+          },
+        },
+      ],
+    },
+  },
+};
+
+export const DOCX_PARAGRAPH_SPLIT_OUTPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxParagraphSplitValue',
+  required: ['partName', 'index', 'before', 'left', 'right', 'insertedIndex'],
+  properties: {
+    partName: { type: 'string' },
+    index: { type: 'integer', minimum: 0 },
+    before: { type: 'string' },
+    left: { type: 'string' },
+    right: { type: 'string' },
+    insertedIndex: { type: 'integer', minimum: 0 },
+  },
+};
+
+export const DOCX_PARAGRAPH_MERGE_OUTPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxParagraphMergeValue',
+  required: ['partName', 'index', 'beforeLeft', 'beforeRight', 'after'],
+  properties: {
+    partName: { type: 'string' },
+    index: { type: 'integer', minimum: 0 },
+    beforeLeft: { type: 'string' },
+    beforeRight: { type: 'string' },
+    after: { type: 'string' },
   },
 };
 
@@ -453,7 +696,7 @@ export const DOCX_FUNCTIONS: FunctionRegistryEntry[] = [
     'docx.text.set',
     '런/표 셀 텍스트 설정',
     'Set run or table-cell text',
-    DOCX_TEXT_SET_SCHEMA_ID,
+    DOCX_TEXT_SET_V2_SCHEMA_ID,
     DOCX_TEXT_SET_OUTPUT_SCHEMA_ID,
     ['packages/docx/test/preservation.test.ts'],
   ),
@@ -477,7 +720,7 @@ export const DOCX_FUNCTIONS: FunctionRegistryEntry[] = [
     'docx.paragraph.delete',
     '문단 삭제',
     'Delete paragraph',
-    DOCX_PARAGRAPH_DELETE_SCHEMA_ID,
+    DOCX_PARAGRAPH_DELETE_V2_SCHEMA_ID,
     output(DOCX_PARAGRAPH_DELETE_SCHEMA_ID),
     EVIDENCE,
   ),
@@ -485,7 +728,7 @@ export const DOCX_FUNCTIONS: FunctionRegistryEntry[] = [
     'docx.paragraph.setText',
     '문단 텍스트 설정',
     'Set paragraph text',
-    DOCX_PARAGRAPH_SET_TEXT_SCHEMA_ID,
+    DOCX_PARAGRAPH_SET_TEXT_V2_SCHEMA_ID,
     output(DOCX_PARAGRAPH_SET_TEXT_SCHEMA_ID),
     EVIDENCE,
   ),
@@ -509,7 +752,7 @@ export const DOCX_FUNCTIONS: FunctionRegistryEntry[] = [
     'docx.table.setCellText',
     '표 셀 텍스트 설정',
     'Set table cell text',
-    DOCX_TABLE_SET_CELL_TEXT_SCHEMA_ID,
+    DOCX_TABLE_SET_CELL_TEXT_V2_SCHEMA_ID,
     output(DOCX_TABLE_SET_CELL_TEXT_SCHEMA_ID),
     EVIDENCE,
   ),
@@ -517,7 +760,7 @@ export const DOCX_FUNCTIONS: FunctionRegistryEntry[] = [
     'docx.table.insertRow',
     '표 행 추가',
     'Insert table row',
-    DOCX_TABLE_INSERT_ROW_SCHEMA_ID,
+    DOCX_TABLE_INSERT_ROW_V2_SCHEMA_ID,
     output(DOCX_TABLE_INSERT_ROW_SCHEMA_ID),
     EVIDENCE,
   ),
@@ -525,7 +768,7 @@ export const DOCX_FUNCTIONS: FunctionRegistryEntry[] = [
     'docx.table.deleteRow',
     '표 행 삭제',
     'Delete table row',
-    DOCX_TABLE_DELETE_ROW_SCHEMA_ID,
+    DOCX_TABLE_DELETE_ROW_V2_SCHEMA_ID,
     output(DOCX_TABLE_DELETE_ROW_SCHEMA_ID),
     EVIDENCE,
   ),
@@ -728,6 +971,30 @@ export const DOCX_FUNCTIONS: FunctionRegistryEntry[] = [
     creates: true,
     evidence: ['packages/docx/test/create.test.ts'],
   },
+  entry(
+    'docx.text.edit',
+    '문단 문자 범위 편집',
+    'Edit paragraph text range',
+    DOCX_TEXT_EDIT_SCHEMA_ID,
+    output(DOCX_TEXT_EDIT_SCHEMA_ID),
+    ['packages/docx/test/text-edit-preservation.test.ts'],
+  ),
+  entry(
+    'docx.paragraph.split',
+    '문단 분할',
+    'Split paragraph',
+    DOCX_PARAGRAPH_SPLIT_SCHEMA_ID,
+    output(DOCX_PARAGRAPH_SPLIT_SCHEMA_ID),
+    ['packages/docx/test/text-edit-preservation.test.ts'],
+  ),
+  entry(
+    'docx.paragraph.merge',
+    '문단 병합',
+    'Merge paragraphs',
+    DOCX_PARAGRAPH_MERGE_SCHEMA_ID,
+    output(DOCX_PARAGRAPH_MERGE_SCHEMA_ID),
+    ['packages/docx/test/text-edit-preservation.test.ts'],
+  ),
 ];
 
 
@@ -794,12 +1061,24 @@ export const DOCX_INPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'docx.transaction.status/input@1': TRANSACTION_STATUS_INPUT_SCHEMA,
   'docx.ref.check/input@1': REF_CHECK_INPUT_SCHEMA,
   'docx.capability.inventory/input@1': CAPABILITY_INVENTORY_INPUT_SCHEMA,
+  'docx.text.set/input@2': DOCX_TEXT_SET_V2_INPUT_SCHEMA,
+  'docx.paragraph.setText/input@2': DOCX_PARAGRAPH_SET_TEXT_V2_INPUT_SCHEMA,
+  'docx.paragraph.delete/input@2': DOCX_PARAGRAPH_DELETE_V2_INPUT_SCHEMA,
+  'docx.table.setCellText/input@2': DOCX_TABLE_SET_CELL_TEXT_V2_INPUT_SCHEMA,
+  'docx.table.insertRow/input@2': DOCX_TABLE_INSERT_ROW_V2_INPUT_SCHEMA,
+  'docx.table.deleteRow/input@2': DOCX_TABLE_DELETE_ROW_V2_INPUT_SCHEMA,
+  'docx.text.edit/input@1': DOCX_TEXT_EDIT_INPUT_SCHEMA,
+  'docx.paragraph.split/input@1': DOCX_PARAGRAPH_SPLIT_INPUT_SCHEMA,
+  'docx.paragraph.merge/input@1': DOCX_PARAGRAPH_MERGE_INPUT_SCHEMA,
   [DOCX_CREATE_SCHEMA_ID]: DOCX_CREATE_INPUT_SCHEMA,
 };
 
 /** 값 스키마가 물질화된 출력 — manifest가 `materialized:true`로 표시한다. */
 export const DOCX_OUTPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   [DOCX_TEXT_SET_OUTPUT_SCHEMA_ID]: DOCX_TEXT_SET_OUTPUT_SCHEMA,
+  'docx.text.edit/output@1': DOCX_TEXT_EDIT_OUTPUT_SCHEMA,
+  'docx.paragraph.split/output@1': DOCX_PARAGRAPH_SPLIT_OUTPUT_SCHEMA,
+  'docx.paragraph.merge/output@1': DOCX_PARAGRAPH_MERGE_OUTPUT_SCHEMA,
 };
 
 export const DOCX_FUNCTION_IDS = DOCX_FUNCTIONS.map((entryValue) => entryValue.identity.functionId);

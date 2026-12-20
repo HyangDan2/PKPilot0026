@@ -20,6 +20,7 @@ export * from './ppt-xml.js';
 export * from './ppt-text.js';
 export * from './ppt-shape-ops.js';
 export * from './docx-xml.js';
+export * from './docx-text.js';
 export * from './chart-xml.js';
 export * from './layout-xml.js';
 export * from './cross-run.js';

@@ -245,7 +245,14 @@ function checkFieldsAndComplexRuns(items: ParaItem[], start: number, end: number
   }
 }
 
-function pickNewTextRpr(items: ParaItem[], offset: number): string {
+function pickNewTextRpr(items: ParaItem[], offset: number, insertion: boolean): string {
+  // 치환: start를 포함하는 런(시작 쪽 런)의 rPr. 삽입: 경계면 왼쪽 런의 rPr을 우선한다.
+  if (!insertion) {
+    for (const item of items) {
+      if (item.kind !== 'text') continue;
+      if (item.absStart <= offset && offset < item.absEnd) return item.run.rPrRaw;
+    }
+  }
   let left: TextRunCtx | null = null;
   for (const item of items) {
     if (item.kind !== 'text') continue;
@@ -367,7 +374,7 @@ export function editPptxParagraph(
   }
 
   const after = plain.slice(0, start) + newText + plain.slice(end);
-  const newRunRpr = pickNewTextRpr(context.items, start);
+  const newRunRpr = pickNewTextRpr(context.items, start, insertion);
   const crossed: string[] = [];
   for (const item of context.items) {
     if (item.kind === 'nontext' && item.gap > start && item.gap <= end && start < end) crossed.push(item.raw);
