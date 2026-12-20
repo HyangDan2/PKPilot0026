@@ -1,14 +1,14 @@
 {
   "generatedBy": "docs/engineering-a/wo-0006/tools/build-release-docs.ts (evidence/release-candidate.json에서 파생)",
-  "branch": "beta",
-  "commit": "30a0d21be1a0975d351f476f3c6538bc609289a5",
-  "betaHead": "30a0d21be1a0975d351f476f3c6538bc609289a5",
-  "recordedAt": "2026-12-14T16:05:00Z",
+  "branch": "feat/r11-a-candidate-freeze",
+  "commit": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
+  "betaHead": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
+  "recordedAt": "2026-12-20T15:43:31Z",
   "designation": {
     "state": "AWAITING_PO",
     "designatedBy": null,
     "designatedAt": null,
-    "note": "PO-PKP0026-R10-FINAL-CLOSURE(2026-12-15, 향단이/초설이) 3항이 \"재핀 전제 테스트 교정 병합 SHA를 최종 후보로 지정해 동결\"하라고 발주했고, A는 그 병합 커밋 30a0d21을 단일 신규 RC(R1.0-RC5)로 고정했다. PO의 후보 인수(초설이 인수 후 Claude Duet 최종 QA)와 출하 승인은 아직이므로 지정 기록은 AWAITING_PO로 둔다 — releaseReady는 false다."
+    "note": "R1.1-RC1 후보(제품 커밋 9a84e5b)는 Contract v1.1.0 additive 개정과 PR #66 통합 위에서 후보 고정 게이트 증빙을 준비한 커밋이다. Acting PO/PO의 R1.1 후보 지정·인수와 Claude Duet 독립 QA는 아직 전이라 designation은 AWAITING_PO로 둔다 — releaseReady=false, G10 NOT RUN은 그대로다."
   },
   "auditedRef": "origin/beta",
   "auditedSha": "d0feb1b186cbf23482caf620467a84bd55ca5ca9",
@@ -46,6 +46,12 @@
       "commit": "5cd598894602e6139de16273f3d592669b5921ad",
       "supersededAt": "2026-12-14T13:45:00Z",
       "reason": "PO-WO-R10-HOTFIX-A-RC5-PIN-REV00으로 5cd5988을 RC5로 고정하려 했으나 후보 라벨 리터럴 테스트 2건이 RC4 상수에 묶여 CI가 깨졌다(657/659). PO-PKP0026-R10-FINAL-CLOSURE 2항이 #58 현 상태 병합·설치본 재라벨링을 금지했으므로 이 SHA는 중간 검증 기록으로만 보존하고, 새 후보 30a0d21으로 대체했다."
+    },
+    {
+      "label": "R1.0-RC5",
+      "commit": "30a0d21be1a0975d351f476f3c6538bc609289a5",
+      "supersededAt": "2026-12-20T15:43:31Z",
+      "reason": "R1.1-RC1 후보 고정(9a84e5b)으로 대체 — R1.0 ENGINEERING CLOSED·RC5 동결은 beta d0feb1b에 보존한다. RC5 설치본·증빙 스냅샷은 candidate/30a0d21/에 보존한다."
     }
   ],
   "note": "이 파일은 후보 단일 출처에서 생성된다. 과거 후보는 history[]에만 남긴다. PO가 후보 SHA를 지정하면 designation.state가 DESIGNATED가 된다."

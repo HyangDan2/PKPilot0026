@@ -7,8 +7,8 @@
   "devOnlyPackages": 5,
   "staticBundle": {
     "present": true,
-    "assetFiles": 18,
-    "sourceMaps": 18,
+    "assetFiles": 20,
+    "sourceMaps": 20,
     "packages": [
       "@nodable/entities",
       "@tauri-apps/api",
