@@ -72,7 +72,8 @@ function metaForEntry(
 ): ExecutionMeta {
   return metaFor({
     functionId: entry.functionId,
-    functionVersion: '1.0.0',
+    // 버전 표기 규칙(ENGINE_API §2.3) — 함수 하나의 버전은 그 연산이 선언한 값을 그대로 싣는다.
+    functionVersion: entry.operation.functionVersion,
     documentType: kernel.format,
     revisionBefore: kernel.revision.revision,
     revisionAfter: kernel.revision.revision,

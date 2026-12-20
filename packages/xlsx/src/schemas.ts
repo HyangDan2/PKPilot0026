@@ -42,64 +42,14 @@ function canonicalInput(schemaId: string): JsonSchema {
   return schema;
 }
 
-function strictInput(schemaId: string, maxPayloadBytes?: number, transform?: (schema: JsonSchema) => JsonSchema): InputSchema {
+function strictInput(schemaId: string, maxPayloadBytes?: number): InputSchema {
   const schema = canonicalInput(schemaId);
   return {
     schemaId,
     validationMode: 'strict',
     ...(maxPayloadBytes === undefined ? {} : { maxPayloadBytes }),
-    schema: transform === undefined ? schema : transform(schema),
+    schema,
   };
-}
-
-/**
- * 계약 타입 `CellValue`(태그드)와 contracts 정본 `CELL_VALUE.result` 스키마(원시 스칼라만 나열)
- * 의 불일치를 B 실행 경계에서 흡수한다 — 태그드 `{kind:'number', value:14}` 와 원시 `14` 를
- * 둘 다 스키마에 통과시키고, 엔진(`session.ts#fromOfficeValue`)도 두 모양을 모두 해석한다.
- * A 정본 스키마 수정 요청은 보고서에 기록.
- */
-const TAGGED_CELL_RESULT_SCHEMA: JsonSchema = {
-  type: 'object',
-  title: 'CellValue',
-  required: ['kind'],
-  properties: {
-    kind: { type: 'string', enum: ['empty', 'string', 'number', 'boolean', 'error', 'formula'] },
-    value: { oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] },
-    formula: { type: 'string' },
-  },
-};
-
-function acceptTaggedFormulaResult(schema: JsonSchema): JsonSchema {
-  const patch = (node: unknown): unknown => {
-    if (Array.isArray(node)) return node.map(patch);
-    if (node === null || typeof node !== 'object') return node;
-    const record = node as Record<string, unknown>;
-    const out: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(record)) {
-      if (key === 'properties' && value !== null && typeof value === 'object' && !Array.isArray(value)) {
-        const nextProps: Record<string, unknown> = {};
-        for (const [propName, propSchema] of Object.entries(value as Record<string, unknown>)) {
-          if (
-            propName === 'result' &&
-            propSchema !== null &&
-            typeof propSchema === 'object' &&
-            Array.isArray((propSchema as { oneOf?: unknown }).oneOf)
-          ) {
-            nextProps[propName] = {
-              oneOf: [...((propSchema as { oneOf: unknown[] }).oneOf), TAGGED_CELL_RESULT_SCHEMA],
-            };
-          } else {
-            nextProps[propName] = patch(propSchema);
-          }
-        }
-        out[key] = nextProps;
-      } else {
-        out[key] = patch(value);
-      }
-    }
-    return out;
-  };
-  return patch(schema) as JsonSchema;
 }
 
 /* ── 기존 v1.0.0 3함수 (정본 스키마 그대로) ───────────────────────── */
@@ -110,11 +60,7 @@ export const LIST_SHEETS_INPUT_SCHEMA: InputSchema = strictInput('xlsx.sheet.lis
 
 /* ── 신규 v1.1.0 17함수 (정본 스키마 그대로) ──────────────────────── */
 
-export const RANGE_SET_INPUT_SCHEMA: InputSchema = strictInput(
-  'xlsx.range.set/input@1',
-  1024 * 1024,
-  acceptTaggedFormulaResult,
-);
+export const RANGE_SET_INPUT_SCHEMA: InputSchema = strictInput('xlsx.range.set/input@1', 1024 * 1024);
 export const RANGE_CLEAR_INPUT_SCHEMA: InputSchema = strictInput('xlsx.range.clear/input@1');
 export const RANGE_STYLE_INPUT_SCHEMA: InputSchema = strictInput('xlsx.range.style/input@1');
 export const RANGE_MERGE_INPUT_SCHEMA: InputSchema = strictInput('xlsx.range.merge/input@1');

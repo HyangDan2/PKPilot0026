@@ -268,7 +268,7 @@ const call = await invokeFunction(session, { functionId: 'pptx.text.find', reque
 | --- | --- |
 | 계약 버전 | **1.1.0** (R1.1 개정, 승인 `#issuecomment-7887858525`) — 후보 고정 전 `status: 'amending'`·`frozenAt: null`. R1.0 `1.0.0` 동결 기록은 `CONTRACT_FREEZE_HISTORY`에 보존 |
 | 비호환 변경 | 0.5.0 → 1.0.0 사이 시그니처·스키마 변화 **0건**(`freeze.ts`만 추가) |
-| XLSX 함수 manifest | 없음(B 소유, R1.0 범위 밖). 표면 호환은 `evidence/xlsx-contract.json`(G04) |
+| XLSX 함수 manifest | R1.1부터 있음 — 20함수, `@pkpilot0026/core`의 `XLSX_MANIFEST`·`validateXlsxManifest()`(gate-a6가 검증). R1.0에는 없었고 표면 호환은 `evidence/xlsx-contract.json`(G04) |
 | Desktop(Tauri WebView) | 엔진은 런타임 무관이지만 WebView 실행·패키징 검증은 B/PO 환경(G10 **PENDING_B**) |
 | 대용량 문서 | 수십 MB 문서의 시간·메모리는 미측정 |
 | ZIP 타임스탬프 | 고정 mtime(1980-01-01)이라 export 바이트까지 결정론적이지만, 결정론 판정에서 비결정 메타데이터로 분류한다 |

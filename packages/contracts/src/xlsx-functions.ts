@@ -31,19 +31,38 @@ const SHEET_NAME: JsonSchema = { type: 'string', minLength: 1, maxLength: 31 };
 const A1_RANGE_PATTERN = '^[A-Za-z]{1,3}[1-9][0-9]{0,6}(:[A-Za-z]{1,3}[1-9][0-9]{0,6})?$';
 const A1_CELL_PATTERN = '^[A-Za-z]{1,3}[1-9][0-9]{0,6}$';
 
-/** 태그드 셀 값 — 계약 `CellValue`와 같은 모양(empty/string/number/boolean/error/formula). */
-const CELL_VALUE: JsonSchema = {
-  type: 'object',
-  title: 'CellValue',
-  description: '태그드 셀 값 — empty/string/number/boolean/error/formula. kind:error 쓰기는 UNSUPPORTED_VALUE.',
-  required: ['kind'],
-  properties: {
-    kind: { type: 'string', enum: ['empty', 'string', 'number', 'boolean', 'error', 'formula'] },
-    value: { oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] },
+const CELL_VALUE_KINDS = ['empty', 'string', 'number', 'boolean', 'error', 'formula'] as const;
+const CELL_VALUE_SCALAR: JsonSchema = { oneOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] };
+
+/**
+ * 태그드 셀 값 — 계약 타입 `CellValue`(`xlsx.ts`: `formula.result?: CellValue`)와 같은 모양이다.
+ *
+ * `formula.result`가 태그드 `CellValue`이므로 스키마도 같은 모양으로 받는다. 검증기에는 `$ref`가
+ * 없어 재귀를 유한 깊이로 펼친다 — 실제 셀 캐시 결과는 스칼라(`{kind:'string'|'number'|'boolean'|'empty'}`)라
+ * 깊이 2면 계약 타입의 중첩 수식 결과까지 받고, 그 아래는 열어 둔다(추가 판정 없음).
+ */
+function taggedCellValueSchema(depth: number, root = false): JsonSchema {
+  const properties: Record<string, JsonSchema> = {
+    kind: { type: 'string', enum: [...CELL_VALUE_KINDS] },
+    value: CELL_VALUE_SCALAR,
     formula: { type: 'string' },
-    result: { oneOf: [{ type: 'null' }, { type: 'boolean' }, { type: 'number' }, { type: 'string' }] },
-  },
-};
+  };
+  if (depth > 0) properties.result = taggedCellValueSchema(depth - 1);
+  return {
+    type: 'object',
+    title: 'CellValue',
+    ...(root
+      ? {
+          description:
+            '태그드 셀 값 — 계약 CellValue와 같은 모양(empty/string/number/boolean/error/formula). formula.result는 태그드 CellValue다. kind:error 쓰기는 UNSUPPORTED_VALUE.',
+        }
+      : {}),
+    required: ['kind'],
+    properties,
+  };
+}
+
+const CELL_VALUE: JsonSchema = taggedCellValueSchema(2, true);
 
 const NULLABLE = (schema: JsonSchema): JsonSchema => ({ oneOf: [schema, { type: 'null' }] });
 
@@ -255,7 +274,20 @@ export const XLSX_BATCH_EXECUTE_INPUT_SCHEMA: JsonSchema = {
 
 /* ── 출력 스키마 ─────────────────────────────────────────────────────── */
 
-const SHEETS_ARRAY: JsonSchema = { type: 'array', items: { type: 'string' } };
+/**
+ * 시트 목록 항목 — R1.0 동결 엔진 출력 `{ sheet, index }`와 같은 모양이다.
+ * (`xlsx.sheet.list` XC-05·R1.0 `packages/xlsx/test/session.test.ts`; `list/add/rename/remove` 공통)
+ */
+const SHEET_LIST_ENTRY: JsonSchema = {
+  type: 'object',
+  title: 'SheetListEntry',
+  required: ['sheet', 'index'],
+  properties: {
+    sheet: { type: 'string' },
+    index: { type: 'integer', minimum: 0 },
+  },
+};
+const SHEETS_ARRAY: JsonSchema = { type: 'array', items: SHEET_LIST_ENTRY };
 const MERGES_ARRAY: JsonSchema = { type: 'array', items: { type: 'string' } };
 
 const RANGE_VIEW_OUTPUT: JsonSchema = {

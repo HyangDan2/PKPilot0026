@@ -64,7 +64,34 @@ export interface PartDigest {
 export function digestParts(parts: Map<string, Uint8Array>): PartDigest[] {
   return [...parts.entries()]
     .map(([partName, data]) => ({ partName, bytes: data.length, sha256: sha256Hex(data) }))
-    .sort((a, b) => (a.partName < b.partName ? -1 : a.partName > b.partName ? 1 : 0));
+    .sort(comparePartDigest);
+}
+
+function comparePartDigest(a: PartDigest, b: PartDigest): number {
+  return a.partName < b.partName ? -1 : a.partName > b.partName ? 1 : 0;
+}
+
+/**
+ * 이전 파트 다이제스트 재사용 — 파트 버퍼는 불변(변경 시 새 `Uint8Array`로 교체)이므로,
+ * 같은 이름·같은 버퍼 객체면 SHA-256을 다시 계산하지 않는다.
+ *
+ * 쓰기 한 번마다 전 파트를 두 번 해시하던 비용을 줄인다(D-8): 바뀐 파트만 해시하고
+ * 나머지는 직전 스냅샷의 다이제스트를 그대로 쓴다. 바뀐 `Uint8Array`는 새 객체이므로
+ * 내용이 같아도 해시해 `sha256`으로 판정한다(참조만으로 변경을 단정하지 않는다).
+ */
+function digestPartsReusing(
+  previous: readonly PartDigest[],
+  previousParts: ReadonlyMap<string, Uint8Array>,
+  parts: Map<string, Uint8Array>,
+): PartDigest[] {
+  const known = new Map(previous.map((record) => [record.partName, record]));
+  const out: PartDigest[] = [];
+  for (const [partName, data] of parts) {
+    const record = known.get(partName);
+    if (record !== undefined && previousParts.get(partName) === data) out.push(record);
+    else out.push({ partName, bytes: data.length, sha256: sha256Hex(data) });
+  }
+  return out.sort(comparePartDigest);
 }
 
 export interface PartDigestDiff {
@@ -389,10 +416,11 @@ export class DocumentKernel {
       };
     }
     const revisionBefore = this.currentRevision.revision;
-    const digestsBefore = digestParts(this.backend.parts);
-    this.redoStack.push({ snapshot: this.snapshot(), ...(target.meta ? { meta: target.meta } : {}) });
+    const beforeSnapshot = this.snapshot();
+    const digestsBefore = digestParts(beforeSnapshot.parts);
+    this.redoStack.push({ snapshot: beforeSnapshot, ...(target.meta ? { meta: target.meta } : {}) });
     this.restore(target.snapshot);
-    const diff = diffPartDigests(digestsBefore, digestParts(this.backend.parts));
+    const diff = diffPartDigests(digestsBefore, digestPartsReusing(digestsBefore, beforeSnapshot.parts, this.backend.parts));
     const base: UndoRedoResult = {
       ok: true,
       direction: 'undo',
@@ -420,10 +448,11 @@ export class DocumentKernel {
       };
     }
     const revisionBefore = this.currentRevision.revision;
-    const digestsBefore = digestParts(this.backend.parts);
-    this.undoStack.push({ snapshot: this.snapshot(), ...(target.meta ? { meta: target.meta } : {}) });
+    const beforeSnapshot = this.snapshot();
+    const digestsBefore = digestParts(beforeSnapshot.parts);
+    this.undoStack.push({ snapshot: beforeSnapshot, ...(target.meta ? { meta: target.meta } : {}) });
     this.restore(target.snapshot);
-    const diff = diffPartDigests(digestsBefore, digestParts(this.backend.parts));
+    const diff = diffPartDigests(digestsBefore, digestPartsReusing(digestsBefore, beforeSnapshot.parts, this.backend.parts));
     const base: UndoRedoResult = {
       ok: true,
       direction: 'redo',
@@ -536,7 +565,7 @@ export class DocumentKernel {
       return failResult<Res>(operationErrorValue, this.meta(operation, before, [], started));
     }
 
-    const diff = diffPartDigests(digestsBefore, digestParts(this.backend.parts));
+    const diff = diffPartDigests(digestsBefore, digestPartsReusing(digestsBefore, snapshot.parts, this.backend.parts));
     const changedParts = [...diff.added, ...diff.removed, ...diff.changed].sort();
     if (changedParts.length > 0) {
       this.currentBytes = this.backend.save();
@@ -628,7 +657,9 @@ export class DocumentKernel {
       functionVersion: operation.functionVersion,
       documentType: this.format,
       revisionBefore: before.revision,
-      revisionAfter: wrote ? revisionId(bytesAfter) : before.revision,
+      // 성공 쓰기는 execute()에서 `currentRevision = revisionOf(currentBytes)`로 이미 해시했다 —
+      // 같은 바이트를 다시 SHA-256하지 않고 그 값을 쓴다(D-8).
+      revisionAfter: wrote ? this.currentRevision.revision : before.revision,
       bytesBefore: before.byteLength,
       bytesAfter: bytesAfter.length,
       durationMs: Math.round((monotonicMs() - started) * 100) / 100,

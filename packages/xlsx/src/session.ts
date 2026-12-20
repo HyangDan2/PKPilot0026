@@ -267,20 +267,14 @@ function fromOfficeValue(value: OfficeCellValue): ModelCellValue {
       const formula = normalizeFormula(value.formula);
       if (formula === '') throw new InvalidValueError('수식이 비어 있습니다.');
       const rawResult: unknown = value.result;
-      if (rawResult === undefined || rawResult === null) return { formula };
-      // 계약 타입은 태그드 CellValue, contracts 정본 스키마는 원시 스칼라도 허용한다 — 둘 다 해석한다.
-      if (typeof rawResult === 'object') {
-        const tagged = rawResult as OfficeCellValue;
-        if (tagged.kind === 'empty') return { formula };
-        if (typeof tagged.kind !== 'string') throw new InvalidValueError('수식 결과 CellValue에 kind가 필요합니다.');
-        return { formula, result: scalarFromOffice(tagged) };
+      if (rawResult === undefined) return { formula };
+      // 계약 타입 `CellValue`(`formula.result?: CellValue`) — 결과는 태그드 CellValue다(원시 스칼라 아님).
+      if (typeof rawResult !== 'object' || rawResult === null || typeof (rawResult as OfficeCellValue).kind !== 'string') {
+        throw new InvalidValueError('수식 결과(result)는 태그드 CellValue여야 합니다.');
       }
-      if (typeof rawResult === 'string' || typeof rawResult === 'boolean') return { formula, result: rawResult };
-      if (typeof rawResult === 'number') {
-        if (!Number.isFinite(rawResult)) throw new UnsupportedValueError('유한한 숫자만 쓸 수 있습니다.');
-        return { formula, result: rawResult };
-      }
-      throw new InvalidValueError('수식 결과(result) 모양이 잘못되었습니다.');
+      const tagged = rawResult as OfficeCellValue;
+      if (tagged.kind === 'empty') return { formula };
+      return { formula, result: scalarFromOffice(tagged) };
     }
     case 'error':
       throw new UnsupportedValueError('오류 값을 셀에 쓸 수 없다(수식 결과로만 존재).');
