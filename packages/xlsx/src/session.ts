@@ -35,7 +35,9 @@ import {
   type ExecutionLimits,
   type ExecutionMeta,
   type ExecutionResult,
+  type HistoryOptions,
   type HistoryState,
+  type HistoryStep,
   type ObjectSummary,
   type OfficeCommand,
   type OfficeEngine,
@@ -51,6 +53,7 @@ import {
 import {
   DocumentKernel,
   TransactionManager,
+  digestParts,
   executeKernelBatch,
   failResult,
   identityFor,
@@ -128,7 +131,6 @@ import {
   XlsxModelCache,
   markXlsxKernelSaved,
   xlsxExecuteOptions,
-  type XlsxHistoryOptions,
   type XlsxKernelWithR11,
 } from './kernel-adapter.js';
 
@@ -264,9 +266,21 @@ function fromOfficeValue(value: OfficeCellValue): ModelCellValue {
       // 선행 `=` 접두사 허용·정규화(SpreadsheetML `<f>`에는 `=`가 없다). 빈 수식은 INVALID_REQUEST.
       const formula = normalizeFormula(value.formula);
       if (formula === '') throw new InvalidValueError('수식이 비어 있습니다.');
-      return value.result === undefined || value.result.kind === 'empty'
-        ? { formula }
-        : { formula, result: scalarFromOffice(value.result) };
+      const rawResult: unknown = value.result;
+      if (rawResult === undefined || rawResult === null) return { formula };
+      // 계약 타입은 태그드 CellValue, contracts 정본 스키마는 원시 스칼라도 허용한다 — 둘 다 해석한다.
+      if (typeof rawResult === 'object') {
+        const tagged = rawResult as OfficeCellValue;
+        if (tagged.kind === 'empty') return { formula };
+        if (typeof tagged.kind !== 'string') throw new InvalidValueError('수식 결과 CellValue에 kind가 필요합니다.');
+        return { formula, result: scalarFromOffice(tagged) };
+      }
+      if (typeof rawResult === 'string' || typeof rawResult === 'boolean') return { formula, result: rawResult };
+      if (typeof rawResult === 'number') {
+        if (!Number.isFinite(rawResult)) throw new UnsupportedValueError('유한한 숫자만 쓸 수 있습니다.');
+        return { formula, result: rawResult };
+      }
+      throw new InvalidValueError('수식 결과(result) 모양이 잘못되었습니다.');
     }
     case 'error':
       throw new UnsupportedValueError('오류 값을 셀에 쓸 수 없다(수식 결과로만 존재).');
@@ -463,8 +477,6 @@ interface TransactionApplyValue {
   revision: string;
 }
 
-type ExtendedCommand = OfficeCommand & { history?: XlsxHistoryOptions };
-
 /* ── 세션 ──────────────────────────────────────────────────────────── */
 
 /**
@@ -485,6 +497,8 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
   readonly #mainPart: string;
   /** 이번 실행에서만 유효한 미지원 보고(calcChain 제거·시트 참조·고아 파트 등). */
   #transientUnsupported: UnsupportedFeatureReport[] = [];
+  /** 이번 `execute()` 명령의 히스토리 힌트 — 트랜잭션 커밋·배치 커밋 메타가 읽는다(PPTX·DOCX와 동일). */
+  #pendingHistory: HistoryOptions | undefined;
 
   private constructor(
     pkg: OoxmlPackage,
@@ -657,7 +671,7 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
 
   /* ── 계약 명령 디스패치 ─────────────────────────────────────────── */
 
-  async execute<Res = unknown>(command: ExtendedCommand): Promise<ExecutionResult<Res>> {
+  async execute<Res = unknown>(command: OfficeCommand): Promise<ExecutionResult<Res>> {
     if (this.#model.stale) return this.#staleResult<Res>(command.functionId);
     const operation = this.#operations.get(command.functionId);
     if (!operation) {
@@ -672,7 +686,13 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       ...(command.expectedRevision === undefined ? {} : { expectedRevision: command.expectedRevision }),
       ...(command.history === undefined ? {} : { history: command.history }),
     });
-    return this.#kernel.execute<unknown, Res>(operation as KernelOperation<unknown, Res>, command.request, options);
+    const previousHistory = this.#pendingHistory;
+    this.#pendingHistory = command.history;
+    try {
+      return this.#kernel.execute<unknown, Res>(operation as KernelOperation<unknown, Res>, command.request, options);
+    } finally {
+      this.#pendingHistory = previousHistory;
+    }
   }
 
   #run<Req, Res>(functionId: string, request: Req): ExecutionResult<Res> {
@@ -706,12 +726,42 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
 
   /**
    * D-7 저장 경계(선택 메서드 — 계약 `DocumentSession` 필수 멤버가 아니다).
-   * Workbench가 저장 성공 뒤 호출하면 열린 병합 체인(`mergeKey`)을 닫는다. A의
-   * `DocumentKernel.markSaved`가 랜딩하기 전(beta)에는 아무 일도 하지 않고 `false`를 돌려준다 —
-   * 가짜 스텁을 만들지 않는다. 랜딩 후에는 같은 호출이 체인을 닫는다.
+   * Workbench가 저장 성공 뒤 호출하면 열린 병합 체인(`mergeKey`)을 닫는다(커널 `markSaved`).
    */
   markSaved(revision?: string): boolean {
     return markXlsxKernelSaved(this.#kernel as XlsxKernelWithR11, revision);
+  }
+
+  /** 커널 히스토리 상태 — `xlsx.history.state`와 같은 값(세션 편의 메서드, PPTX·DOCX와 동일). */
+  historyState(): HistoryState {
+    return this.#kernel.historyState();
+  }
+
+  /** 열었을 때부터 지금까지의 리비전 계보(선택 메타 포함) — 커널 `historySteps()` 그대로. */
+  historySteps(): HistoryStep[] {
+    return this.#kernel.historySteps();
+  }
+
+  /**
+   * 파트 내용 지문 — 파트 이름·SHA-256 목록. 엔진 리비전은 ZIP 컨테이너 바이트 해시라서
+   * undo 직후처럼 내용은 저장본과 같은데 재직렬화 바이트만 다른 경우를 잡지 못한다.
+   * 저장 배지 판정(workbench `isOfficeDirty`)이 리비전 대신 이 지문으로 같은 내용을 확인한다.
+   */
+  contentDigest(): string {
+    return digestParts(this.#pkg.parts)
+      .map((entry) => `${entry.partName}:${entry.sha256}`)
+      .join('|');
+  }
+
+  /**
+   * 현재 파트 맵에서 워크벤치의 패키지 상태(`WorkbookPackage`)를 만든다.
+   * 기준 지문은 현재 모델이므로 이후 모델 편집만 증분 렌더되고, 지금 파트는 그대로 ZIP이 된다.
+   */
+  workbookPackage(fileName = 'workbook.xlsx'): WorkbookPackage {
+    return withBaseFingerprints(
+      workbookPackageFromParts(this.#pkg.parts, { mainPart: this.#mainPart, fileName }),
+      this.#model.current,
+    );
   }
 
   validate() {
@@ -816,7 +866,13 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       }
     }
     if (wrote) this.#pkg.reindex();
-    this.#model.replace(nextWorkbook);
+    // 외과 경로는 저장할 시트를 쓸 때 부분 재계산 결과를 함께 기록한다 — 모델의 수식 캐시도
+    // 같은 값으로 맞춰야 모델·파트·재개방 검증이 서로 다르다고 보지 않는다.
+    const effectiveWorkbook: Workbook =
+      built.expectedSheets.length === nextWorkbook.sheets.length
+        ? { ...nextWorkbook, sheets: [...built.expectedSheets] }
+        : nextWorkbook;
+    this.#model.replace(effectiveWorkbook);
     if (built.calcChainRemoved) {
       this.#transientUnsupported.push(
         unsupportedFeature('calcChain', {
@@ -1247,7 +1303,7 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
   }
 
   private applyTransactionCommit(request: { transactionId: string }): TransactionCommitResult {
-    return this.#transactions.commit(request.transactionId);
+    return this.#transactions.commit(request.transactionId, this.#pendingHistory);
   }
 
   private applyTransactionAbort(request: { transactionId: string }): TransactionCommitResult {
@@ -1301,6 +1357,7 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
         functionId: 'xlsx.batch.execute',
         functionVersion: FUNCTION_VERSION,
         unsupported: () => this.#unsupported(),
+        ...(this.#pendingHistory === undefined ? {} : { history: this.#pendingHistory }),
       },
     );
     return outcome.result;
@@ -1371,9 +1428,11 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       inputSchema: KernelOperation<Req, Res>['inputSchema'],
       run: (request: Req) => Res,
       checkRequest?: KernelOperation<Req, Res>['checkRequest'],
+      options: { readonly mutates?: boolean } = {},
     ): KernelOperation<Req, Res> => ({
       functionId,
       functionVersion: FUNCTION_VERSION,
+      ...(options.mutates === false ? { mutates: false } : {}),
       ...(inputSchema ? { inputSchema } : {}),
       ...(checkRequest ? { checkRequest } : {}),
       unsupported,
@@ -1381,9 +1440,16 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
     });
 
     const operations: Array<KernelOperation<unknown, unknown>> = [
-      operation('xlsx.sheet.list', LIST_SHEETS_INPUT_SCHEMA.schema, () => this.applyListSheets()),
-      operation('xlsx.sheet.read', READ_RANGE_INPUT_SCHEMA.schema, (request) =>
-        this.applySheetRead(request as { sheet: string }),
+      // D-8 — 읽기 4함수는 `mutates:false`: 커널이 스냅샷·digest·validate·save를 생략한다.
+      operation('xlsx.sheet.list', LIST_SHEETS_INPUT_SCHEMA.schema, () => this.applyListSheets(), undefined, {
+        mutates: false,
+      }),
+      operation(
+        'xlsx.sheet.read',
+        READ_RANGE_INPUT_SCHEMA.schema,
+        (request) => this.applySheetRead(request as { sheet: string }),
+        undefined,
+        { mutates: false },
       ),
       operation('xlsx.cell.set', SET_CELL_INPUT_SCHEMA.schema, (request) =>
         this.applyCellSet(request as CellSetRequest),
@@ -1423,7 +1489,9 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       ),
       operation('xlsx.history.undo', HISTORY_UNDO_INPUT_SCHEMA.schema, () => this.applyUndo()),
       operation('xlsx.history.redo', HISTORY_REDO_INPUT_SCHEMA.schema, () => this.applyRedo()),
-      operation('xlsx.history.state', EMPTY_INPUT_SCHEMA.schema, () => this.applyHistoryState()),
+      operation('xlsx.history.state', EMPTY_INPUT_SCHEMA.schema, () => this.applyHistoryState(), undefined, {
+        mutates: false,
+      }),
       operation('xlsx.transaction.begin', TRANSACTION_BEGIN_INPUT_SCHEMA.schema, () => this.applyTransactionBegin()),
       operation('xlsx.transaction.apply', TRANSACTION_APPLY_INPUT_SCHEMA.schema, (request) =>
         this.applyTransactionApply(request as TransactionApplyRequest),
@@ -1434,8 +1502,12 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       operation('xlsx.transaction.abort', TRANSACTION_ABORT_INPUT_SCHEMA.schema, (request) =>
         this.applyTransactionAbort(request as { transactionId: string }),
       ),
-      operation('xlsx.transaction.status', TRANSACTION_STATUS_INPUT_SCHEMA.schema, (request) =>
-        this.applyTransactionStatus((request ?? {}) as { transactionId?: string }),
+      operation(
+        'xlsx.transaction.status',
+        TRANSACTION_STATUS_INPUT_SCHEMA.schema,
+        (request) => this.applyTransactionStatus((request ?? {}) as { transactionId?: string }),
+        undefined,
+        { mutates: false },
       ),
       operation('xlsx.batch.execute', BATCH_EXECUTE_INPUT_SCHEMA.schema, (request) =>
         this.applyBatchExecute(request as BatchExecuteRequest),

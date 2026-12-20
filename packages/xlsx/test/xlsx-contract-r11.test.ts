@@ -66,7 +66,7 @@ describe('R1.1 XLSX 카탈로그·manifest (20함수)', () => {
   });
 
   it('XLSX_FUNCTION_IDS는 R1.0 계약(v1.0.0) 동안 기존 3함수만 노출한다(전환 게이트)', () => {
-    if (CONTRACT_VERSION === '1.0.0') {
+    if ((CONTRACT_VERSION as string) === '1.0.0') {
       expect([...XLSX_FUNCTION_IDS]).toEqual(['xlsx.sheet.list', 'xlsx.sheet.read', 'xlsx.cell.set']);
     } else {
       expect([...XLSX_FUNCTION_IDS]).toEqual([...XLSX_CATALOG_FUNCTION_IDS]);
@@ -549,12 +549,42 @@ describe('xlsx.history.* · xlsx.transaction.* · xlsx.batch.execute', () => {
     expect(doc.model().sheets[1]?.rows[1]?.[1]?.value).toBe('undo 대상');
   });
 
-  it('markSaved(D-7 선택 메서드) — A core 표면 랜딩 전에는 false(부작용 없음), 리비전을 바꾸지 않는다', async () => {
+  it('markSaved(D-7 저장 경계) — 커널 markSaved에 연결되어 true를 돌려주고 병합 체인을 닫는다', async () => {
     const doc = XlsxDocument.open(fixtureBytes('browser-workbook.xlsx'), { documentId: 'marksaved' });
     const before = doc.revision.revision;
     expect(typeof doc.markSaved).toBe('function');
-    expect(doc.markSaved()).toBe(false);
+    expect(doc.markSaved()).toBe(true);
     expect(doc.revision.revision).toBe(before);
+
+    // 같은 mergeKey·targetRef의 셀 편집이 저장 지점(markSaved) 앞뒤로는 다른 Undo 단위가 된다.
+    const history = { label: '셀 값 변경', mergeKey: 'cell:요약!E1', targetRef: 'xlsx:요약!E1' };
+    const first = await doc.execute({
+      functionId: 'xlsx.cell.set',
+      request: { sheet: '요약', address: 'E1', value: { kind: 'string', value: 'A1' } },
+      history,
+    });
+    expect(first.ok).toBe(true);
+    expect(doc.markSaved(doc.revision.revision)).toBe(true);
+    const second = await doc.execute({
+      functionId: 'xlsx.cell.set',
+      request: { sheet: '요약', address: 'E1', value: { kind: 'string', value: 'A2' } },
+      history,
+    });
+    expect(second.ok).toBe(true);
+
+    const state = await doc.execute<{ undoDepth: number; undoLabel?: string }>({
+      functionId: 'xlsx.history.state',
+      request: {},
+    });
+    expect(state.ok).toBe(true);
+    if (state.ok) {
+      expect(state.value.undoDepth).toBe(2);
+      expect(state.value.undoLabel).toBe('셀 값 변경');
+    }
+    const steps = doc.historySteps();
+    expect(steps).toHaveLength(3);
+    expect(steps[1]?.targetRef).toBe('xlsx:요약!E1');
+    expect(steps[2]?.label).toBe('셀 값 변경');
   });
 
   it('transaction — apply 스테이징·commit 1 Undo 단위·abort 시작 상태 복원·status 목록', async () => {

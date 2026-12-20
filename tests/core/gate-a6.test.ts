@@ -222,6 +222,7 @@ describe('Gate A6 — A601/A602 함수 인벤토리·Capability', () => {
       // amending: 생성기 재실행은 후보 게이트 몫 — 문서는 R1.0 RC 기록 그대로다.
       expect(matrix).toContain('77');
       const r11New = new Set([
+        // PPTX +6 · DOCX +3
         'pptx.text.edit',
         'pptx.paragraph.insert',
         'pptx.paragraph.split',
@@ -231,6 +232,25 @@ describe('Gate A6 — A601/A602 함수 인벤토리·Capability', () => {
         'docx.text.edit',
         'docx.paragraph.split',
         'docx.paragraph.merge',
+        // XLSX +17 (B 통합: CONTRACT_VERSION 1.1.0에서 XLSX_FUNCTION_IDS가 20함수로 전환되므로
+        // R1.0 RC 기록(77함수)과 대조할 때는 신규 17함수도 제외한다 — 통합 최소 수정).
+        'xlsx.range.set',
+        'xlsx.range.clear',
+        'xlsx.range.style',
+        'xlsx.range.merge',
+        'xlsx.range.unmerge',
+        'xlsx.sheet.add',
+        'xlsx.sheet.rename',
+        'xlsx.sheet.remove',
+        'xlsx.history.undo',
+        'xlsx.history.redo',
+        'xlsx.history.state',
+        'xlsx.transaction.begin',
+        'xlsx.transaction.apply',
+        'xlsx.transaction.commit',
+        'xlsx.transaction.abort',
+        'xlsx.transaction.status',
+        'xlsx.batch.execute',
       ]);
       const legacy = [...PPTX_MANIFEST.functionIds, ...DOCX_MANIFEST.functionIds, ...XLSX_FUNCTION_IDS].filter(
         (id) => !r11New.has(id),

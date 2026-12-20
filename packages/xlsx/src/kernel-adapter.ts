@@ -1,42 +1,32 @@
 /**
  * XLSX 커널 어댑터 — 계약 연동 경계(REV.01 §5.1 / D-7·D-8)와 모델 재파싱 캐시(D-6 `afterRestore`).
  *
- * `packages/contracts`·`packages/core`는 Pickle A 소유다. A의 `feat/r11-a-contract-engine`이
- * 올라오기 전(beta `d0feb1b`, CONTRACT_VERSION `1.0.0`)에는 아래 선택 표면이 아직 없다:
- *
- *  - `OfficeCommand.history?: HistoryOptions` — `label`·`targetRef`·`mergeKey`·`coalesce`,
- *    REV.01 §5.1의 `breakChain?: boolean`
- *  - `DocumentKernel.execute(..., { history?, mutates? })` — 읽기 함수의 스냅샷·digest·validate·save 생략(D-8)
+ * R1.1 통합(A `feat/r11-a-contract-engine` `f1385dc` 랜딩 후):
+ *  - `OfficeCommand.history?: HistoryOptions` — `label`·`targetRef`·`mergeKey`·`coalesce`·`breakChain`
+ *  - `KernelOperation.mutates?: boolean` — 읽기 4함수(`sheet.list`·`sheet.read`·`history.state`·
+ *    `transaction.status`)는 연산 쪽에 `mutates:false`를 붙여 스냅샷·digest·validate·save를
+ *    생략한다(D-8)
  *  - `DocumentKernel.markSaved(revision?)` — 저장 지점에서 열린 병합 체인 닫기(D-7)
+ *  - `DocumentKernel.historySteps()` — 세션 `historySteps()`로 노출
  *  - `HistoryState.undoLabel?/redoLabel?`, `HistoryStep.functionId?/targetRef?/operationCount?`,
  *    `UndoRedoResult.label?/functionId?/targetRef?` — 값이 있을 때만 붙는 선택 필드
- *
- * 이 모듈은 그 표면을 **구조적 타입**(extra optional 필드)으로 기술해, 지금은 JS가 모르는 키를
- * 그냥 무시하고(A 랜딩 전에도 동작), A가 랜딩하면 코드 수정 없이 그대로 소비되게 한다.
- * `markSaved`는 있으면 부르고 없으면 false를 돌려준다 — 가짜 스텁을 만들지 않는다.
  */
 import { readWorkbookFromParts } from './browser/reader.js';
+import type { HistoryOptions } from '@pkpilot0026/contracts';
 import type { DocumentKernel } from '@pkpilot0026/core';
 import type { Workbook } from './model.js';
 
-/** REV.01 §5.1 — A가 `packages/contracts/src/transaction.ts`에 추가할 HistoryOptions 확장. */
-export interface XlsxHistoryOptions {
-  readonly label?: string;
-  readonly targetRef?: string;
-  readonly mergeKey?: string;
-  readonly coalesce?: boolean;
-  readonly breakChain?: boolean;
-}
+/** 계약 `HistoryOptions` 별칭 — B 어댑터가 참조하던 이름 유지. */
+export type XlsxHistoryOptions = HistoryOptions;
 
-/** A가 `DocumentKernel.execute` 옵션에 추가할 선택 필드(현재는 무시됨). */
+/** `DocumentKernel.execute` 옵션 중 B가 넘기는 필드 — 계약 코어의 `KernelExecuteOptions`와 같은 모양. */
 export interface XlsxKernelExecuteOptions {
   readonly expectedRevision?: string;
   readonly recordHistory?: boolean;
-  readonly history?: XlsxHistoryOptions;
-  readonly mutates?: boolean;
+  readonly history?: HistoryOptions;
 }
 
-/** A가 `DocumentKernel`에 추가할 저장 경계 표면(D-7). */
+/** 저장 경계 표면(D-7) — `DocumentKernel.markSaved`가 R1.1에서 랜딩했다. */
 export interface XlsxKernelSaveSurface {
   markSaved?(revision?: string): void;
 }
@@ -65,11 +55,11 @@ export const XLSX_NO_SELF_HISTORY: ReadonlySet<string> = new Set([
   'xlsx.history.redo',
 ]);
 
-/** 명령 하나의 커널 실행 옵션을 만든다(현재 beta에서는 A 미구현 키가 조용히 무시된다). */
+/** 명령 하나의 커널 실행 옵션을 만든다. 읽기 여부는 연산의 `mutates:false`가 결정한다(D-8). */
 export function xlsxExecuteOptions(input: {
   readonly functionId: string;
   readonly expectedRevision?: string;
-  readonly history?: XlsxHistoryOptions;
+  readonly history?: HistoryOptions;
   readonly recordHistory?: boolean;
 }): XlsxKernelExecuteOptions {
   const recordHistory = input.recordHistory ?? !XLSX_NO_SELF_HISTORY.has(input.functionId);
@@ -77,7 +67,6 @@ export function xlsxExecuteOptions(input: {
     ...(input.expectedRevision === undefined ? {} : { expectedRevision: input.expectedRevision }),
     recordHistory,
     ...(input.history === undefined ? {} : { history: input.history }),
-    ...(XLSX_READ_ONLY_FUNCTIONS.has(input.functionId) ? { mutates: false } : {}),
   };
 }
 
