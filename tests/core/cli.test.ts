@@ -46,7 +46,7 @@ describe('hd2lab-office CLI', () => {
       functions: Array<{ identity: { functionId: string } }>;
     };
     const ids = parsed.functions.map((entry) => entry.identity.functionId);
-    expect(parsed.contractVersion).toBe('1.0.0');
+    expect(parsed.contractVersion).toBe('1.1.0');
     expect(ids).toEqual(
       expect.arrayContaining([
         'pptx.text.set',
@@ -360,7 +360,7 @@ describe('hd2lab-office CLI — WO-0005A (함수 인벤토리·스키마 export�
     };
     expect(parsed.format).toBe('pptx');
     expect(parsed.manifestDigest).toMatch(/^[0-9a-f]{64}$/);
-    expect(parsed.functions).toHaveLength(40);
+    expect(parsed.functions).toHaveLength(46);
     const setText = parsed.functions.find((entry) => entry.functionId === 'pptx.text.set')!;
     expect(setText.inputSchemaId).toBe('pptx.text.set/input@1');
     expect(setText.outputKind).toBe('execution-result');
@@ -374,11 +374,11 @@ describe('hd2lab-office CLI — WO-0005A (함수 인벤토리·스키마 export�
     expect(code).toBe(0);
     const parsed = JSON.parse(stdout) as { ok: boolean; out: string; digest: string; formats: Record<string, { count: number }>; validation: { pptx: boolean; docx: boolean } };
     expect(parsed.validation).toEqual({ pptx: true, docx: true });
-    expect(parsed.formats['pptx']!.count).toBe(40);
-    expect(parsed.formats['docx']!.count).toBe(34);
+    expect(parsed.formats['pptx']!.count).toBe(46);
+    expect(parsed.formats['docx']!.count).toBe(37);
     const written = JSON.parse(await readFile(out, 'utf8')) as { documents: Array<{ format: string; functions: unknown[] }> };
     expect(written.documents.map((entry) => entry.format)).toEqual(['docx', 'pptx']);
-    expect(written.documents[1]!.functions).toHaveLength(40);
+    expect(written.documents[1]!.functions).toHaveLength(46);
   });
 
   it('schema가 함수 스키마와 요청 검증 결과를 낸다', async () => {
@@ -411,7 +411,7 @@ describe('hd2lab-office CLI — WO-0005A (함수 인벤토리·스키마 export�
     const { code, stdout } = await runCli(['tools']);
     expect(code).toBe(0);
     const parsed = JSON.parse(stdout) as { toolCount: number; tools: Array<{ name: string; annotations: { destructive: boolean } }> };
-    expect(parsed.toolCount).toBe(74);
+    expect(parsed.toolCount).toBe(83);
     expect(parsed.tools.find((tool) => tool.name === 'pptx.text.set')!.annotations.destructive).toBe(true);
     expect(parsed.tools.find((tool) => tool.name === 'pptx.slide.inspect')!.annotations.destructive).toBe(false);
   });

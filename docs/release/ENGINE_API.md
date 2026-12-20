@@ -94,6 +94,13 @@ type ExecutionResult<T> =
 > **불변식**: `meta.changedParts`에 없는 파트는 입력과 **바이트 동일**하다. 성공 응답의
 > `changedParts`는 "내가 무엇을 건드렸는지"의 정확한 목록이고, 실패 응답에서는 항상 빈 배열이다.
 
+#### 버전 표기 규칙
+
+- `CONTRACT_VERSION`은 **계약 전체**(포맷·공통 타입·함수 집합·스키마 ID 체계)의 버전이다. R1.1 개정본은 `1.1.0`이다(후보 고정 전 `CONTRACT_FREEZE.status = 'amending'`, `frozenAt: null`).
+- `FunctionIdentity.version`과 실행 메타 `meta.functionVersion`은 **함수 하나의 버전**이다. v1.1.0에서 새로 추가되는 26개 함수를 포함해 새 함수의 첫 구현 버전은 `'1.0.0'`이고, 기존 77개 함수의 카탈로그 버전도 `'1.0.0'`을 유지한다. 함수 자체의 동작·스키마가 의미 있게 바뀔 때만 이 값을 올린다.
+- `functionVersion`은 `CONTRACT_VERSION`을 따라가지 않는다(함수 자체 버전과 계약 전체 버전은 독립). `CONTRACT_FREEZE.version`과 `FormatFunctionManifest.contractVersion`은 `CONTRACT_VERSION`과 같아야 하며 gate-a6가 검증한다. 함수 manifest 항목의 `version`은 `FunctionIdentity.version`(함수 자체 버전)이다.
+- 참고: DOCX 엔진의 기존 실행 메타 `functionVersion`은 v1.0.0부터 함수 자체 버전 `1.2.0`을 쓰고 있다(계약 버전과 무관 — 위 규칙대로 독립). 새 R1.1 함수의 `functionVersion`은 `'1.0.0'`이다.
+
 ### 2.4 내보내기
 
 ```ts
@@ -259,7 +266,7 @@ const call = await invokeFunction(session, { functionId: 'pptx.text.find', reque
 
 | 항목 | R1.0 RC 상태 |
 | --- | --- |
-| 계약 버전 | **1.0.0 동결** — 이후 변경은 결함 교정·PO 승인 범위 |
+| 계약 버전 | **1.1.0** (R1.1 개정, 승인 `#issuecomment-7887858525`) — 후보 고정 전 `status: 'amending'`·`frozenAt: null`. R1.0 `1.0.0` 동결 기록은 `CONTRACT_FREEZE_HISTORY`에 보존 |
 | 비호환 변경 | 0.5.0 → 1.0.0 사이 시그니처·스키마 변화 **0건**(`freeze.ts`만 추가) |
 | XLSX 함수 manifest | 없음(B 소유, R1.0 범위 밖). 표면 호환은 `evidence/xlsx-contract.json`(G04) |
 | Desktop(Tauri WebView) | 엔진은 런타임 무관이지만 WebView 실행·패키징 검증은 B/PO 환경(G10 **PENDING_B**) |
