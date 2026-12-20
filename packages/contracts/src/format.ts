@@ -55,8 +55,14 @@ export const FORMAT_DESCRIPTORS: Readonly<Record<DocumentFormat, FormatDescripto
  * 1.0.0(WO-0006A): **동결**이다 — R1.0 RC에서 계약을 동결했다(`freeze.ts`).
  * 0.5.0 대비 시그니처·스키마 변화는 0건이고, `freeze.ts`(동결 기록)만 추가됐다.
  * 이 값 이후의 변경은 결함 교정 및 PO 승인 범위로 제한한다.
+ * 1.1.0(R1.1, 승인 `#issuecomment-7887858525`): 전부 **추가**다 — 기존 77개 함수 ID·필수
+ * 필드·출력·오류 코드·리비전·ref 형식은 불변. 신규 26개 함수(PPTX +6 · DOCX +3 · XLSX +17,
+ * 합계 103)와 DOCX 편집 6개 함수의 `/input@2`(`oneOf` 주소형/ref형, `@1` 바이트 불변),
+ * `OfficeCommand.history?`·`HistoryOptions`·히스토리 선택 메타데이터, `CONTRACT_FREEZE_HISTORY`
+ * (R1.0 동결 보존)·`CONTRACT_AMENDMENTS`를 더한다. 후보 고정 전까지 `CONTRACT_FREEZE.status`는
+ * `'amending'`이다.
  */
-export const CONTRACT_VERSION = '1.0.0' as const;
+export const CONTRACT_VERSION = '1.1.0' as const;
 
 /** 문자열이 R1.0 지원 포맷인지 좁힌다. */
 export function isDocumentFormat(value: string): value is DocumentFormat {

@@ -14,6 +14,7 @@
 
 import type {
   ExecutionResult,
+  HistoryOptions,
   Transaction,
   TransactionCommit,
   TransactionCommitResult,
@@ -55,6 +56,8 @@ export class TransactionManager {
   }
 
   begin(): TransactionStatus {
+    // 종료 조건 #7 — 트랜잭션 시작은 열린 병합 체인을 끊는다.
+    this.kernel.closeMergeChain();
     this.counter += 1;
     const base = this.kernel.snapshot();
     const id = `tx:${this.kernel.revision.revision.slice('sha256:'.length, 'sha256:'.length + 12)}:${this.counter}`;
@@ -83,6 +86,8 @@ export class TransactionManager {
     options: { expectedRevision?: string } = {},
   ): ExecutionResult<Res> {
     const record = this.requireOpen(transactionId);
+    // 종료 조건 #7 — 트랜잭션 적용은 닫힌 단위다(병합하지 않는다).
+    this.kernel.closeMergeChain();
     if (this.kernel.revision.revision !== record.lastRevision) {
       kernelFailure(
         'STALE_REVISION',
@@ -106,8 +111,10 @@ export class TransactionManager {
     return result;
   }
 
-  commit(transactionId: string): TransactionCommitResult {
+  commit(transactionId: string, history?: HistoryOptions): TransactionCommitResult {
     const record = this.requireOpen(transactionId);
+    // 종료 조건 #7 — 트랜잭션 커밋은 병합하지 않는 닫힌 단위다.
+    this.kernel.closeMergeChain();
     if (this.kernel.revision.revision !== record.lastRevision) {
       kernelFailure(
         'STALE_REVISION',
@@ -116,7 +123,7 @@ export class TransactionManager {
     }
     const changedParts = [...record.changedParts].sort();
     const undoPointCreated = changedParts.length > 0;
-    if (undoPointCreated) this.kernel.recordUndoPoint(record.base);
+    if (undoPointCreated) this.kernel.recordUndoPoint(record.base, history);
     record.state = 'committed';
     const revisionAfter = this.kernel.revision.revision;
     return {
@@ -138,6 +145,7 @@ export class TransactionManager {
     if (record.state !== 'open') {
       kernelFailure('INVALID_REQUEST', `트랜잭션 ${transactionId}은 ${record.state} 상태라 중단할 수 없다`);
     }
+    this.kernel.closeMergeChain();
     const revisionBefore = this.kernel.revision.revision;
     this.kernel.restore(record.base);
     record.state = 'aborted';

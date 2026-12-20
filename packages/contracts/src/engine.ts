@@ -23,6 +23,7 @@ import type {
   ExecutionContext,
   ObjectIdentity,
 } from './identity.js';
+import type { HistoryOptions } from './transaction.js';
 import type { PartInventoryEntry } from './part-store.js';
 import type { ExecutionResult } from './result.js';
 import type { UnsupportedFeatureReport } from './capability.js';
@@ -93,6 +94,8 @@ export interface OfficeCommand<Req = unknown> {
   request: Req;
   /** 객체·문서 단위 낙관적 잠금. 값이 다르면 `STALE_REVISION`. */
   expectedRevision?: string;
+  /** R1.1 선택 히스토리 힌트(라벨·병합 키·대상 ref·체인 끊기). 없으면 v1.0.0 동등. */
+  history?: HistoryOptions;
 }
 
 /** 열린 문서 하나를 다루는 세션. 워크벤치의 탭 하나가 이 객체 하나다. */

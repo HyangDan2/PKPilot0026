@@ -28,6 +28,7 @@ import {
   type ExecutionLimits,
   type ExecutionMeta,
   type ExecutionResult,
+  type HistoryOptions,
   type HistoryState,
   type HistoryStep,
   type JsonSchema,
@@ -107,6 +108,11 @@ export interface OperationMetaSource {
 export interface KernelOperation<Req, Res> extends OperationMetaSource {
   functionId: string;
   functionVersion: string;
+  /**
+   * 문서를 바꾸는 함수인가(기본 true). `false`인 읽기 함수는 스냅샷·digest·validate·save를
+   * 생략한다(D-8, additive) — 기존 함수는 값을 두지 않으므로 동작이 변하지 않는다.
+   */
+  mutates?: boolean;
   /** 쓰기 전 검증 스키마. */
   inputSchema?: JsonSchema;
   /**
@@ -129,6 +135,32 @@ export interface KernelSnapshot {
   parts: Map<string, Uint8Array>;
   revision: DocumentRevision;
   bytes: Uint8Array;
+}
+
+/** 히스토리 단위에 붙는 선택 메타데이터(R1.1). 없으면 v1.0.0 모양 그대로다. */
+export interface HistoryEntryMeta {
+  label?: string;
+  functionId?: string;
+  targetRef?: string;
+  operationCount?: number;
+}
+
+interface UndoEntry {
+  snapshot: KernelSnapshot;
+  meta?: HistoryEntryMeta;
+  mergeKey?: string;
+}
+
+interface RedoEntry {
+  snapshot: KernelSnapshot;
+  meta?: HistoryEntryMeta;
+}
+
+export interface KernelExecuteOptions {
+  expectedRevision?: string;
+  recordHistory?: boolean;
+  /** R1.1 선택 히스토리 힌트(라벨·병합 키·대상 ref·체인 끊기). */
+  history?: HistoryOptions;
 }
 
 export interface KernelOptions {
@@ -185,8 +217,12 @@ export class DocumentKernel {
   private currentBytes: Uint8Array;
   private currentRevision: DocumentRevision;
   /** Undo/Redo 스택 — 커밋된 상태만 담는다(스테이징은 트랜잭션이 관리). */
-  private readonly undoStack: KernelSnapshot[] = [];
-  private readonly redoStack: KernelSnapshot[] = [];
+  private readonly undoStack: UndoEntry[] = [];
+  private readonly redoStack: RedoEntry[] = [];
+  /** 열린 병합 체인 — 지금 마지막 Undo 단위를 갱신해도 되는 상태인가. */
+  private openChain: { functionId: string; mergeKey: string; targetRef: string | undefined; undoIndex: number } | null = null;
+  /** 마지막 저장 지점 리비전 — dirty 판정의 단일 기준은 호출자 `revision === savedRevision`이다. */
+  private savedRevision: string | null = null;
   private static readonly HISTORY_LIMIT = 100;
 
   constructor(options: KernelOptions) {
@@ -260,20 +296,58 @@ export class DocumentKernel {
   /**
    * 커밋된 상태를 Undo 스택에 넣는다. 트랜잭션·배치가 변경 전체를 한 단위로 묶을 때
    * 직접 호출한다(`recordHistory: false`로 실행한 명령들은 스스로 기록하지 않는다).
+   *
+   * R1.1: 선택 `meta`(라벨·functionId·targetRef·operationCount)를 넘기면 그 단위에 메타가 붙는다.
+   * 이 호출은 항상 **닫힌 단위**로 기록하며 열린 병합 체인을 끊는다.
    */
-  recordUndoPoint(snapshot: KernelSnapshot): void {
-    this.undoStack.push(snapshot);
-    if (this.undoStack.length > DocumentKernel.HISTORY_LIMIT) this.undoStack.shift();
+  recordUndoPoint(snapshot: KernelSnapshot, meta?: HistoryOptions | HistoryEntryMeta): void {
+    this.closeMergeChain();
+    const entryMeta = meta ? historyEntryMetaOf(meta) : undefined;
+    this.undoStack.push(entryMeta ? { snapshot, meta: entryMeta } : { snapshot });
+    this.trimHistory();
     this.redoStack.length = 0;
   }
 
+  /** 열린 병합 체인을 끊는다(트랜잭션 시작·배치 실행·저장 지점 알림). */
+  closeMergeChain(): void {
+    this.openChain = null;
+  }
+
+  /**
+   * 저장 지점 알림(R1.1, 선택 코어 API) — 새 Undo 단위를 만들지 않고 열린 병합 체인만 닫는다.
+   * 저장 후 첫 타이핑이 저장 전 단위와 병합되지 않게 한다(Q11 방지).
+   */
+  markSaved(revision?: string): void {
+    this.savedRevision = revision ?? this.currentRevision.revision;
+    this.closeMergeChain();
+  }
+
+  /** 마지막 `markSaved`/`exportBytes` 호출 시점의 리비전(참고용 — dirty 판정 기준은 호출자 몫). */
+  get lastSavedRevision(): string | null {
+    return this.savedRevision;
+  }
+
+  private trimHistory(): void {
+    if (this.undoStack.length <= DocumentKernel.HISTORY_LIMIT) return;
+    const overflow = this.undoStack.length - DocumentKernel.HISTORY_LIMIT;
+    this.undoStack.splice(0, overflow);
+    if (this.openChain) {
+      this.openChain.undoIndex -= overflow;
+      if (this.openChain.undoIndex < 0) this.closeMergeChain();
+    }
+  }
+
   historyState(): HistoryState {
+    const undoTop = this.undoStack[this.undoStack.length - 1];
+    const redoTop = this.redoStack[this.redoStack.length - 1];
     return {
       canUndo: this.undoStack.length > 0,
       canRedo: this.redoStack.length > 0,
       undoDepth: this.undoStack.length,
       redoDepth: this.redoStack.length,
       revision: this.currentRevision.revision,
+      ...(undoTop?.meta?.label !== undefined ? { undoLabel: undoTop.meta.label } : {}),
+      ...(redoTop?.meta?.label !== undefined ? { redoLabel: redoTop.meta.label } : {}),
     };
   }
 
@@ -281,18 +355,23 @@ export class DocumentKernel {
   historySteps(): HistoryStep[] {
     const steps: HistoryStep[] = this.undoStack.map((entry, index) => ({
       step: index,
-      revision: entry.revision.revision,
-      bytes: entry.bytes.length,
+      revision: entry.snapshot.revision.revision,
+      bytes: entry.snapshot.bytes.length,
+      ...(entry.meta ? stepMetaOf(entry.meta) : {}),
     }));
+    const lastMeta = this.undoStack[this.undoStack.length - 1]?.meta;
     steps.push({
       step: steps.length,
       revision: this.currentRevision.revision,
       bytes: this.currentBytes.length,
+      ...(lastMeta ? stepMetaOf(lastMeta) : {}),
     });
     return steps;
   }
 
   undo(): UndoRedoResult {
+    // 종료 조건 #6 — undo/redo 호출(성공·실패 무관)은 병합 체인을 끊는다.
+    this.closeMergeChain();
     const target = this.undoStack.pop();
     if (!target) {
       return {
@@ -307,10 +386,10 @@ export class DocumentKernel {
     }
     const revisionBefore = this.currentRevision.revision;
     const digestsBefore = digestParts(this.backend.parts);
-    this.redoStack.push(this.snapshot());
-    this.restore(target);
+    this.redoStack.push({ snapshot: this.snapshot(), ...(target.meta ? { meta: target.meta } : {}) });
+    this.restore(target.snapshot);
     const diff = diffPartDigests(digestsBefore, digestParts(this.backend.parts));
-    return {
+    const base: UndoRedoResult = {
       ok: true,
       direction: 'undo',
       revisionBefore,
@@ -318,9 +397,12 @@ export class DocumentKernel {
       changedParts: [...diff.added, ...diff.removed, ...diff.changed].sort(),
       history: this.historyState(),
     };
+    return target.meta ? withUndoMeta(base, target.meta) : base;
   }
 
   redo(): UndoRedoResult {
+    // 종료 조건 #6 — 성공·실패 무관.
+    this.closeMergeChain();
     const target = this.redoStack.pop();
     if (!target) {
       return {
@@ -335,10 +417,10 @@ export class DocumentKernel {
     }
     const revisionBefore = this.currentRevision.revision;
     const digestsBefore = digestParts(this.backend.parts);
-    this.undoStack.push(this.snapshot());
-    this.restore(target);
+    this.undoStack.push({ snapshot: this.snapshot(), ...(target.meta ? { meta: target.meta } : {}) });
+    this.restore(target.snapshot);
     const diff = diffPartDigests(digestsBefore, digestParts(this.backend.parts));
-    return {
+    const base: UndoRedoResult = {
       ok: true,
       direction: 'redo',
       revisionBefore,
@@ -346,6 +428,7 @@ export class DocumentKernel {
       changedParts: [...diff.added, ...diff.removed, ...diff.changed].sort(),
       history: this.historyState(),
     };
+    return target.meta ? withUndoMeta(base, target.meta) : base;
   }
 
   /** 연 시점의 리비전(step 0). */
@@ -355,6 +438,8 @@ export class DocumentKernel {
 
   /** 변경이 없으면 원본 바이트를 그대로 돌려준다(No-op 보존). */
   exportBytes(): Uint8Array {
+    // 종료 조건 #1 — 저장 지점(export 경유 포함)은 열린 병합 체인을 닫는다(Q11 방지).
+    this.closeMergeChain();
     return this.hasChanges() ? this.currentBytes : this.baselineBytes;
   }
 
@@ -364,16 +449,24 @@ export class DocumentKernel {
    *
    * `recordHistory: false`면 Undo 스택을 건드리지 않는다 — 트랜잭션·배치가 변경 전체를
    * 하나의 Undo 단위로 묶을 때 쓴다(A306).
+   *
+   * R1.1: `history`로 라벨·대상 ref·병합 키를 주면 히스토리 단위에 메타가 붙고, 같은
+   * functionId·mergeKey·targetRef의 연속 변경이 열린 병합 체인 동안 하나의 단위로 병합된다.
    */
   execute<Req, Res>(
     operation: KernelOperation<Req, Res>,
     request: Req,
-    options: { expectedRevision?: string; recordHistory?: boolean } = {},
+    options: KernelExecuteOptions = {},
   ): ExecutionResult<Res> {
     const started = monotonicMs();
     const before = this.currentRevision;
 
+    // 종료 조건 #5 — breakChain은 이 명령 앞에서 체인을 강제로 끊는다.
+    if (options.history?.breakChain) this.closeMergeChain();
+
     if (options.expectedRevision !== undefined && options.expectedRevision !== before.revision) {
+      // 종료 조건 #2 — expectedRevision 불일치는 STALE_REVISION 실패와 동시에 체인을 폐기한다.
+      this.closeMergeChain();
       return this.failure<Res>(operation, before, started, 'STALE_REVISION', {
         message: `문서 리비전이 ${before.revision}이다(기대 ${options.expectedRevision})`,
       });
@@ -395,6 +488,20 @@ export class DocumentKernel {
           message: describeViolations(semantic),
           details: { violations: semantic.violations },
         });
+      }
+    }
+
+    // D-8 — 읽기 함수(mutates:false)는 스냅샷·digest·validate·save를 생략한다.
+    if (operation.mutates === false) {
+      try {
+        const value = operation.run(request, this.context());
+        return {
+          ok: true,
+          value,
+          meta: this.meta(operation, before, [], started),
+        };
+      } catch (error) {
+        return failResult<Res>(asOperationError(error), this.meta(operation, before, [], started));
       }
     }
 
@@ -430,7 +537,7 @@ export class DocumentKernel {
     if (changedParts.length > 0) {
       this.currentBytes = this.backend.save();
       this.currentRevision = revisionOf(this.currentBytes, before);
-      if (options.recordHistory !== false) this.recordUndoPoint(snapshot);
+      if (options.recordHistory !== false) this.recordCommandHistory(snapshot, operation.functionId, options.history);
     }
 
     return {
@@ -438,6 +545,55 @@ export class DocumentKernel {
       value,
       meta: this.meta(operation, before, changedParts, started),
     };
+  }
+
+  /**
+   * 성공한 변경 명령 하나를 히스토리에 기록한다 — 열린 병합 체인·같은 functionId·mergeKey·
+   * targetRef이면 새 단위를 만들지 않고 마지막 단위를 갱신한다.
+   */
+  private recordCommandHistory(snapshot: KernelSnapshot, functionId: string, history?: HistoryOptions): void {
+    const mergeKey = history?.mergeKey;
+    const canCoalesce = typeof mergeKey === 'string' && mergeKey.length > 0 && history?.coalesce !== false;
+    const targetRef = history?.targetRef;
+
+    if (
+      canCoalesce &&
+      this.openChain !== null &&
+      this.openChain.functionId === functionId &&
+      this.openChain.mergeKey === mergeKey &&
+      this.openChain.targetRef === targetRef
+    ) {
+      const entry = this.undoStack[this.openChain.undoIndex];
+      if (entry) {
+        // 스냅샷(=체인 첫 명령 직전 상태)은 유지, 리비전·operationCount·라벨은 최신으로.
+        const previous = entry.meta ?? { functionId, operationCount: 1 };
+        entry.meta = {
+          ...previous,
+          ...(history?.label !== undefined ? { label: history.label } : {}),
+          operationCount: (entry.meta?.operationCount ?? 1) + 1,
+        };
+        return;
+      }
+    }
+
+    const meta: HistoryEntryMeta | undefined = history
+      ? {
+          ...(history.label !== undefined ? { label: history.label } : {}),
+          functionId,
+          ...(targetRef !== undefined ? { targetRef } : {}),
+          operationCount: 1,
+        }
+      : undefined;
+    this.undoStack.push({
+      snapshot,
+      ...(meta ? { meta } : {}),
+      ...(canCoalesce ? { mergeKey: mergeKey as string } : {}),
+    });
+    this.trimHistory();
+    this.redoStack.length = 0;
+    this.openChain = canCoalesce
+      ? { functionId, mergeKey: mergeKey as string, targetRef, undoIndex: this.undoStack.length - 1 }
+      : null;
   }
 
   /** 실패 봉투 — 문서 바이트를 싣지 않는다. */
@@ -480,6 +636,34 @@ export class DocumentKernel {
 
 function describeViolations(result: SchemaValidationResult): string {
   return result.violations.map((violation) => `${violation.path}: ${violation.message}`).join('; ');
+}
+
+/** `HistoryOptions`(또는 내부 메타)를 히스토리 단위 메타로 정규화한다. 없는 값은 키를 만들지 않는다. */
+function historyEntryMetaOf(meta: HistoryOptions | HistoryEntryMeta): HistoryEntryMeta {
+  const out: HistoryEntryMeta = {};
+  if (meta.label !== undefined) out.label = meta.label;
+  if ('functionId' in meta && meta.functionId !== undefined) out.functionId = meta.functionId;
+  if (meta.targetRef !== undefined) out.targetRef = meta.targetRef;
+  if ('operationCount' in meta && meta.operationCount !== undefined) out.operationCount = meta.operationCount;
+  return out;
+}
+
+function stepMetaOf(meta: HistoryEntryMeta): Partial<HistoryStep> {
+  return {
+    ...(meta.label !== undefined ? { label: meta.label } : {}),
+    ...(meta.functionId !== undefined ? { functionId: meta.functionId } : {}),
+    ...(meta.targetRef !== undefined ? { targetRef: meta.targetRef } : {}),
+    ...(meta.operationCount !== undefined ? { operationCount: meta.operationCount } : {}),
+  };
+}
+
+function withUndoMeta(result: UndoRedoResult, meta: HistoryEntryMeta): UndoRedoResult {
+  return {
+    ...result,
+    ...(meta.label !== undefined ? { label: meta.label } : {}),
+    ...(meta.functionId !== undefined ? { functionId: meta.functionId } : {}),
+    ...(meta.targetRef !== undefined ? { targetRef: meta.targetRef } : {}),
+  };
 }
 
 /**
