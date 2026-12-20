@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
+import { isComposingKeyEvent } from './composition';
+
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -39,6 +41,8 @@ export function useFocusTrap(
     }
 
     const onKeyDown = (event: KeyboardEvent): void => {
+      // IME 조합 중 Esc/Tab은 조합 처리가 먼저다 — 다이얼로그를 닫거나 포커스를 옮기지 않는다.
+      if (isComposingKeyEvent(event)) return;
       if (event.key === 'Escape') {
         if (escapeRef.current !== undefined) {
           event.preventDefault();

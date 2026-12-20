@@ -55,6 +55,8 @@ export interface InspectorModel {
   readonly rows: readonly InspectorRow[];
   readonly tags: readonly string[];
   readonly capabilities: readonly CapabilityView[];
+  /** 선택이 없어 "선택 없음"만 보여 주는 상태(R1.1 Q12/D4). */
+  readonly empty?: boolean;
 }
 
 export interface InspectContext {
@@ -77,6 +79,39 @@ const DATA_CAPABILITIES: readonly CapabilityView[] = [
   { feature: '표·차트·개체 보존', state: 'preserved', note: '다시 쓴 시트에서도 원본 유지' },
   { feature: '조건부 서식·유효성', state: 'preserved', note: '원본 XML 유지(편집 API 없음)' },
 ];
+
+const PPTX_CAPABILITIES: readonly CapabilityView[] = [
+  { feature: '텍스트 런 편집', state: 'supported', note: '바뀐 파트만 다시 씀' },
+  { feature: '텍스트 찾기/바꾸기', state: 'partial', note: '런 경계를 넘는 매치 제외' },
+  { feature: '도형 이동·크기 변경', state: 'unsupported' },
+  { feature: '슬라이드 추가·삭제', state: 'unsupported' },
+  { feature: '차트·이미지 편집', state: 'unsupported', note: '파트로 보존' },
+];
+
+const DOCX_CAPABILITIES: readonly CapabilityView[] = [
+  { feature: '텍스트 런 편집', state: 'supported' },
+  { feature: '표 셀 텍스트 편집', state: 'supported' },
+  { feature: '텍스트 찾기/바꾸기', state: 'partial', note: '런 내부 매치만' },
+  { feature: '이미지 삽입·교체', state: 'unsupported', note: '파트로 보존' },
+  { feature: '표 구조 추가', state: 'unsupported' },
+  { feature: '각주 편집', state: 'unsupported', note: '보존만' },
+];
+
+/**
+ * 선택이 없을 때의 검사기 모델 — 제목만 "선택 없음"이고 속성·태그가 없다.
+ * 빈 `partName`을 이미지·파트로 그리던 가상 대상(D4: "이미지 · 파트(빈 값) · 편집 지원하지 않음")을
+ * 만들지 않는다. 형식별 Capability는 엔진 카드가 계속 쓸 수 있게 남긴다.
+ */
+export function emptyInspectorModel(format: 'xlsx' | 'pptx' | 'docx'): InspectorModel {
+  return {
+    title: '선택 없음',
+    kindLabel: '',
+    rows: [],
+    tags: [],
+    capabilities: format === 'xlsx' ? DATA_CAPABILITIES : format === 'pptx' ? PPTX_CAPABILITIES : DOCX_CAPABILITIES,
+    empty: true,
+  };
+}
 
 function sheetSize(sheet: Sheet | undefined): string {
   if (sheet === undefined) return '—';
@@ -240,20 +275,13 @@ function xlsxPart(context: InspectContext, partName: string, partKind: string): 
 
 function pptxModel(context: InspectContext, target: Extract<InspectTarget, { format: 'pptx' }>): InspectorModel {
   const doc = context.doc;
-  if (doc === null || doc.kind !== 'pptx') {
-    return { title: '프레젠테이션', kindLabel: 'PPTX', rows: [], tags: [], capabilities: [] };
-  }
-  const capabilities: CapabilityView[] = [
-    { feature: '텍스트 런 편집', state: 'supported', note: '바뀐 파트만 다시 씀' },
-    { feature: '텍스트 찾기/바꾸기', state: 'partial', note: '런 경계를 넘는 매치 제외' },
-    { feature: '도형 이동·크기 변경', state: 'unsupported' },
-    { feature: '슬라이드 추가·삭제', state: 'unsupported' },
-    { feature: '차트·이미지 편집', state: 'unsupported', note: '파트로 보존' },
-  ];
+  if (doc === null || doc.kind !== 'pptx') return emptyInspectorModel('pptx');
+  const capabilities = PPTX_CAPABILITIES;
   if (target.kind === 'slide') {
     const slide = doc.slides().find((candidate) => candidate.index === target.index);
+    if (slide === undefined) return emptyInspectorModel('pptx');
     return {
-      title: slide?.label ?? `슬라이드 ${target.index + 1}`,
+      title: slide.label,
       kindLabel: '슬라이드',
       subtitle: slide?.partName,
       rows: [
@@ -268,6 +296,7 @@ function pptxModel(context: InspectContext, target: Extract<InspectTarget, { for
   }
   if (target.kind === 'shape') {
     const shape = doc.shapes(target.index).find((candidate) => candidate.shapeId === target.shapeId);
+    if (shape === undefined) return emptyInspectorModel('pptx');
     const kindLabel =
       shape?.table != null ? '표' : shape?.elementKind === 'picture' ? '그림' : shape?.elementKind === 'graphicFrame' ? '차트/그래픽' : '도형';
     return {
@@ -292,34 +321,30 @@ function pptxModel(context: InspectContext, target: Extract<InspectTarget, { for
       capabilities,
     };
   }
-  return {
-    title: `슬라이드 ${target.index + 1} · p${target.paragraph + 1}/r${target.run + 1}`,
-    kindLabel: '텍스트 런',
-    rows: [
-      { label: '슬라이드', value: String(target.index + 1) },
-      { label: '문단/런', value: `p${target.paragraph + 1} / r${target.run + 1}` },
-      { label: 'shapeId', value: target.shapeId ?? '—', mono: true },
-    ],
-    tags: [],
-    capabilities,
-  };
+  if (target.kind === 'run') {
+    return {
+      title: `슬라이드 ${target.index + 1} · p${target.paragraph + 1}/r${target.run + 1}`,
+      kindLabel: '텍스트 런',
+      rows: [
+        { label: '슬라이드', value: String(target.index + 1) },
+        { label: '문단/런', value: `p${target.paragraph + 1} / r${target.run + 1}` },
+        { label: 'shapeId', value: target.shapeId ?? '—', mono: true },
+      ],
+      tags: [],
+      capabilities,
+    };
+  }
+  return emptyInspectorModel('pptx');
 }
 
 function docxModel(context: InspectContext, target: Extract<InspectTarget, { format: 'docx' }>): InspectorModel {
   const doc = context.doc;
-  if (doc === null || doc.kind !== 'docx') {
-    return { title: '문서', kindLabel: 'DOCX', rows: [], tags: [], capabilities: [] };
-  }
-  const capabilities: CapabilityView[] = [
-    { feature: '텍스트 런 편집', state: 'supported' },
-    { feature: '표 셀 텍스트 편집', state: 'supported' },
-    { feature: '텍스트 찾기/바꾸기', state: 'partial', note: '런 내부 매치만' },
-    { feature: '이미지 삽입·교체', state: 'unsupported', note: '파트로 보존' },
-    { feature: '표 구조 추가', state: 'unsupported' },
-    { feature: '각주 편집', state: 'unsupported', note: '보존만' },
-  ];
+  if (doc === null || doc.kind !== 'docx') return emptyInspectorModel('docx');
+  const capabilities = DOCX_CAPABILITIES;
   const partName = 'partName' in target ? target.partName : '';
-  const groupIndex = partName === '' ? -1 : doc.groups().findIndex((group) => group.partName === partName);
+  // 빈 파트 주소는 가상 대상이다 — 이미지로 그리지 않는다(R1.1 Q12/D4).
+  if (partName === '') return emptyInspectorModel('docx');
+  const groupIndex = doc.groups().findIndex((group) => group.partName === partName);
   const runs = groupIndex >= 0 ? doc.runs(groupIndex) : [];
   if (target.kind === 'part') {
     const paragraphs = new Set(runs.map((run) => run.paragraphIndex)).size;
@@ -367,18 +392,21 @@ function docxModel(context: InspectContext, target: Extract<InspectTarget, { for
       capabilities,
     };
   }
-  return {
-    title: partName.split('/').pop() ?? partName,
-    kindLabel: '이미지',
-    subtitle: partName,
-    rows: [
-      { label: '파트', value: partName, mono: true },
-      { label: '저장', value: '원본 바이트 보존' },
-      { label: '편집', value: '지원하지 않음' },
-    ],
-    tags: ['보존'],
-    capabilities,
-  };
+  if (target.kind === 'image') {
+    return {
+      title: partName.split('/').pop() ?? partName,
+      kindLabel: '이미지',
+      subtitle: partName,
+      rows: [
+        { label: '파트', value: partName, mono: true },
+        { label: '저장', value: '원본 바이트 보존' },
+        { label: '편집', value: '지원하지 않음' },
+      ],
+      tags: ['보존'],
+      capabilities,
+    };
+  }
+  return emptyInspectorModel('docx');
 }
 
 export function describeTarget(target: InspectTarget, context: InspectContext): InspectorModel {
@@ -400,25 +428,29 @@ export function describeTarget(target: InspectTarget, context: InspectContext): 
   return docxModel(context, target);
 }
 
-/** 기본 셀 검사기 — 선택 셀이 있으면 셀, 없으면 시트를 보여 준다. */
+/**
+ * 기본 셀 검사기 — 선택 셀이 있으면 셀, 없으면 시트를 보여 준다.
+ * 시트 자체가 없으면 선택할 대상이 없으므로 "선택 없음"이다(R1.1 Q12).
+ */
 export function xlsxCellModel(
   sheet: Sheet | undefined,
   selection: { readonly row: number; readonly column: number },
   cell: Cell | undefined,
 ): InspectorModel {
+  if (sheet === undefined) return emptyInspectorModel('xlsx');
   const address = cellAddress(selection.row, selection.column);
   const tags = styleTags(cell?.style);
   return {
     title: '선택 셀',
-    kindLabel: sheet?.name ?? '—',
+    kindLabel: sheet.name,
     subtitle: address,
     rows: [
       ...cellRows(cell, address, sheet),
-      { label: '시트 병합', value: sheet?.merges?.join(', ') || '없음' },
+      { label: '시트 병합', value: sheet.merges?.join(', ') || '없음' },
       {
         label: '틀 고정',
         value:
-          sheet?.frozen === undefined
+          sheet.frozen === undefined
             ? '없음'
             : `행 ${sheet.frozen.rows} · 열 ${sheet.frozen.columns}`,
       },
@@ -426,6 +458,26 @@ export function xlsxCellModel(
     tags,
     capabilities: DATA_CAPABILITIES,
   };
+}
+
+export interface InspectorSelectionInput {
+  /** 트리·캔버스에서 고른 대상이 있으면 그 대상. */
+  readonly target?: InspectTarget;
+  readonly context: InspectContext;
+  readonly sheet: Sheet | undefined;
+  readonly selection: { readonly row: number; readonly column: number };
+  readonly cell: Cell | undefined;
+}
+
+/**
+ * 현재 선택에 맞는 검사기 모델 — 선택이 없으면 형식과 무관하게 "선택 없음"이다.
+ * 이전에는 PPTX/DOCX에서 선택 노드가 없으면 가짜 슬라이드 대상을 만들어
+ * DOCX가 빈 `partName`을 '이미지'로 표시했다(D4).
+ */
+export function inspectorModelForSelection(input: InspectorSelectionInput): InspectorModel {
+  if (input.target !== undefined) return describeTarget(input.target, input.context);
+  if (input.context.doc !== null) return emptyInspectorModel(input.context.doc.kind);
+  return xlsxCellModel(input.sheet, input.selection, input.cell);
 }
 
 export function xlsxEngineCapabilities(): CapabilityView[] {

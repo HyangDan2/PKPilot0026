@@ -5,6 +5,7 @@ import type { Cell, CellRange, Sheet } from '@pkpilot0026/xlsx';
 
 import type { Selection } from '../App';
 import { alignmentFor, createCellFormatter } from '../lib/format';
+import { useImeGuard } from '../lib/use-ime-guard';
 
 interface PreviewProps {
   readonly sheet: Sheet | undefined;
@@ -64,6 +65,8 @@ export function Preview({
   const [dense, setDense] = useState(false);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(640);
+  /** 한글 IME 조합 중 Enter·Esc·화살표를 엔진 동작으로 가로채지 않는다(R1.1 Q7). */
+  const ime = useImeGuard();
   const modelRows = sheet?.rows.length ?? 0;
   const modelColumns = sheet?.rows.reduce((max, row) => Math.max(max, row.length), 0) ?? 0;
   const rowCount = Math.max(modelRows, MIN_ROWS);
@@ -143,6 +146,7 @@ export function Preview({
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (event.target instanceof HTMLInputElement) return;
+      if (ime.shouldIgnoreKey(event)) return;
       const deltas: Record<string, { row: number; column: number }> = {
         ArrowUp: { row: -1, column: 0 },
         ArrowDown: { row: 1, column: 0 },
@@ -157,7 +161,7 @@ export function Preview({
         column: Math.min(Math.max(selection.column + delta.column, 0), columnCount - 1),
       });
     },
-    [columnCount, onSelectCell, rowCount, selection],
+    [columnCount, ime, onSelectCell, rowCount, selection],
   );
 
   return (
@@ -215,7 +219,11 @@ export function Preview({
           placeholder="값 또는 =수식 (Enter로 반영)"
           value={editingValue}
           onChange={(event) => onEditingChange(event.target.value)}
+          onCompositionStart={ime.onCompositionStart}
+          onCompositionEnd={ime.onCompositionEnd}
           onKeyDown={(event) => {
+            // 조합 중 Enter/Esc는 조합 확정·취소용이다 — 커밋·편집 취소를 실행하지 않는다.
+            if (ime.shouldIgnoreKey(event)) return;
             if (event.key === 'Enter') {
               event.preventDefault();
               onCommit(event.currentTarget.value);
