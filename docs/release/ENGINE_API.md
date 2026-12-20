@@ -1,7 +1,7 @@
-# ENGINE API — R1.0 RC
+# ENGINE API — R1.1 RC
 
 **PKPilot0026 — Office Standalone** · Office Common Engine 사용 설명서
-계약 **v1.0.0** (`rc-frozen`, 2026-12-11) · 함수 **77개** (PPTX 40 · DOCX 34 · XLSX 3)
+계약 **v1.1.0** (`rc-frozen`, 2026-12-21) · 함수 **103개** (PPTX 46 · DOCX 37 · XLSX 20)
 전체 함수 목록·보존 등급·미지원 기능은 [`CAPABILITY_MATRIX.md`](./CAPABILITY_MATRIX.md)에 있다.
 
 이 문서는 **엔진을 쓰는 쪽**(Workbench·Desktop·CLI·Agent)이 알아야 하는 표면만 다룬다.
@@ -22,7 +22,7 @@
 | PPTX 생성 | `@pkpilot0026/pptx/create` → `createPptx(spec)` | `pptxgenjs` (별도 엔트리) |
 | DOCX 생성 | `@pkpilot0026/docx/create` → `createDocx(spec)` | `docx` (별도 엔트리) |
 | Node 런타임 | `@pkpilot0026/node-adapter` | 경로 IO·포맷 판별·구조화 오류 |
-| Agent 도구 | `@pkpilot0026/mcp-adapter` | manifest → `tools/list` 74개 |
+| Agent 도구 | `@pkpilot0026/mcp-adapter` | manifest → `tools/list` 83개 |
 | CLI | `apps/cli` (`hd2lab-office`) | 20명령, 헤드리스 |
 
 생성 라이브러리를 루트 엔트리에 넣지 않은 이유: 브라우저 번들에 `pptxgenjs`·`docx`를
@@ -96,7 +96,7 @@ type ExecutionResult<T> =
 
 #### 버전 표기 규칙
 
-- `CONTRACT_VERSION`은 **계약 전체**(포맷·공통 타입·함수 집합·스키마 ID 체계)의 버전이다. R1.1 개정본은 `1.1.0`이다(후보 고정 전 `CONTRACT_FREEZE.status = 'amending'`, `frozenAt: null`).
+- `CONTRACT_VERSION`은 **계약 전체**(포맷·공통 타입·함수 집합·스키마 ID 체계)의 버전이다. R1.1 개정본은 `1.1.0`이다(R1.1-RC1 후보 게이트에서 `CONTRACT_FREEZE.status = 'rc-frozen'`, `frozenAt: '2026-12-21'`으로 동결).
 - `FunctionIdentity.version`과 실행 메타 `meta.functionVersion`은 **함수 하나의 버전**이다. v1.1.0에서 새로 추가되는 26개 함수를 포함해 새 함수의 첫 구현 버전은 `'1.0.0'`이고, 기존 77개 함수의 카탈로그 버전도 `'1.0.0'`을 유지한다. 함수 자체의 동작·스키마가 의미 있게 바뀔 때만 이 값을 올린다.
 - `functionVersion`은 `CONTRACT_VERSION`을 따라가지 않는다(함수 자체 버전과 계약 전체 버전은 독립). `CONTRACT_FREEZE.version`과 `FormatFunctionManifest.contractVersion`은 `CONTRACT_VERSION`과 같아야 하며 gate-a6가 검증한다. 함수 manifest 항목의 `version`은 `FunctionIdentity.version`(함수 자체 버전)이다.
 - 참고: DOCX 엔진의 기존 실행 메타 `functionVersion`은 v1.0.0부터 함수 자체 버전 `1.2.0`을 쓰고 있다(계약 버전과 무관 — 위 규칙대로 독립). 새 R1.1 함수의 `functionVersion`은 `'1.0.0'`이다.
@@ -257,16 +257,16 @@ const call = await invokeFunction(session, { functionId: 'pptx.text.find', reque
 - CLI(`hd2lab-office`) 20명령: `catalog`·`functions`·`manifest`·`schema`·`tools`·`inspect`·`export`·
   `slides`·`find`·`replace`·`exec`·`refs`·`resolve`·`check`·`capability`·`layout`·`chart`·`template`·
   `batch`·`tx`·`create`. 실패는 `{ ok:false, error:{ code, … } }` JSON이고 종료 코드는 64(사용법)/65(실행)/66(입력)이다.
-- Agent/MCP 도구는 manifest에서 자동 생성된다(74개). 도구 이름 = 함수 id, 호출은 `invokeFunction` 경유.
+- Agent/MCP 도구는 manifest에서 자동 생성된다(83개). 도구 이름 = 함수 id, 호출은 `invokeFunction` 경유.
   MCP **서버**는 R2.0 범위이며 이 릴리스에 없다.
 
 ---
 
 ## 7. 호환성 · 한계
 
-| 항목 | R1.0 RC 상태 |
+| 항목 | R1.1 RC 상태 |
 | --- | --- |
-| 계약 버전 | **1.1.0** (R1.1 개정, 승인 `#issuecomment-7887858525`) — 후보 고정 전 `status: 'amending'`·`frozenAt: null`. R1.0 `1.0.0` 동결 기록은 `CONTRACT_FREEZE_HISTORY`에 보존 |
+| 계약 버전 | **1.1.0** (R1.1 개정, 승인 `#issuecomment-7887858525`) — R1.1-RC1 `status: 'rc-frozen'`·`frozenAt: '2026-12-21'`. R1.0 `1.0.0` 동결 기록은 `CONTRACT_FREEZE_HISTORY`에 보존 |
 | 비호환 변경 | 0.5.0 → 1.0.0 사이 시그니처·스키마 변화 **0건**(`freeze.ts`만 추가) |
 | XLSX 함수 manifest | R1.1부터 있음 — 20함수, `@pkpilot0026/core`의 `XLSX_MANIFEST`·`validateXlsxManifest()`(gate-a6가 검증). R1.0에는 없었고 표면 호환은 `evidence/xlsx-contract.json`(G04) |
 | Desktop(Tauri WebView) | 엔진은 런타임 무관이지만 WebView 실행·패키징 검증은 B/PO 환경(G10 **PENDING_B**) |

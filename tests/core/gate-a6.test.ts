@@ -113,22 +113,24 @@ function diffParts(before: Uint8Array, after: Uint8Array): { changed: string[]; 
 /* ──────────────────────────────────────────────────────────────────── */
 
 describe('Gate A6 — A604 계약 동결', () => {
-  it('계약 1.1.0은 후보 고정 전 amending이고, R1.0 동결 기록이 보존된다', () => {
+  it('계약 1.1.0은 R1.1-RC1 rc-frozen이고, R1.0 동결 기록이 보존된다', () => {
     expect(CONTRACT_VERSION).toBe('1.1.0');
     expect(CONTRACT_FREEZE.version).toBe(CONTRACT_VERSION);
     expect(CONTRACT_FREEZE.releaseCandidate).toBe('R1.1-RC1');
-    if (CONTRACT_FREEZE.status === 'amending') {
-      // 후보 고정 전에는 rc-frozen을 올리지 않는다.
-      expect(CONTRACT_FREEZE.frozenAt).toBeNull();
-    } else {
-      expect(CONTRACT_FREEZE.frozenAt).not.toBeNull();
-    }
+    expect(CONTRACT_FREEZE.status).toBe('rc-frozen');
+    expect(CONTRACT_FREEZE.frozenAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // candidateSha는 커밋이 자기 SHA를 담을 수 없어 선택 필드다 — 있다면 40hex여야 한다.
+    if (CONTRACT_FREEZE.candidateSha !== undefined) expect(CONTRACT_FREEZE.candidateSha).toMatch(/^[0-9a-f]{40}$/);
     const r10 = CONTRACT_FREEZE_HISTORY.find((record) => record.version === '1.0.0');
     expect(r10).toMatchObject({ status: 'rc-frozen', releaseCandidate: 'R1.0-RC1', frozenAt: '2026-12-11' });
+    const r11 = CONTRACT_FREEZE_HISTORY.find((record) => record.version === '1.1.0');
+    expect(r11).toMatchObject({ status: 'rc-frozen', releaseCandidate: 'R1.1-RC1', frozenAt: CONTRACT_FREEZE.frozenAt });
+    expect(CONTRACT_FREEZE_HISTORY).toHaveLength(2);
     const amendment = CONTRACT_AMENDMENTS.find((entry) => entry.version === '1.1.0');
     expect(amendment).toMatchObject({
       fromVersion: '1.0.0',
       kind: 'additive',
+      status: 'frozen',
       approvalRef: '#issuecomment-7887858525',
     });
   });
@@ -247,7 +249,7 @@ describe('Gate A6 — A601/A602 함수 인벤토리·Capability', () => {
     expect(DOCX_INPUT_SCHEMAS['docx.text.set/input@1']!['required']).toEqual(['kind', 'runIndex', 'text']);
   });
 
-  it('Capability Matrix는 후보 고정 전 R1.0 RC(77함수) 기록을 보존하고, 고정 시 103함수를 담는다', () => {
+  it('Capability Matrix는 R1.1 후보(103함수) 전수를 담고, R1.0 RC(77함수) 기록은 별도로 보존된다', () => {
     const matrix = readFileSync(join(repoRoot, 'docs/release/CAPABILITY_MATRIX.md'), 'utf8');
     for (const code of COMMON_ERROR_CODES) expect(matrix, code.code).toContain(code.code);
     if (CONTRACT_FREEZE.status === 'rc-frozen') {
@@ -255,6 +257,7 @@ describe('Gate A6 — A601/A602 함수 인벤토리·Capability', () => {
         for (const id of manifest.functionIds) expect(matrix, id).toContain(id);
       }
       expect(matrix).toContain('103');
+      expect(matrix).toContain('PPTX 46 · DOCX 37 · XLSX 20');
     } else {
       // amending: 생성기 재실행은 후보 게이트 몫 — 문서는 R1.0 RC 기록 그대로다.
       expect(matrix).toContain('77');
@@ -834,8 +837,9 @@ describe('Gate A6 — G14/G15 릴리스 문서·매니페스트', () => {
       expect(manifest.contract.version).toBe(CONTRACT_VERSION);
       expect(manifest.contract.freeze).toBe('rc-frozen');
       expect(manifest.functions.counts).toEqual({ pptx: 46, docx: 37, xlsx: 20, total: 103 });
+      expect(manifest.functions.manifests.map((entry) => entry.format)).toEqual(['pptx', 'docx', 'xlsx']);
       for (const entry of manifest.functions.manifests) {
-        const live = entry.format === 'pptx' ? PPTX_MANIFEST : DOCX_MANIFEST;
+        const live = entry.format === 'pptx' ? PPTX_MANIFEST : entry.format === 'docx' ? DOCX_MANIFEST : XLSX_MANIFEST;
         expect(entry.digest, entry.format).toBe(live.digest);
         expect(entry.functions, entry.format).toBe(live.functions.length);
         expect(entry.valid, entry.format).toBe(true);

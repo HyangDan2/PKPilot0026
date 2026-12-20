@@ -1,11 +1,11 @@
 {
   "product": "PKPilot0026 — Office Standalone",
-  "phase": "R1.0 RC (WO-0006A Engine Closure)",
-  "contractVersion": "1.0.0",
+  "phase": "R1.1 RC (R1.1 Native Editing Experience · WO-0006A Engine Closure)",
+  "contractVersion": "1.1.0",
   "contractFreeze": {
     "status": "rc-frozen",
-    "releaseCandidate": "R1.0-RC1",
-    "frozenAt": "2026-12-11",
+    "releaseCandidate": "R1.1-RC1",
+    "frozenAt": "2026-12-21",
     "areas": [
       "function-identity",
       "input-schema",
@@ -20,15 +20,15 @@
     ]
   },
   "functionCounts": {
-    "pptx": 40,
-    "docx": 34,
-    "xlsx": 3,
-    "total": 77
+    "pptx": 46,
+    "docx": 37,
+    "xlsx": 20,
+    "total": 103
   },
   "manifests": [
     {
       "format": "pptx",
-      "digest": "4c99e71f49547da690446c0949c832610af1f74978e6269f84267f2739ec4e70",
+      "digest": "16e95c6f68a51928332c861be86608f0dc4d9c4e712b5a39920cec7d28e823b3",
       "manifestVersion": "1.0",
       "generatedBy": "@pkpilot0026/core#buildFormatManifest",
       "valid": true,
@@ -1251,12 +1251,192 @@
             "packages/pptx/test/create.test.ts",
             "packages/pptx/test/export-reopen.test.ts"
           ]
+        },
+        {
+          "functionId": "pptx.text.edit",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Edit paragraph text range",
+            "ko": "문단 문자 범위 편집"
+          },
+          "inputSchemaId": "pptx.text.edit/input@1",
+          "outputSchemaId": "pptx.text.edit/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/text-edit-preservation.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.paragraph.insert",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Insert paragraph",
+            "ko": "문단 삽입"
+          },
+          "inputSchemaId": "pptx.paragraph.insert/input@1",
+          "outputSchemaId": "pptx.paragraph.insert/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/text-edit-preservation.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.paragraph.split",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Split paragraph",
+            "ko": "문단 분할"
+          },
+          "inputSchemaId": "pptx.paragraph.split/input@1",
+          "outputSchemaId": "pptx.paragraph.split/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/text-edit-preservation.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.paragraph.merge",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Merge paragraphs",
+            "ko": "문단 병합"
+          },
+          "inputSchemaId": "pptx.paragraph.merge/input@1",
+          "outputSchemaId": "pptx.paragraph.merge/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/text-edit-preservation.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.shape.setZOrder",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Set shape z-order",
+            "ko": "도형 z-order 조정"
+          },
+          "inputSchemaId": "pptx.shape.setZOrder/input@1",
+          "outputSchemaId": "pptx.shape.setZOrder/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/zorder-duplicate.test.ts"
+          ]
+        },
+        {
+          "functionId": "pptx.shape.duplicate",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Duplicate shape",
+            "ko": "도형 복제"
+          },
+          "inputSchemaId": "pptx.shape.duplicate/input@1",
+          "outputSchemaId": "pptx.shape.duplicate/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/zorder-duplicate.test.ts"
+          ]
         }
       ]
     },
     {
       "format": "docx",
-      "digest": "e09f7a7e321b369737da08eb00d1a4d7c85f6c69149e2c77006b836382f23d2f",
+      "digest": "020b4e2b11ead29cf62eb9d52ce0ef2482768df45451f61fe2dd1720c23dac8f",
       "manifestVersion": "1.0",
       "generatedBy": "@pkpilot0026/core#buildFormatManifest",
       "valid": true,
@@ -1269,7 +1449,7 @@
             "en": "Set run or table-cell text",
             "ko": "런/표 셀 텍스트 설정"
           },
-          "inputSchemaId": "docx.text.set/input@1",
+          "inputSchemaId": "docx.text.set/input@2",
           "outputSchemaId": "docx.text.set/output@1",
           "outputKind": "execution-result",
           "errorCodes": [
@@ -1357,7 +1537,7 @@
             "en": "Delete paragraph",
             "ko": "문단 삭제"
           },
-          "inputSchemaId": "docx.paragraph.delete/input@1",
+          "inputSchemaId": "docx.paragraph.delete/input@2",
           "outputSchemaId": "docx.paragraph.delete/output@1",
           "outputKind": "execution-result",
           "errorCodes": [
@@ -1387,7 +1567,7 @@
             "en": "Set paragraph text",
             "ko": "문단 텍스트 설정"
           },
-          "inputSchemaId": "docx.paragraph.setText/input@1",
+          "inputSchemaId": "docx.paragraph.setText/input@2",
           "outputSchemaId": "docx.paragraph.setText/output@1",
           "outputKind": "execution-result",
           "errorCodes": [
@@ -1477,7 +1657,7 @@
             "en": "Set table cell text",
             "ko": "표 셀 텍스트 설정"
           },
-          "inputSchemaId": "docx.table.setCellText/input@1",
+          "inputSchemaId": "docx.table.setCellText/input@2",
           "outputSchemaId": "docx.table.setCellText/output@1",
           "outputKind": "execution-result",
           "errorCodes": [
@@ -1507,7 +1687,7 @@
             "en": "Insert table row",
             "ko": "표 행 추가"
           },
-          "inputSchemaId": "docx.table.insertRow/input@1",
+          "inputSchemaId": "docx.table.insertRow/input@2",
           "outputSchemaId": "docx.table.insertRow/output@1",
           "outputKind": "execution-result",
           "errorCodes": [
@@ -1537,7 +1717,7 @@
             "en": "Delete table row",
             "ko": "표 행 삭제"
           },
-          "inputSchemaId": "docx.table.deleteRow/input@1",
+          "inputSchemaId": "docx.table.deleteRow/input@2",
           "outputSchemaId": "docx.table.deleteRow/output@1",
           "outputKind": "execution-result",
           "errorCodes": [
@@ -2261,6 +2441,703 @@
           "evidence": [
             "packages/docx/test/create.test.ts"
           ]
+        },
+        {
+          "functionId": "docx.text.edit",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Edit paragraph text range",
+            "ko": "문단 문자 범위 편집"
+          },
+          "inputSchemaId": "docx.text.edit/input@1",
+          "outputSchemaId": "docx.text.edit/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/text-edit-preservation.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.paragraph.split",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Split paragraph",
+            "ko": "문단 분할"
+          },
+          "inputSchemaId": "docx.paragraph.split/input@1",
+          "outputSchemaId": "docx.paragraph.split/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/text-edit-preservation.test.ts"
+          ]
+        },
+        {
+          "functionId": "docx.paragraph.merge",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Merge paragraphs",
+            "ko": "문단 병합"
+          },
+          "inputSchemaId": "docx.paragraph.merge/input@1",
+          "outputSchemaId": "docx.paragraph.merge/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/text-edit-preservation.test.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "format": "xlsx",
+      "digest": "3d42f373e180fa7ecd87805074b4d89d45e1ef1c1e7190aed393dc51def69269",
+      "manifestVersion": "1.0",
+      "generatedBy": "@pkpilot0026/core#buildFormatManifest",
+      "valid": true,
+      "violations": [],
+      "functions": [
+        {
+          "functionId": "xlsx.sheet.list",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "시트 목록",
+            "en": "List sheets"
+          },
+          "inputSchemaId": "xlsx.sheet.list/input@1",
+          "outputSchemaId": "xlsx.sheet.list/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/session.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.sheet.read",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "시트 읽기",
+            "en": "Read sheet range"
+          },
+          "inputSchemaId": "xlsx.sheet.read/input@1",
+          "outputSchemaId": "xlsx.sheet.read/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/session.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.cell.set",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "셀 값 설정",
+            "en": "Set cell value"
+          },
+          "inputSchemaId": "xlsx.cell.set/input@1",
+          "outputSchemaId": "xlsx.cell.set/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/session.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.range.set",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "범위 값 설정",
+            "en": "Set range values"
+          },
+          "inputSchemaId": "xlsx.range.set/input@1",
+          "outputSchemaId": "xlsx.range.set/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.range.clear",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "범위 지우기",
+            "en": "Clear range"
+          },
+          "inputSchemaId": "xlsx.range.clear/input@1",
+          "outputSchemaId": "xlsx.range.clear/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.range.style",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "범위 서식 설정",
+            "en": "Set range style"
+          },
+          "inputSchemaId": "xlsx.range.style/input@1",
+          "outputSchemaId": "xlsx.range.style/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.range.merge",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "셀 병합",
+            "en": "Merge range"
+          },
+          "inputSchemaId": "xlsx.range.merge/input@1",
+          "outputSchemaId": "xlsx.range.merge/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.range.unmerge",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "병합 해제",
+            "en": "Unmerge range"
+          },
+          "inputSchemaId": "xlsx.range.unmerge/input@1",
+          "outputSchemaId": "xlsx.range.unmerge/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.sheet.add",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "시트 추가",
+            "en": "Add sheet"
+          },
+          "inputSchemaId": "xlsx.sheet.add/input@1",
+          "outputSchemaId": "xlsx.sheet.add/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.sheet.rename",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "시트 이름 변경",
+            "en": "Rename sheet"
+          },
+          "inputSchemaId": "xlsx.sheet.rename/input@1",
+          "outputSchemaId": "xlsx.sheet.rename/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.sheet.remove",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "시트 삭제",
+            "en": "Remove sheet"
+          },
+          "inputSchemaId": "xlsx.sheet.remove/input@1",
+          "outputSchemaId": "xlsx.sheet.remove/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.history.undo",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "되돌리기",
+            "en": "Undo"
+          },
+          "inputSchemaId": "xlsx.history.undo/input@1",
+          "outputSchemaId": "xlsx.history.undo/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.history.redo",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "다시하기",
+            "en": "Redo"
+          },
+          "inputSchemaId": "xlsx.history.redo/input@1",
+          "outputSchemaId": "xlsx.history.redo/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.history.state",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "히스토리 상태",
+            "en": "History state"
+          },
+          "inputSchemaId": "xlsx.history.state/input@1",
+          "outputSchemaId": "xlsx.history.state/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.transaction.begin",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "트랜잭션 시작",
+            "en": "Begin transaction"
+          },
+          "inputSchemaId": "xlsx.transaction.begin/input@1",
+          "outputSchemaId": "xlsx.transaction.begin/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.transaction.apply",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "트랜잭션 적용",
+            "en": "Apply within transaction"
+          },
+          "inputSchemaId": "xlsx.transaction.apply/input@1",
+          "outputSchemaId": "xlsx.transaction.apply/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.transaction.commit",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "트랜잭션 커밋",
+            "en": "Commit transaction"
+          },
+          "inputSchemaId": "xlsx.transaction.commit/input@1",
+          "outputSchemaId": "xlsx.transaction.commit/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.transaction.abort",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "트랜잭션 중단",
+            "en": "Abort transaction"
+          },
+          "inputSchemaId": "xlsx.transaction.abort/input@1",
+          "outputSchemaId": "xlsx.transaction.abort/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.transaction.status",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "트랜잭션 상태",
+            "en": "Transaction status"
+          },
+          "inputSchemaId": "xlsx.transaction.status/input@1",
+          "outputSchemaId": "xlsx.transaction.status/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
+        },
+        {
+          "functionId": "xlsx.batch.execute",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "배치 실행",
+            "en": "Execute a batch"
+          },
+          "inputSchemaId": "xlsx.batch.execute/input@1",
+          "outputSchemaId": "xlsx.batch.execute/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r11-xlsx.test.ts"
+          ]
         }
       ]
     }
@@ -2270,7 +3147,24 @@
     "functions": [
       "xlsx.sheet.list",
       "xlsx.sheet.read",
-      "xlsx.cell.set"
+      "xlsx.cell.set",
+      "xlsx.range.set",
+      "xlsx.range.clear",
+      "xlsx.range.style",
+      "xlsx.range.merge",
+      "xlsx.range.unmerge",
+      "xlsx.sheet.add",
+      "xlsx.sheet.rename",
+      "xlsx.sheet.remove",
+      "xlsx.history.undo",
+      "xlsx.history.redo",
+      "xlsx.history.state",
+      "xlsx.transaction.begin",
+      "xlsx.transaction.apply",
+      "xlsx.transaction.commit",
+      "xlsx.transaction.abort",
+      "xlsx.transaction.status",
+      "xlsx.batch.execute"
     ],
     "capability": {
       "documentFormats": [
@@ -2290,12 +3184,22 @@
         {
           "feature": "cell.style",
           "status": "supported",
-          "note": "표시 형식·글꼴·채움·정렬(시트 파트 재작성)"
+          "note": "표시 형식·글꼴·채움·정렬(append-only StylesPatcher)"
         },
         {
           "feature": "sheet.structure",
           "status": "supported",
-          "note": "병합·틀 고정·열 너비·탭 색"
+          "note": "시트 추가·이름 변경·삭제, 병합·틀 고정·열 너비·탭 색"
+        },
+        {
+          "feature": "range.edit",
+          "status": "supported",
+          "note": "범위 값·지우기·서식·병합(병합 슬레이브 skip)"
+        },
+        {
+          "feature": "table.header",
+          "status": "supported",
+          "note": "표 머리글 셀 변경 시 tableColumn@name 동기화"
         }
       ],
       "preserves": [
@@ -2326,29 +3230,54 @@
         },
         {
           "feature": "conditionalFormatting",
-          "status": "unsupported",
-          "note": "편집한 시트 파트에서는 사라질 수 있음"
+          "status": "preserved-untouched",
+          "note": "시트 파트 외과 패치로 보존"
+        },
+        {
+          "feature": "dataValidation",
+          "status": "preserved-untouched",
+          "note": "시트 파트 외과 패치로 보존"
         }
       ],
       "preservation": "part-preserving",
       "idempotent": true,
       "requiresFullParse": true,
-      "creates": true
+      "creates": false
     },
     "unsupported": {
       "policy": "preserve-and-report",
       "known": [
         "chart.seriesData",
+        "chart.part",
+        "media.image",
+        "notes.text",
+        "pivotTable",
+        "macro.vbaProject",
+        "customXml.item",
         "conditionalFormatting",
         "dataValidation",
-        "notes.edit",
-        "pivotTable",
         "autofilter.definition",
-        "definedName.formula"
+        "definedName.formula",
+        "notes.edit",
+        "calcChain",
+        "externalLink",
+        "sheet.formulaReference",
+        "sheet.orphanedParts",
+        "table.headerCell"
       ],
       "reportIn": "meta.unsupported"
     },
-    "manifest": "없음 — B 소유 엔진은 manifest를 내지 않는다(R1.0 범위 밖, G04에서 표면만 검증)"
+    "manifest": {
+      "source": "@pkpilot0026/core#XLSX_MANIFEST (buildFormatManifest)",
+      "format": "xlsx",
+      "digest": "3d42f373e180fa7ecd87805074b4d89d45e1ef1c1e7190aed393dc51def69269",
+      "manifestVersion": "1.0",
+      "generatedBy": "@pkpilot0026/core#buildFormatManifest",
+      "contractVersion": "1.1.0",
+      "valid": true,
+      "violations": [],
+      "functions": 20
+    }
   },
   "capabilities": {
     "pptx": {
@@ -2688,6 +3617,84 @@
       "idempotent": true,
       "requiresFullParse": false,
       "creates": true
+    },
+    "xlsx": {
+      "documentFormats": [
+        "xlsx"
+      ],
+      "supports": [
+        {
+          "feature": "cell.value",
+          "status": "supported",
+          "note": "값·수식·불리언·빈 셀"
+        },
+        {
+          "feature": "cell.formula",
+          "status": "supported",
+          "note": "수식 텍스트와 캐시 결과(계산은 부분집합)"
+        },
+        {
+          "feature": "cell.style",
+          "status": "supported",
+          "note": "표시 형식·글꼴·채움·정렬(append-only StylesPatcher)"
+        },
+        {
+          "feature": "sheet.structure",
+          "status": "supported",
+          "note": "시트 추가·이름 변경·삭제, 병합·틀 고정·열 너비·탭 색"
+        },
+        {
+          "feature": "range.edit",
+          "status": "supported",
+          "note": "범위 값·지우기·서식·병합(병합 슬레이브 skip)"
+        },
+        {
+          "feature": "table.header",
+          "status": "supported",
+          "note": "표 머리글 셀 변경 시 tableColumn@name 동기화"
+        }
+      ],
+      "preserves": [
+        {
+          "feature": "theme.master",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "chart.part",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "chart.embeddedWorkbook",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "media.image",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "customXml.item",
+          "status": "preserved-untouched"
+        },
+        {
+          "feature": "macro.vbaProject",
+          "status": "preserved-untouched",
+          "note": "실행하지 않고 식별만 한다"
+        },
+        {
+          "feature": "conditionalFormatting",
+          "status": "preserved-untouched",
+          "note": "시트 파트 외과 패치로 보존"
+        },
+        {
+          "feature": "dataValidation",
+          "status": "preserved-untouched",
+          "note": "시트 파트 외과 패치로 보존"
+        }
+      ],
+      "preservation": "part-preserving",
+      "idempotent": true,
+      "requiresFullParse": true,
+      "creates": false
     }
   },
   "errorContract": {
@@ -2900,7 +3907,7 @@
     {
       "id": "mcp-adapter",
       "owner": "pickle-a",
-      "surface": "adapters/mcp (도구 기술자 74개, 서버는 R2.0)",
+      "surface": "adapters/mcp (도구 기술자 83개, 서버는 R2.0)",
       "parity": "—"
     }
   ]

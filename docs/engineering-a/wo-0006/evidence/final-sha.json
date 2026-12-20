@@ -11,7 +11,7 @@
     "note": "PO-PKP0026-R10-FINAL-CLOSURE(2026-12-15, 향단이/초설이) 3항이 \"재핀 전제 테스트 교정 병합 SHA를 최종 후보로 지정해 동결\"하라고 발주했고, A는 그 병합 커밋 30a0d21을 단일 신규 RC(R1.0-RC5)로 고정했다. PO의 후보 인수(초설이 인수 후 Claude Duet 최종 QA)와 출하 승인은 아직이므로 지정 기록은 AWAITING_PO로 둔다 — releaseReady는 false다."
   },
   "auditedRef": "origin/beta",
-  "auditedSha": "d942f76fc40bc53ac5c89ba46d647a07226c1824",
+  "auditedSha": "d0feb1b186cbf23482caf620467a84bd55ca5ca9",
   "pr": null,
   "prUrl": null,
   "mergeMethod": null,

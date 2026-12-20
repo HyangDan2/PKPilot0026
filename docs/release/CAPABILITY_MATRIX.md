@@ -1,7 +1,7 @@
-# CAPABILITY MATRIX — R1.0 RC
+# CAPABILITY MATRIX — R1.1 RC
 
 **PKPilot0026 — Office Standalone** · 생성기 `docs/engineering-a/wo-0006/tools/build-release-docs.ts`
-계약 **v1.0.0** (rc-frozen, 2026-12-11) · 함수 **77개** (PPTX 40 · DOCX 34 · XLSX 3)
+계약 **v1.1.0** (rc-frozen, 2026-12-21) · 함수 **103개** (PPTX 46 · DOCX 37 · XLSX 20)
 
 > 이 문서는 엔진 manifest·capability에서 **생성**된다. 손으로 고치지 말고 생성기를 다시 돌린다.
 > `tests/core/gate-a6.test.ts`가 표의 수치·digest를 실제 manifest와 대조한다.
@@ -10,15 +10,15 @@
 
 | 포맷 | 소유 | 함수 | 생성(create) | 보존 등급 | 멱등 | 전체 구조 해석 | manifest digest |
 | --- | --- | ---: | :---: | --- | :---: | :---: | --- |
-| PPTX | Pickle A | 40 | 예 | byte-preserving | 예 | 아니오 | `4c99e71f49547da6…` |
-| DOCX | Pickle A | 34 | 예 | byte-preserving | 예 | 아니오 | `e09f7a7e321b3697…` |
-| XLSX | Pickle B | 3 | 아니오(모델 재작성 경로) | part-preserving | 예 | 예 | — |
+| PPTX | Pickle A | 46 | 예 | byte-preserving | 예 | 아니오 | `16e95c6f68a51928…` |
+| DOCX | Pickle A | 37 | 예 | byte-preserving | 예 | 아니오 | `020b4e2b11ead29c…` |
+| XLSX | Pickle B | 20 | — | part-preserving | 예 | 예 | `3d42f373e180fa7e…` |
 
 보존 등급: `byte-preserving`(변경 파트 밖 바이트 동일) · `part-preserving`(파트 바이트는 달라질 수 있으나 지목하지 않은 객체 보존) · `semantic`(모델링한 의미만 보존).
 
 ## 2. 함수 인벤토리
 
-### 2.1 PPTX — 40개
+### 2.1 PPTX — 46개
 
 | Function ID | 이름 | 입력 스키마 | 출력 | 보존 | 생성 | 오류 코드 |
 | --- | --- | --- | --- | --- | :---: | ---: |
@@ -62,21 +62,27 @@
 | `pptx.ref.refresh` | 참조 갱신 | `pptx.ref.check/input@1` | ExecutionResult | byte-preserving | — | 11 |
 | `pptx.capability.inventory` | Capability 인벤토리 | `pptx.capability.inventory/input@1` | ExecutionResult | byte-preserving | — | 11 |
 | `pptx.presentation.create` | 프레젠테이션 생성 | `pptx.presentation.create/input@1` | document-bytes | semantic | 예 | 3 |
+| `pptx.text.edit` | 문단 문자 범위 편집 | `pptx.text.edit/input@1` | ExecutionResult | byte-preserving | — | 11 |
+| `pptx.paragraph.insert` | 문단 삽입 | `pptx.paragraph.insert/input@1` | ExecutionResult | byte-preserving | — | 11 |
+| `pptx.paragraph.split` | 문단 분할 | `pptx.paragraph.split/input@1` | ExecutionResult | byte-preserving | — | 11 |
+| `pptx.paragraph.merge` | 문단 병합 | `pptx.paragraph.merge/input@1` | ExecutionResult | byte-preserving | — | 11 |
+| `pptx.shape.setZOrder` | 도형 z-order 조정 | `pptx.shape.setZOrder/input@1` | ExecutionResult | byte-preserving | — | 11 |
+| `pptx.shape.duplicate` | 도형 복제 | `pptx.shape.duplicate/input@1` | ExecutionResult | byte-preserving | — | 11 |
 
-### 2.2 DOCX — 34개
+### 2.2 DOCX — 37개
 
 | Function ID | 이름 | 입력 스키마 | 출력 | 보존 | 생성 | 오류 코드 |
 | --- | --- | --- | --- | --- | :---: | ---: |
-| `docx.text.set` | 런/표 셀 텍스트 설정 | `docx.text.set/input@1` | ExecutionResult | byte-preserving | — | 10 |
+| `docx.text.set` | 런/표 셀 텍스트 설정 | `docx.text.set/input@2` | ExecutionResult | byte-preserving | — | 10 |
 | `docx.paragraph.list` | 문단 조회 | `docx.paragraph.list/input@1` | ExecutionResult | byte-preserving | — | 10 |
 | `docx.paragraph.insert` | 문단 추가 | `docx.paragraph.insert/input@1` | ExecutionResult | byte-preserving | — | 10 |
-| `docx.paragraph.delete` | 문단 삭제 | `docx.paragraph.delete/input@1` | ExecutionResult | byte-preserving | — | 10 |
-| `docx.paragraph.setText` | 문단 텍스트 설정 | `docx.paragraph.setText/input@1` | ExecutionResult | byte-preserving | — | 10 |
+| `docx.paragraph.delete` | 문단 삭제 | `docx.paragraph.delete/input@2` | ExecutionResult | byte-preserving | — | 10 |
+| `docx.paragraph.setText` | 문단 텍스트 설정 | `docx.paragraph.setText/input@2` | ExecutionResult | byte-preserving | — | 10 |
 | `docx.section.inspect` | 섹션 조회 | `docx.section.inspect/input@1` | ExecutionResult | byte-preserving | — | 10 |
 | `docx.section.setPage` | 섹션 페이지 설정 | `docx.section.setPage/input@1` | ExecutionResult | byte-preserving | — | 10 |
-| `docx.table.setCellText` | 표 셀 텍스트 설정 | `docx.table.setCellText/input@1` | ExecutionResult | byte-preserving | — | 10 |
-| `docx.table.insertRow` | 표 행 추가 | `docx.table.insertRow/input@1` | ExecutionResult | byte-preserving | — | 10 |
-| `docx.table.deleteRow` | 표 행 삭제 | `docx.table.deleteRow/input@1` | ExecutionResult | byte-preserving | — | 10 |
+| `docx.table.setCellText` | 표 셀 텍스트 설정 | `docx.table.setCellText/input@2` | ExecutionResult | byte-preserving | — | 10 |
+| `docx.table.insertRow` | 표 행 추가 | `docx.table.insertRow/input@2` | ExecutionResult | byte-preserving | — | 10 |
+| `docx.table.deleteRow` | 표 행 삭제 | `docx.table.deleteRow/input@2` | ExecutionResult | byte-preserving | — | 10 |
 | `docx.headerFooter.inspect` | 머리글·바닥글 조회 | `docx.headerFooter.inspect/input@1` | ExecutionResult | byte-preserving | — | 10 |
 | `docx.headerFooter.setText` | 머리글·바닥글 텍스트 설정 | `docx.headerFooter.setText/input@1` | ExecutionResult | byte-preserving | — | 10 |
 | `docx.image.inspect` | 그림 조회 | `docx.image.inspect/input@1` | ExecutionResult | byte-preserving | — | 10 |
@@ -101,16 +107,36 @@
 | `docx.ref.refresh` | 참조 갱신 | `docx.ref.check/input@1` | ExecutionResult | byte-preserving | — | 10 |
 | `docx.capability.inventory` | Capability 인벤토리 | `docx.capability.inventory/input@1` | ExecutionResult | byte-preserving | — | 10 |
 | `docx.document.create` | 문서 생성 | `docx.document.create/input@1` | document-bytes | semantic | 예 | 3 |
+| `docx.text.edit` | 문단 문자 범위 편집 | `docx.text.edit/input@1` | ExecutionResult | byte-preserving | — | 10 |
+| `docx.paragraph.split` | 문단 분할 | `docx.paragraph.split/input@1` | ExecutionResult | byte-preserving | — | 10 |
+| `docx.paragraph.merge` | 문단 병합 | `docx.paragraph.merge/input@1` | ExecutionResult | byte-preserving | — | 10 |
 
-### 2.3 XLSX — 3개 (Pickle B)
+### 2.3 XLSX — 20개 (Pickle B)
 
-| Function ID | 입력 스키마 | 출력 | 비고 |
-| --- | --- | --- | --- |
-| `xlsx.sheet.list` | `xlsx.sheet.list/input@1` | ExecutionResult | 시트 목록 — `XlsxEngineSurface` 밖의 조회 함수 |
-| `xlsx.sheet.read` | `xlsx.sheet.read/input@1` | ExecutionResult | 사용 범위 읽기 — `XlsxEngineSurface.readUsedRange` |
-| `xlsx.cell.set` | `xlsx.cell.set/input@1` | ExecutionResult | 셀 값·수식 쓰기 — `XlsxEngineSurface.setCellValue` |
+| Function ID | 이름 | 입력 스키마 | 출력 | 보존 | 생성 | 오류 코드 |
+| --- | --- | --- | --- | --- | :---: | ---: |
+| `xlsx.sheet.list` | 시트 목록 | `xlsx.sheet.list/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.sheet.read` | 시트 읽기 | `xlsx.sheet.read/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.cell.set` | 셀 값 설정 | `xlsx.cell.set/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.range.set` | 범위 값 설정 | `xlsx.range.set/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.range.clear` | 범위 지우기 | `xlsx.range.clear/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.range.style` | 범위 서식 설정 | `xlsx.range.style/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.range.merge` | 셀 병합 | `xlsx.range.merge/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.range.unmerge` | 병합 해제 | `xlsx.range.unmerge/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.sheet.add` | 시트 추가 | `xlsx.sheet.add/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.sheet.rename` | 시트 이름 변경 | `xlsx.sheet.rename/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.sheet.remove` | 시트 삭제 | `xlsx.sheet.remove/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.history.undo` | 되돌리기 | `xlsx.history.undo/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.history.redo` | 다시하기 | `xlsx.history.redo/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.history.state` | 히스토리 상태 | `xlsx.history.state/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.transaction.begin` | 트랜잭션 시작 | `xlsx.transaction.begin/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.transaction.apply` | 트랜잭션 적용 | `xlsx.transaction.apply/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.transaction.commit` | 트랜잭션 커밋 | `xlsx.transaction.commit/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.transaction.abort` | 트랜잭션 중단 | `xlsx.transaction.abort/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.transaction.status` | 트랜잭션 상태 | `xlsx.transaction.status/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.batch.execute` | 배치 실행 | `xlsx.batch.execute/input@1` | ExecutionResult | part-preserving | — | 11 |
 
-XLSX 엔진은 `ExecutionResult`·`PartStore`·`DocumentRevision`·`ObjectIdentity`를 공용 계약으로 쓰고, 함수 카탈로그만 자기 것이다(CC-08). 계약 호환성 실측: `evidence/xlsx-contract.json`(G04).
+XLSX 엔진은 `ExecutionResult`·`PartStore`·`DocumentRevision`·`ObjectIdentity`를 공용 계약으로 쓰고, 함수 카탈로그(`XLSX_FUNCTIONS` 20개)와 `XLSX_MANIFEST`는 `@pkpilot0026/contracts`·`@pkpilot0026/core`가 정본이다(CC-08). 계약 호환성 실측: `evidence/xlsx-contract.json`(G04).
 
 ## 3. 미지원 기능 (엔진이 스스로 보고)
 
@@ -165,13 +191,19 @@ XLSX 엔진은 `ExecutionResult`·`PartStore`·`DocumentRevision`·`ObjectIdenti
 | `media.image` | preserved-untouched |
 | `customXml.item` | preserved-untouched |
 | `macro.vbaProject` | preserved-untouched — 실행하지 않고 식별만 한다 |
-| `conditionalFormatting` | unsupported — 편집한 시트 파트에서는 사라질 수 있음 |
+| `conditionalFormatting` | preserved-untouched — 시트 파트 외과 패치로 보존 |
+| `dataValidation` | preserved-untouched — 시트 파트 외과 패치로 보존 |
 | `chart.seriesData` | known(편집 시 보존·보고) |
-| `dataValidation` | known(편집 시 보존·보고) |
-| `notes.edit` | known(편집 시 보존·보고) |
+| `notes.text` | known(편집 시 보존·보고) |
 | `pivotTable` | known(편집 시 보존·보고) |
 | `autofilter.definition` | known(편집 시 보존·보고) |
 | `definedName.formula` | known(편집 시 보존·보고) |
+| `notes.edit` | known(편집 시 보존·보고) |
+| `calcChain` | known(편집 시 보존·보고) |
+| `externalLink` | known(편집 시 보존·보고) |
+| `sheet.formulaReference` | known(편집 시 보존·보고) |
+| `sheet.orphanedParts` | known(편집 시 보존·보고) |
+| `table.headerCell` | known(편집 시 보존·보고) |
 
 ## 4. 오류 계약 (11종)
 
@@ -198,7 +230,7 @@ XLSX 엔진은 `ExecutionResult`·`PartStore`·`DocumentRevision`·`ObjectIdenti
 | browser | pickle-a | RuntimeAdapter(io: null) + File API | chromium-page · chromium-worker |
 | node | pickle-a | @pkpilot0026/node-adapter (readPath·writePath) | node |
 | tauri-webview | pickle-b | apps/desktop(Tauri WebView) — 패키징·파일 접근 패리티 PASS, GUI 실행 NOT RUN | G10 PENDING_B |
-| mcp-adapter | pickle-a | adapters/mcp (도구 기술자 74개, 서버는 R2.0) | — |
+| mcp-adapter | pickle-a | adapters/mcp (도구 기술자 83개, 서버는 R2.0) | — |
 
 ## 6. 적합성 검사 (Conformance)
 

@@ -3,7 +3,7 @@
   "manifestVersion": "1.0",
   "product": "PKPilot0026 — Office Standalone",
   "releaseCandidate": "R1.0-RC5",
-  "status": "R1.0 RC — 통합 PO UAT 대기 (main 병합·정식 태그 금지)",
+  "status": "R1.1 RC — 통합 PO UAT 대기 (main 병합·정식 태그 금지)",
   "releaseReady": false,
   "releaseBlockers": [
     {
@@ -393,9 +393,9 @@
     ]
   },
   "contract": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "freeze": "rc-frozen",
-    "frozenAt": "2026-12-11",
+    "frozenAt": "2026-12-21",
     "areas": [
       "function-identity",
       "input-schema",
@@ -411,33 +411,65 @@
   },
   "functions": {
     "counts": {
-      "pptx": 40,
-      "docx": 34,
-      "xlsx": 3,
-      "total": 77
+      "pptx": 46,
+      "docx": 37,
+      "xlsx": 20,
+      "total": 103
     },
     "manifests": [
       {
         "format": "pptx",
-        "digest": "4c99e71f49547da690446c0949c832610af1f74978e6269f84267f2739ec4e70",
+        "digest": "16e95c6f68a51928332c861be86608f0dc4d9c4e712b5a39920cec7d28e823b3",
         "valid": true,
-        "functions": 40
+        "functions": 46
       },
       {
         "format": "docx",
-        "digest": "e09f7a7e321b369737da08eb00d1a4d7c85f6c69149e2c77006b836382f23d2f",
+        "digest": "020b4e2b11ead29cf62eb9d52ce0ef2482768df45451f61fe2dd1720c23dac8f",
         "valid": true,
-        "functions": 34
+        "functions": 37
+      },
+      {
+        "format": "xlsx",
+        "digest": "3d42f373e180fa7ecd87805074b4d89d45e1ef1c1e7190aed393dc51def69269",
+        "valid": true,
+        "functions": 20
       }
     ],
     "xlsx": {
       "functions": [
         "xlsx.sheet.list",
         "xlsx.sheet.read",
-        "xlsx.cell.set"
+        "xlsx.cell.set",
+        "xlsx.range.set",
+        "xlsx.range.clear",
+        "xlsx.range.style",
+        "xlsx.range.merge",
+        "xlsx.range.unmerge",
+        "xlsx.sheet.add",
+        "xlsx.sheet.rename",
+        "xlsx.sheet.remove",
+        "xlsx.history.undo",
+        "xlsx.history.redo",
+        "xlsx.history.state",
+        "xlsx.transaction.begin",
+        "xlsx.transaction.apply",
+        "xlsx.transaction.commit",
+        "xlsx.transaction.abort",
+        "xlsx.transaction.status",
+        "xlsx.batch.execute"
       ],
       "owner": "pickle-b",
-      "manifest": null
+      "manifest": {
+        "source": "@pkpilot0026/core#XLSX_MANIFEST",
+        "format": "xlsx",
+        "digest": "3d42f373e180fa7ecd87805074b4d89d45e1ef1c1e7190aed393dc51def69269",
+        "manifestVersion": "1.0",
+        "generatedBy": "@pkpilot0026/core#buildFormatManifest",
+        "contractVersion": "1.1.0",
+        "valid": true,
+        "functions": 20
+      }
     }
   },
   "engines": [
@@ -474,8 +506,8 @@
   },
   "audit": {
     "ref": "origin/beta",
-    "sha": "d942f76fc40bc53ac5c89ba46d647a07226c1824",
-    "recordedAt": "2026-12-14T16:30:14.872Z",
+    "sha": "d0feb1b186cbf23482caf620467a84bd55ca5ca9",
+    "recordedAt": "2026-12-20T15:23:21.102Z",
     "manifestReadFrom": "worktree(생성기 산출 직후) — 독립 재검증은 `node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs --ref <sha>`로 그 ref의 git 객체를 읽는다",
     "note": "제품 RC SHA(source.commit)와 감사한 beta SHA(audit.sha)가 다를 수 있다. C09는 source.commit..audit.sha 제품 경로 변경이 0인지 본다."
   },
@@ -522,19 +554,19 @@
     {
       "path": "packages/pptx",
       "owner": "pickle-a",
-      "role": "PPTX 엔진 40함수 + create",
+      "role": "PPTX 엔진 46함수 + create",
       "present": true
     },
     {
       "path": "packages/docx",
       "owner": "pickle-a",
-      "role": "DOCX 엔진 34함수 + create",
+      "role": "DOCX 엔진 37함수 + create",
       "present": true
     },
     {
       "path": "packages/xlsx",
       "owner": "pickle-b",
-      "role": "XLSX 엔진 3함수 — 계약 호환(G04)",
+      "role": "XLSX 엔진 20함수 — 공용 계약·커널 어댑터·XLSX_MANIFEST",
       "present": true
     },
     {
@@ -552,13 +584,13 @@
     {
       "path": "apps/cli",
       "owner": "pickle-a",
-      "role": "CLI 스캐폴드(inspect·find·replace·template)",
+      "role": "CLI 스캐폴드(inspect·find·replace·template·exec·batch)",
       "present": true
     },
     {
       "path": "adapters/mcp",
       "owner": "pickle-a",
-      "role": "MCP 도구 기술자 74개(서버는 R2.0)",
+      "role": "MCP 도구 기술자 83개(서버는 R2.0)",
       "present": true
     },
     {
@@ -802,12 +834,12 @@
   "documents": [
     {
       "path": "docs/release/ENGINE_API.md",
-      "sha256": "cc432e53b74931ef837ab71ccc3e666598ab4d72b56d4ddc90b7c2a0271b471b",
+      "sha256": "7c400d04084475bb09adb0c9ee2e8acf510c104a47822e5f4b58ee85aa44a5b9",
       "present": true
     },
     {
       "path": "docs/release/CAPABILITY_MATRIX.md",
-      "sha256": "ea9802100cb01c5a2bffea9149b2538d10706e5ac497d26d0ddd3414d8a85e84",
+      "sha256": "dad8caf51b093331fcd83ea2d3492b5e48d63c457b94ffd29040336f4fdd6c87",
       "present": true
     },
     {
@@ -1212,7 +1244,7 @@
   },
   "knownLimitations": [
     "데스크톱(Tauri WebView) 설치·실행·RAM 실측과 G10 WebView 패리티는 미실행 — 빌드(Windows/macOS)와 파일 접근 패리티만 PASS다(desktop 블록)",
-    "XLSX 엔진은 트랜잭션·함수 manifest가 없다(B 소유, R1.0 범위 밖)",
+    "XLSX 엔진은 R1.1에서 공용 계약·커널 어댑터와 함수 manifest(20함수, `XLSX_MANIFEST`)를 갖는다 — 문서 생성(create)은 지원하지 않는다",
     "대용량(수십 MB) 문서의 시간·메모리 특성은 미측정",
     "MCP 서버는 R2.0 범위 — 도구 기술자·호출 경로만 고정"
   ]

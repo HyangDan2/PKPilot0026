@@ -11,7 +11,7 @@
  *   C03  gateSummary = gates[] 집계
  *   C04  G01~G15 존재 · 판정 enum
  *   C05  문서 sha256 = 실제 파일 (검증 대상 ref의 파일)
- *   C06  함수 40·34·3 = 77
+ *   C06  함수 수 = 계약 버전의 동결 카탈로그 (R1.0 40·34·3 = 77 · R1.1 46·37·20 = 103)
  *   C07  desktop 커버리지(패키징·패리티·GUI 상태)
  *   C08  기술 커밋이 감사 ref의 조상
  *   C09  기술 커밋 이후 제품 경로 무변경 (감사 ref 기준, 실제 명령·SHA를 남긴다)
@@ -216,11 +216,16 @@ export function checkReleaseManifest({ repoRoot, manifest: given, ref = null, au
     add('C05', `문서 sha256 = ${reader.kind === 'git-ref' ? `ref(${reader.label})` : '작업 트리'} 파일`, problems.length === 0 ? 'PASS' : 'FAIL', problems.length === 0 ? `${docs.length}건 일치` : problems.join(' · '));
   }
 
-  /* C06 — 함수 수가 동결 계약과 같다 */
+  /* C06 — 함수 수가 계약 버전의 동결 카탈로그와 같다 (R1.0 77함수 · R1.1 103함수) */
   {
     const counts = manifest.functions?.counts ?? {};
-    const ok = counts.pptx === 40 && counts.docx === 34 && counts.xlsx === 3 && counts.total === 77;
-    add('C06', '함수 40·34·3 = 77', ok ? 'PASS' : 'FAIL', JSON.stringify(counts));
+    const contractVersion = String(manifest.contract?.version ?? '1.0.0');
+    const expected =
+      contractVersion === '1.1.0'
+        ? { pptx: 46, docx: 37, xlsx: 20, total: 103, title: '함수 46·37·20 = 103' }
+        : { pptx: 40, docx: 34, xlsx: 3, total: 77, title: '함수 40·34·3 = 77' };
+    const ok = counts.pptx === expected.pptx && counts.docx === expected.docx && counts.xlsx === expected.xlsx && counts.total === expected.total;
+    add('C06', expected.title, ok ? 'PASS' : 'FAIL', ok ? JSON.stringify(counts) : `계약 v${contractVersion} 기대 ${expected.pptx}/${expected.docx}/${expected.xlsx}=${expected.total} · 기록 ${JSON.stringify(counts)}`);
   }
 
   /* C07 — desktop(wo-0005b) 작업이 매니페스트에 실려 있다 */
