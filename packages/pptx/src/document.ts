@@ -30,6 +30,7 @@ import {
   type FunctionInventoryEntry,
   type HistoryOptions,
   type HistoryState,
+  type HistoryStep,
   type ObjectLocator,
   type ObjectReferenceCheck,
   type ObjectSummary,
@@ -2410,6 +2411,11 @@ export class PptxDocument implements DocumentSession {
 
   historyState(): HistoryState {
     return this.kernel.historyState();
+  }
+
+  /** 리비전 계보와 선택 메타데이터(라벨·functionId·targetRef·operationCount). R1.1 additive. */
+  historySteps(): HistoryStep[] {
+    return this.kernel.historySteps();
   }
 
   /* ---------------------------------------------------------------- */

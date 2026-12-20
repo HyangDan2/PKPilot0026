@@ -353,12 +353,16 @@ export class DocumentKernel {
 
   /** 열었을 때부터 지금까지 상태의 리비전 계보(오래된 것 → 최신). */
   historySteps(): HistoryStep[] {
-    const steps: HistoryStep[] = this.undoStack.map((entry, index) => ({
-      step: index,
-      revision: entry.snapshot.revision.revision,
-      bytes: entry.snapshot.bytes.length,
-      ...(entry.meta ? stepMetaOf(entry.meta) : {}),
-    }));
+    const steps: HistoryStep[] = this.undoStack.map((entry, index) => {
+      // 스택 항목 k의 메타는 "그 항목 직후의 상태를 만든 명령"의 것이다 — step k+1에 싣는다.
+      const meta = index > 0 ? this.undoStack[index - 1]?.meta : undefined;
+      return {
+        step: index,
+        revision: entry.snapshot.revision.revision,
+        bytes: entry.snapshot.bytes.length,
+        ...(meta ? stepMetaOf(meta) : {}),
+      };
+    });
     const lastMeta = this.undoStack[this.undoStack.length - 1]?.meta;
     steps.push({
       step: steps.length,
