@@ -5,6 +5,7 @@ import { friendlyGroupLabel } from '../lib/outline';
 import type { OfficeRunView } from '../lib/office';
 import { buildDocxPreview, buildSlidePreview } from '../lib/preview';
 import type { UiMode } from '../lib/ui-mode';
+import { useImeGuard } from '../lib/use-ime-guard';
 import { DocxPreview } from './DocxPreview';
 import { PptxPreview } from './PptxPreview';
 
@@ -75,6 +76,8 @@ export function OfficeDocumentView({
   const stageRef = useRef<HTMLDivElement>(null);
   const [stageWidth, setStageWidth] = useState(0);
   const developer = mode === 'developer';
+  /** 한글 IME 조합 중 Enter를 커밋으로 가로채지 않는다(R1.1 Q7·X3). */
+  const ime = useImeGuard();
 
   // 리비전이 바뀌면 프리뷰 모델을 다시 만든다(편집 반영).
   const revision = doc.revision();
@@ -258,7 +261,11 @@ export function OfficeDocumentView({
                           data-testid="office-run-input"
                           value={drafts[run.key] ?? applied[run.key] ?? run.text}
                           onChange={(event) => setDrafts((current) => ({ ...current, [run.key]: event.target.value }))}
+                          onCompositionStart={ime.onCompositionStart}
+                          onCompositionEnd={ime.onCompositionEnd}
                           onKeyDown={(event) => {
+                            // 조합 중 Enter(또는 조합 직후 같은 태스크의 Enter)는 IME에 양보한다.
+                            if (ime.shouldIgnoreKey(event)) return;
                             if (event.key === 'Enter') {
                               event.preventDefault();
                               void apply(run);

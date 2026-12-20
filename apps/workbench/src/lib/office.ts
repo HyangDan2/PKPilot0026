@@ -71,6 +71,13 @@ export interface OfficeDocument {
   readonly identity: DocumentIdentity;
   inventory: DocumentInventory;
   revision(): string;
+  /**
+   * 내용 지문 — 모든 파트의 이름·SHA-256 목록. 저장 배지 판정(R1.1 Q11)이 쓰는
+   * "마지막 저장본과 같은가"의 기준이다. 엔진 리비전은 ZIP 컨테이너 바이트 해시라서
+   * abort/undo 직후(파트 내용은 저장본과 같은데 재직렬화 바이트만 다른 경우) 리비전이
+   * 달라질 수 있다. 파트 다이제스트 비교는 그 경우에도 내용이 같음을 정확히 잡는다.
+   */
+  contentDigest(): string;
   /** 편집 후 인벤토리(참조·파트 목록)를 다시 읽는다. */
   refresh(): void;
   groups(): OfficeGroupView[];
@@ -122,6 +129,14 @@ export function officeRunKey(
   return `${groupIndex}:${partName}:${shape}:${cellRef}:${paragraphIndex}:${runIndex}`;
 }
 
+/** 파트 목록(이름·SHA-256)을 정렬한 내용 지문 — 순서·CI 환경에 무관하게 같다. */
+function partManifestDigest(parts: readonly { readonly partName: string; readonly sha256: string }[]): string {
+  return parts
+    .map((part) => `${part.partName}:${part.sha256}`)
+    .sort()
+    .join('|');
+}
+
 class PptxAdapter implements OfficeDocument {
   readonly kind = 'pptx' as const;
   readonly identity: DocumentIdentity;
@@ -137,8 +152,18 @@ class PptxAdapter implements OfficeDocument {
 
   readonly fileName: string;
 
+  private digestCache: { readonly revision: string; readonly digest: string } | null = null;
+
   revision(): string {
     return this.#doc.revision.revision;
+  }
+
+  contentDigest(): string {
+    const revision = this.#doc.revision.revision;
+    if (this.digestCache?.revision === revision) return this.digestCache.digest;
+    const digest = partManifestDigest(this.#doc.inspect().parts);
+    this.digestCache = { revision, digest };
+    return digest;
   }
 
   refresh(): void {
@@ -287,8 +312,18 @@ class DocxAdapter implements OfficeDocument {
 
   readonly fileName: string;
 
+  private digestCache: { readonly revision: string; readonly digest: string } | null = null;
+
   revision(): string {
     return this.#doc.revision.revision;
+  }
+
+  contentDigest(): string {
+    const revision = this.#doc.revision.revision;
+    if (this.digestCache?.revision === revision) return this.digestCache.digest;
+    const digest = partManifestDigest(this.#doc.inspect().parts);
+    this.digestCache = { revision, digest };
+    return digest;
   }
 
   refresh(): void {

@@ -89,8 +89,12 @@ const WORKER_OPEN_THRESHOLD = 48 * 1024;
 const WORKER_EXPORT_ROWS = 400;
 import { exportWorkbookInWorker, openWorkbookInWorker, workerEnabled } from './lib/xlsx-worker-client';
 import { cellInputText, formatBytes } from './lib/format';
-import { describeTarget, xlsxCellModel, xlsxEngineCapabilities } from './lib/inspect';
+import { inspectorModelForSelection, xlsxEngineCapabilities } from './lib/inspect';
 import type { InspectContext, InspectTarget } from './lib/inspect';
+import { applyOfficeEdit as applyOfficeDocumentEdit } from './lib/office-edit';
+import { isOfficeDirty, markSaved } from './lib/save-state';
+import type { OfficeSaveMark } from './lib/save-state';
+import { CompositionTracker, isComposingKeyEvent } from './lib/composition';
 import type { EngineView, ExportView, GateView } from './lib/inspector-view';
 import { emptyHistory, SnapshotHistory } from './lib/history';
 import type { XlsxSnapshot } from './lib/history';
@@ -308,7 +312,8 @@ export function App(): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [officeDoc, setOfficeDoc] = useState<OfficeDocument | null>(null);
   const [officeGroup, setOfficeGroup] = useState(0);
-  const [officeDirty, setOfficeDirty] = useState(false);
+  /** 마지막으로 저장(또는 열기 직후)한 문서 표식(리비전·내용 지문) — 저장 배지 판정 기준(R1.1 Q11/D3). */
+  const [officeSaved, setOfficeSaved] = useState<OfficeSaveMark | null>(null);
   const [officeSourceBytes, setOfficeSourceBytes] = useState(0);
   const [officeTick, setOfficeTick] = useState(0);
   const [selectedNode, setSelectedNode] = useState<{ id: string; target?: InspectTarget } | null>(null);
@@ -352,7 +357,15 @@ export function App(): React.JSX.Element {
   const [officeDraftPending, setOfficeDraftPending] = useState(false);
   /** 저장 직전 미적용 런 입력을 반영하는 훅(OfficeDocumentView가 등록). */
   const officeFlushRef = useRef<(() => Promise<boolean>) | null>(null);
-  const dirtyNow = officeDoc === null ? dirty : officeDirty || officeDraftPending;
+  /** 현재 리비전이 마지막 저장본과 다르면 Dirty — 트랜잭션 commit/abort·undo 뒤에도 정확하다. */
+  const officeDirty = isOfficeDirty({
+    currentRevision: officeDoc === null ? null : officeDoc.revision(),
+    savedRevision: officeSaved?.revision ?? null,
+    currentDigest: officeDoc === null ? null : officeDoc.contentDigest(),
+    savedDigest: officeSaved?.digest ?? null,
+    draftPending: officeDraftPending,
+  });
+  const dirtyNow = officeDoc === null ? dirty : officeDirty;
   const [saving, setSaving] = useState(false);
   const [saveAlert, setSaveAlert] = useState<{ readonly message: string } | null>(null);
   const [guard, setGuard] = useState<{ readonly action: GuardActionKind; readonly error: string | null } | null>(null);
@@ -513,29 +526,8 @@ export function App(): React.JSX.Element {
   const applyOfficeEdit = useCallback(
     async (functionId: string, request: unknown): Promise<Awaited<ReturnType<OfficeDocument['execute']>>> => {
       if (officeDoc === null) throw new Error('문서가 열려 있지 않습니다.');
-      if (transaction === null) return officeDoc.execute(functionId, request);
-      const applied = await officeDoc.execute(`${officeDoc.kind}.transaction.apply`, {
-        transactionId: transaction.id,
-        functionId,
-        request,
-      });
-      if (!applied.ok) return applied;
-      const value = applied.value as {
-        readonly result?: Awaited<ReturnType<OfficeDocument['execute']>>;
-        readonly changedParts?: readonly string[];
-        readonly revision?: string;
-      };
-      const nested = value.result;
-      if (nested === undefined || !nested.ok) return nested ?? applied;
-      return {
-        ok: true,
-        value: nested.value,
-        meta: {
-          ...nested.meta,
-          changedParts: [...(value.changedParts ?? nested.meta.changedParts)],
-          revisionAfter: value.revision ?? nested.meta.revisionAfter,
-        },
-      };
+      // 트랜잭션 중이면 스테이징 래퍼를 ExecutionResult로 복원한다(lib/office-edit).
+      return applyOfficeDocumentEdit(officeDoc, transaction?.id ?? null, functionId, request);
     },
     [officeDoc, transaction],
   );
@@ -564,7 +556,6 @@ export function App(): React.JSX.Element {
         return;
       }
       officeDoc.refresh();
-      setOfficeDirty(true);
       setOfficeTick((tick) => tick + 1);
       setNotice({ kind: 'ok', text: '실행 취소했습니다(엔진 히스토리).' });
       void readOfficeHistory(officeDoc);
@@ -597,7 +588,6 @@ export function App(): React.JSX.Element {
         return;
       }
       officeDoc.refresh();
-      setOfficeDirty(true);
       setOfficeTick((tick) => tick + 1);
       setNotice({ kind: 'ok', text: '다시 실행했습니다(엔진 히스토리).' });
       void readOfficeHistory(officeDoc);
@@ -649,7 +639,6 @@ export function App(): React.JSX.Element {
         setTransaction(null);
         officeDoc.refresh();
         setOfficeTick((tick) => tick + 1);
-        setOfficeDirty(true);
         setNotice({
           kind: 'ok',
           text: commit
@@ -776,7 +765,6 @@ export function App(): React.JSX.Element {
           };
           const skipped = new Set(value.skipped ?? []);
           officeDoc.refresh();
-          setOfficeDirty(true);
           setOfficeTick((tick) => tick + 1);
           setBatchOutcome({
             committed: value.committed,
@@ -1089,7 +1077,7 @@ export function App(): React.JSX.Element {
         if (attempt.reason !== 'canceled') raiseSaveAlert(message);
         return attempt;
       }
-      setOfficeDirty(false);
+      setOfficeSaved(markSaved(officeDoc));
       setSaveAlert(null);
       setLastExport({
         fileName: officeDoc.fileName,
@@ -1306,6 +1294,7 @@ export function App(): React.JSX.Element {
       setSelectedNode(null);
       setLastExport(null);
       setOfficeDoc(null);
+      setOfficeSaved(null);
       setZoomFit(false);
       setOfficeHistory(null);
       setTransaction(null);
@@ -1331,7 +1320,7 @@ export function App(): React.JSX.Element {
           setXlsxHistory(historyRef.current.state());
           void readOfficeHistory(doc);
           setOfficeGroup(doc.groups()[0]?.index ?? 0);
-          setOfficeDirty(false);
+          setOfficeSaved(markSaved(doc));
           setOfficeDraftPending(false);
           setSaveAlert(null);
           setOfficeSourceBytes(bytes.byteLength);
@@ -1409,6 +1398,7 @@ export function App(): React.JSX.Element {
       sheets: [{ name: 'Sheet1', rows: [] }],
     });
     setOfficeDoc(null);
+    setOfficeSaved(null);
     setSaveAlert(null);
     setPkg(null);
     applyWorkbook(next, { notice: { kind: 'ok', text: '빈 워크북을 만들었습니다.' } });
@@ -1587,20 +1577,55 @@ export function App(): React.JSX.Element {
 
   const closeDrawer = useCallback(() => setPane('preview'), []);
 
+  /**
+   * IME 조합 추적 (R1.1 Q7·X4) — 창 전체의 compositionstart ~ compositionend를 기록해
+   * 조합 중(또는 조합 직후 같은 태스크)의 Enter·Esc·Ctrl/⌘+Z 등을 엔진 동작에서 양보한다.
+   */
+  const compositionRef = useRef<CompositionTracker | null>(null);
+  if (compositionRef.current === null) compositionRef.current = new CompositionTracker();
+  const composition = compositionRef.current;
+  useEffect(() => {
+    const onStart = (): void => composition.start();
+    const onEnd = (): void => composition.end();
+    window.addEventListener('compositionstart', onStart, true);
+    window.addEventListener('compositionend', onEnd, true);
+    return () => {
+      window.removeEventListener('compositionstart', onStart, true);
+      window.removeEventListener('compositionend', onEnd, true);
+    };
+  }, [composition]);
+
   // Esc — 열린 드로어를 닫는다. Guard 다이얼로그는 자체 포커스 트랩에서 Esc를 먼저 처리한다.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (isComposingKeyEvent(event) || composition.shouldIgnoreKey(event)) return;
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (guard !== null) return;
       if (pane !== 'preview') setPane('preview');
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [guard, pane]);
+  }, [composition, guard, pane]);
 
   /** 기존 편집 동작의 표준 단축키 — 새 기능은 없다(요구사항 7). */
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      // 조합 중에는 엔진 단축키(저장·되돌리기·굵게 등)를 모두 양보한다(Duet X4).
+      if (composition.shouldIgnoreKey(event)) {
+        // 엔진 단축키와 같은 키 조합이면 브라우저 기본 동작(입력 칸 undo 등)도 막아
+        // 조합 중인 글자가 되돌아가지 않게 한다. Enter·Esc·Shift 등은 그대로 IME에 맡긴다.
+        const wouldBe = shortcutFor({
+          key: event.key,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          shiftKey: event.shiftKey,
+          altKey: event.altKey,
+        });
+        if ((event.ctrlKey || event.metaKey) && wouldBe !== null) {
+          event.preventDefault();
+        }
+        return;
+      }
       const action = shortcutFor(event);
       if (action === null) return;
       if (action !== 'save' && isEditableTarget(event.target)) return;
@@ -1649,6 +1674,7 @@ export function App(): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     applyRangeStylePatch,
+    composition,
     newWorkbook,
     officeDoc,
     openViaDialog,
@@ -1663,7 +1689,7 @@ export function App(): React.JSX.Element {
     const doc = await openOfficeDocument(bytes, name, kind, newDocumentId());
     setOfficeDoc(doc);
     setOfficeGroup(doc.groups()[0]?.index ?? 0);
-    setOfficeDirty(false);
+    setOfficeSaved(markSaved(doc));
     setOfficeDraftPending(false);
     setSaveAlert(null);
     setOfficeSourceBytes(bytes.byteLength);
@@ -1718,7 +1744,6 @@ export function App(): React.JSX.Element {
       const spec = officeDoc.textRequest(run, text);
       const result = await applyOfficeEdit(spec.functionId, spec.request);
       if (!result.ok) return `${result.error.code}: ${result.error.message}`;
-      setOfficeDirty(true);
       setOfficeTick((tick) => tick + 1);
       const changed = result.meta.changedParts;
       setNotice({
@@ -1790,22 +1815,42 @@ export function App(): React.JSX.Element {
     [officeDoc, selectSheet],
   );
 
+  /**
+   * 슬라이드·구역 탭 선택 — 탭은 실제 슬라이드/파트를 가리키므로 검사기 선택이 된다.
+   * 열기 직후처럼 사용자가 아무것도 고르지 않았을 때는 검사기가 "선택 없음"이다(R1.1 Q12/D4).
+   */
+  const onSelectGroup = useCallback(
+    (index: number) => {
+      setOfficeGroup(index);
+      if (officeDoc === null) return;
+      if (officeDoc.kind === 'pptx') {
+        setSelectedNode({ id: `pptx:slide:${index}`, target: { format: 'pptx', kind: 'slide', index } });
+        return;
+      }
+      const group = officeDoc.groups()[index];
+      if (group !== undefined) {
+        setSelectedNode({ id: `docx:group:${index}`, target: { format: 'docx', kind: 'part', partName: group.partName } });
+      }
+    },
+    [officeDoc],
+  );
+
   const inspectContext: InspectContext = useMemo(
     () => ({ workbook, summary, sheet, pkg, doc: officeDoc, fileName }),
     [fileName, officeDoc, pkg, sheet, summary, workbook],
   );
 
-  const inspectorModel = useMemo(() => {
-    if (selectedNode?.target !== undefined) return describeTarget(selectedNode.target, inspectContext);
-    if (officeDoc !== null) {
-      const slide = officeDoc.slides()[officeGroup];
-      return describeTarget(
-        { format: officeDoc.kind, kind: 'slide', index: slide?.index ?? officeGroup } as InspectTarget,
-        inspectContext,
-      );
-    }
-    return xlsxCellModel(sheet, selection, selectedCell);
-  }, [inspectContext, officeDoc, officeGroup, selectedCell, selectedNode, selection, sheet]);
+  const inspectorModel = useMemo(
+    () =>
+      inspectorModelForSelection({
+        ...(selectedNode?.target === undefined ? {} : { target: selectedNode.target }),
+        context: inspectContext,
+        sheet,
+        selection,
+        cell: selectedCell,
+      }),
+    [inspectContext, officeDoc, selectedCell, selectedNode, selection, sheet],
+  );
 
   const selectedRef = useMemo(() => {
     if (officeDoc === null || selectedNode?.target === undefined) return null;
@@ -1887,7 +1932,6 @@ export function App(): React.JSX.Element {
       try {
         const result: OfficeCommandResult = await runOfficeCommand(officeDoc, name, args);
         officeDoc.refresh();
-        setOfficeDirty(true);
         setOfficeTick((tick) => tick + 1);
         submitHistory({
           id: `office-${Date.now()}`,
@@ -1946,7 +1990,6 @@ export function App(): React.JSX.Element {
           data: { error: result.error, unsupported: result.meta.unsupported },
         };
       }
-      setOfficeDirty(true);
       setNotice({
         kind: 'ok',
         text: `${action.label} · 파트 ${result.meta.changedParts.length}개 갱신 · 리비전 ${result.meta.revisionAfter.slice(0, 22)}…`,
@@ -2254,7 +2297,7 @@ export function App(): React.JSX.Element {
             <OfficeDocumentView
               doc={officeDoc}
               groupIndex={officeGroup}
-              onSelectGroup={setOfficeGroup}
+              onSelectGroup={onSelectGroup}
               onEditRun={editOfficeRun}
               sourceBytes={officeSourceBytes}
               dirty={officeDirty}

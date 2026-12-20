@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import type { CommandResult } from '@pkpilot0026/xlsx';
 
 import type { PanelCommand, PanelFormat } from '../lib/commands';
+import { useImeGuard } from '../lib/use-ime-guard';
 
 export interface CommandContextInfo {
   /** 현재 워크북의 시트 이름. */
@@ -86,6 +87,7 @@ export function CommandPanel({
   batchPanel,
 }: CommandPanelProps): React.JSX.Element {
   const [mode, setMode] = useState<'command' | 'batch'>('command');
+  const ime = useImeGuard();
   const [selectedName, setSelectedName] = useState(commands[0]?.name ?? '');
   const selected = useMemo(
     () => commands.find((candidate) => candidate.name === selectedName) ?? commands[0],
@@ -204,7 +206,10 @@ export function CommandPanel({
                       placeholder={currentSheet}
                       list={`sheet-options-${param.name}`}
                       onChange={(event) => setParams((current) => ({ ...current, [param.name]: event.target.value }))}
+                      onCompositionStart={ime.onCompositionStart}
+                      onCompositionEnd={ime.onCompositionEnd}
                       onKeyDown={(event) => {
+                        if (ime.shouldIgnoreKey(event)) return;
                         if (event.key === 'Enter') {
                           event.preventDefault();
                           run();
@@ -226,7 +231,10 @@ export function CommandPanel({
                     inputMode={param.kind === 'number' ? 'numeric' : 'text'}
                     aria-invalid={paramProblem(param, params[param.name] ?? '') !== null}
                     onChange={(event) => setParams((current) => ({ ...current, [param.name]: event.target.value }))}
+                    onCompositionStart={ime.onCompositionStart}
+                    onCompositionEnd={ime.onCompositionEnd}
                     onKeyDown={(event) => {
+                      if (ime.shouldIgnoreKey(event)) return;
                       if (event.key === 'Enter') {
                         event.preventDefault();
                         run();
