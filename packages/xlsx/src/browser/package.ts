@@ -27,6 +27,7 @@ import { readXlsxBrowser } from './reader.js';
 import { patchWorksheetXml } from './sheet-patch.js';
 import type { SheetFeatureCount } from './sheet-patch.js';
 import { StylesPatcher } from './styles-patch.js';
+import { applyWorkbookStructureFixes } from './workbook-structure.js';
 import { emptyWorksheetXml, WORKSHEET_CONTENT_TYPE, renderSheetsBlock, renderWorksheet } from './writer.js';
 import { readZip, writeZip } from './zip.js';
 import type { ZipEntry } from './zip.js';
@@ -177,6 +178,34 @@ function readSheetParts(workbookXml: string, rels: readonly RelationshipEntry[])
     });
   }
   return out;
+}
+
+/** 파트 맵에서 직접 패키지 상태를 만든다(ZIP 전개 없음) — 세션의 외과 경로가 쓴다. */
+export function workbookPackageFromParts(
+  parts: ReadonlyMap<string, Uint8Array>,
+  options: { readonly mainPart?: string; readonly fileName?: string } = {},
+): WorkbookPackage {
+  const mainPart = options.mainPart ?? 'xl/workbook.xml';
+  const workbookBytes = parts.get(mainPart);
+  if (workbookBytes === undefined) {
+    throw new PackageStructureError('no-workbook', `주 파트가 파트 맵에 없습니다: ${mainPart}`);
+  }
+  const entries: ZipEntry[] = [...parts.entries()].map(([name, data]) => ({ name, data }));
+  const workbookXml = strFromU8(workbookBytes);
+  const relsBytes = parts.get(relsPartOf(mainPart));
+  const rels = readRelationships(relsBytes === undefined ? undefined : strFromU8(relsBytes));
+  return {
+    bytes: new Uint8Array(),
+    fileName: options.fileName ?? 'workbook.xlsx',
+    mainPart,
+    entries,
+    sheetParts: readSheetParts(workbookXml, rels),
+    created: new Map(),
+    patched: new Map(),
+    removed: [],
+    baseFingerprints: new Map(),
+    warnings: [],
+  };
 }
 
 /** 실제 `.xlsx`에서 패키지 상태를 만든다(원본 엔트리는 그대로 보관). */
@@ -334,10 +363,11 @@ export function replacePartInPackage(
   return { ...pkg, patched };
 }
 
-/** 빈 시트를 실제 시트 파트로 추가한다. */
+/** 빈 시트를 실제 시트 파트로 추가한다. `index`가 있으면 그 위치에 삽입한다(D-6·L-1). */
 export function addSheetToPackage(
   pkg: WorkbookPackage,
   name: string,
+  index?: number,
 ): { pkg: WorkbookPackage; ref: SheetPartRef } {
   const partName = nextSheetPartName(pkg);
   const ref: SheetPartRef = {
@@ -350,10 +380,16 @@ export function addSheetToPackage(
   created.set(partName, strToU8(emptyWorksheetXml()));
   const baseFingerprints = new Map(pkg.baseFingerprints);
   baseFingerprints.set(partName, sheetFingerprint({ name, rows: [] }));
+  const sheetParts = [...pkg.sheetParts];
+  if (index === undefined || index < 0 || index >= sheetParts.length) {
+    sheetParts.push(ref);
+  } else {
+    sheetParts.splice(index, 0, ref);
+  }
   return {
     pkg: {
       ...pkg,
-      sheetParts: [...pkg.sheetParts, ref],
+      sheetParts,
       created,
       baseFingerprints,
     },
@@ -602,17 +638,38 @@ function arraysEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /**
- * 패키지 + 모델 → `.xlsx` 바이트. 내용이 바뀐 시트만 다시 쓰고,
- * 나머지 시트 파트는 원본 ZIP 엔트리 바이트를 그대로 쓴다.
+ * 패키지 + 모델 → 갱신된 파트 집합(외과 경로 핵심).
+ *
+ * 내용이 바뀐 시트만 다시 쓰고, 나머지 시트·표·테마 파트는 원본 바이트를 그대로 둔다.
+ * ZIP 압축과 재개방 자기검증은 하지 않는다 — 세션(`XlsxDocument`)이 커널 실행 안에서 이 결과를
+ * `OoxmlPackage.parts`에 반영하고, 파일 저장(`exportWorkbookPackage`)만 여기에 ZIP을 씌운다.
  */
-export async function exportWorkbookPackage(
+export interface WorkbookPackagePartsResult {
+  readonly entries: Map<string, Uint8Array>;
+  readonly order: readonly string[];
+  readonly warnings: string[];
+  readonly rewrittenParts: readonly string[];
+  readonly preservedSheetParts: readonly string[];
+  readonly expectedSheets: readonly Sheet[];
+  readonly preservedFeatures: readonly (SheetFeatureCount & { readonly partName: string })[];
+  readonly structureChanged: boolean;
+  readonly formulaSheetsRewritten: boolean;
+  readonly stylesPatched: boolean;
+  readonly styleAddedXfs: number;
+  readonly calcChainRemoved: boolean;
+  readonly definedNamesRemoved: number;
+  readonly definedNamesRemapped: number;
+  readonly workbookViewAdjusted: number;
+  readonly createdParts: readonly string[];
+  readonly removedParts: readonly string[];
+  readonly patchedParts: readonly string[];
+}
+
+export function buildWorkbookPackageParts(
   pkg: WorkbookPackage,
   workbook: Workbook,
-  options: PackageExportOptions = {},
-): Promise<PackageExportReport> {
-  const startedAt = Date.now();
+): WorkbookPackagePartsResult {
   assertSheetAlignment(pkg, workbook);
-  const fileName = options.fileName ?? pkg.fileName;
   const warnings: string[] = [...pkg.warnings];
 
   const entries = new Map<string, Uint8Array>();
@@ -694,7 +751,16 @@ export async function exportWorkbookPackage(
       );
     });
 
+  let definedNamesRemoved = 0;
+  let definedNamesRemapped = 0;
+  let workbookViewAdjusted = 0;
   if (structureChanged) {
+    // D-6 / L-1 — `<sheets>` 밖의 인덱스 기반 참조(definedNames@localSheetId·workbookView@activeTab)를
+    // 시트 순서 변경에 맞춰 교정한다. 매핑이 항등이면(이름 변경) 원본을 건드리지 않는다.
+    const fixed = applyWorkbookStructureFixes(workbookXml, originalRefs, pkg.sheetParts);
+    definedNamesRemoved = fixed.removedDefinedNames;
+    definedNamesRemapped = fixed.remappedDefinedNames;
+    workbookViewAdjusted = fixed.adjustedViewAttributes;
     const sheetsBlock = renderSheetsBlock(
       pkg.sheetParts.map((ref) => ({
         name: ref.name,
@@ -703,9 +769,9 @@ export async function exportWorkbookPackage(
         ...(ref.state === undefined ? {} : { state: ref.state }),
       })),
     );
-    const replaced = workbookXml.replace(/<sheets\b[^>]*>[\s\S]*?<\/sheets>/, sheetsBlock);
+    const replaced = fixed.xml.replace(/<sheets\b[^>]*>[\s\S]*?<\/sheets>/, sheetsBlock);
     entries.set(pkg.mainPart, strToU8(replaced));
-    if (replaced === workbookXml) {
+    if (replaced === fixed.xml) {
       warnings.push('workbook.xml에서 <sheets> 블록을 찾지 못해 시트 구조를 갱신하지 못했습니다.');
     }
   }
@@ -720,10 +786,11 @@ export async function exportWorkbookPackage(
   const relEntryName = relsPartOf(pkg.mainPart);
   const relEntry = entries.get(relEntryName);
   const keptRels = readRelationships(relEntry === undefined ? undefined : strFromU8(relEntry));
-  const dropCalcChain = formulaSheetsRewritten && entries.has(CALC_CHAIN_PART);
+  // 수식 시트를 다시 쓰거나 시트 구조가 바뀌면 calcChain은 무효다 — 제거하고 열 때 재계산을 보장한다.
+  const dropCalcChain = (formulaSheetsRewritten || structureChanged) && entries.has(CALC_CHAIN_PART);
   if (dropCalcChain) {
     entries.delete(CALC_CHAIN_PART);
-    warnings.push('수식이 있는 시트를 다시 써서 calcChain.xml을 제거했습니다 — Excel이 열 때 다시 만듭니다.');
+    warnings.push('수식이 있는 시트를 다시 썼거나 시트 구조가 바뀌어 calcChain.xml을 제거했습니다 — Excel이 열 때 다시 만듭니다.');
   }
   const existingWorksheetRels = keptRels.filter((rel) => rel.type.endsWith('/worksheet'));
   const relsChanged =
@@ -768,7 +835,7 @@ export async function exportWorkbookPackage(
     entries.set('docProps/app.xml', strToU8(updateAppTitles(strFromU8(appEntry), pkg.sheetParts.map((ref) => ref.name))));
   }
 
-  if (formulaSheetsRewritten) {
+  if (formulaSheetsRewritten || structureChanged) {
     const current = entries.get(pkg.mainPart);
     if (current !== undefined) entries.set(pkg.mainPart, strToU8(ensureFullCalcOnLoad(strFromU8(current))));
   }
@@ -777,6 +844,50 @@ export async function exportWorkbookPackage(
   const order: string[] = pkg.entries.map((entry) => entry.name).filter((name) => entries.has(name));
   for (const name of pkg.created.keys()) if (!originalNames.has(name) && entries.has(name)) order.push(name);
   for (const name of entries.keys()) if (!order.includes(name)) order.push(name);
+
+  return {
+    entries,
+    order,
+    warnings,
+    rewrittenParts,
+    preservedSheetParts,
+    expectedSheets,
+    preservedFeatures,
+    structureChanged,
+    formulaSheetsRewritten,
+    stylesPatched: patcher.changed,
+    styleAddedXfs: patcher.addedXfCount,
+    calcChainRemoved: dropCalcChain,
+    definedNamesRemoved,
+    definedNamesRemapped,
+    workbookViewAdjusted,
+    createdParts: [...pkg.created.keys()],
+    removedParts: [...pkg.removed],
+    patchedParts: [...pkg.patched.keys()],
+  };
+}
+
+/**
+ * 패키지 + 모델 → `.xlsx` 바이트. 내용이 바뀐 시트만 다시 쓰고,
+ * 나머지 시트 파트는 원본 ZIP 엔트리 바이트를 그대로 쓴다.
+ */
+export async function exportWorkbookPackage(
+  pkg: WorkbookPackage,
+  workbook: Workbook,
+  options: PackageExportOptions = {},
+): Promise<PackageExportReport> {
+  const startedAt = Date.now();
+  const fileName = options.fileName ?? pkg.fileName;
+  const built = buildWorkbookPackageParts(pkg, workbook);
+  const {
+    entries,
+    order,
+    warnings,
+    rewrittenParts,
+    preservedSheetParts,
+    preservedFeatures,
+    expectedSheets,
+  } = built;
 
   const zipEntries: ZipEntry[] = order.map((name) => {
     const data = entries.get(name);
@@ -803,7 +914,7 @@ export async function exportWorkbookPackage(
   if (options.verify !== false) {
     const parsed = await readXlsxBrowser(bytes);
     reopenedSheets = parsed.sheets.length;
-    diffs = diffWorkbooks({ meta: workbook.meta, sheets: expectedSheets }, parsed, { compareFormulaResults: true });
+    diffs = diffWorkbooks({ meta: workbook.meta, sheets: [...expectedSheets] }, parsed, { compareFormulaResults: true });
     if (diffs.length > 0) warnings.push(`재개방 검증에서 ${diffs.length}건 차이가 있습니다.`);
     // 보존했다고 보고한 시트 파트가 실제로 바이트 동일인지 확인한다.
     const reopenedEntries = new Map(readZip(bytes).entries.map((entry) => [entry.name, entry.data]));
@@ -864,13 +975,13 @@ export async function exportWorkbookPackage(
     summary: workbookSummary(workbook),
     partNames: order,
     rewrittenParts,
-    createdParts: [...pkg.created.keys()],
-    removedParts: [...pkg.removed],
+    createdParts: built.createdParts,
+    removedParts: built.removedParts,
     preservedSheetParts,
-    stylesPatched: patcher.changed,
-    styleAddedXfs: patcher.addedXfCount,
+    stylesPatched: built.stylesPatched,
+    styleAddedXfs: built.styleAddedXfs,
     preservedFeatures,
-    patchedParts: [...pkg.patched.keys()],
+    patchedParts: built.patchedParts,
     warnings,
     verification: { reopenedSheets, preservedBytesChecked, preservedFeaturesChecked, preservedRelationshipTargets },
   };

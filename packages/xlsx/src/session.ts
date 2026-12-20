@@ -1,19 +1,28 @@
 /**
- * `XlsxDocument` — XLSX 엔진의 계약 v0.2.0 세션 (CC-08).
+ * `XlsxDocument` — XLSX 계약 세션 (R1.0 CC-08 → R1.1 Contract v1.1.0 B 구현).
  *
- * WO-0000A Gate A0의 `DocumentSession`·`XlsxEngineSurface`를 구현한다:
- *  - 정체성: `documentId`는 **호출자가 발급**하고(없으면 콘텐츠 주소로 유도) 엔진은 `contentHash`로 검증만 한다.
- *  - 리비전: `sha256:<12hex>:<byteLength>` — 내보낸 바이트와 항상 일치한다(CC-05).
- *  - PartStore: Pickle A의 `PackagePartStore`를 그대로 쓴다. 건드리지 않은 파트는 바이트 동일(CC-03).
- *  - 결과: 모든 호출은 `ExecutionResult`(meta.changedParts 포함) — 실패는 문서를 바꾸지 않는다(CC-06).
+ * R1.1에서 XLSX 세션은 공용 `DocumentKernel` + `TransactionManager` + `executeKernelBatch` 위로
+ * 올라간다(PPTX·DOCX와 같은 스키마 검증·낙관적 잠금·실패 시 스냅샷 복원·`changedParts` 다이제스트
+ * diff·콘텐츠 주소 리비전·Undo 깊이 100을 **같은 코드**로 강제).
  *
- * 편집은 모델(`model.ts`)로 하고, **바뀐 파트만** 다시 써서 원본의 테마·차트·이미지·customXml을 살린다.
- * 시트 파트는 모델 수준 편집이므로 그 파트 안에서 미지원 기능(조건부 서식 등)은 보존되지 않는다 —
- * `meta.unsupported`로 보고한다.
+ * 쓰기 경로는 R1.0의 모델 전체 재작성(`writeXlsxParts`)을 쓰지 않는다. B가 R1.0에서 만든 패키지
+ * 외과 경로(`buildWorkbookPackageParts` = `exportWorkbookPackage` 핵심 + `patchWorksheetXml` +
+ * `StylesPatcher`)를 커널 실행 안에서 그대로 쓴다:
+ *  - 바뀐 시트만 다시 쓰고 비대상 시트 파트는 바이트 보존.
+ *  - `xl/sharedStrings.xml`은 재번호하지 않는다 — 다시 쓴 시트는 `inlineStr`로 기록(다른 시트 `t="s"`
+ *    인덱스 불변). R1.0 세션 경로의 sharedStrings 밀림 결함 제거.
+ *  - `xl/styles.xml`은 `StylesPatcher`로 append-only(새 서식만 뒤에 추가, 기존 `s="N"` 불변).
+ *  - 수식 시트 재작성·시트 구조 변경 시 `xl/calcChain.xml` 제거 + `<calcPr fullCalcOnLoad="1">`
+ *    + `meta.unsupported {feature:'calcChain'}` 보고.
+ *  - 표(table) 머리글 행 셀이 바뀌면 `xl/tables/tableN.xml`의 `tableColumn@name`을 새 머리글로
+ *    동기화(빈 값·중복은 `ColumnN` 결정 보정)하고 표 파트를 `changedParts`에 포함.
+ *  - `xlsx.sheet.add`(index 삽입)·`rename`·`remove`는 `definedNames@localSheetId` 재매핑/제거,
+ *    `workbookView@activeTab/@firstSheet` 보정, 참조/고아 파트/외부 링크 보고를 수행(D-6/L-1).
  */
 import {
   CONTRACT_VERSION,
   DEFAULT_EXECUTION_LIMITS,
+  type BatchResult,
   type Capability,
   type CellRef,
   type CellValue as OfficeCellValue,
@@ -26,42 +35,110 @@ import {
   type ExecutionLimits,
   type ExecutionMeta,
   type ExecutionResult,
+  type HistoryState,
   type ObjectSummary,
   type OfficeCommand,
   type OfficeEngine,
   type PartInventoryEntry,
   type RangeView,
+  type TransactionCommitResult,
+  type TransactionStatus,
+  type UndoRedoResult,
   type UnsupportedFeatureReport,
   type UnsupportedHandling,
   type XlsxEngineSurface,
 } from '@pkpilot0026/contracts';
 import {
+  DocumentKernel,
+  TransactionManager,
+  executeKernelBatch,
   failResult,
   identityFor,
   metaFor,
-  monotonicMs,
-  okResult,
   operationError,
-  revisionOf,
   unsupportedFeature,
-  validateSchema,
-  type MetaInput,
+  type KernelBatchEntry,
+  type KernelOperation,
 } from '@pkpilot0026/core';
-import { OoxmlPackage, PackageError, PackagePartStore, buildManifest, diffManifests } from '@pkpilot0026/opc';
+import { OoxmlPackage, PackageError, PackagePartStore } from '@pkpilot0026/opc';
 
-import { parseCellAddress } from './address.js';
-import { isFormula } from './model.js';
+import { normalizeFormula, isFormula } from './model.js';
 import type { CellScalar, CellValue as ModelCellValue, Sheet, Workbook } from './model.js';
-import { readXlsxSync } from './browser/reader.js';
-import { writeXlsxParts } from './browser/writer.js';
-import { findSheet, setCellValue as setModelCellValue } from './browser/edit.js';
-import { LIST_SHEETS_INPUT_SCHEMA, READ_RANGE_INPUT_SCHEMA, SET_CELL_INPUT_SCHEMA } from './schemas.js';
+import { cellAddress, parseCellAddress } from './address.js';
+import { strFromU8, strToU8 } from 'fflate';
 
-export const XLSX_FUNCTION_IDS = ['xlsx.sheet.list', 'xlsx.sheet.read', 'xlsx.cell.set'] as const;
-export type XlsxFunctionId = (typeof XLSX_FUNCTION_IDS)[number];
+import { readXlsxSync } from './browser/reader.js';
+import {
+  addSheetAt,
+  removeSheet as removeModelSheet,
+  renameSheet as renameModelSheet,
+  setCellValue as setModelCellValue,
+  validateSheetName,
+} from './browser/edit.js';
+import {
+  RangeInputError,
+  clearRangeValues,
+  mergeRange,
+  mergesIntersecting,
+  parseRange,
+  rangeAddress,
+  styleRangeValues,
+  unmergeRange,
+  writeRangeValues,
+  type CellStylePatch,
+  type RangeClearMode,
+} from './browser/range.js';
+import {
+  addSheetToPackage,
+  buildWorkbookPackageParts,
+  deleteSheetFromPackage,
+  renameSheetInPackage,
+  replacePartInPackage,
+  workbookPackageFromParts,
+  withBaseFingerprints,
+  type WorkbookPackage,
+} from './browser/package.js';
+import { syncSheetTableHeaders, type ChangedRange } from './browser/table-patch.js';
+import { scanSheetReferences, sheetReferenceDetail } from './browser/reference-scan.js';
+import {
+  XLSX_FUNCTIONS,
+  XLSX_FUNCTION_IDS,
+  LIST_SHEETS_INPUT_SCHEMA,
+  READ_RANGE_INPUT_SCHEMA,
+  SET_CELL_INPUT_SCHEMA,
+  RANGE_SET_INPUT_SCHEMA,
+  RANGE_CLEAR_INPUT_SCHEMA,
+  RANGE_STYLE_INPUT_SCHEMA,
+  RANGE_MERGE_INPUT_SCHEMA,
+  RANGE_UNMERGE_INPUT_SCHEMA,
+  SHEET_ADD_INPUT_SCHEMA,
+  SHEET_RENAME_INPUT_SCHEMA,
+  SHEET_REMOVE_INPUT_SCHEMA,
+  HISTORY_UNDO_INPUT_SCHEMA,
+  HISTORY_REDO_INPUT_SCHEMA,
+  EMPTY_INPUT_SCHEMA,
+  TRANSACTION_BEGIN_INPUT_SCHEMA,
+  TRANSACTION_APPLY_INPUT_SCHEMA,
+  TRANSACTION_COMMIT_INPUT_SCHEMA,
+  TRANSACTION_ABORT_INPUT_SCHEMA,
+  TRANSACTION_STATUS_INPUT_SCHEMA,
+  BATCH_EXECUTE_INPUT_SCHEMA,
+} from './schemas.js';
+import {
+  XlsxModelCache,
+  markXlsxKernelSaved,
+  xlsxExecuteOptions,
+  type XlsxHistoryOptions,
+  type XlsxKernelWithR11,
+} from './kernel-adapter.js';
+
+export { XLSX_FUNCTION_IDS };
+export type XlsxFunctionId = string;
 
 const FUNCTION_VERSION = '1.0.0';
 const SHEET_PART_PATTERN = /^xl\/worksheets\/sheet\d+\.xml$/;
+const MAX_RANGE_CELLS = 100_000;
+const MAX_RANGE_PAYLOAD_BYTES = 1024 * 1024;
 
 /** 엔진 수준 Capability — 워크벤치가 기능 안내·비활성화에 쓴다. */
 export const XLSX_CAPABILITY: Capability = {
@@ -69,8 +146,10 @@ export const XLSX_CAPABILITY: Capability = {
   supports: [
     { feature: 'cell.value', status: 'supported', note: '값·수식·불리언·빈 셀' },
     { feature: 'cell.formula', status: 'supported', note: '수식 텍스트와 캐시 결과(계산은 부분집합)' },
-    { feature: 'cell.style', status: 'supported', note: '표시 형식·글꼴·채움·정렬(시트 파트 재작성)' },
-    { feature: 'sheet.structure', status: 'supported', note: '병합·틀 고정·열 너비·탭 색' },
+    { feature: 'cell.style', status: 'supported', note: '표시 형식·글꼴·채움·정렬(append-only StylesPatcher)' },
+    { feature: 'sheet.structure', status: 'supported', note: '시트 추가·이름 변경·삭제, 병합·틀 고정·열 너비·탭 색' },
+    { feature: 'range.edit', status: 'supported', note: '범위 값·지우기·서식·병합(병합 슬레이브 skip)' },
+    { feature: 'table.header', status: 'supported', note: '표 머리글 셀 변경 시 tableColumn@name 동기화' },
   ],
   preserves: [
     { feature: 'theme.master', status: 'preserved-untouched' },
@@ -79,25 +158,36 @@ export const XLSX_CAPABILITY: Capability = {
     { feature: 'media.image', status: 'preserved-untouched' },
     { feature: 'customXml.item', status: 'preserved-untouched' },
     { feature: 'macro.vbaProject', status: 'preserved-untouched', note: '실행하지 않고 식별만 한다' },
-    { feature: 'conditionalFormatting', status: 'unsupported', note: '편집한 시트 파트에서는 사라질 수 있음' },
+    { feature: 'conditionalFormatting', status: 'preserved-untouched', note: '시트 파트 외과 패치로 보존' },
+    { feature: 'dataValidation', status: 'preserved-untouched', note: '시트 파트 외과 패치로 보존' },
   ],
-  // 바뀐 시트 파트는 모델에서 다시 쓰지만, 그 밖의 파트는 바이트 동일이다.
+  // 바뀐 시트 파트는 외과 패치로만 다시 쓰고, 그 밖의 파트는 바이트 동일이다.
   preservation: 'part-preserving',
   idempotent: true,
   requiresFullParse: true,
-  creates: true,
+  creates: false,
 };
 
 export const XLSX_UNSUPPORTED: UnsupportedHandling = {
   policy: 'preserve-and-report',
   known: [
     'chart.seriesData',
+    'chart.part',
+    'media.image',
+    'notes.text',
+    'pivotTable',
+    'macro.vbaProject',
+    'customXml.item',
     'conditionalFormatting',
     'dataValidation',
-    'notes.edit',
-    'pivotTable',
     'autofilter.definition',
     'definedName.formula',
+    'notes.edit',
+    'calcChain',
+    'externalLink',
+    'sheet.formulaReference',
+    'sheet.orphanedParts',
+    'table.headerCell',
   ],
   reportIn: 'meta.unsupported',
 };
@@ -167,15 +257,19 @@ function fromOfficeValue(value: OfficeCellValue): ModelCellValue {
     case 'boolean':
       if (typeof value.value !== 'boolean') throw new InvalidValueError('boolean 값에는 논리 value가 필요합니다.');
       return value.value;
-    case 'formula':
-      if (typeof value.formula !== 'string' || value.formula.trim() === '') {
+    case 'formula': {
+      if (typeof value.formula !== 'string') {
         throw new InvalidValueError('formula 값에는 formula 문자열이 필요합니다.');
       }
+      // 선행 `=` 접두사 허용·정규화(SpreadsheetML `<f>`에는 `=`가 없다). 빈 수식은 INVALID_REQUEST.
+      const formula = normalizeFormula(value.formula);
+      if (formula === '') throw new InvalidValueError('수식이 비어 있습니다.');
       return value.result === undefined || value.result.kind === 'empty'
-        ? { formula: value.formula }
-        : { formula: value.formula, result: scalarFromOffice(value.result) };
+        ? { formula }
+        : { formula, result: scalarFromOffice(value.result) };
+    }
     case 'error':
-      throw new UnsupportedValueError('오류 값을 셀에 쓸 수 없습니다(수식 결과로만 존재).');
+      throw new UnsupportedValueError('오류 값을 셀에 쓸 수 없다(수식 결과로만 존재).');
     default:
       throw new InvalidValueError(`알 수 없는 CellValue kind: ${String((value as { kind: unknown }).kind)}`);
   }
@@ -262,25 +356,120 @@ function detectUnsupported(pkg: OoxmlPackage): UnsupportedFeatureReport[] {
   if (conditional > 0) {
     reports.push(
       unsupportedFeature('conditionalFormatting', {
-        action: 'ignored',
-        detail: `시트 파트 ${conditional}개에 존재 — 그 시트를 편집하면 조건부 서식이 사라진다`,
+        action: 'preserved',
+        detail: `시트 파트 ${conditional}개에 존재 — 시트 파트 외과 패치로 원본 블록이 보존된다`,
       }),
     );
   }
   if (validation > 0) {
     reports.push(
       unsupportedFeature('dataValidation', {
-        action: 'ignored',
-        detail: `시트 파트 ${validation}개에 존재 — 그 시트를 편집하면 데이터 유효성 검사가 사라진다`,
+        action: 'preserved',
+        detail: `시트 파트 ${validation}개에 존재 — 시트 파트 외과 패치로 원본 블록이 보존된다`,
       }),
     );
   }
   return reports;
 }
 
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) if (a[index] !== b[index]) return false;
+  return true;
+}
+
+function columnLetter(index: number): string {
+  let n = index;
+  let label = '';
+  do {
+    label = String.fromCharCode(65 + (n % 26)) + label;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return label;
+}
+
+/* ── 요청 타입 ─────────────────────────────────────────────────────── */
+
+interface CellSetRequest {
+  sheet: string;
+  address: string;
+  value: OfficeCellValue;
+}
+
+interface RangeSetRequest {
+  sheet: string;
+  range: string;
+  values: OfficeCellValue[][];
+}
+
+interface RangeClearRequest {
+  sheet: string;
+  range: string;
+  what?: RangeClearMode;
+}
+
+interface RangeStyleRequest {
+  sheet: string;
+  range: string;
+  style: CellStylePatch;
+}
+
+interface RangeMergeRequest {
+  sheet: string;
+  range: string;
+}
+
+interface SheetAddRequest {
+  name?: string;
+  index?: number;
+}
+
+interface SheetRenameRequest {
+  sheet: string;
+  name: string;
+}
+
+interface SheetRemoveRequest {
+  sheet: string;
+}
+
+interface TransactionApplyRequest {
+  transactionId: string;
+  operationId?: string;
+  functionId: string;
+  request: unknown;
+  expectedRevision?: string;
+}
+
+interface BatchExecuteRequest {
+  batchId?: string;
+  atomicity?: 'all-or-nothing' | 'best-effort';
+  conflictScope?: 'object' | 'part';
+  operations: Array<{
+    operationId: string;
+    functionId: string;
+    request: unknown;
+    expectedRevision?: string;
+  }>;
+}
+
+interface TransactionApplyValue {
+  transactionId: string;
+  operationId: string;
+  functionId: string;
+  result: unknown;
+  changedParts: string[];
+  revision: string;
+}
+
+type ExtendedCommand = OfficeCommand & { history?: XlsxHistoryOptions };
+
+/* ── 세션 ──────────────────────────────────────────────────────────── */
+
 /**
- * XLSX 세션. 한 번 열면 모델·리비전·파트 저장소를 함께 들고 다니며,
- * 편집은 바뀐 파트만 다시 쓴다.
+ * XLSX 세션. 공용 커널(`DocumentKernel`) 위에서 모델 편집 → 패키지 외과 패치 → 파트 반영을
+ * 한 실행 단위로 처리한다.
  */
 export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
   readonly format = 'xlsx' as const;
@@ -288,13 +477,14 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
 
   readonly #pkg: OoxmlPackage;
   readonly #store: PackagePartStore;
-  readonly #bytesIn: Uint8Array;
+  readonly #kernel: DocumentKernel;
+  readonly #transactions: TransactionManager;
+  readonly #operations: Map<string, KernelOperation<unknown, unknown>>;
+  readonly #model: XlsxModelCache;
   readonly #limits: ExecutionLimits;
   readonly #mainPart: string;
-  readonly #sheetParts: readonly SheetPart[];
-  #workbook: Workbook;
-  #current: DocumentRevision;
-  #currentBytes: Uint8Array;
+  /** 이번 실행에서만 유효한 미지원 보고(calcChain 제거·시트 참조·고아 파트 등). */
+  #transientUnsupported: UnsupportedFeatureReport[] = [];
 
   private constructor(
     pkg: OoxmlPackage,
@@ -304,16 +494,30 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
     mainPart: string,
     workbook: Workbook,
   ) {
-    this.identity = identity;
     this.#pkg = pkg;
     this.#store = new PackagePartStore(pkg);
-    this.#bytesIn = bytes;
     this.#limits = limits;
     this.#mainPart = mainPart;
-    this.#sheetParts = sheetPartsOf(pkg, mainPart);
-    this.#workbook = workbook;
-    this.#current = revisionOf(bytes);
-    this.#currentBytes = bytes;
+    this.#model = new XlsxModelCache(workbook);
+    this.#kernel = new DocumentKernel({
+      format: 'xlsx',
+      backend: {
+        parts: pkg.parts,
+        save: () => pkg.save(),
+        validate: () => this.#store.validate(),
+        afterRestore: () => {
+          // D-6 — ZIP 재압축 없이 파트 맵에서 바로 재파싱한다. 실패는 stale 플래그로만 남긴다.
+          this.#model.restoreFromParts(this.#pkg.parts, this.#mainPart, () => this.#pkg.reindex());
+        },
+      },
+      bytes,
+      identity,
+      limits,
+      unsupported: () => this.#unsupported(),
+    });
+    this.identity = this.#kernel.identity;
+    this.#transactions = new TransactionManager(this.#kernel);
+    this.#operations = this.buildOperations();
   }
 
   /** 실제 `.xlsx` 바이트를 연다. XLSX가 아니면 `PackageError(INVALID_PACKAGE)`. */
@@ -333,8 +537,7 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
         });
       }
     }
-    // 모델은 리더 하나만 쓴다(브라우저 엔진과 같은 파서).
-    const workbook = readWorkbookSync(bytes);
+    const workbook = readXlsxSync(bytes);
     const identity = identityFor('xlsx', bytes, {
       ...(options.documentId === undefined ? {} : { documentId: options.documentId }),
       ...(options.source === undefined ? {} : { source: options.source }),
@@ -343,23 +546,23 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
   }
 
   get revision(): DocumentRevision {
-    return this.#current;
+    return this.#kernel.revision;
   }
 
   /** 현재 모델(불변) — 워크벤치가 화면을 그릴 때 쓴다. */
   model(): Workbook {
-    return this.#workbook;
+    return this.#model.current;
   }
 
   /** 현재 리비전의 바이트. */
   bytes(): Uint8Array {
-    return this.#currentBytes;
+    return this.#kernel.bytes;
   }
 
   context(): ExecutionContext {
     return {
       document: this.identity,
-      revision: this.#current,
+      revision: this.#kernel.revision,
       parts: this.#store,
       limits: this.#limits,
       format: 'xlsx',
@@ -370,14 +573,16 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
 
   inspect(): DocumentInventory {
     const validation = this.#store.validate();
-    const objects: ObjectSummary[] = this.#workbook.sheets.map((sheet, index) => {
+    const workbook = this.#model.current;
+    const currentSheetParts = this.#sheetPartsNow();
+    const objects: ObjectSummary[] = workbook.sheets.map((sheet, index) => {
       const rows = sheet.rows.length;
       const columns = sheet.rows.reduce((max, row) => Math.max(max, row.length), 0);
       const formulas = sheet.rows.reduce(
         (count, row) => count + row.filter((cell) => isFormula(cell.value)).length,
         0,
       );
-      const partName = this.#sheetParts[index]?.partName ?? `xl/worksheets/sheet${index + 1}.xml`;
+      const partName = currentSheetParts[index]?.partName ?? `xl/worksheets/sheet${index + 1}.xml`;
       return {
         object: { partName, kind: 'sheet', locator: { sheet: sheet.name, index } },
         text: `${rows}행 × ${columns}열 · 수식 ${formulas}`,
@@ -385,7 +590,7 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
     });
     return {
       identity: this.identity,
-      revision: this.#current,
+      revision: this.#kernel.revision,
       format: 'xlsx',
       parts: this.partsInventory(),
       objects,
@@ -406,292 +611,881 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
     return this.#store.diffSinceOpen().unchanged;
   }
 
-  async readUsedRange(_ctx: ExecutionContext, sheetName: string): Promise<ExecutionResult<RangeView>> {
-    const started = monotonicMs();
-    const context = this.context();
-    if (_ctx.signal?.aborted === true) {
+  async readUsedRange(ctx: ExecutionContext, sheetName: string): Promise<ExecutionResult<RangeView>> {
+    if (this.#model.stale) return this.#staleResult<RangeView>('xlsx.sheet.read');
+    if (ctx.signal?.aborted === true) {
       return failResult(
         operationError('INTERNAL', '작업이 취소되었습니다(CancellationSignal).', { recoverable: true }),
-        this.#meta('xlsx.sheet.read', context, [], started),
+        this.#failureMeta('xlsx.sheet.read'),
       );
     }
-    const sheet = findSheet(this.#workbook, sheetName);
-    if (sheet === undefined) {
+    if (ctx.document.documentId !== this.identity.documentId) {
       return failResult(
-        operationError('TARGET_NOT_FOUND', `시트가 없다: ${sheetName}`),
-        this.#meta('xlsx.sheet.read', context, [], started),
+        operationError('INVALID_REQUEST', '다른 문서의 문맥으로 호출됐다'),
+        this.#failureMeta('xlsx.sheet.read'),
       );
     }
-    return okResult(readRangeView(sheet), this.#meta('xlsx.sheet.read', context, [], started), this.#currentBytes);
+    return this.#run<{ sheet: string }, RangeView>('xlsx.sheet.read', { sheet: sheetName });
   }
 
-  /* ── 편집 ──────────────────────────────────────────────────────── */
+  /* ── 편집 헬퍼 (XlsxEngineSurface) ──────────────────────────────── */
 
   async setCellValue(
     ctx: ExecutionContext,
     ref: CellRef,
     value: OfficeCellValue,
   ): Promise<ExecutionResult<CellRef>> {
-    return this.#applyCellSet(ctx, { sheet: ref.sheet, address: ref.address, value }, 'xlsx.cell.set');
-  }
-
-  async execute<Res = unknown>(command: OfficeCommand): Promise<ExecutionResult<Res>> {
-    const context = this.context();
-    const started = monotonicMs();
-    const functionId = command.functionId;
-
-    if (functionId === 'xlsx.sheet.list') {
-      const validation = validateSchema(command.request ?? {}, LIST_SHEETS_INPUT_SCHEMA.schema);
-      if (!validation.ok) {
-        return failResult(
-          operationError('INVALID_REQUEST', describe(validation), { details: { violations: validation.violations } }),
-          this.#meta(functionId, context, [], started),
-        );
-      }
-      const value = { sheets: this.#workbook.sheets.map((sheet, index) => ({ sheet: sheet.name, index })) };
-      return okResult(value as Res, this.#meta(functionId, context, [], started), this.#currentBytes);
-    }
-
-    if (functionId === 'xlsx.sheet.read') {
-      const validation = validateSchema(command.request ?? {}, READ_RANGE_INPUT_SCHEMA.schema);
-      if (!validation.ok) {
-        return failResult(
-          operationError('INVALID_REQUEST', describe(validation), { details: { violations: validation.violations } }),
-          this.#meta(functionId, context, [], started),
-        );
-      }
-      const request = command.request as { sheet: string };
-      return (await this.readUsedRange(context, request.sheet)) as unknown as ExecutionResult<Res>;
-    }
-
-    if (functionId === 'xlsx.cell.set') {
-      const validation = validateSchema(command.request ?? {}, SET_CELL_INPUT_SCHEMA.schema);
-      if (!validation.ok) {
-        return failResult(
-          operationError('INVALID_REQUEST', describe(validation), { details: { violations: validation.violations } }),
-          this.#meta(functionId, context, [], started),
-        );
-      }
-      const request = command.request as { sheet: string; address: string; value: OfficeCellValue };
-      return (await this.#applyCellSet(context, request, functionId, command.expectedRevision)) as unknown as ExecutionResult<Res>;
-    }
-
-    return failResult(
-      operationError('UNSUPPORTED_FEATURE', `XLSX 엔진이 모르는 함수다: ${functionId}`, { recoverable: false }),
-      this.#meta(functionId, context, [], started),
-    );
-  }
-
-  async #applyCellSet(
-    ctx: ExecutionContext,
-    request: { sheet: string; address: string; value: OfficeCellValue },
-    functionId: string,
-    expectedRevision?: string,
-  ): Promise<ExecutionResult<CellRef>> {
-    const started = monotonicMs();
-    const context = this.context();
-    const before = this.#current;
-
+    if (this.#model.stale) return this.#staleResult<CellRef>('xlsx.cell.set');
     if (ctx.signal?.aborted === true) {
       return failResult(
         operationError('INTERNAL', '작업이 취소되었습니다(CancellationSignal).', { recoverable: true }),
-        this.#meta(functionId, context, [], started),
+        this.#failureMeta('xlsx.cell.set'),
       );
     }
     if (ctx.document.documentId !== this.identity.documentId) {
       return failResult(
         operationError('INVALID_REQUEST', '다른 문서의 문맥으로 호출됐다'),
-        this.#meta(functionId, context, [], started),
+        this.#failureMeta('xlsx.cell.set'),
       );
     }
-    if (expectedRevision !== undefined && expectedRevision !== before.revision) {
-      return failResult(
-        operationError('STALE_REVISION', `기대 리비전 ${expectedRevision} ≠ 현재 ${before.revision}`),
-        this.#meta(functionId, context, [], started),
-      );
-    }
-
-    const sheet = findSheet(this.#workbook, request.sheet);
-    if (sheet === undefined) {
-      return failResult(
-        operationError('TARGET_NOT_FOUND', `시트가 없다: ${request.sheet}`),
-        this.#meta(functionId, context, [], started),
-      );
-    }
-    let modelValue: ModelCellValue;
-    try {
-      modelValue = fromOfficeValue(request.value);
-    } catch (cause) {
-      const code = cause instanceof InvalidValueError ? 'INVALID_REQUEST' : 'UNSUPPORTED_VALUE';
-      return failResult(
-        operationError(code, cause instanceof Error ? cause.message : String(cause), {
-          partName: this.#sheetParts[this.#workbook.sheets.indexOf(sheet)]?.partName,
-        }),
-        this.#meta(functionId, context, [], started),
-      );
-    }
-    // 주소 검증은 모델 편집기가 한다(RangeError).
-    const position = (() => {
-      try {
-        return parseCellAddress(request.address);
-      } catch {
-        return null;
-      }
-    })();
-    if (position === null) {
-      return failResult(
-        operationError('INVALID_REQUEST', `셀 주소가 아니다: ${request.address}`),
-        this.#meta(functionId, context, [], started),
-      );
-    }
-
-    const snapshot = this.#store.snapshot();
-    const sheetIndex = this.#workbook.sheets.indexOf(sheet);
-    try {
-      const next = setModelCellValue(this.#workbook, sheet.name, request.address, modelValue);
-      const written = writeXlsxParts(next);
-      const changedPartNames = await this.#writeChangedParts(written, sheetIndex, next);
-      const out = await this.#store.toPackage();
-      const after = revisionOf(out, before);
-      this.#workbook = next;
-      this.#current = after;
-      this.#currentBytes = out;
-      // G04 — `#writeChangedParts`는 이 호출 전후 매니페스트 차이를 정확히 돌려준다.
-      // 비어 있으면 "이 호출은 아무 파트도 바꾸지 않았다"는 뜻이므로 열 때부터의 누적 diff로
-      // 대체하지 않는다(같은 값을 다시 쓰면 changedParts가 비어야 한다).
-      const changed = changedPartNames;
-      return okResult(
-        { sheet: sheet.name, address: request.address.toUpperCase() },
-        this.#meta(functionId, context, changed, started, after, before),
-        out,
-      );
-    } catch (cause) {
-      this.#store.restore(snapshot);
-      if (cause instanceof PackageError) {
-        return failResult(
-          operationError(cause.code as never, cause.message),
-          this.#meta(functionId, context, [], started),
-        );
-      }
-      return failResult(
-        operationError('INTERNAL', cause instanceof Error ? cause.message : String(cause), { recoverable: true }),
-        this.#meta(functionId, context, [], started),
-      );
-    }
+    return this.#run<CellSetRequest, CellRef>('xlsx.cell.set', {
+      sheet: ref.sheet,
+      address: ref.address,
+      value,
+    });
   }
 
-  /** 바뀐 파트만 PartStore에 쓴다 — 나머지는 원본 바이트 유지(CC-03). */
-  async #writeChangedParts(
-    written: ReturnType<typeof writeXlsxParts>,
-    sheetIndex: number,
-    next: Workbook,
-  ): Promise<string[]> {
-    const changed: string[] = [];
-    // G04 — 이 호출이 실제로 바꾼 파트만 보고하기 위한 호출 전 매니페스트.
-    const manifestBefore = buildManifest(this.#pkg.parts);
-    const sheetEntries = written.entries.filter((entry) => SHEET_PART_PATTERN.test(entry.name));
-    const targetSheetPart = this.#sheetParts[sheetIndex]?.partName;
-    const targetEntry = sheetEntries[sheetIndex];
+  /* ── 계약 명령 디스패치 ─────────────────────────────────────────── */
 
-    if (targetSheetPart !== undefined && targetEntry !== undefined) {
-      const previous = this.#pkg.has(targetSheetPart) ? this.#pkg.parts.get(targetSheetPart) : undefined;
-      if (previous === undefined || !sameBytes(previous, targetEntry.data)) {
-        await this.#store.writePart(targetSheetPart, targetEntry.data);
-        changed.push(targetSheetPart);
-      }
+  async execute<Res = unknown>(command: ExtendedCommand): Promise<ExecutionResult<Res>> {
+    if (this.#model.stale) return this.#staleResult<Res>(command.functionId);
+    const operation = this.#operations.get(command.functionId);
+    if (!operation) {
+      return failResult<Res>(
+        operationError('UNSUPPORTED_FEATURE', `${command.functionId} 함수는 이 엔진 버전에 없다`),
+        this.#failureMeta(command.functionId),
+      );
     }
-
-    for (const name of ['xl/styles.xml', 'xl/sharedStrings.xml'] as const) {
-      const entry = written.entries.find((candidate) => candidate.name === name);
-      if (entry === undefined) continue;
-      const previous = this.#pkg.parts.get(name);
-      if (previous !== undefined && sameBytes(previous, entry.data)) continue;
-      if (previous === undefined) {
-        const contentType = name.endsWith('styles.xml')
-          ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml'
-          : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml';
-        this.#pkg.setPart(name, entry.data, contentType);
-      } else {
-        await this.#store.writePart(name, entry.data);
-      }
-      changed.push(name);
-    }
-
-    // 시트 구조(이름/순서)가 바뀌면 workbook 파트도 갱신한다.
-    const workbookEntry = written.entries.find((entry) => entry.name === 'xl/workbook.xml');
-    const currentNames = this.#sheetParts.map((entry) => entry.name).join('|');
-    const nextNames = next.sheets.map((sheet) => sheet.name).join('|');
-    if (workbookEntry !== undefined && currentNames !== nextNames) {
-      await this.#store.writePart(this.#mainPart, workbookEntry.data);
-      changed.push(this.#mainPart);
-    }
-
-    // G04(WO-0006A §3.1) — 새 파트를 만들면 `[Content_Types].xml`도 다시 쓰인다.
-    // 수동 목록 대신 **이 호출 전후의 파트 매니페스트 차이**를 유일한 원천으로 삼는다.
-    // 그러면 콘텐츠 타입 갱신 같은 부수 변경이 포함되고, 바이트가 같은 파트는 과다 보고되지 않는다.
-    const diff = diffManifests(manifestBefore, buildManifest(this.#pkg.parts));
-    const actual = new Set<string>([...diff.added, ...diff.changed, ...diff.removed]);
-    return [...actual];
+    this.#transientUnsupported = [];
+    const options = xlsxExecuteOptions({
+      functionId: command.functionId,
+      ...(command.expectedRevision === undefined ? {} : { expectedRevision: command.expectedRevision }),
+      ...(command.history === undefined ? {} : { history: command.history }),
+    });
+    return this.#kernel.execute<unknown, Res>(operation as KernelOperation<unknown, Res>, command.request, options);
   }
 
-  /* ── 내보내기 ──────────────────────────────────────────────────── */
+  #run<Req, Res>(functionId: string, request: Req): ExecutionResult<Res> {
+    if (this.#model.stale) return this.#staleResult<Res>(functionId);
+    const operation = this.#operations.get(functionId);
+    if (!operation) {
+      return failResult<Res>(
+        operationError('UNSUPPORTED_FEATURE', `${functionId} 함수는 이 엔진 버전에 없다`),
+        this.#failureMeta(functionId),
+      );
+    }
+    this.#transientUnsupported = [];
+    return this.#kernel.execute<Req, Res>(
+      operation as KernelOperation<Req, Res>,
+      request,
+      xlsxExecuteOptions({ functionId }),
+    );
+  }
+
+  /* ── 내보내기·검증 ─────────────────────────────────────────────── */
 
   /** 변경이 없으면 **입력 바이트를 그대로** 돌려준다(No-op 보존). */
   async export(): Promise<Uint8Array> {
-    const diff = this.#store.diffSinceOpen();
-    if (diff.identicalPayload) return this.#bytesIn;
-    const out = await this.#store.toPackage();
-    this.#current = revisionOf(out, this.#current);
-    this.#currentBytes = out;
-    return out;
+    return this.#kernel.exportBytes();
+  }
+
+  /** 동기 내보내기 — 테스트·CLI 편의. 규칙은 `export()`와 같다. */
+  save(): Uint8Array {
+    return this.#kernel.exportBytes();
+  }
+
+  /**
+   * D-7 저장 경계(선택 메서드 — 계약 `DocumentSession` 필수 멤버가 아니다).
+   * Workbench가 저장 성공 뒤 호출하면 열린 병합 체인(`mergeKey`)을 닫는다. A의
+   * `DocumentKernel.markSaved`가 랜딩하기 전(beta)에는 아무 일도 하지 않고 `false`를 돌려준다 —
+   * 가짜 스텁을 만들지 않는다. 랜딩 후에는 같은 호출이 체인을 닫는다.
+   */
+  markSaved(revision?: string): boolean {
+    return markXlsxKernelSaved(this.#kernel as XlsxKernelWithR11, revision);
   }
 
   validate() {
     return this.#store.validate();
   }
 
-  #meta(
-    functionId: string,
-    _context: ExecutionContext,
-    changedParts: string[],
-    started: number,
-    after?: DocumentRevision,
-    before?: DocumentRevision,
-  ): ExecutionMeta {
-    const revisionAfter = after ?? this.#current;
-    const revisionBefore = before ?? this.#current;
-    const input: MetaInput = {
+  /* ── 내부 공용 ─────────────────────────────────────────────────── */
+
+  #sheetPartsNow(): SheetPart[] {
+    return sheetPartsOf(this.#pkg, this.#mainPart);
+  }
+
+  #unsupported(): UnsupportedFeatureReport[] {
+    return [...detectUnsupported(this.#pkg), ...this.#transientUnsupported];
+  }
+
+  #meta(functionId: string): ExecutionMeta {
+    const revision = this.#kernel.revision;
+    return metaFor({
       functionId,
       functionVersion: FUNCTION_VERSION,
       documentType: 'xlsx',
-      revisionBefore: revisionBefore.revision,
-      revisionAfter: revisionAfter.revision,
-      bytesBefore: before?.byteLength ?? this.#currentBytes.length,
-      bytesAfter: revisionAfter.byteLength,
-      durationMs: Math.round(monotonicMs() - started),
-      changedParts,
-      unsupported: detectUnsupported(this.#pkg),
+      revisionBefore: revision.revision,
+      revisionAfter: revision.revision,
+      bytesBefore: revision.byteLength,
+      bytesAfter: revision.byteLength,
+      durationMs: 0,
+      changedParts: [],
+      unsupported: this.#unsupported(),
+    });
+  }
+
+  #failureMeta(functionId: string): ExecutionMeta {
+    return this.#meta(functionId);
+  }
+
+  #staleResult<Res>(functionId: string): ExecutionResult<Res> {
+    return xlsxStaleModelFailure<Res>(functionId, this.#kernel.revision, this.#unsupported());
+  }
+
+  #requireSheet(name: string): { sheet: Sheet; index: number } {
+    const workbook = this.#model.current;
+    const index = workbook.sheets.findIndex((candidate) => candidate.name === name);
+    if (index < 0) {
+      throw new PackageError('TARGET_NOT_FOUND', `시트가 없다: ${name}`);
+    }
+    const sheet = workbook.sheets[index];
+    if (sheet === undefined) throw new PackageError('TARGET_NOT_FOUND', `시트가 없다: ${name}`);
+    return { sheet, index };
+  }
+
+  #parseRangeFor(sheetName: string, input: string) {
+    let parsed;
+    try {
+      parsed = parseRange(input);
+    } catch (cause) {
+      throw this.#mapRangeError(cause);
+    }
+    if (parsed.sheet !== undefined && parsed.sheet !== sheetName) {
+      throw new PackageError('INVALID_REQUEST', `범위의 시트(${parsed.sheet})가 요청 시트(${sheetName})와 다르다`);
+    }
+    return parsed;
+  }
+
+  #mapRangeError(cause: unknown): PackageError {
+    if (cause instanceof PackageError) return cause;
+    if (cause instanceof RangeInputError) {
+      if (cause.code === 'no-sheet') return new PackageError('TARGET_NOT_FOUND', cause.message);
+      return new PackageError('INVALID_REQUEST', cause.message, { details: { reason: cause.code } });
+    }
+    return new PackageError('INVALID_REQUEST', cause instanceof Error ? cause.message : String(cause));
+  }
+
+  #sheetsList(): Array<{ sheet: string; index: number }> {
+    return this.#model.current.sheets.map((sheet, index) => ({ sheet: sheet.name, index }));
+  }
+
+  #basePackage(): WorkbookPackage {
+    const base = workbookPackageFromParts(this.#pkg.parts, { mainPart: this.#mainPart });
+    return withBaseFingerprints(base, this.#model.current);
+  }
+
+  /**
+   * 다음 모델을 외과 경로로 패키지 파트에 반영한다.
+   *
+   * 바뀐 파트만 `OoxmlPackage.parts`에 쓴다. 실패하면 예외를 던져 커널이 스냅샷을 복원하고
+   * `afterRestore`가 파트에서 모델을 다시 만든다.
+   */
+  #materialize(wpkg: WorkbookPackage, nextWorkbook: Workbook): void {
+    const built = buildWorkbookPackageParts(wpkg, nextWorkbook);
+    let wrote = false;
+    for (const [name, data] of built.entries) {
+      const previous = this.#pkg.parts.get(name);
+      if (previous !== undefined && sameBytes(previous, data)) continue;
+      this.#pkg.parts.set(name, data);
+      wrote = true;
+    }
+    for (const name of [...this.#pkg.parts.keys()]) {
+      if (!built.entries.has(name)) {
+        this.#pkg.parts.delete(name);
+        wrote = true;
+      }
+    }
+    if (wrote) this.#pkg.reindex();
+    this.#model.replace(nextWorkbook);
+    if (built.calcChainRemoved) {
+      this.#transientUnsupported.push(
+        unsupportedFeature('calcChain', {
+          partName: 'xl/calcChain.xml',
+          action: 'ignored',
+          detail: '수식 시트 편집 또는 시트 구조 변경으로 제거 — Excel이 열 때 다시 생성한다',
+        }),
+      );
+    }
+  }
+
+  /** 표 머리글 동기화를 적용한 작업 패키지를 돌려준다. 변경이 없으면 같은 패키지. */
+  #withTableHeaderSync(
+    wpkg: WorkbookPackage,
+    sheetPartName: string,
+    nextSheet: Sheet,
+    changedRange: ChangedRange,
+  ): WorkbookPackage {
+    const sync = syncSheetTableHeaders({
+      parts: this.#pkg.parts,
+      sheetPartName,
+      sheet: nextSheet,
+      changedRange,
+    });
+    let next = wpkg;
+    for (const [partName, data] of sync.patched) next = replacePartInPackage(next, partName, data);
+    if (sync.warnings.length > 0) {
+      this.#transientUnsupported.push(
+        unsupportedFeature('table.headerCell', {
+          action: 'ignored',
+          detail: sync.warnings.join(' '),
+        }),
+      );
+    }
+    return next;
+  }
+
+  #externalLinkReports(): void {
+    for (const name of [...this.#pkg.parts.keys()]
+      .filter((part) => /^xl\/externalLinks\/[^/]+\.xml$/.test(part))
+      .sort()) {
+      this.#transientUnsupported.push(
+        unsupportedFeature('externalLink', {
+          partName: name,
+          action: 'preserved',
+          detail: '외부 참조 파트·관계는 구조 편집에서 바이트 그대로 보존한다(해석·접근하지 않음)',
+        }),
+      );
+    }
+  }
+
+  /* ── 도메인 실행 (커널이 감싼다) ───────────────────────────────── */
+
+  private applyListSheets(): { sheets: Array<{ sheet: string; index: number }> } {
+    return { sheets: this.#sheetsList() };
+  }
+
+  private applySheetRead(request: { sheet: string }): RangeView {
+    const { sheet } = this.#requireSheet(request.sheet);
+    return readRangeView(sheet);
+  }
+
+  private applyCellSet(request: CellSetRequest): CellRef {
+    const { sheet, index } = this.#requireSheet(request.sheet);
+    let position;
+    try {
+      position = parseCellAddress(request.address);
+    } catch {
+      throw new PackageError('INVALID_REQUEST', `셀 주소가 아니다: ${request.address}`);
+    }
+    const address = cellAddress(position.row, position.column);
+    let modelValue: ModelCellValue;
+    try {
+      modelValue = fromOfficeValue(request.value);
+    } catch (cause) {
+      if (cause instanceof InvalidValueError) {
+        throw new PackageError('INVALID_REQUEST', cause.message);
+      }
+      throw new PackageError('UNSUPPORTED_VALUE', cause instanceof Error ? cause.message : String(cause));
+    }
+    const current = this.#model.current;
+    const next = setModelCellValue(current, sheet.name, address, modelValue);
+    const sheetPartName = this.#sheetPartsNow()[index]?.partName ?? `xl/worksheets/sheet${index + 1}.xml`;
+    const nextSheet = next.sheets[index] as Sheet;
+    let wpkg = this.#basePackage();
+    wpkg = this.#withTableHeaderSync(wpkg, sheetPartName, nextSheet, {
+      fromRow: position.row,
+      fromColumn: position.column,
+      toRow: position.row,
+      toColumn: position.column,
+    });
+    this.#materialize(wpkg, next);
+    return { sheet: sheet.name, address };
+  }
+
+  private applyRangeSet(request: RangeSetRequest): {
+    sheet: string;
+    range: string;
+    rows: number;
+    cols: number;
+    cells: number;
+    skipped: number;
+  } {
+    const { sheet, index } = this.#requireSheet(request.sheet);
+    const parsed = this.#parseRangeFor(sheet.name, request.range);
+    const rows = parsed.to.row - parsed.from.row + 1;
+    const cols = parsed.to.column - parsed.from.column + 1;
+    if (rows * cols > MAX_RANGE_CELLS) {
+      throw new PackageError('LIMIT_EXCEEDED', `범위 셀 수 ${rows * cols}가 한도 ${MAX_RANGE_CELLS}를 넘는다`, {
+        details: { cells: rows * cols, limit: MAX_RANGE_CELLS },
+      });
+    }
+    const values = request.values;
+    if (!Array.isArray(values) || values.length !== rows || values.some((row) => !Array.isArray(row) || row.length !== cols)) {
+      throw new PackageError('INVALID_REQUEST', `값 행렬 크기가 범위 ${rangeAddress(parsed)}(${rows}×${cols})와 맞지 않는다`);
+    }
+    let matrix: ModelCellValue[][];
+    try {
+      matrix = values.map((row) => row.map((value) => fromOfficeValue(value)));
+    } catch (cause) {
+      if (cause instanceof InvalidValueError) throw new PackageError('INVALID_REQUEST', cause.message);
+      throw new PackageError('UNSUPPORTED_VALUE', cause instanceof Error ? cause.message : String(cause));
+    }
+    const current = this.#model.current;
+    let written;
+    try {
+      written = writeRangeValues(current, sheet.name, parsed, matrix);
+    } catch (cause) {
+      throw this.#mapRangeError(cause);
+    }
+    if (written.changed > 0) {
+      const sheetPartName = this.#sheetPartsNow()[index]?.partName ?? `xl/worksheets/sheet${index + 1}.xml`;
+      const nextSheet = written.workbook.sheets[index] as Sheet;
+      let wpkg = this.#basePackage();
+      wpkg = this.#withTableHeaderSync(wpkg, sheetPartName, nextSheet, {
+        fromRow: parsed.from.row,
+        fromColumn: parsed.from.column,
+        toRow: parsed.to.row,
+        toColumn: parsed.to.column,
+      });
+      this.#materialize(wpkg, written.workbook);
+    }
+    return {
+      sheet: sheet.name,
+      range: written.address,
+      rows,
+      cols,
+      cells: written.changed,
+      skipped: written.skipped,
     };
-    return metaFor(input);
+  }
+
+  private applyRangeClear(request: RangeClearRequest): { sheet: string; range: string; cells: number; skipped: number } {
+    const { sheet, index } = this.#requireSheet(request.sheet);
+    const parsed = this.#parseRangeFor(sheet.name, request.range);
+    const mode = request.what ?? 'all';
+    const current = this.#model.current;
+    let cleared;
+    try {
+      cleared = clearRangeValues(current, sheet.name, parsed, mode);
+    } catch (cause) {
+      throw this.#mapRangeError(cause);
+    }
+    if (cleared.changed > 0) {
+      const sheetPartName = this.#sheetPartsNow()[index]?.partName ?? `xl/worksheets/sheet${index + 1}.xml`;
+      const nextSheet = cleared.workbook.sheets[index] as Sheet;
+      let wpkg = this.#basePackage();
+      wpkg = this.#withTableHeaderSync(wpkg, sheetPartName, nextSheet, {
+        fromRow: parsed.from.row,
+        fromColumn: parsed.from.column,
+        toRow: parsed.to.row,
+        toColumn: parsed.to.column,
+      });
+      this.#materialize(wpkg, cleared.workbook);
+    }
+    return { sheet: sheet.name, range: cleared.address, cells: cleared.changed, skipped: cleared.skipped };
+  }
+
+  private applyRangeStyle(request: RangeStyleRequest): { sheet: string; range: string; cells: number; skipped: number } {
+    const { sheet } = this.#requireSheet(request.sheet);
+    const parsed = this.#parseRangeFor(sheet.name, request.range);
+    const current = this.#model.current;
+    let styled;
+    try {
+      styled = styleRangeValues(current, sheet.name, parsed, request.style);
+    } catch (cause) {
+      throw this.#mapRangeError(cause);
+    }
+    if (styled.changed > 0) {
+      this.#materialize(this.#basePackage(), styled.workbook);
+    }
+    return { sheet: sheet.name, range: styled.address, cells: styled.changed, skipped: styled.skipped };
+  }
+
+  private applyRangeMerge(request: RangeMergeRequest): { sheet: string; range: string; merges: string[] } {
+    const { sheet } = this.#requireSheet(request.sheet);
+    const parsed = this.#parseRangeFor(sheet.name, request.range);
+    let merged;
+    try {
+      merged = mergeRange(this.#model.current, sheet.name, rangeAddress(parsed));
+    } catch (cause) {
+      throw this.#mapRangeError(cause);
+    }
+    this.#materialize(this.#basePackage(), merged.workbook);
+    return { sheet: sheet.name, range: merged.address, merges: [...merged.merges] };
+  }
+
+  private applyRangeUnmerge(request: RangeMergeRequest): {
+    sheet: string;
+    range: string;
+    removed: string[];
+    merges: string[];
+  } {
+    const { sheet } = this.#requireSheet(request.sheet);
+    const parsed = this.#parseRangeFor(sheet.name, request.range);
+    const address = rangeAddress(parsed);
+    const current = this.#model.current;
+    const matches = mergesIntersecting(sheet, parsed);
+    if (matches.length === 0) {
+      // A 명세대로 No-op — 기존 명령 `unmerge-cells`의 `no-merge` 오류와 다른 계약 동작.
+      return { sheet: sheet.name, range: address, removed: [], merges: [...(sheet.merges ?? [])] };
+    }
+    let unmerged;
+    try {
+      unmerged = unmergeRange(current, sheet.name, address);
+    } catch (cause) {
+      throw this.#mapRangeError(cause);
+    }
+    this.#materialize(this.#basePackage(), unmerged.workbook);
+    return {
+      sheet: sheet.name,
+      range: address,
+      removed: matches.map((merge) => merge.reference),
+      merges: [...unmerged.merges],
+    };
+  }
+
+  private applySheetAdd(request: SheetAddRequest): { sheet: string; index: number; sheets: Array<{ sheet: string; index: number }> } {
+    const current = this.#model.current;
+    const requestedIndex = request.index;
+    if (requestedIndex !== undefined && (requestedIndex < 0 || requestedIndex > current.sheets.length)) {
+      throw new PackageError('INVALID_REQUEST', `index ${requestedIndex}가 시트 수 ${current.sheets.length} 범위 밖이다`);
+    }
+    const added = addSheetAt(current, request.name ?? '', requestedIndex ?? current.sheets.length);
+    let wpkg = this.#basePackage();
+    const result = addSheetToPackage(wpkg, added.name, added.index);
+    wpkg = result.pkg;
+    this.#externalLinkReports();
+    this.#materialize(wpkg, added.workbook);
+    return { sheet: added.name, index: added.index, sheets: this.#sheetsList() };
+  }
+
+  private applySheetRename(request: SheetRenameRequest): { from: string; sheet: string; sheets: Array<{ sheet: string; index: number }> } {
+    const { sheet } = this.#requireSheet(request.sheet);
+    const from = sheet.name;
+    const to = request.name.trim();
+    if (to === from) {
+      return { from, sheet: from, sheets: this.#sheetsList() };
+    }
+    const others = this.#model.current.sheets.filter((candidate) => candidate.name !== from).map((candidate) => candidate.name);
+    const problem = validateSheetName(to, others);
+    if (problem !== null) {
+      throw new PackageError('INVALID_REQUEST', `시트 이름을 쓸 수 없다: ${problem}`, { details: { problem } });
+    }
+    // 깨진 참조 보고 — 옛 이름 토큰을 가진 수식·정의된 이름·차트를 센다(재작성은 R1.2).
+    const scan = scanSheetReferences(this.#pkg.parts, from, { mainPart: this.#mainPart });
+    if (scan.total > 0) {
+      this.#transientUnsupported.push(
+        unsupportedFeature('sheet.formulaReference', {
+          partName: this.#mainPart,
+          action: 'ignored',
+          detail: sheetReferenceDetail(scan, 'rename'),
+        }),
+      );
+    }
+    let renamed;
+    try {
+      renamed = renameModelSheet(this.#model.current, from, to);
+    } catch (cause) {
+      throw new PackageError('INVALID_REQUEST', cause instanceof Error ? cause.message : String(cause));
+    }
+    let wpkg = this.#basePackage();
+    try {
+      wpkg = renameSheetInPackage(wpkg, from, to);
+    } catch (cause) {
+      throw new PackageError('INVALID_REQUEST', cause instanceof Error ? cause.message : String(cause));
+    }
+    this.#externalLinkReports();
+    this.#materialize(wpkg, renamed);
+    return { from, sheet: to, sheets: this.#sheetsList() };
+  }
+
+  private applySheetRemove(request: SheetRemoveRequest): { removed: string; sheets: Array<{ sheet: string; index: number }> } {
+    const { sheet, index } = this.#requireSheet(request.sheet);
+    const workbook = this.#model.current;
+    if (workbook.sheets.length <= 1) {
+      throw new PackageError('INVALID_REQUEST', '마지막 시트는 지울 수 없다');
+    }
+    const sheetPartName = this.#sheetPartsNow()[index]?.partName;
+    const excluded = new Set<string>(sheetPartName === undefined ? [] : [sheetPartName]);
+
+    // 1) 다른 시트 수식·정의된 이름·차트의 삭제 시트 참조 보고(재작성하지 않음).
+    const scan = scanSheetReferences(this.#pkg.parts, sheet.name, {
+      excludeParts: excluded,
+      mainPart: this.#mainPart,
+    });
+    if (scan.total > 0) {
+      this.#transientUnsupported.push(
+        unsupportedFeature('sheet.formulaReference', {
+          partName: this.#mainPart,
+          action: 'ignored',
+          detail: sheetReferenceDetail(scan, 'remove'),
+        }),
+      );
+    }
+
+    // 2) 시트 소유 파생 파트(그림·차트·표·메모)는 삭제하지 않고 고아 파트로 보존 — 보고한다.
+    if (sheetPartName !== undefined) {
+      const orphaned = this.#sheetOwnedParts(sheetPartName);
+      if (orphaned.length > 0) {
+        this.#transientUnsupported.push(
+          unsupportedFeature('sheet.orphanedParts', {
+            partName: sheetPartName,
+            action: 'preserved',
+            detail: `삭제한 시트의 파생 파트 ${orphaned.length}개 보존: ${orphaned.join(', ')}`,
+          }),
+        );
+      }
+    }
+    this.#externalLinkReports();
+
+    let nextWorkbook: Workbook;
+    try {
+      nextWorkbook = removeModelSheet(workbook, sheet.name);
+    } catch (cause) {
+      throw new PackageError('INVALID_REQUEST', cause instanceof Error ? cause.message : String(cause));
+    }
+    let wpkg: WorkbookPackage;
+    try {
+      wpkg = deleteSheetFromPackage(this.#basePackage(), sheet.name);
+    } catch (cause) {
+      throw new PackageError('INVALID_REQUEST', cause instanceof Error ? cause.message : String(cause));
+    }
+    this.#materialize(wpkg, nextWorkbook);
+    return { removed: sheet.name, sheets: this.#sheetsList() };
+  }
+
+  /** 삭제할 시트의 관계 파트가 가리키는 패키지 파트(내부 대상) — 관계를 따라 그리기·차트까지 모은다. */
+  #sheetOwnedParts(sheetPartName: string): string[] {
+    const owned = new Set<string>();
+    const visited = new Set<string>();
+    const queue: string[] = [sheetPartName];
+    while (queue.length > 0) {
+      const source = queue.pop() as string;
+      if (visited.has(source)) continue;
+      visited.add(source);
+      const dir = source.slice(0, source.lastIndexOf('/') + 1);
+      const file = source.slice(dir.length);
+      const relsName = `${dir}_rels/${file}.rels`;
+      const relsBytes = this.#pkg.parts.get(relsName);
+      if (relsBytes === undefined) continue;
+      const xml = strFromU8(relsBytes);
+      for (const match of xml.matchAll(/<Relationship\b[^>]*\/?>/g)) {
+        const tag = match[0];
+        if (/TargetMode="External"/.test(tag)) continue;
+        const target = /\bTarget="([^"]*)"/.exec(tag)?.[1];
+        if (target === undefined) continue;
+        const resolved = target.startsWith('/') ? target.slice(1) : resolveRelative(dir, target);
+        if (!this.#pkg.parts.has(resolved) || SHEET_PART_PATTERN.test(resolved)) continue;
+        if (visited.has(resolved)) continue;
+        owned.add(resolved);
+        queue.push(resolved);
+      }
+    }
+    return [...owned].sort();
+  }
+
+  private applyUndo(): UndoRedoResult {
+    return this.#kernel.undo();
+  }
+
+  private applyRedo(): UndoRedoResult {
+    return this.#kernel.redo();
+  }
+
+  private applyHistoryState(): HistoryState {
+    return this.#kernel.historyState();
+  }
+
+  private applyTransactionBegin(): TransactionStatus {
+    return this.#transactions.begin();
+  }
+
+  private applyTransactionApply(request: TransactionApplyRequest): TransactionApplyValue {
+    const operation = this.#operations.get(request.functionId);
+    if (!operation) {
+      throw new PackageError('UNSUPPORTED_FEATURE', `${request.functionId} 함수는 이 엔진 버전에 없다`);
+    }
+    if (
+      request.functionId.startsWith('xlsx.transaction.') ||
+      request.functionId.startsWith('xlsx.batch.') ||
+      request.functionId.startsWith('xlsx.history.')
+    ) {
+      throw new PackageError('INVALID_REQUEST', `트랜잭션 안에 ${request.functionId}를 넣을 수 없다`);
+    }
+    const operationId = request.operationId ?? `${request.functionId}#${Date.now()}`;
+    this.#transientUnsupported = [];
+    const result = this.#transactions.apply(request.transactionId, operationId, operation, request.request, {
+      ...(request.expectedRevision === undefined ? {} : { expectedRevision: request.expectedRevision }),
+    });
+    if (!result.ok) {
+      throw Object.assign(new Error(result.error.message), {
+        code: result.error.code,
+        recoverable: result.error.recoverable,
+        ...(result.error.partName === undefined ? {} : { partName: result.error.partName }),
+        ...(result.error.object === undefined ? {} : { object: result.error.object }),
+        ...(result.error.details === undefined ? {} : { details: result.error.details }),
+      });
+    }
+    return {
+      transactionId: request.transactionId,
+      operationId,
+      functionId: request.functionId,
+      result: result.value,
+      changedParts: result.meta.changedParts,
+      revision: result.meta.revisionAfter,
+    };
+  }
+
+  private applyTransactionCommit(request: { transactionId: string }): TransactionCommitResult {
+    return this.#transactions.commit(request.transactionId);
+  }
+
+  private applyTransactionAbort(request: { transactionId: string }): TransactionCommitResult {
+    return this.#transactions.abort(request.transactionId);
+  }
+
+  private applyTransactionStatus(request: { transactionId?: string }): TransactionStatus | { transactions: TransactionStatus[] } {
+    return request.transactionId !== undefined
+      ? this.#transactions.status(request.transactionId)
+      : { transactions: this.#transactions.list() };
+  }
+
+  private applyBatchExecute(request: BatchExecuteRequest): BatchResult<unknown> {
+    const atomicity = request.atomicity ?? 'all-or-nothing';
+    const conflictScope = request.conflictScope ?? 'object';
+    const entries: KernelBatchEntry[] = request.operations.map((operation, index) => {
+      const registered = this.#operations.get(operation.functionId);
+      if (!registered) {
+        throw new PackageError('UNSUPPORTED_FEATURE', `${operation.functionId} 함수는 이 엔진 버전에 없다`, {
+          details: { operationIndex: index },
+        });
+      }
+      if (
+        operation.functionId.startsWith('xlsx.batch.') ||
+        operation.functionId.startsWith('xlsx.transaction.') ||
+        operation.functionId.startsWith('xlsx.history.')
+      ) {
+        throw new PackageError('INVALID_REQUEST', `배치 안에 ${operation.functionId}를 넣을 수 없다`, {
+          details: { operationIndex: index },
+        });
+      }
+      return {
+        operationId: operation.operationId,
+        functionId: operation.functionId,
+        operation: registered,
+        request: operation.request,
+        ...(operation.expectedRevision === undefined ? {} : { expectedRevision: operation.expectedRevision }),
+      };
+    });
+    const batchId = request.batchId ?? `batch:${this.#kernel.revision.revision.slice(-12)}:${entries.length}`;
+    const outcome = executeKernelBatch(
+      this.#kernel,
+      {
+        batchId,
+        atomicity,
+        conflictScope,
+        entries,
+        keysOf: (entry) => this.#batchKeys(entry, conflictScope),
+      },
+      {
+        functionId: 'xlsx.batch.execute',
+        functionVersion: FUNCTION_VERSION,
+        unsupported: () => this.#unsupported(),
+      },
+    );
+    return outcome.result;
+  }
+
+  /** 배치 충돌 키 — `object`는 셀 주소(범위는 펼침), `part`는 시트/워크북 파트. */
+  #batchKeys(entry: KernelBatchEntry, scope: 'object' | 'part'): string[] {
+    const request = (entry.request ?? {}) as Record<string, unknown>;
+    const functionId = entry.functionId;
+    const sheetName = typeof request['sheet'] === 'string' ? request['sheet'] : undefined;
+    const sheetPartOf = (): string | null => {
+      if (sheetName === undefined) return null;
+      const parts = this.#sheetPartsNow();
+      const index = this.#model.current.sheets.findIndex((sheet) => sheet.name === sheetName);
+      return index >= 0 ? (parts[index]?.partName ?? null) : null;
+    };
+
+    if (scope === 'part') {
+      const keys: string[] = [];
+      if (functionId === 'xlsx.sheet.add' || functionId === 'xlsx.sheet.remove' || functionId === 'xlsx.sheet.rename') {
+        keys.push(`part:${this.#mainPart}`);
+      }
+      const sheetPart = sheetPartOf();
+      if (sheetPart !== null) keys.push(`part:${sheetPart}`);
+      if (functionId === 'xlsx.range.style') keys.push('part:xl/styles.xml');
+      return keys.length > 0 ? keys : [`op:${entry.operationId}`];
+    }
+
+    // object scope
+    if (functionId === 'xlsx.cell.set') {
+      const address = typeof request['address'] === 'string' ? request['address'].toUpperCase() : '';
+      return [`cell:${sheetName ?? ''}:${address}`];
+    }
+    if (
+      functionId === 'xlsx.range.set' ||
+      functionId === 'xlsx.range.clear' ||
+      functionId === 'xlsx.range.style' ||
+      functionId === 'xlsx.range.merge' ||
+      functionId === 'xlsx.range.unmerge'
+    ) {
+      const rangeText = typeof request['range'] === 'string' ? request['range'] : '';
+      try {
+        const parsed = parseRange(rangeText);
+        const keys: string[] = [];
+        for (let row = parsed.from.row; row <= parsed.to.row; row += 1) {
+          for (let column = parsed.from.column; column <= parsed.to.column; column += 1) {
+            keys.push(`cell:${sheetName ?? ''}:${cellAddress(row, column)}`);
+          }
+        }
+        return keys.length > 0 ? keys : [`op:${entry.operationId}`];
+      } catch {
+        return [`range:${sheetName ?? ''}:${rangeText}`];
+      }
+    }
+    if (functionId === 'xlsx.sheet.rename' || functionId === 'xlsx.sheet.remove') {
+      return [`sheet:${sheetName ?? ''}`, 'sheet-structure'];
+    }
+    if (functionId === 'xlsx.sheet.add') return ['sheet-structure'];
+    return [`op:${entry.operationId}`];
+  }
+
+  /* ── 연산 등록 ─────────────────────────────────────────────────── */
+
+  private buildOperations(): Map<string, KernelOperation<unknown, unknown>> {
+    const unsupported = () => this.#unsupported();
+    const operation = <Req, Res>(
+      functionId: string,
+      inputSchema: KernelOperation<Req, Res>['inputSchema'],
+      run: (request: Req) => Res,
+      checkRequest?: KernelOperation<Req, Res>['checkRequest'],
+    ): KernelOperation<Req, Res> => ({
+      functionId,
+      functionVersion: FUNCTION_VERSION,
+      ...(inputSchema ? { inputSchema } : {}),
+      ...(checkRequest ? { checkRequest } : {}),
+      unsupported,
+      run,
+    });
+
+    const operations: Array<KernelOperation<unknown, unknown>> = [
+      operation('xlsx.sheet.list', LIST_SHEETS_INPUT_SCHEMA.schema, () => this.applyListSheets()),
+      operation('xlsx.sheet.read', READ_RANGE_INPUT_SCHEMA.schema, (request) =>
+        this.applySheetRead(request as { sheet: string }),
+      ),
+      operation('xlsx.cell.set', SET_CELL_INPUT_SCHEMA.schema, (request) =>
+        this.applyCellSet(request as CellSetRequest),
+      ),
+      operation(
+        'xlsx.range.set',
+        RANGE_SET_INPUT_SCHEMA.schema,
+        (request) => this.applyRangeSet(request as RangeSetRequest),
+        (request) => {
+          // validateSchema는 maxPayloadBytes를 강제하지 않는다 — 요청 JSON 바이트 길이를 직접 검사한다.
+          const bytes = strToU8(JSON.stringify(request ?? {})).length;
+          return bytes <= MAX_RANGE_PAYLOAD_BYTES
+            ? { ok: true as const, violations: [] }
+            : { ok: false as const, violations: [{ path: '(root)', message: `요청 페이로드 ${bytes}바이트가 한도 ${MAX_RANGE_PAYLOAD_BYTES}를 넘는다` }] };
+        },
+      ),
+      operation('xlsx.range.clear', RANGE_CLEAR_INPUT_SCHEMA.schema, (request) =>
+        this.applyRangeClear(request as RangeClearRequest),
+      ),
+      operation('xlsx.range.style', RANGE_STYLE_INPUT_SCHEMA.schema, (request) =>
+        this.applyRangeStyle(request as RangeStyleRequest),
+      ),
+      operation('xlsx.range.merge', RANGE_MERGE_INPUT_SCHEMA.schema, (request) =>
+        this.applyRangeMerge(request as RangeMergeRequest),
+      ),
+      operation('xlsx.range.unmerge', RANGE_UNMERGE_INPUT_SCHEMA.schema, (request) =>
+        this.applyRangeUnmerge(request as RangeMergeRequest),
+      ),
+      operation('xlsx.sheet.add', SHEET_ADD_INPUT_SCHEMA.schema, (request) =>
+        this.applySheetAdd((request ?? {}) as SheetAddRequest),
+      ),
+      operation('xlsx.sheet.rename', SHEET_RENAME_INPUT_SCHEMA.schema, (request) =>
+        this.applySheetRename(request as SheetRenameRequest),
+      ),
+      operation('xlsx.sheet.remove', SHEET_REMOVE_INPUT_SCHEMA.schema, (request) =>
+        this.applySheetRemove(request as SheetRemoveRequest),
+      ),
+      operation('xlsx.history.undo', HISTORY_UNDO_INPUT_SCHEMA.schema, () => this.applyUndo()),
+      operation('xlsx.history.redo', HISTORY_REDO_INPUT_SCHEMA.schema, () => this.applyRedo()),
+      operation('xlsx.history.state', EMPTY_INPUT_SCHEMA.schema, () => this.applyHistoryState()),
+      operation('xlsx.transaction.begin', TRANSACTION_BEGIN_INPUT_SCHEMA.schema, () => this.applyTransactionBegin()),
+      operation('xlsx.transaction.apply', TRANSACTION_APPLY_INPUT_SCHEMA.schema, (request) =>
+        this.applyTransactionApply(request as TransactionApplyRequest),
+      ),
+      operation('xlsx.transaction.commit', TRANSACTION_COMMIT_INPUT_SCHEMA.schema, (request) =>
+        this.applyTransactionCommit(request as { transactionId: string }),
+      ),
+      operation('xlsx.transaction.abort', TRANSACTION_ABORT_INPUT_SCHEMA.schema, (request) =>
+        this.applyTransactionAbort(request as { transactionId: string }),
+      ),
+      operation('xlsx.transaction.status', TRANSACTION_STATUS_INPUT_SCHEMA.schema, (request) =>
+        this.applyTransactionStatus((request ?? {}) as { transactionId?: string }),
+      ),
+      operation('xlsx.batch.execute', BATCH_EXECUTE_INPUT_SCHEMA.schema, (request) =>
+        this.applyBatchExecute(request as BatchExecuteRequest),
+      ),
+    ];
+    // 카탈로그가 선언한 입력 스키마 id를 등록 연산에 붙인다 — export와 실행이 갈라질 수 없다.
+    const schemaIds = new Map(XLSX_FUNCTIONS.map((entry) => [entry.identity.functionId, entry.inputSchemaId]));
+    for (const entry of operations) {
+      const schemaId = schemaIds.get(entry.functionId);
+      if (schemaId === undefined) throw new Error(`카탈로그에 없는 연산: ${entry.functionId}`);
+      entry.schemaId = schemaId;
+    }
+    return new Map(operations.map((entry) => [entry.functionId, entry]));
   }
 }
 
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let index = 0; index < a.length; index += 1) if (a[index] !== b[index]) return false;
-  return true;
+/** D-6 — `afterRestore` 재파싱 실패 뒤 다음 함수 실행이 돌려주는 구조화 실패(순수 함수·테스트 고정). */
+export function xlsxStaleModelFailure<Res>(
+  functionId: string,
+  revision: DocumentRevision,
+  unsupported: UnsupportedFeatureReport[] = [],
+): ExecutionResult<Res> {
+  return failResult<Res>(
+    operationError('INVALID_PACKAGE', '스냅샷 복원 뒤 모델 재파싱에 실패했다 — 문서를 다시 열어야 한다', {
+      details: { reason: 'model-stale' },
+    }),
+    metaFor({
+      functionId,
+      functionVersion: FUNCTION_VERSION,
+      documentType: 'xlsx',
+      revisionBefore: revision.revision,
+      revisionAfter: revision.revision,
+      bytesBefore: revision.byteLength,
+      bytesAfter: revision.byteLength,
+      durationMs: 0,
+      changedParts: [],
+      unsupported,
+    }),
+  );
 }
 
-function describe(validation: { violations: ReadonlyArray<{ path: string; message: string }> }): string {
-  return validation.violations.map((violation) => `${violation.path}: ${violation.message}`).join('; ');
+function resolveRelative(baseDir: string, target: string): string {
+  const stack: string[] = [];
+  for (const segment of `${baseDir}${target}`.split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') stack.pop();
+    else stack.push(segment);
+  }
+  return stack.join('/');
 }
-
-/** 세션 생성 경로 — 파서가 동기이므로 생성자에서 바로 모델을 만든다. */
-function readWorkbookSync(bytes: Uint8Array): Workbook {
-  return readXlsxSync(bytes);
-}
-
-/* ── 범위 읽기 ─────────────────────────────────────────────────────── */
 
 function readRangeView(sheet: Sheet): RangeView {
   let lastRow = 0;
@@ -715,16 +1509,6 @@ function readRangeView(sheet: Sheet): RangeView {
   }
   const address = `A1:${columnLetter(lastColumn)}${lastRow + 1}`;
   return { sheet: sheet.name, address, rows };
-}
-
-function columnLetter(index: number): string {
-  let n = index;
-  let label = '';
-  do {
-    label = String.fromCharCode(65 + (n % 26)) + label;
-    n = Math.floor(n / 26) - 1;
-  } while (n >= 0);
-  return label;
 }
 
 /** `OfficeEngine` 바인딩 — 워크벤치 엔진 레지스트리가 포맷으로 찾는다. */

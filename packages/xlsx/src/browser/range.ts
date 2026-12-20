@@ -241,6 +241,11 @@ function isSlaveOfMerge(merges: readonly MergeOwner[], position: CellPosition): 
   );
 }
 
+/** 위치가 병합 슬레이브 셀인지(앵커 제외) — 계약 `xlsx.range.*`가 같은 판정을 쓴다. */
+export function isMergeSlave(sheet: Sheet, position: CellPosition): boolean {
+  return isSlaveOfMerge(mergesOf(sheet), position);
+}
+
 /* ── 쓰기 ──────────────────────────────────────────────────────────── */
 
 export interface RangeWriteResult {
@@ -446,6 +451,200 @@ export function setRangeStyle(
     }
   }
   return { workbook: replaceSheetRows(workbook, sheetName, rows), address: rangeAddress(range), styled, skipped };
+}
+
+/* ── 계약 `xlsx.range.*`용 타입 값 연산 ─────────────────────────── */
+
+function sameModelValue(a: CellValue, b: CellValue): boolean {
+  if (isFormula(a) || isFormula(b)) {
+    if (!isFormula(a) || !isFormula(b)) return false;
+    return a.formula === b.formula && (a.result ?? null) === (b.result ?? null);
+  }
+  return a === b;
+}
+
+export interface TypedRangeResult {
+  readonly workbook: Workbook;
+  readonly address: string;
+  /** 값/서식이 실제로 달라진 셀 수(No-op이면 0). */
+  readonly changed: number;
+  /** 병합 슬레이브로 건너뛴 셀 수. */
+  readonly skipped: number;
+}
+
+function cloneSheetRows(sheet: Sheet, minRows: number, minColumns: number): Cell[][] {
+  const columnCount = Math.max(minColumns, sheet.rows.reduce((max, row) => Math.max(max, row.length), 0));
+  const rowCount = Math.max(minRows, sheet.rows.length);
+  const rows: Cell[][] = sheet.rows.map((row) => {
+    const copy = [...row];
+    while (copy.length < columnCount) copy.push({ value: null });
+    return copy;
+  });
+  while (rows.length < rowCount) rows.push(Array.from({ length: columnCount }, () => ({ value: null })));
+  return rows;
+}
+
+/**
+ * 계약 `xlsx.range.set` — 타입 값 행렬을 `range`에 쓴다. `values`는 `range` 크기와 정확히
+ * 같아야 하며(불일치 `RangeInputError('size-mismatch')`), 병합 슬레이브는 건너뛴다.
+ * 기존 셀 서식·메모는 보존하고, `changed`는 값이 실제로 달라진 셀만 센다.
+ */
+export function writeRangeValues(
+  workbook: Workbook,
+  sheetName: string,
+  range: CellRange,
+  values: ReadonlyArray<ReadonlyArray<CellValue>>,
+): TypedRangeResult {
+  const sheet = requireSheet(workbook, sheetName);
+  const rangeRows = range.to.row - range.from.row + 1;
+  const rangeColumns = range.to.column - range.from.column + 1;
+  if (values.length !== rangeRows || values.some((row) => row.length !== rangeColumns)) {
+    throw new RangeInputError(
+      'size-mismatch',
+      `값 행렬 크기가 범위 ${rangeAddress(range)}(${rangeRows}×${rangeColumns})와 맞지 않습니다.`,
+    );
+  }
+  const merges = mergesOf(sheet);
+  let rows: Cell[][] | null = null;
+  let changed = 0;
+  let skipped = 0;
+  for (let rowOffset = 0; rowOffset < rangeRows; rowOffset += 1) {
+    const valueRow = values[rowOffset] ?? [];
+    for (let columnOffset = 0; columnOffset < rangeColumns; columnOffset += 1) {
+      const row = range.from.row + rowOffset;
+      const column = range.from.column + columnOffset;
+      if (isSlaveOfMerge(merges, { row, column })) {
+        skipped += 1;
+        continue;
+      }
+      const existing = rows === null ? sheet.rows[row]?.[column] : rows[row]?.[column];
+      const nextValue = valueRow[columnOffset] ?? null;
+      if (existing !== undefined && sameModelValue(existing.value, nextValue)) continue;
+      if (rows === null) {
+        // 값 행렬 전체가 놓일 자리를 미리 확보한다(시트 행·열 확장).
+        rows = cloneSheetRows(sheet, range.to.row + 1, range.to.column + 1);
+      }
+      const targetRow = rows[row];
+      if (targetRow === undefined) throw new RangeInputError('internal', '행을 만들 수 없습니다.');
+      while (targetRow.length <= column) targetRow.push({ value: null });
+      const current = targetRow[column];
+      targetRow[column] = {
+        value: nextValue,
+        ...(current?.style === undefined ? {} : { style: current.style }),
+        ...(current?.note === undefined ? {} : { note: current.note }),
+      };
+      changed += 1;
+    }
+  }
+  return {
+    workbook: rows === null ? workbook : replaceSheetRows(workbook, sheetName, rows),
+    address: rangeAddress(range),
+    changed,
+    skipped,
+  };
+}
+
+export type RangeClearMode = 'all' | 'contents' | 'styles';
+
+/** 계약 `xlsx.range.clear` — `contents`(값만), `styles`(서식만), `all`(값+서식). 메모는 유지. */
+export function clearRangeValues(
+  workbook: Workbook,
+  sheetName: string,
+  range: CellRange,
+  mode: RangeClearMode,
+): TypedRangeResult {
+  const sheet = requireSheet(workbook, sheetName);
+  const merges = mergesOf(sheet);
+  let rows: Cell[][] | null = null;
+  let changed = 0;
+  let skipped = 0;
+  for (let row = range.from.row; row <= range.to.row; row += 1) {
+    for (let column = range.from.column; column <= range.to.column; column += 1) {
+      if (isSlaveOfMerge(merges, { row, column })) {
+        skipped += 1;
+        continue;
+      }
+      const source = rows === null ? sheet.rows[row] : rows[row];
+      const existing = source?.[column];
+      if (existing === undefined) continue;
+      if (mode === 'contents' && existing.value === null) continue;
+      if (mode === 'styles' && existing.style === undefined) continue;
+      if (mode === 'all' && existing.value === null && existing.style === undefined) continue;
+      if (rows === null) rows = cloneSheetRows(sheet, sheet.rows.length, 0);
+      const targetRow = rows[row];
+      if (targetRow === undefined) continue;
+      if (mode === 'contents') {
+        targetRow[column] = {
+          value: null,
+          ...(existing.style === undefined ? {} : { style: existing.style }),
+          ...(existing.note === undefined ? {} : { note: existing.note }),
+        };
+      } else if (mode === 'styles') {
+        targetRow[column] = {
+          value: existing.value,
+          ...(existing.note === undefined ? {} : { note: existing.note }),
+        };
+      } else {
+        targetRow[column] = {
+          value: null,
+          ...(existing.note === undefined ? {} : { note: existing.note }),
+        };
+      }
+      changed += 1;
+    }
+  }
+  return {
+    workbook: rows === null ? workbook : replaceSheetRows(workbook, sheetName, rows),
+    address: rangeAddress(range),
+    changed,
+    skipped,
+  };
+}
+
+/** 계약 `xlsx.range.style` — `CellStylePatch` 7필드 패치. 변경 셀만 센다(No-op이면 행 확장 없음). */
+export function styleRangeValues(
+  workbook: Workbook,
+  sheetName: string,
+  range: CellRange,
+  patch: CellStylePatch,
+): TypedRangeResult {
+  const sheet = requireSheet(workbook, sheetName);
+  const merges = mergesOf(sheet);
+  let rows: Cell[][] | null = null;
+  let changed = 0;
+  let skipped = 0;
+  for (let row = range.from.row; row <= range.to.row; row += 1) {
+    for (let column = range.from.column; column <= range.to.column; column += 1) {
+      if (isSlaveOfMerge(merges, { row, column })) {
+        skipped += 1;
+        continue;
+      }
+      const source = rows === null ? sheet.rows[row] : rows[row];
+      const existing = source?.[column];
+      const nextStyle = mergeCellStyle(existing?.style, patch);
+      if (JSON.stringify(nextStyle ?? null) === JSON.stringify(existing?.style ?? null)) continue;
+      if (rows === null) {
+        rows = cloneSheetRows(sheet, Math.max(sheet.rows.length, row + 1), column + 1);
+      }
+      while (rows.length <= row) rows.push([]);
+      const targetRow = rows[row];
+      if (targetRow === undefined) continue;
+      while (targetRow.length <= column) targetRow.push({ value: null });
+      const current = targetRow[column];
+      targetRow[column] = {
+        value: current?.value ?? null,
+        ...(nextStyle === undefined ? {} : { style: nextStyle }),
+        ...(current?.note === undefined ? {} : { note: current.note }),
+      };
+      changed += 1;
+    }
+  }
+  return {
+    workbook: rows === null ? workbook : replaceSheetRows(workbook, sheetName, rows),
+    address: rangeAddress(range),
+    changed,
+    skipped,
+  };
 }
 
 /* ── 병합 ──────────────────────────────────────────────────────────── */

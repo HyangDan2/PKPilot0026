@@ -25,7 +25,7 @@ export {
   probeFormat,
 } from './detect.js';
 export type { FormatProbe, ProbeFormat, XlsxFormatErrorCode } from './detect.js';
-export { readXlsxBrowser, countFormulaCells, translateFormula } from './reader.js';
+export { readXlsxBrowser, readWorkbookFromParts, countFormulaCells, translateFormula } from './reader.js';
 export type { ReadOptions } from './reader.js';
 export { writeXlsxBrowser, writeXlsxParts } from './writer.js';
 export type { WriteOptions, WrittenWorkbook } from './writer.js';
@@ -88,6 +88,8 @@ export type {
 export {
   RangeInputError,
   clearRange,
+  clearRangeValues,
+  isMergeSlave,
   isSingleCell,
   mergeCellStyle,
   mergeContaining,
@@ -102,8 +104,10 @@ export {
   rangesOverlap,
   readRange,
   setRangeStyle,
+  styleRangeValues,
   unmergeRange,
   writeRange,
+  writeRangeValues,
 } from './range.js';
 export type {
   CellPosition,
@@ -112,12 +116,14 @@ export type {
   MergeOwner,
   MergeResult,
   RangeCellView,
+  RangeClearMode,
   RangeClearOptions,
   RangeClearResult,
   RangeReadResult,
   RangeReadStats,
   RangeStyleResult,
   RangeWriteResult,
+  TypedRangeResult,
 } from './range.js';
 export { StylesPatcher, builtinNumberFormats } from './styles-patch.js';
 export type { StylePatchStats } from './styles-patch.js';
@@ -125,6 +131,7 @@ export {
   PackageStructureError,
   addSheetToPackage,
   assertSheetAlignment,
+  buildWorkbookPackageParts,
   classifyPreservedParts,
   deleteSheetFromPackage,
   duplicateSheetInPackage,
@@ -134,6 +141,7 @@ export {
   replacePartInPackage,
   sheetFingerprint,
   withBaseFingerprints,
+  workbookPackageFromParts,
 } from './package.js';
 export type {
   PackageExportOptions,
@@ -141,7 +149,14 @@ export type {
   PreservedPartGroup,
   SheetPartRef,
   WorkbookPackage,
+  WorkbookPackagePartsResult,
 } from './package.js';
+export { syncSheetTableHeaders, computeTableColumnNames } from './table-patch.js';
+export type { ChangedRange, TableHeaderSyncResult } from './table-patch.js';
+export { formulaReferencesSheet, scanSheetReferences, sheetReferenceDetail } from './reference-scan.js';
+export type { SheetReferenceScan } from './reference-scan.js';
+export { applyWorkbookStructureFixes } from './workbook-structure.js';
+export type { WorkbookStructureFixResult } from './workbook-structure.js';
 export {
   WORKSHEET_CONTENT_TYPE,
   emptyWorksheetXml,
