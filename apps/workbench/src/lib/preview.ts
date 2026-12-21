@@ -33,6 +33,10 @@ export interface SlideItem {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+  /** 도 단위 회전(엔진 `geometry.rotation`). */
+  readonly rotation: number;
+  /** 도형 안 문단 수(인라인 편집 주소·본문 유무 판정). */
+  readonly paragraphCount: number;
   readonly text: string;
   readonly table?: PreviewTable;
   readonly placeholder: boolean;
@@ -107,6 +111,8 @@ export function buildSlidePreview(
       y: geometry.y / EMU_PER_INCH,
       width: geometry.width / EMU_PER_INCH,
       height: geometry.height / EMU_PER_INCH,
+      rotation: geometry.rotation,
+      paragraphCount: shape.paragraphCount,
       placeholder: false,
     };
     if (shape.table !== null) {
@@ -152,7 +158,13 @@ export function buildSlidePreview(
 /* ── DOCX ─────────────────────────────────────────────────────────── */
 
 export type DocxBlock =
-  | { readonly kind: 'paragraph'; readonly index: number; readonly text: string }
+  | {
+      readonly kind: 'paragraph';
+      readonly index: number;
+      readonly text: string;
+      /** 엔진 본문 문단에 섹션 나눔(`w:sectPr`)이 있는가 — 분할·병합 거부 경계 안내용. */
+      readonly hasSectionBreak?: boolean;
+    }
   | { readonly kind: 'table'; readonly index: number; readonly table: PreviewTable };
 
 export interface DocxPreview {
@@ -164,12 +176,26 @@ export interface DocxPreview {
 
 export function buildDocxPreview(doc: OfficeDocument, groupIndex: number): DocxPreview {
   const runs = doc.runs(groupIndex);
-  const paragraphs = new Map<number, string>();
+  const paragraphs = new Map<number, { text: string; hasSectionBreak: boolean }>();
   const tables = new Map<number, { rows: number; cols: number; cells: string[][] }>();
+
+  // 본문(첫 구역)은 엔진의 본문 직계 문단 목록이 주소의 정본이다(R1.1 B2).
+  // `runs()`의 paragraphIndex는 표 셀 문단까지 세므로 표 뒤 문단에서 어긋난다.
+  if (groupIndex === 0) {
+    for (const paragraph of doc.bodyParagraphs()) {
+      paragraphs.set(paragraph.index, { text: paragraph.text, hasSectionBreak: paragraph.hasSectionBreak });
+    }
+  }
 
   for (const run of runs) {
     if (run.cell === null || run.cell === undefined) {
-      paragraphs.set(run.paragraphIndex, (paragraphs.get(run.paragraphIndex) ?? '') + run.text);
+      if (groupIndex !== 0) {
+        const before = paragraphs.get(run.paragraphIndex);
+        paragraphs.set(run.paragraphIndex, {
+          text: `${before?.text ?? ''}${run.text}`,
+          hasSectionBreak: before?.hasSectionBreak ?? false,
+        });
+      }
       continue;
     }
     const table = tables.get(run.cell.table) ?? { rows: 0, cols: 0, cells: [] };
@@ -183,8 +209,13 @@ export function buildDocxPreview(doc: OfficeDocument, groupIndex: number): DocxP
   }
 
   const blocks: DocxBlock[] = [];
-  for (const [index, text] of [...paragraphs.entries()].sort((a, b) => a[0] - b[0])) {
-    blocks.push({ kind: 'paragraph', index, text });
+  for (const [index, entry] of [...paragraphs.entries()].sort((a, b) => a[0] - b[0])) {
+    blocks.push({
+      kind: 'paragraph',
+      index,
+      text: entry.text,
+      ...(entry.hasSectionBreak ? { hasSectionBreak: true } : {}),
+    });
   }
   for (const [index, table] of [...tables.entries()].sort((a, b) => a[0] - b[0])) {
     blocks.push({

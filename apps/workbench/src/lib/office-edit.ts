@@ -7,9 +7,26 @@
  * 호출부가 `result.error.code`를 읽다 예외를 던져 **저장 배지(dirty) 갱신이 빠졌다**(R1.1 Q11/D3).
  * 여기서 래퍼를 정확히 `ExecutionResult`로 복원한다.
  */
-import type { ExecutionResult, ExecutionMeta } from '@pkpilot0026/contracts';
+import type { ExecutionResult, ExecutionMeta, HistoryOptions } from '@pkpilot0026/contracts';
 
 import type { OfficeDocument } from './office';
+
+/** 워크벤치 편집 op 하나 — App의 `runOfficeOps`가 히스토리 힌트와 함께 실행한다. */
+export interface OfficeOp {
+  readonly functionId: string;
+  readonly request: unknown;
+  readonly label: string;
+  readonly targetRef?: string;
+  readonly mergeKey?: string;
+}
+
+export interface OfficeOpsOutcome {
+  readonly ok: boolean;
+  readonly results: readonly ExecutionResult<unknown>[];
+  readonly error?: { readonly code: string; readonly message: string };
+}
+
+export type RunOfficeOps = (ops: readonly OfficeOp[]) => Promise<OfficeOpsOutcome>;
 
 /** `*.transaction.apply` 계약 반환값(pptx·docx `TransactionApplyValue`와 같은 모양). */
 export interface TransactionApplyValue {
@@ -26,8 +43,9 @@ export async function applyOfficeEdit(
   transactionId: string | null,
   functionId: string,
   request: unknown,
+  history?: HistoryOptions,
 ): Promise<ExecutionResult<unknown>> {
-  if (transactionId === null) return doc.execute(functionId, request);
+  if (transactionId === null) return doc.execute(functionId, request, history);
 
   const applied = await doc.execute(`${doc.kind}.transaction.apply`, { transactionId, functionId, request });
   if (!applied.ok) {
