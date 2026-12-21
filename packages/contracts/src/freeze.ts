@@ -1,7 +1,7 @@
 /**
- * 계약 동결 기록 — WO-0006A A604 (Common Contract Freeze).
+ * 계약 동결 기록 — WO-0006A A604 (Common Contract Freeze) · R1.1 개정 기록.
  *
- * 동결 대상은 워크오더 §7 `Contract Freeze`가 나열한 아홉 영역이다. 이 파일은 그 영역을
+ * 동결 대상은 워크오더 §7 `Contract Freeze`가 나열한 아홉 영역(10개 항목)이다. 이 파일은 그 영역을
  * **타입과 상수로 고정**해, 동결 이후의 변경이 코드 리뷰에서 즉시 드러나게 한다.
  * 동작은 없다 — 계약 패키지는 여전히 타입·상수만 갖는다.
  *
@@ -9,6 +9,16 @@
  *  - 결함 교정과 PO 승인 범위의 추가만 허용한다.
  *  - 비호환 변경은 PO 판단 대상이며, 이 파일의 `version`을 바꾸는 커밋은 그 판단 없이
  *    머지하지 않는다.
+ *
+ * R1.1(Contract v1.1.0) — 승인 `#issuecomment-7887858525`(Acting PO Muse, 2026-12-20):
+ *  - 구현 기간에는 `CONTRACT_FREEZE.status = 'amending'`, `frozenAt: null`이었다.
+ *  - R1.1-RC1 후보 게이트(2026-12-21)에서 `status: 'rc-frozen'`, `frozenAt: '2026-12-21'`으로 동결했다.
+ *  - R1.0 동결 레코드는 `CONTRACT_FREEZE_HISTORY`에 그대로 보존하고, R1.1 레코드를 뒤에 더한다.
+ *  - v1.1.0 개정 사실은 `CONTRACT_AMENDMENTS`에 남긴다.
+ *
+ * 제품 후보 SHA(`source.commit`)는 `docs/engineering-a/wo-0006/evidence/release-candidate.json`과
+ * `docs/release/RELEASE_MANIFEST.json`이 단일 출처다 — 커밋은 자기 SHA를 담을 수 없으므로
+ * `candidateSha`는 여기에 적지 않는다(R1.0-RC1 레코드와 같은 관례).
  */
 
 import { CONTRACT_VERSION } from './format.js';
@@ -32,7 +42,7 @@ export type ContractFrozenArea = (typeof CONTRACT_FROZEN_AREAS)[number];
 /** 영역별로 어느 파일이 정본인지 — 동결 감사(audit)의 좌표. */
 export const CONTRACT_FROZEN_SOURCES: Readonly<Record<ContractFrozenArea, string[]>> = {
   'function-identity': ['src/identity.ts (FunctionIdentity)', 'packages/*/src/schemas.ts (PPTX_FUNCTION_IDS·DOCX_FUNCTION_IDS·XLSX_FUNCTION_IDS)'],
-  'input-schema': ['src/schema.ts', 'packages/{pptx,docx}/src/schemas.ts', 'packages/xlsx/src/schemas.ts'],
+  'input-schema': ['src/schema.ts', 'packages/{pptx,docx}/src/schemas.ts', 'packages/xlsx/src/schemas.ts', 'src/xlsx-functions.ts (R1.1 XLSX 17함수 카탈로그 틀)'],
   'output-schema': ['src/schema.ts', 'packages/core/src/function-manifest.ts'],
   'error-contract': ['src/errors.ts (ErrorCode 11종·COMMON_ERROR_CODES)', 'src/runtime.ts (RUNTIME_ERROR_CODES)'],
   'document-identity': ['src/identity.ts (DocumentIdentity)'],
@@ -60,25 +70,89 @@ export const POST_FREEZE_CHANGE_POLICY = {
 } as const;
 
 /**
- * R1.0 RC 계약 동결 상태.
+ * 동결 상태.
+ *  - `amending`: R1.1 개정 구현 중 — 후보 고정 전. `frozenAt`은 `null`이다.
+ *  - `rc-frozen`: 후보 게이트에서 후보 SHA와 함께 동결됐다.
+ */
+export type ContractFreezeStatus = 'amending' | 'rc-frozen';
+
+/**
+ * 계약 동결 레코드 — R1.0 RC와 R1.1 RC가 같은 모양을 쓴다.
  *
- * `version`은 `CONTRACT_VERSION`과 같아야 한다 — `tests/core/gate-a6.test.ts`가 확인한다.
- * 동결 시점은 워크오더 발행일(2026-12-11)이며, RC 이후 변경은 PO 승인 범위다.
+ * `version`은 그 시점의 계약 버전과 같아야 한다 — `tests/core/gate-a6.test.ts`가 확인한다.
  */
 export interface ContractFreezeRecord {
   readonly version: string;
-  readonly status: 'rc-frozen';
-  readonly releaseCandidate: 'R1.0-RC1';
-  readonly frozenAt: string;
+  readonly status: ContractFreezeStatus;
+  readonly releaseCandidate: 'R1.0-RC1' | 'R1.1-RC1';
+  /** `amending` 동안 `null`. 후보 게이트 고정 시 후보 고정일(`YYYY-MM-DD`). */
+  readonly frozenAt: string | null;
+  /** 후보 게이트 고정 시 제품 SHA(40hex). 구현 기간에는 없다. */
+  readonly candidateSha?: string;
   readonly areas: readonly ContractFrozenArea[];
   readonly changePolicy: typeof POST_FREEZE_CHANGE_POLICY;
 }
 
-export const CONTRACT_FREEZE: ContractFreezeRecord = {
+/**
+ * R1.1 동결 레코드 — R1.1-RC1 후보 게이트(2026-12-21)에서 확정했다.
+ * 구현 기간(`amending`)을 거쳐 후보 게이트에서 `rc-frozen`으로 승격한 레코드다.
+ */
+const R11_FREEZE_RECORD: ContractFreezeRecord = {
   version: CONTRACT_VERSION,
   status: 'rc-frozen',
-  releaseCandidate: 'R1.0-RC1',
-  frozenAt: '2026-12-11',
+  releaseCandidate: 'R1.1-RC1',
+  frozenAt: '2026-12-21',
   areas: CONTRACT_FROZEN_AREAS,
   changePolicy: POST_FREEZE_CHANGE_POLICY,
 };
+
+/**
+ * 동결 이력 — R1.0 동결 레코드는 삭제·수정하지 않고 그대로 보존한다.
+ * R1.1 레코드는 후보 게이트에서 이 배열 뒤에 더했다(2건: R1.0, R1.1).
+ */
+export const CONTRACT_FREEZE_HISTORY: readonly ContractFreezeRecord[] = [
+  {
+    version: '1.0.0',
+    status: 'rc-frozen',
+    releaseCandidate: 'R1.0-RC1',
+    frozenAt: '2026-12-11',
+    areas: CONTRACT_FROZEN_AREAS,
+    changePolicy: POST_FREEZE_CHANGE_POLICY,
+  },
+  R11_FREEZE_RECORD,
+];
+
+/**
+ * 현재(최신) 계약 동결 상태 — R1.1-RC1 후보 게이트에서 `rc-frozen`으로 동결됐다.
+ * 후보 고정 전(`amending`)에는 `frozenAt: null`이었다(REV.01 §6.1).
+ */
+export const CONTRACT_FREEZE: ContractFreezeRecord = R11_FREEZE_RECORD;
+
+/** 계약 개정 기록 — 승인 사실과 범위를 남긴다(additive). */
+export interface ContractAmendment {
+  readonly version: string;
+  readonly fromVersion: string;
+  readonly kind: 'additive';
+  /** 승인 후 `approved`, 후보 고정 후 `frozen`. */
+  readonly status: 'proposed' | 'approved' | 'frozen';
+  readonly approvedBy: string;
+  readonly approvalRef: string;
+  readonly approvedAt: string;
+  readonly summary: string;
+}
+
+export const CONTRACT_AMENDMENTS: readonly ContractAmendment[] = [
+  {
+    version: '1.1.0',
+    fromVersion: '1.0.0',
+    kind: 'additive',
+    status: 'frozen',
+    approvedBy: 'Acting PO Muse',
+    approvalRef: '#issuecomment-7887858525',
+    approvedAt: '2026-12-20T13:49:20Z',
+    summary:
+      'Contract v1.1.0 additive 개정 — 기존 77개 함수 불변, 신규 26개(PPTX +6 · DOCX +3 · XLSX +17, 합계 103), ' +
+      'DOCX 편집 6함수 /input@2(oneOf 주소형·ref형, @1 바이트 보존), ' +
+      'OfficeCommand.history?·HistoryOptions·히스토리 선택 메타데이터, R1.0 동결 기록 보존.',
+  },
+];

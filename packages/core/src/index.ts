@@ -28,6 +28,7 @@ export * from './canonical.js';
 export * from './headless.js';
 export * from './parity.js';
 export * from './function-manifest.js';
+export * from './xlsx-manifest.js';
 
 /** 패키지가 보장하는 실행 환경 — 파일 시스템·DOM에 의존하지 않는다. */
 export interface RuntimeContract {

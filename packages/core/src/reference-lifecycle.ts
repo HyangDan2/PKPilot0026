@@ -33,8 +33,8 @@ export interface ReferenceFingerprint {
   index: number | null;
 }
 
-/** 참조가 지문을 갖는 종류 — 텍스트를 가진 객체는 텍스트가 신원의 핵심이다. */
-const TEXT_KINDS = new Set(['run', 'paragraph', 'tableCell', 'shape', 'notes', 'headerFooter', 'chartSeries']);
+/** 참조가 지문을 갖는 종류 — 텍스트를 가진 객체는 텍스트가 신원의 핵심이다. 표는 objectId가 없어 구조 요약(행·열 수 + 첫 셀 텍스트)을 `text`로 비교한다(m-1). */
+const TEXT_KINDS = new Set(['run', 'paragraph', 'tableCell', 'table', 'shape', 'notes', 'headerFooter', 'chartSeries']);
 
 export function fingerprintOf(summary: ObjectSummary): ReferenceFingerprint {
   return {
@@ -94,6 +94,11 @@ export class ReferenceLedger {
     this.entries.delete(ref);
   }
 
+  /** 지금 장부의 스냅숏 — `inspect()`가 장부를 새로 채우기 전의 상태를 비교할 때 쓴다. */
+  snapshot(): Map<string, ReferenceFingerprint> {
+    return new Map(this.entries);
+  }
+
   size(): number {
     return this.entries.size;
   }
@@ -146,6 +151,8 @@ function baseCheck(
  */
 export function checkReference(options: ReferenceCheckOptions): ObjectReferenceCheck {
   const { ref, ledger } = options;
+  // objects()가 inspect를 거쳐 새 ref를 장부에 더할 수 있으므로, 판정 전 장부를 먼저 뜬다.
+  const ledgerAtStart = ledger.snapshot();
   const resolved = options.resolve(ref);
   const expected = ledger.get(ref);
 
@@ -189,6 +196,16 @@ export function checkReference(options: ReferenceCheckOptions): ObjectReferenceC
 
   if (matches.length === 1) {
     const match = matches[0]!;
+    // 표는 지문이 구조 요약(행×열:첫 셀 텍스트)이라 같은 지문을 가진 별개 표가 실제로 둘일 수 있다(m-1).
+    // 그런 표가 자기 주소에서 발급 지문 그대로 살아 있으면(안정된 쌍둥이), 원래 주소의 표는 '이동'한 것이
+    // 아니라 제자리에서 바뀐 것이므로 다른 표를 moved(canonicalRef)로 가리키지 않고 보수적으로 무효화한다.
+    const pinned = ledgerAtStart.get(match.ref);
+    if (match.kind === 'table' && pinned && sameFingerprint(pinned, match)) {
+      return baseCheck(ref, resolved, options.revision, 'invalidated', {
+        found: false,
+        reason: `ambiguous (fingerprint collision with ${match.ref})`,
+      });
+    }
     const resolvedMatch = options.resolve(match.ref);
     const canonicalRef = options.canonicalRef(resolvedMatch) ?? match.ref;
     return baseCheck(ref, { ...resolvedMatch, ref }, options.revision, 'moved', {

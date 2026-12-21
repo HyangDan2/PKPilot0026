@@ -305,7 +305,8 @@ test.describe('B313 — 검증·미지원 명확화 · 레이아웃', () => {
     await openXlsx(page, ADVANCED);
     await expect(page.getByTestId('inspector-validation')).toContainText('검증');
     await expect(page.getByTestId('inspector-unsupported')).toContainText('차트');
-    await expect(page.getByTestId('inspector-undo')).toContainText('스냅샷');
+    // R1.1 D-7 — XLSX도 엔진 히스토리(xlsx.history.*)로 일원화했다(스냅샷 스택 제거).
+    await expect(page.getByTestId('inspector-undo')).toContainText('엔진');
   });
 
   test('탐색기·검사기 리사이즈 핸들이 크기를 바꾸고 더블클릭으로 초기화한다', async ({ page }) => {

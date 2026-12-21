@@ -1,7 +1,7 @@
-# ENGINE API — R1.0 RC
+# ENGINE API — R1.1 RC
 
 **PKPilot0026 — Office Standalone** · Office Common Engine 사용 설명서
-계약 **v1.0.0** (`rc-frozen`, 2026-12-11) · 함수 **77개** (PPTX 40 · DOCX 34 · XLSX 3)
+계약 **v1.1.0** (`rc-frozen`, 2026-12-21) · 함수 **103개** (PPTX 46 · DOCX 37 · XLSX 20)
 전체 함수 목록·보존 등급·미지원 기능은 [`CAPABILITY_MATRIX.md`](./CAPABILITY_MATRIX.md)에 있다.
 
 이 문서는 **엔진을 쓰는 쪽**(Workbench·Desktop·CLI·Agent)이 알아야 하는 표면만 다룬다.
@@ -22,7 +22,7 @@
 | PPTX 생성 | `@pkpilot0026/pptx/create` → `createPptx(spec)` | `pptxgenjs` (별도 엔트리) |
 | DOCX 생성 | `@pkpilot0026/docx/create` → `createDocx(spec)` | `docx` (별도 엔트리) |
 | Node 런타임 | `@pkpilot0026/node-adapter` | 경로 IO·포맷 판별·구조화 오류 |
-| Agent 도구 | `@pkpilot0026/mcp-adapter` | manifest → `tools/list` 74개 |
+| Agent 도구 | `@pkpilot0026/mcp-adapter` | manifest → `tools/list` 83개 |
 | CLI | `apps/cli` (`hd2lab-office`) | 20명령, 헤드리스 |
 
 생성 라이브러리를 루트 엔트리에 넣지 않은 이유: 브라우저 번들에 `pptxgenjs`·`docx`를
@@ -94,6 +94,13 @@ type ExecutionResult<T> =
 > **불변식**: `meta.changedParts`에 없는 파트는 입력과 **바이트 동일**하다. 성공 응답의
 > `changedParts`는 "내가 무엇을 건드렸는지"의 정확한 목록이고, 실패 응답에서는 항상 빈 배열이다.
 
+#### 버전 표기 규칙
+
+- `CONTRACT_VERSION`은 **계약 전체**(포맷·공통 타입·함수 집합·스키마 ID 체계)의 버전이다. R1.1 개정본은 `1.1.0`이다(R1.1-RC1 후보 게이트에서 `CONTRACT_FREEZE.status = 'rc-frozen'`, `frozenAt: '2026-12-21'`으로 동결).
+- `FunctionIdentity.version`과 실행 메타 `meta.functionVersion`은 **함수 하나의 버전**이다. v1.1.0에서 새로 추가되는 26개 함수를 포함해 새 함수의 첫 구현 버전은 `'1.0.0'`이고, 기존 77개 함수의 카탈로그 버전도 `'1.0.0'`을 유지한다. 함수 자체의 동작·스키마가 의미 있게 바뀔 때만 이 값을 올린다.
+- `functionVersion`은 `CONTRACT_VERSION`을 따라가지 않는다(함수 자체 버전과 계약 전체 버전은 독립). `CONTRACT_FREEZE.version`과 `FormatFunctionManifest.contractVersion`은 `CONTRACT_VERSION`과 같아야 하며 gate-a6가 검증한다. 함수 manifest 항목의 `version`은 `FunctionIdentity.version`(함수 자체 버전)이다.
+- 참고: DOCX 엔진의 기존 실행 메타 `functionVersion`은 v1.0.0부터 함수 자체 버전 `1.2.0`을 쓰고 있다(계약 버전과 무관 — 위 규칙대로 독립). 새 R1.1 함수의 `functionVersion`은 `'1.0.0'`이다.
+
 ### 2.4 내보내기
 
 ```ts
@@ -115,6 +122,20 @@ const out = await doc.export();   // 변경이 없으면 입력 Uint8Array 그�
 
 참조 수명주기(`ref.check`)는 `valid` / `moved` / `invalidated` 중 하나를 돌려준다.
 `moved`는 `canonicalRef`를 함께 주고, `invalidated`를 `found: true`로 바꾸지 않는다.
+
+참조 지문은 발급 시점의 객체 신원 값이며 세션 메모리에만 남는다(문서에 쓰지 않는다).
+DOCX 표(`table`)는 `objectId`가 없으므로 **구조 요약 `행×열:첫 셀 텍스트`**(예: `10x4:항목`)를
+지문으로 쓴다(`inspect()`의 표 `text`와 `attributes.{rows,cols,firstCellText}`, `resolveReference()`의 `text`).
+
+- 앞에 새 표가 생겨 `table=0` 주소가 다른 표를 가리키면, 예전 지문과 일치하는 표를 문서 안에서 찾아
+  유일하면 `moved`(+`canonicalRef`, 예: `table=1`), 여럿이면 `invalidated(ambiguous)`로 판정한다 — 새 표를
+  `valid`로 오판하지 않는다.
+- 첫 셀 텍스트가 바뀌는 등 구조 지문이 달라지면 같은 주소라도 `invalidated`로 판정하며 `valid`로 남지 않는다.
+  `ref`로 대상을 실제로 바꾼 성공 실행은 그 ref의 세션 지문을 현재 구조로 갱신하므로 연이은 ref 편집이 이어진다.
+  주소(인덱스)로 바꾼 뒤에는 `ref.check`/`ref.refresh`로 다시 확인해야 한다.
+- 한계: 지문 장부는 세션 메모리에만 있다. 현재 DOCX 계약 함수에는 표 삽입·삭제가 없어 한 세션 안에서 표 인덱스
+  이동이 일어나지는 않으며, 세션을 넘긴 기존 ref는 지문 없이 주소로만 해석된다(R2.0 에이전트의 세션 간 ref
+  재사용에는 지문 전달·저장 설계가 따로 필요하다).
 
 ---
 
@@ -250,20 +271,21 @@ const call = await invokeFunction(session, { functionId: 'pptx.text.find', reque
 - CLI(`hd2lab-office`) 20명령: `catalog`·`functions`·`manifest`·`schema`·`tools`·`inspect`·`export`·
   `slides`·`find`·`replace`·`exec`·`refs`·`resolve`·`check`·`capability`·`layout`·`chart`·`template`·
   `batch`·`tx`·`create`. 실패는 `{ ok:false, error:{ code, … } }` JSON이고 종료 코드는 64(사용법)/65(실행)/66(입력)이다.
-- Agent/MCP 도구는 manifest에서 자동 생성된다(74개). 도구 이름 = 함수 id, 호출은 `invokeFunction` 경유.
+- Agent/MCP 도구는 manifest에서 자동 생성된다(83개). 도구 이름 = 함수 id, 호출은 `invokeFunction` 경유.
   MCP **서버**는 R2.0 범위이며 이 릴리스에 없다.
 
 ---
 
 ## 7. 호환성 · 한계
 
-| 항목 | R1.0 RC 상태 |
+| 항목 | R1.1 RC 상태 |
 | --- | --- |
-| 계약 버전 | **1.0.0 동결** — 이후 변경은 결함 교정·PO 승인 범위 |
+| 계약 버전 | **1.1.0** (R1.1 개정, 승인 `#issuecomment-7887858525`) — R1.1-RC1 `status: 'rc-frozen'`·`frozenAt: '2026-12-21'`. R1.0 `1.0.0` 동결 기록은 `CONTRACT_FREEZE_HISTORY`에 보존 |
 | 비호환 변경 | 0.5.0 → 1.0.0 사이 시그니처·스키마 변화 **0건**(`freeze.ts`만 추가) |
-| XLSX 함수 manifest | 없음(B 소유, R1.0 범위 밖). 표면 호환은 `evidence/xlsx-contract.json`(G04) |
+| XLSX 함수 manifest | R1.1부터 있음 — 20함수, `@pkpilot0026/core`의 `XLSX_MANIFEST`·`validateXlsxManifest()`(gate-a6가 검증). R1.0에는 없었고 표면 호환은 `evidence/xlsx-contract.json`(G04) |
 | Desktop(Tauri WebView) | 엔진은 런타임 무관이지만 WebView 실행·패키징 검증은 B/PO 환경(G10 **PENDING_B**) |
 | 대용량 문서 | 수십 MB 문서의 시간·메모리는 미측정 |
+| DOCX 표 ref 지문 | 구조 요약(`행×열:첫 셀 텍스트`) 기반 이동·변경 감지 — 세션 장부 범위이며, 세션 간 ref는 주소 해석만 한다. 표 삽입·삭제 함수는 아직 없다 |
 | ZIP 타임스탬프 | 고정 mtime(1980-01-01)이라 export 바이트까지 결정론적이지만, 결정론 판정에서 비결정 메타데이터로 분류한다 |
 | MCP 서버 | R2.0(비승인 범위). 도구 기술자·호출 경로만 고정 |
 

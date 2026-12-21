@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-12-11T17:58:46.156Z",
+  "generatedAt": "2026-12-20T15:06:25.440Z",
   "environment": {
-    "node": "v24.11.0",
+    "node": "v24.22.3",
     "platform": "linux",
     "release": "6.12.118-guest-1.2",
     "cpus": 4,
     "totalMemBytes": 4120367104,
-    "commit": "b7dd229",
+    "commit": "95107ef",
     "zipLevel": 6
   },
   "fixtures": [
@@ -1095,12 +1095,12 @@
       "objects": {
         "before": {
           "theme": 1,
-          "externalLink": 2,
+          "externalLink": 1,
           "docProps": 2
         },
         "after": {
           "theme": 1,
-          "externalLink": 2,
+          "externalLink": 1,
           "docProps": 2
         },
         "lost": []

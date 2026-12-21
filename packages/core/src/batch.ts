@@ -20,6 +20,7 @@ import type {
   BatchResult,
   ExecutionResult,
   ExecutionMeta,
+  HistoryOptions,
   UnsupportedFeatureReport,
 } from '@pkpilot0026/contracts';
 
@@ -54,6 +55,8 @@ export interface KernelBatchMeta {
   functionId: string;
   functionVersion: string;
   unsupported: () => UnsupportedFeatureReport[];
+  /** R1.1 — 배치 커밋 단위에 붙일 선택 메타데이터(라벨·대상 ref). 닫힌 단위(병합 없음). */
+  history?: HistoryOptions;
 }
 
 export interface KernelBatchOutcome {
@@ -69,7 +72,8 @@ function metaForEntry(
 ): ExecutionMeta {
   return metaFor({
     functionId: entry.functionId,
-    functionVersion: '1.0.0',
+    // 버전 표기 규칙(ENGINE_API §2.3) — 함수 하나의 버전은 그 연산이 선언한 값을 그대로 싣는다.
+    functionVersion: entry.operation.functionVersion,
     documentType: kernel.format,
     revisionBefore: kernel.revision.revision,
     revisionAfter: kernel.revision.revision,
@@ -90,6 +94,8 @@ export function executeKernelBatch(
   request: KernelBatchRequest,
   meta: KernelBatchMeta,
 ): KernelBatchOutcome {
+  // 종료 조건 #7 — 배치 실행은 열린 병합 체인을 끊는다.
+  kernel.closeMergeChain();
   const revisionBefore = kernel.revision.revision;
   const outer: KernelSnapshot = kernel.snapshot();
   const digestsBefore = digestParts(outer.parts);
@@ -195,7 +201,7 @@ export function executeKernelBatch(
   const changedParts = [...diff.added, ...diff.removed, ...diff.changed].sort();
   const applied = results.filter((result) => result.ok).length;
   const committed = request.atomicity === 'all-or-nothing' ? applied === request.entries.length : applied > 0;
-  if (committed && changedParts.length > 0) kernel.recordUndoPoint(outer);
+  if (committed && changedParts.length > 0) kernel.recordUndoPoint(outer, meta.history);
 
   const revisionAfter = kernel.revision.revision;
   const summary: BatchExecutionSummary = {

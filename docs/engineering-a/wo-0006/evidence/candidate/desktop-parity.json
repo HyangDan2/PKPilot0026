@@ -1,12 +1,12 @@
 {
   "workOrder": "WO-0005B",
   "gate": "B5",
-  "generatedAt": "2026-12-14T15:44:03.961Z",
+  "generatedAt": "2026-12-21T09:19:45.404Z",
   "environment": {
     "platform": "linux",
     "arch": "x64",
     "node": "v20.20.2",
-    "temp": "/tmp/pkpilot0026-b5-parity-j6enQx",
+    "temp": "/tmp/pkpilot0026-b5-parity-fJoygS",
     "webRuntime": "chromium"
   },
   "fixtures": {
@@ -79,7 +79,7 @@
           {
             "stepId": "s8",
             "ok": true,
-            "valueDigest": "68e1595ba415f242bb3409eb24daf2928fcdbbf9aa5d329bbb654d61ffed5849",
+            "valueDigest": "d3396ffd8f4bdbc1a47304fd82a7a0c3cc0a3f9528dec2d444947bda8cbc3a82",
             "revisionAfter": "sha256:72393e4b3f2c:54769",
             "changedParts": []
           },
@@ -107,7 +107,7 @@
             "warnings": 0
           }
         },
-        "capabilityDigest": "68e1595ba415f242bb3409eb24daf2928fcdbbf9aa5d329bbb654d61ffed5849",
+        "capabilityDigest": "d3396ffd8f4bdbc1a47304fd82a7a0c3cc0a3f9528dec2d444947bda8cbc3a82",
         "exportDigest": "72393e4b3f2cd8bca51587d7b5ed02b2ab13e4a7760d002e455579a470e72061",
         "saved": {
           "digest": "72393e4b3f2cd8bca51587d7b5ed02b2ab13e4a7760d002e455579a470e72061",
@@ -174,7 +174,7 @@
             "warnings": 0
           }
         },
-        "capabilityDigest": "68e1595ba415f242bb3409eb24daf2928fcdbbf9aa5d329bbb654d61ffed5849",
+        "capabilityDigest": "d3396ffd8f4bdbc1a47304fd82a7a0c3cc0a3f9528dec2d444947bda8cbc3a82",
         "exportDigest": "fadf6cc411ea38000c886da01e2c6b46fde86d162327024d3043caab35af6345",
         "saved": {
           "digest": "fadf6cc411ea38000c886da01e2c6b46fde86d162327024d3043caab35af6345",
@@ -226,7 +226,7 @@
           {
             "stepId": "d5",
             "ok": true,
-            "valueDigest": "e130c198f69e203aa10b80682706f012131185705961bd48e4c797752b82a464",
+            "valueDigest": "d91941c63ecca5fe7c94620eb777e9eac001f5de8f8bcfad3be0ee34afdbf373",
             "revisionAfter": "sha256:79fb1291e654:20355",
             "changedParts": []
           }
@@ -238,8 +238,8 @@
           "byteLength": 20356,
           "parts": 23,
           "objects": 55,
-          "inventoryDigest": "83cc3a01a23a856a32831e16df3263dcb895ff6408fc3b9369faf48347153aa2",
-          "objectsDigest": "9db85f5541258eb2ff6a0c4b88563bf747d639773b6787730865482511833499",
+          "inventoryDigest": "14993540fd300975e2e275c5256d0c3bbbc727e9b3708e344bbbdef0bea813e8",
+          "objectsDigest": "657cbb610baa3b636d37f8071ef848aabd3b24132c4d6218e36e0a0a35893ca9",
           "partsDigest": "cf878ed3d2ce901390e873de364747da88d387d0c4eef4d13fa17a7b88afb6e9",
           "validation": {
             "ok": true,
@@ -247,7 +247,7 @@
             "warnings": 0
           }
         },
-        "capabilityDigest": "e130c198f69e203aa10b80682706f012131185705961bd48e4c797752b82a464",
+        "capabilityDigest": "d91941c63ecca5fe7c94620eb777e9eac001f5de8f8bcfad3be0ee34afdbf373",
         "exportDigest": "79fb1291e65444facc92d3517e929c76c06d64b2edb0809fcef222b6ae4915eb",
         "saved": {
           "digest": "79fb1291e65444facc92d3517e929c76c06d64b2edb0809fcef222b6ae4915eb",
@@ -291,8 +291,8 @@
           "byteLength": 20356,
           "parts": 23,
           "objects": 55,
-          "inventoryDigest": "5ed9de7aa06faee26a016e259d3dccfe4909e97b52c42001ceaf5e9879aafdfa",
-          "objectsDigest": "361651875713d86cc745943cec32f15f95a0ef44c4a2b23d036f48a0e53fe8ca",
+          "inventoryDigest": "c1c91cdd68d3949bfe87aebbad58f5977be5b2def653fdea6f472568e97a559a",
+          "objectsDigest": "e55c91055ba2a970e1bbbb7bc31899a99bea052761fdd69fd3368a01ae78fcc8",
           "partsDigest": "01c27bb272528d6b75eae0119c217b25a27e29373322eb3b3e5ac391f2bd6b43",
           "validation": {
             "ok": true,
@@ -300,7 +300,7 @@
             "warnings": 0
           }
         },
-        "capabilityDigest": "e130c198f69e203aa10b80682706f012131185705961bd48e4c797752b82a464",
+        "capabilityDigest": "d91941c63ecca5fe7c94620eb777e9eac001f5de8f8bcfad3be0ee34afdbf373",
         "exportDigest": "9b68a49caf8633e437d96ad2fbb406547ab79a674306839a7abb518b35d210d0",
         "saved": {
           "digest": "9b68a49caf8633e437d96ad2fbb406547ab79a674306839a7abb518b35d210d0",
@@ -380,7 +380,7 @@
           {
             "stepId": "s8",
             "ok": true,
-            "valueDigest": "68e1595ba415f242bb3409eb24daf2928fcdbbf9aa5d329bbb654d61ffed5849",
+            "valueDigest": "d3396ffd8f4bdbc1a47304fd82a7a0c3cc0a3f9528dec2d444947bda8cbc3a82",
             "revisionAfter": "sha256:72393e4b3f2c:54769",
             "changedParts": []
           },
@@ -408,7 +408,7 @@
             "warnings": 0
           }
         },
-        "capabilityDigest": "68e1595ba415f242bb3409eb24daf2928fcdbbf9aa5d329bbb654d61ffed5849",
+        "capabilityDigest": "d3396ffd8f4bdbc1a47304fd82a7a0c3cc0a3f9528dec2d444947bda8cbc3a82",
         "exportDigest": "72393e4b3f2cd8bca51587d7b5ed02b2ab13e4a7760d002e455579a470e72061",
         "saved": {
           "digest": "72393e4b3f2cd8bca51587d7b5ed02b2ab13e4a7760d002e455579a470e72061",
@@ -475,7 +475,7 @@
             "warnings": 0
           }
         },
-        "capabilityDigest": "68e1595ba415f242bb3409eb24daf2928fcdbbf9aa5d329bbb654d61ffed5849",
+        "capabilityDigest": "d3396ffd8f4bdbc1a47304fd82a7a0c3cc0a3f9528dec2d444947bda8cbc3a82",
         "exportDigest": "fadf6cc411ea38000c886da01e2c6b46fde86d162327024d3043caab35af6345",
         "saved": {
           "digest": "fadf6cc411ea38000c886da01e2c6b46fde86d162327024d3043caab35af6345",
@@ -527,7 +527,7 @@
           {
             "stepId": "d5",
             "ok": true,
-            "valueDigest": "e130c198f69e203aa10b80682706f012131185705961bd48e4c797752b82a464",
+            "valueDigest": "d91941c63ecca5fe7c94620eb777e9eac001f5de8f8bcfad3be0ee34afdbf373",
             "revisionAfter": "sha256:79fb1291e654:20355",
             "changedParts": []
           }
@@ -539,8 +539,8 @@
           "byteLength": 20356,
           "parts": 23,
           "objects": 55,
-          "inventoryDigest": "83cc3a01a23a856a32831e16df3263dcb895ff6408fc3b9369faf48347153aa2",
-          "objectsDigest": "9db85f5541258eb2ff6a0c4b88563bf747d639773b6787730865482511833499",
+          "inventoryDigest": "14993540fd300975e2e275c5256d0c3bbbc727e9b3708e344bbbdef0bea813e8",
+          "objectsDigest": "657cbb610baa3b636d37f8071ef848aabd3b24132c4d6218e36e0a0a35893ca9",
           "partsDigest": "cf878ed3d2ce901390e873de364747da88d387d0c4eef4d13fa17a7b88afb6e9",
           "validation": {
             "ok": true,
@@ -548,7 +548,7 @@
             "warnings": 0
           }
         },
-        "capabilityDigest": "e130c198f69e203aa10b80682706f012131185705961bd48e4c797752b82a464",
+        "capabilityDigest": "d91941c63ecca5fe7c94620eb777e9eac001f5de8f8bcfad3be0ee34afdbf373",
         "exportDigest": "79fb1291e65444facc92d3517e929c76c06d64b2edb0809fcef222b6ae4915eb",
         "saved": {
           "digest": "79fb1291e65444facc92d3517e929c76c06d64b2edb0809fcef222b6ae4915eb",
@@ -592,8 +592,8 @@
           "byteLength": 20356,
           "parts": 23,
           "objects": 55,
-          "inventoryDigest": "5ed9de7aa06faee26a016e259d3dccfe4909e97b52c42001ceaf5e9879aafdfa",
-          "objectsDigest": "361651875713d86cc745943cec32f15f95a0ef44c4a2b23d036f48a0e53fe8ca",
+          "inventoryDigest": "c1c91cdd68d3949bfe87aebbad58f5977be5b2def653fdea6f472568e97a559a",
+          "objectsDigest": "e55c91055ba2a970e1bbbb7bc31899a99bea052761fdd69fd3368a01ae78fcc8",
           "partsDigest": "01c27bb272528d6b75eae0119c217b25a27e29373322eb3b3e5ac391f2bd6b43",
           "validation": {
             "ok": true,
@@ -601,7 +601,7 @@
             "warnings": 0
           }
         },
-        "capabilityDigest": "e130c198f69e203aa10b80682706f012131185705961bd48e4c797752b82a464",
+        "capabilityDigest": "d91941c63ecca5fe7c94620eb777e9eac001f5de8f8bcfad3be0ee34afdbf373",
         "exportDigest": "9b68a49caf8633e437d96ad2fbb406547ab79a674306839a7abb518b35d210d0",
         "saved": {
           "digest": "9b68a49caf8633e437d96ad2fbb406547ab79a674306839a7abb518b35d210d0",

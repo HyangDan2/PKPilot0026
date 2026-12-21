@@ -293,6 +293,15 @@ test.describe('WO-UI-0001 P0 — 창 닫기(beforeunload)와 Transaction', () =>
     await page.getByTestId('file-input').setInputFiles(PPTX);
     await expect(page.getByTestId('pane-preview')).toHaveAttribute('data-kind', 'pptx');
 
+    // 트랜잭션을 정리한 뒤에도 가드가 정상 동작하도록 미저장 편집을 하나 만든다.
+    // (R1.1 Q11/D3: 편집 없이 abort하면 저장본과 같은 내용이라 Dirty가 아니다.)
+    const runsToggle = page.getByTestId('toggle-runs');
+    if ((await runsToggle.getAttribute('aria-expanded')) !== 'true') await runsToggle.click();
+    const runInput = page.getByTestId('office-run-input').first();
+    await runInput.fill('트랜잭션 전 편집');
+    await runInput.press('Enter');
+    await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'dirty');
+
     await page.getByTestId('transaction-begin').click();
     await expect(page.getByTestId('transaction-state')).toBeVisible();
 

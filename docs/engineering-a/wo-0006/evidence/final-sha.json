@@ -1,17 +1,17 @@
 {
   "generatedBy": "docs/engineering-a/wo-0006/tools/build-release-docs.ts (evidence/release-candidate.json에서 파생)",
-  "branch": "beta",
-  "commit": "30a0d21be1a0975d351f476f3c6538bc609289a5",
-  "betaHead": "30a0d21be1a0975d351f476f3c6538bc609289a5",
-  "recordedAt": "2026-12-14T16:05:00Z",
+  "branch": "feat/r11-a-candidate-freeze",
+  "commit": "47a508a4b8974b9418b000587a516277397eb3ab",
+  "betaHead": "47a508a4b8974b9418b000587a516277397eb3ab",
+  "recordedAt": "2026-12-21T09:30:00Z",
   "designation": {
     "state": "AWAITING_PO",
     "designatedBy": null,
     "designatedAt": null,
-    "note": "PO-PKP0026-R10-FINAL-CLOSURE(2026-12-15, 향단이/초설이) 3항이 \"재핀 전제 테스트 교정 병합 SHA를 최종 후보로 지정해 동결\"하라고 발주했고, A는 그 병합 커밋 30a0d21을 단일 신규 RC(R1.0-RC5)로 고정했다. PO의 후보 인수(초설이 인수 후 Claude Duet 최종 QA)와 출하 승인은 아직이므로 지정 기록은 AWAITING_PO로 둔다 — releaseReady는 false다."
+    "note": "R1.1-RC1 후보(제품 커밋 47a508a)는 Claude Duet delta 재감사(CLAUDE-DUET-AUDIT-20261221-005) Major M-2·M-3 교정 제품 커밋 5005892를 Pickle B PR #70(feat/r11-b-pptx-split-merge-batch — PPTX 문단 분할·병합 캐럿 기반 전환 + 복수 op 트랜잭션 원자 실행)으로 feat/r11-a-candidate-freeze에 통합(머지 커밋 47a508a)한 커밋이다. Acting PO/PO의 R1.1 후보 지정·인수와 Claude Duet 변경 영향(delta) 재감사(M-2·M-3 해소 검증)는 아직 전이라 designation은 AWAITING_PO로 둔다 — releaseReady=false, G10 PENDING_B는 그대로다."
   },
   "auditedRef": "origin/beta",
-  "auditedSha": "d942f76fc40bc53ac5c89ba46d647a07226c1824",
+  "auditedSha": "d0feb1b186cbf23482caf620467a84bd55ca5ca9",
   "pr": null,
   "prUrl": null,
   "mergeMethod": null,
@@ -46,6 +46,36 @@
       "commit": "5cd598894602e6139de16273f3d592669b5921ad",
       "supersededAt": "2026-12-14T13:45:00Z",
       "reason": "PO-WO-R10-HOTFIX-A-RC5-PIN-REV00으로 5cd5988을 RC5로 고정하려 했으나 후보 라벨 리터럴 테스트 2건이 RC4 상수에 묶여 CI가 깨졌다(657/659). PO-PKP0026-R10-FINAL-CLOSURE 2항이 #58 현 상태 병합·설치본 재라벨링을 금지했으므로 이 SHA는 중간 검증 기록으로만 보존하고, 새 후보 30a0d21으로 대체했다."
+    },
+    {
+      "label": "R1.0-RC5",
+      "commit": "30a0d21be1a0975d351f476f3c6538bc609289a5",
+      "supersededAt": "2026-12-20T15:43:31Z",
+      "reason": "R1.1-RC1 후보 고정(9a84e5b)으로 대체 — R1.0 ENGINEERING CLOSED·RC5 동결은 beta d0feb1b에 보존한다. RC5 설치본·증빙 스냅샷은 candidate/30a0d21/에 보존한다."
+    },
+    {
+      "label": "R1.1-RC1 (Duet Audit Minor 보완 전 · 9a84e5b)",
+      "commit": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
+      "supersededAt": "2026-12-21T00:22:31Z",
+      "reason": "Claude Duet 독립 감사(CLAUDE-DUET-AUDIT-20261221-004) Minor m-1·m-2·m-4 보완(86316c9)으로 대체 — 9a84e5b 설치본·증빙 스냅샷은 candidate/9a84e5b/에 보존한다."
+    },
+    {
+      "label": "R1.1-RC1 (Duet Audit Minor 보완 · 86316c9)",
+      "commit": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+      "supersededAt": "2026-12-21T02:30:45Z",
+      "reason": "Pickle B PR #68(feat/r11-b-ui-direct-edit, M-1 PPTX/DOCX/XLSX UI 직접 편집·Q7 IME 가드, m-3 doc.markSaved()) 통합 머지 커밋 3515915로 대체 — 86316c9 설치본·증빙 스냅샷은 candidate/86316c9/에 보존한다."
+    },
+    {
+      "label": "R1.1-RC1 (PR #68 B UI 직접 편집 통합 · 3515915)",
+      "commit": "35159150f4dee594416057d47bb2387c31f45622",
+      "supersededAt": "2026-12-21T03:53:29Z",
+      "reason": "초설이(Dots) 감사 Major 교정 제품 커밋 c4f470a(엔진 서식 보존 보강·m-1·refreshUsedRef 교정)와 Pickle B PR #69(feat/r11-b-inline-min-diff, 인라인 편집 최소 구간 치환 — DOCX·PPTX 혼합 서식 보존) 통합 머지 커밋 ffed634로 대체 — 3515915 설치본·증빙 스냅샷은 candidate/3515915/에 보존한다."
+    },
+    {
+      "label": "R1.1-RC1 (PR #69 인라인 최소 구간 치환 통합 · ffed634)",
+      "commit": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
+      "supersededAt": "2026-12-21T09:30:00Z",
+      "reason": "Claude Duet delta 재감사(CLAUDE-DUET-AUDIT-20261221-005) Major M-2·M-3 교정 — Pickle B PR #70(feat/r11-b-pptx-split-merge-batch, PPTX 문단 분할·병합 캐럿 기반 전환 + 복수 op 트랜잭션 원자 실행) 통합 머지 커밋 47a508a로 대체 — ffed634 설치본·증빙 스냅샷은 candidate/ffed634/에 보존한다."
     }
   ],
   "note": "이 파일은 후보 단일 출처에서 생성된다. 과거 후보는 history[]에만 남긴다. PO가 후보 SHA를 지정하면 designation.state가 DESIGNATED가 된다."

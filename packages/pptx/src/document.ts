@@ -28,7 +28,9 @@ import {
   type ExecutionLimits,
   type ExecutionResult,
   type FunctionInventoryEntry,
+  type HistoryOptions,
   type HistoryState,
+  type HistoryStep,
   type ObjectLocator,
   type ObjectReferenceCheck,
   type ObjectSummary,
@@ -65,11 +67,16 @@ import {
   assertImageMatchesContentType,
   decodeBase64,
   deleteTableRow,
+  duplicateShapeInXml,
+  editPptxParagraph,
   fillTemplate,
   findElement,
+  insertPptxParagraph,
   insertTableRow,
+  mergePptxParagraph,
   moveSlideId,
   notesBodyShape,
+  pptxZOrderSiblings,
   readChart,
   readLayout,
   readSlideIdList,
@@ -83,7 +90,9 @@ import {
   setShapeAltText,
   setShapeGeometry,
   setShapeText,
+  setShapeZOrderInXml,
   setTableCellTextInShape,
+  splitPptxParagraph,
   tableCellRange,
   tableRowRanges,
   tableText,
@@ -91,6 +100,7 @@ import {
   type ElementRange,
   type LayoutView,
   type PackageValidation,
+  type PptxZOrder,
   type ShapeGeometry,
   type ShapeRecord,
   type TableCellRef,
@@ -136,6 +146,12 @@ import {
   TABLE_DELETE_ROW_INPUT_SCHEMA,
   TABLE_INSERT_ROW_INPUT_SCHEMA,
   TABLE_SET_CELL_TEXT_INPUT_SCHEMA,
+  TEXT_EDIT_INPUT_SCHEMA,
+  PARAGRAPH_INSERT_INPUT_SCHEMA,
+  PARAGRAPH_SPLIT_INPUT_SCHEMA,
+  PARAGRAPH_MERGE_INPUT_SCHEMA,
+  SHAPE_SET_ZORDER_INPUT_SCHEMA,
+  SHAPE_DUPLICATE_INPUT_SCHEMA,
 } from './schemas.js';
 import {
   addSlide,
@@ -643,6 +659,94 @@ export interface CapabilityInventoryValue {
   references: 'canonical' | 'lifecycle';
 }
 
+/* ── R1.1 Contract v1.1.0 신규 6함수 요청·응답 ─────────────────────────── */
+
+export interface TextEditRequest extends ShapeTargetRequest {
+  paragraphIndex: number;
+  start: number;
+  end: number;
+  text: string;
+  expectedText?: string;
+}
+
+export interface TextEditValue {
+  partName: string;
+  slideIndex: number;
+  shapeId: string;
+  paragraphIndex: number;
+  before: string;
+  after: string;
+}
+
+export interface ParagraphInsertRequest extends ShapeTargetRequest {
+  paragraphIndex?: number;
+  text?: string;
+  templateParagraphIndex?: number;
+}
+
+export interface ParagraphInsertValue {
+  partName: string;
+  slideIndex: number;
+  shapeId: string;
+  paragraphIndex: number;
+  paragraphCount: number;
+}
+
+export interface ParagraphSplitRequest extends ShapeTargetRequest {
+  paragraphIndex: number;
+  offset: number;
+  expectedText?: string;
+}
+
+export interface ParagraphSplitValue {
+  partName: string;
+  slideIndex: number;
+  shapeId: string;
+  paragraphIndex: number;
+  before: string;
+  left: string;
+  right: string;
+}
+
+export interface ParagraphMergeRequest extends ShapeTargetRequest {
+  paragraphIndex: number;
+}
+
+export interface ParagraphMergeValue {
+  partName: string;
+  slideIndex: number;
+  shapeId: string;
+  paragraphIndex: number;
+  beforeLeft: string;
+  beforeRight: string;
+  after: string;
+}
+
+export interface SetZOrderRequest extends ShapeTargetRequest {
+  order: PptxZOrder;
+}
+
+export interface SetZOrderValue extends ShapeRefValue {
+  order: PptxZOrder;
+  zIndexBefore: number;
+  zIndexAfter: number;
+  siblingCount: number;
+}
+
+export interface DuplicateShapeRequest extends ShapeTargetRequest {
+  dx?: number;
+  dy?: number;
+}
+
+export interface DuplicateShapeValue {
+  partName: string;
+  slideIndex: number;
+  sourceShapeId: string;
+  shapeId: string;
+  ref: string;
+  geometry: ShapeGeometry | null;
+}
+
 
 function batchConflict(error: OperationError, operationIndex: number): PackageError {
   const code = error.code === 'INVALID_REQUEST' ? 'INVALID_REQUEST' : 'BATCH_CONFLICT';
@@ -676,6 +780,8 @@ export class PptxDocument implements DocumentSession {
   private readonly transactions: TransactionManager;
   /** 차트 캐시를 바꿨지만 임베디드 워크북은 그대로인 파트 — 미지원 보고용. */
   private readonly staleChartParts = new Set<string>();
+  /** `execute()`로 들어온 선택 히스토리 힌트 — 트랜잭션 커밋·배치 커밋에 전달한다. */
+  private pendingHistory: HistoryOptions | undefined;
 
   private constructor(pkg: OoxmlPackage, bytes: Uint8Array, identity: DocumentIdentity, limits: ExecutionLimits) {
     this.pkg = pkg;
@@ -999,6 +1105,38 @@ export class PptxDocument implements DocumentSession {
 
   replaceImage(request: ReplaceImageRequest): ExecutionResult<ImageValue> {
     return this.run('pptx.image.replace', request);
+  }
+
+  /* ── R1.1 Contract v1.1.0 신규 6함수 ───────────────────────────────── */
+
+  /** 문단 문자 범위 편집 — 혼합 서식 보존(런 분할/병합). */
+  editText(request: TextEditRequest): ExecutionResult<TextEditValue> {
+    return this.run('pptx.text.edit', request);
+  }
+
+  insertParagraph(request: ParagraphInsertRequest): ExecutionResult<ParagraphInsertValue> {
+    return this.run('pptx.paragraph.insert', request);
+  }
+
+  splitParagraph(request: ParagraphSplitRequest): ExecutionResult<ParagraphSplitValue> {
+    return this.run('pptx.paragraph.split', request);
+  }
+
+  mergeParagraph(request: ParagraphMergeRequest): ExecutionResult<ParagraphMergeValue> {
+    return this.run('pptx.paragraph.merge', request);
+  }
+
+  setShapeZOrder(request: SetZOrderRequest): ExecutionResult<SetZOrderValue> {
+    return this.run('pptx.shape.setZOrder', request);
+  }
+
+  duplicateShape(request: DuplicateShapeRequest): ExecutionResult<DuplicateShapeValue> {
+    return this.run('pptx.shape.duplicate', request);
+  }
+
+  /** 저장 지점 알림 — 새 Undo 단위 없이 열린 병합 체인만 닫는다(R1.1). */
+  markSaved(revision?: string): void {
+    this.kernel.markSaved(revision);
   }
 
   private run<Req, Res>(functionId: string, request: Req): ExecutionResult<Res> {
@@ -1476,6 +1614,197 @@ export class PptxDocument implements DocumentSession {
       (candidate) => candidate.shapeId === context.record.shapeId,
     );
     return { ...this.shapeRefValue(context), before: context.record.text, after: after?.text ?? paragraphs.join('\n') };
+  }
+
+  /* --- R1.1 문단 직접 편집 · z-order · 복제 ----------------------- */
+
+  private applyEditText(request: TextEditRequest): TextEditValue {
+    const context = this.shapeTarget(request);
+    const outcome = editPptxParagraph(
+      context.xml,
+      context.record,
+      request.paragraphIndex,
+      request.start,
+      request.end,
+      request.text,
+      request.expectedText,
+    );
+    if (outcome.changed) this.pkg.setXml(context.partName, outcome.xml);
+    return {
+      partName: context.partName,
+      slideIndex: context.slideIndex,
+      shapeId: context.record.shapeId ?? '',
+      paragraphIndex: request.paragraphIndex,
+      before: outcome.before,
+      after: outcome.after,
+    };
+  }
+
+  private applyInsertParagraph(request: ParagraphInsertRequest): ParagraphInsertValue {
+    const context = this.shapeTarget(request);
+    const outcome = insertPptxParagraph(context.xml, context.record, {
+      ...(request.paragraphIndex !== undefined ? { paragraphIndex: request.paragraphIndex } : {}),
+      ...(request.text !== undefined ? { text: request.text } : {}),
+      ...(request.templateParagraphIndex !== undefined ? { templateParagraphIndex: request.templateParagraphIndex } : {}),
+    });
+    if (outcome.xml !== context.xml) this.pkg.setXml(context.partName, outcome.xml);
+    return {
+      partName: context.partName,
+      slideIndex: context.slideIndex,
+      shapeId: context.record.shapeId ?? '',
+      paragraphIndex: outcome.paragraphIndex,
+      paragraphCount: outcome.paragraphCount,
+    };
+  }
+
+  private applySplitParagraph(request: ParagraphSplitRequest): ParagraphSplitValue {
+    const context = this.shapeTarget(request);
+    const outcome = splitPptxParagraph(
+      context.xml,
+      context.record,
+      request.paragraphIndex,
+      request.offset,
+      request.expectedText,
+    );
+    if (outcome.xml !== context.xml) this.pkg.setXml(context.partName, outcome.xml);
+    return {
+      partName: context.partName,
+      slideIndex: context.slideIndex,
+      shapeId: context.record.shapeId ?? '',
+      paragraphIndex: request.paragraphIndex,
+      before: outcome.before,
+      left: outcome.left,
+      right: outcome.right,
+    };
+  }
+
+  private applyMergeParagraph(request: ParagraphMergeRequest): ParagraphMergeValue {
+    const context = this.shapeTarget(request);
+    const outcome = mergePptxParagraph(context.xml, context.record, request.paragraphIndex);
+    if (outcome.xml !== context.xml) this.pkg.setXml(context.partName, outcome.xml);
+    return {
+      partName: context.partName,
+      slideIndex: context.slideIndex,
+      shapeId: context.record.shapeId ?? '',
+      paragraphIndex: request.paragraphIndex,
+      beforeLeft: outcome.beforeLeft,
+      beforeRight: outcome.beforeRight,
+      after: outcome.after,
+    };
+  }
+
+  /** z-order 대상 검증 — 직접 `p:spTree` 자식(Z)이고 placeholder·그룹이 아니어야 한다. */
+  private assertZOrderTarget(context: ShapeTargetContext): void {
+    if (context.record.placeholderType !== null) {
+      throw new PackageError('UNSUPPORTED_FEATURE', 'placeholder 도형은 z-order 대상이 아니다', {
+        partName: context.partName,
+        details: { shapeId: context.record.shapeId ?? '' },
+      });
+    }
+    if (context.record.elementKind === 'group' || context.record.depth > 0 || context.record.parentShapeId !== null) {
+      throw new PackageError('UNSUPPORTED_FEATURE', '그룹·그룹 내부 도형은 z-order 대상이 아니다(그룹은 R1.2)', {
+        partName: context.partName,
+        details: { shapeId: context.record.shapeId ?? '' },
+      });
+    }
+    const inZ = pptxZOrderSiblings(context.xml).some((range) => range.start === context.record.start);
+    if (!inZ) {
+      throw new PackageError('UNSUPPORTED_FEATURE', 'p:spTree 직계 도형(Z 형제 목록) 밖의 요소는 z-order 대상이 아니다', {
+        partName: context.partName,
+        details: { shapeId: context.record.shapeId ?? '' },
+      });
+    }
+  }
+
+  private applySetShapeZOrder(request: SetZOrderRequest): SetZOrderValue {
+    const context = this.shapeTarget(request);
+    this.assertZOrderTarget(context);
+    const outcome = setShapeZOrderInXml(context.xml, context.record, request.order);
+    if (outcome.changed) this.pkg.setXml(context.partName, outcome.xml);
+    return {
+      ...this.shapeRefValue(context),
+      order: request.order,
+      zIndexBefore: outcome.zIndexBefore,
+      zIndexAfter: outcome.zIndexAfter,
+      siblingCount: outcome.siblingCount,
+    };
+  }
+
+  private applyDuplicateShape(request: DuplicateShapeRequest): DuplicateShapeValue {
+    const context = this.shapeTarget(request);
+    const record = context.record;
+    if (record.placeholderType !== null) {
+      throw new PackageError('UNSUPPORTED_FEATURE', 'placeholder 도형은 복제할 수 없다(p:ph)', {
+        partName: context.partName,
+        details: { shapeId: record.shapeId ?? '' },
+      });
+    }
+    if (record.elementKind === 'group' || record.depth > 0 || record.parentShapeId !== null) {
+      throw new PackageError('UNSUPPORTED_FEATURE', '그룹·그룹 내부 도형은 복제할 수 없다(그룹은 R1.2)', {
+        partName: context.partName,
+        details: { shapeId: record.shapeId ?? '' },
+      });
+    }
+    const inZ = pptxZOrderSiblings(context.xml).some((range) => range.start === record.start);
+    if (!inZ) {
+      throw new PackageError('UNSUPPORTED_FEATURE', 'p:spTree 직계 도형 밖의 요소는 복제할 수 없다(mc:AlternateContent 내부 등)', {
+        partName: context.partName,
+        details: { shapeId: record.shapeId ?? '' },
+      });
+    }
+    if (record.elementKind === 'graphicFrame' && record.table === null) {
+      throw new PackageError('UNSUPPORTED_FEATURE', '차트·SmartArt·OLE 등 비표 graphicFrame은 복제할 수 없다(R1.2)', {
+        partName: context.partName,
+        details: { shapeId: record.shapeId ?? '' },
+      });
+    }
+    if (record.elementKind !== 'shape' && record.elementKind !== 'picture' && record.elementKind !== 'connector' && record.elementKind !== 'graphicFrame') {
+      throw new PackageError('UNSUPPORTED_FEATURE', `${record.elementKind} 도형은 복제할 수 없다`, {
+        partName: context.partName,
+        details: { shapeId: record.shapeId ?? '' },
+      });
+    }
+    const dx = request.dx ?? 0;
+    const dy = request.dy ?? 0;
+    if (!Number.isInteger(dx) || !Number.isInteger(dy)) {
+      throw new PackageError('INVALID_REQUEST', 'dx/dy는 정수여야 한다', { details: { x: dx, y: dy } });
+    }
+    if (record.geometry === null) {
+      if (dx !== 0 || dy !== 0) {
+        throw new PackageError('UNSUPPORTED_FEATURE', '위치가 없는 도형에는 0이 아닌 dx/dy를 적용할 수 없다', {
+          partName: context.partName,
+          details: { shapeId: record.shapeId ?? '' },
+        });
+      }
+    } else {
+      const newX = record.geometry.x + dx;
+      const newY = record.geometry.y + dy;
+      const limit = 2147483648;
+      if (!Number.isSafeInteger(newX) || newX < -limit || newX > limit) {
+        throw new PackageError('INVALID_REQUEST', `복제된 도형 x 좌표 ${newX}가 범위 [-2147483648, 2147483648] 밖이다`, {
+          details: { axis: 'x', x: newX, y: newY },
+        });
+      }
+      if (!Number.isSafeInteger(newY) || newY < -limit || newY > limit) {
+        throw new PackageError('INVALID_REQUEST', `복제된 도형 y 좌표 ${newY}가 범위 [-2147483648, 2147483648] 밖이다`, {
+          details: { axis: 'y', x: newX, y: newY },
+        });
+      }
+    }
+    const outcome = duplicateShapeInXml(context.xml, context.partName, record, dx, dy);
+    this.pkg.setXml(context.partName, outcome.xml);
+    return {
+      partName: context.partName,
+      slideIndex: context.slideIndex,
+      sourceShapeId: record.shapeId ?? '',
+      shapeId: outcome.shapeId,
+      ref: objectRef('pptx', {
+        partName: context.partName,
+        kind: 'shape',
+        locator: { slideIndex: context.slideIndex, shapeId: outcome.shapeId },
+      }),
+      geometry: outcome.geometry,
+    };
   }
 
   /* --- 표 --------------------------------------------------------- */
@@ -2013,6 +2342,7 @@ export class PptxDocument implements DocumentSession {
         functionId: 'pptx.batch.execute',
         functionVersion: FUNCTION_VERSION,
         unsupported: () => this.unsupportedFeatures(),
+        ...(this.pendingHistory ? { history: this.pendingHistory } : {}),
       },
     );
     return outcome.result;
@@ -2058,7 +2388,7 @@ export class PptxDocument implements DocumentSession {
   }
 
   transactionCommit(request: TransactionIdRequest): TransactionCommitResult {
-    return this.transactions.commit(request.transactionId);
+    return this.transactions.commit(request.transactionId, this.pendingHistory);
   }
 
   transactionAbort(request: TransactionIdRequest): TransactionCommitResult {
@@ -2081,6 +2411,11 @@ export class PptxDocument implements DocumentSession {
 
   historyState(): HistoryState {
     return this.kernel.historyState();
+  }
+
+  /** 리비전 계보와 선택 메타데이터(라벨·functionId·targetRef·operationCount). R1.1 additive. */
+  historySteps(): HistoryStep[] {
+    return this.kernel.historySteps();
   }
 
   /* ---------------------------------------------------------------- */
@@ -2422,10 +2757,17 @@ export class PptxDocument implements DocumentSession {
         }),
       );
     }
-    return this.kernel.execute(operation as KernelOperation<unknown, Res>, command.request, {
-      ...(command.expectedRevision ? { expectedRevision: command.expectedRevision } : {}),
-      recordHistory: !NO_SELF_HISTORY.has(command.functionId),
-    });
+    const previousHistory = this.pendingHistory;
+    this.pendingHistory = command.history;
+    try {
+      return this.kernel.execute(operation as KernelOperation<unknown, Res>, command.request, {
+        ...(command.expectedRevision ? { expectedRevision: command.expectedRevision } : {}),
+        recordHistory: !NO_SELF_HISTORY.has(command.functionId),
+        ...(command.history ? { history: command.history } : {}),
+      });
+    } finally {
+      this.pendingHistory = previousHistory;
+    }
   }
 
   private buildOperations(): Map<string, KernelOperation<unknown, unknown>> {
@@ -2578,6 +2920,22 @@ export class PptxDocument implements DocumentSession {
         this.referenceRefresh((request as { ref: string }).ref),
       ),
       operation('pptx.capability.inventory', CAPABILITY_INVENTORY_INPUT_SCHEMA, () => this.capabilityInventory()),
+      operation('pptx.text.edit', TEXT_EDIT_INPUT_SCHEMA, (request) => this.applyEditText(request as TextEditRequest)),
+      operation('pptx.paragraph.insert', PARAGRAPH_INSERT_INPUT_SCHEMA, (request) =>
+        this.applyInsertParagraph(request as ParagraphInsertRequest),
+      ),
+      operation('pptx.paragraph.split', PARAGRAPH_SPLIT_INPUT_SCHEMA, (request) =>
+        this.applySplitParagraph(request as ParagraphSplitRequest),
+      ),
+      operation('pptx.paragraph.merge', PARAGRAPH_MERGE_INPUT_SCHEMA, (request) =>
+        this.applyMergeParagraph(request as ParagraphMergeRequest),
+      ),
+      operation('pptx.shape.setZOrder', SHAPE_SET_ZORDER_INPUT_SCHEMA, (request) =>
+        this.applySetShapeZOrder(request as SetZOrderRequest),
+      ),
+      operation('pptx.shape.duplicate', SHAPE_DUPLICATE_INPUT_SCHEMA, (request) =>
+        this.applyDuplicateShape(request as DuplicateShapeRequest),
+      ),
     ];
     // A504 — 카탈로그가 선언한 입력 스키마 id를 등록된 연산에 붙인다. 스키마 객체는
     // 실행 검증에 쓰는 그 객체이므로, export와 실행이 구조적으로 갈라질 수 없다.

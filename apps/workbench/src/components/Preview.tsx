@@ -5,6 +5,8 @@ import type { Cell, CellRange, Sheet } from '@pkpilot0026/xlsx';
 
 import type { Selection } from '../App';
 import { alignmentFor, createCellFormatter } from '../lib/format';
+import { useImeGuard } from '../lib/use-ime-guard';
+import { navActionFor, navigateCell, parseTsv, rangeToTsv } from '../lib/xlsx-grid';
 
 interface PreviewProps {
   readonly sheet: Sheet | undefined;
@@ -19,6 +21,10 @@ interface PreviewProps {
   readonly editingValue: string;
   readonly onEditingChange: (value: string | null) => void;
   readonly onCommit: (input: string) => void;
+  /** Ctrl+V TSV 붙여넣기 — App이 `xlsx.range.set`로 범위에 쓴다. */
+  readonly onPasteMatrix?: (matrix: string[][]) => void;
+  /** Ctrl+X 잘라내기 뒤 원본 범위 지우기 — App의 `xlsx.range.clear` 경로. */
+  readonly onClearRange?: () => void;
   readonly dragging: boolean;
   readonly onDragOver: (event: React.DragEvent<HTMLElement>) => void;
   readonly onDragLeave: () => void;
@@ -43,6 +49,31 @@ function cellStyle(cell: Cell): React.CSSProperties {
   return style;
 }
 
+/** 클립보드 쓰기 — 권한이 없으면 숨은 textarea + execCommand로 대체한다. */
+async function writeClipboard(text: string): Promise<void> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText !== undefined) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch {
+    /* 권한 거부·비보안 문맥 — 대체 경로로 */
+  }
+  if (typeof document === 'undefined') return;
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', 'true');
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  try {
+    document.execCommand('copy');
+  } finally {
+    document.body.removeChild(area);
+  }
+}
+
 export function Preview({
   sheet,
   sheets,
@@ -56,6 +87,8 @@ export function Preview({
   editingValue,
   onEditingChange,
   onCommit,
+  onPasteMatrix,
+  onClearRange,
   dragging,
   onDragOver,
   onDragLeave,
@@ -64,6 +97,11 @@ export function Preview({
   const [dense, setDense] = useState(false);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(640);
+  /** R1.1 B3 — 셀 내(inline) 편집기 열림 여부. 수식줄과 같은 `editingValue`를 공유한다. */
+  const [inline, setInline] = useState(false);
+  const inlineRef = useRef<HTMLInputElement | null>(null);
+  /** 한글 IME 조합 중 Enter·Esc·화살표를 엔진 동작으로 가로채지 않는다(R1.1 Q7). */
+  const ime = useImeGuard();
   const modelRows = sheet?.rows.length ?? 0;
   const modelColumns = sheet?.rows.reduce((max, row) => Math.max(max, row.length), 0) ?? 0;
   const rowCount = Math.max(modelRows, MIN_ROWS);
@@ -79,6 +117,7 @@ export function Preview({
     [windowEnd, windowStart],
   );
   const format = createCellFormatter(sheet);
+  const bounds = useMemo(() => ({ rowCount, columnCount }), [columnCount, rowCount]);
   const inRange = useCallback(
     (row: number, column: number): boolean =>
       row >= range.from.row &&
@@ -140,25 +179,111 @@ export function Preview({
     target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selection]);
 
+  useEffect(() => {
+    if (inline) inlineRef.current?.focus();
+  }, [inline, selection.row, selection.column, sheetIndex]);
+
+  const applyPastedText = useCallback(
+    (text: string) => {
+      const matrix = parseTsv(text);
+      if (matrix.length === 0) return;
+      onPasteMatrix?.(matrix);
+    },
+    [onPasteMatrix],
+  );
+
+  const copyRange = useCallback(
+    async (cut: boolean) => {
+      const text = rangeToTsv(sheet, range);
+      await writeClipboard(text);
+      if (cut) onClearRange?.();
+    },
+    [onClearRange, range, sheet],
+  );
+
+  const pasteFromClipboard = useCallback(async () => {
+    try {
+      const text = (await navigator.clipboard?.readText?.()) ?? '';
+      if (text !== '') applyPastedText(text);
+    } catch {
+      /* 클립보드 읽기 권한이 없으면 브라우저 paste 이벤트 경로에 맡긴다. */
+    }
+  }, [applyPastedText]);
+
+  /**
+   * 그리드 키보드 탐색·클립보드 — R1.1 B3.
+   * 방향키·Tab/Shift+Tab·Enter/Shift+Enter·Home/End·Ctrl+Home/End·Ctrl+화살표,
+   * Ctrl+C/X/V TSV(범위는 `xlsx.range.set` 경유), 문자 키로 셀 내 편집기 진입.
+   */
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (event.target instanceof HTMLInputElement) return;
-      const deltas: Record<string, { row: number; column: number }> = {
-        ArrowUp: { row: -1, column: 0 },
-        ArrowDown: { row: 1, column: 0 },
-        ArrowLeft: { row: 0, column: -1 },
-        ArrowRight: { row: 0, column: 1 },
-      };
-      const delta = deltas[event.key];
-      if (delta === undefined) return;
-      event.preventDefault();
-      onSelectCell({
-        row: Math.min(Math.max(selection.row + delta.row, 0), rowCount - 1),
-        column: Math.min(Math.max(selection.column + delta.column, 0), columnCount - 1),
-      });
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+      if (ime.shouldIgnoreKey(event)) return;
+      const mod = event.ctrlKey || event.metaKey;
+      if (mod && !event.altKey) {
+        const key = event.key.toLowerCase();
+        if (key === 'c') {
+          event.preventDefault();
+          void copyRange(false);
+          return;
+        }
+        if (key === 'x') {
+          event.preventDefault();
+          void copyRange(true);
+          return;
+        }
+        if (key === 'v') {
+          event.preventDefault();
+          void pasteFromClipboard();
+          return;
+        }
+      }
+      const action = navActionFor(event);
+      if (action !== null) {
+        event.preventDefault();
+        setInline(false);
+        onSelectCell(navigateCell(sheet, selection, action, bounds));
+        return;
+      }
+      // 인쇄 문자 키 → 선택 셀의 인라인 편집기 시작(입력한 글자로 대체).
+      if (!mod && !event.altKey && event.key.length === 1) {
+        event.preventDefault();
+        onEditingChange(event.key);
+        setInline(true);
+      }
     },
-    [columnCount, onSelectCell, rowCount, selection],
+    [bounds, copyRange, ime, onEditingChange, onSelectCell, pasteFromClipboard, selection, sheet],
   );
+
+  /** 셀 내 편집기 키 처리 — 조합 중 Enter/Esc/Tab은 IME에 양보한다(Q7). */
+  const handleEditorKey = (event: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (ime.shouldIgnoreKey(event)) {
+      if (event.key === 'Enter') event.preventDefault();
+      return;
+    }
+    const value = event.currentTarget.value;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const next = navigateCell(sheet, selection, event.shiftKey ? 'shiftEnter' : 'enter', bounds);
+      setInline(false);
+      onCommit(value);
+      onSelectCell(next);
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setInline(false);
+      onEditingChange(null);
+      return;
+    }
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      const next = navigateCell(sheet, selection, event.shiftKey ? 'shiftTab' : 'tab', bounds);
+      setInline(false);
+      onCommit(value);
+      onSelectCell(next);
+    }
+  };
 
   return (
     <section
@@ -215,17 +340,31 @@ export function Preview({
           placeholder="값 또는 =수식 (Enter로 반영)"
           value={editingValue}
           onChange={(event) => onEditingChange(event.target.value)}
+          onCompositionStart={ime.onCompositionStart}
+          onCompositionEnd={ime.onCompositionEnd}
           onKeyDown={(event) => {
+            // 조합 중 Enter/Esc는 조합 확정·취소용이다 — 커밋·편집 취소를 실행하지 않는다.
+            if (ime.shouldIgnoreKey(event)) return;
             if (event.key === 'Enter') {
               event.preventDefault();
+              setInline(false);
               onCommit(event.currentTarget.value);
             } else if (event.key === 'Escape') {
               event.preventDefault();
+              setInline(false);
               onEditingChange(null);
             }
           }}
         />
-        <button type="button" className="btn btn--tiny" data-testid="commit-cell" onClick={() => onCommit(editingValue)}>
+        <button
+          type="button"
+          className="btn btn--tiny"
+          data-testid="commit-cell"
+          onClick={() => {
+            setInline(false);
+            onCommit(editingValue);
+          }}
+        >
           입력
         </button>
       </div>
@@ -234,6 +373,13 @@ export function Preview({
         className={`sheet__scroll${dense ? ' sheet__scroll--dense' : ''}`}
         tabIndex={0}
         onKeyDown={handleKeyDown}
+        onPaste={(event) => {
+          if (event.target instanceof HTMLInputElement) return;
+          const text = event.clipboardData.getData('text/plain');
+          if (text === '') return;
+          event.preventDefault();
+          applyPastedText(text);
+        }}
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
         ref={(node) => {
           if (node !== null && node.clientHeight > 0 && Math.abs(node.clientHeight - viewportHeight) > 24) {
@@ -289,35 +435,60 @@ export function Preview({
                         rowSpan={span?.rowSpan}
                         style={cell === undefined ? undefined : cellStyle(cell)}
                         data-in-range={inRange(rowIndex, column)}
+                        data-editing={inline && isSelected ? 'true' : undefined}
                         onMouseDown={(event) => {
+                          if ((event.target as HTMLElement).closest('.grid__editor') !== null) return;
                           if (event.shiftKey) return; // Shift 클릭은 앵커를 유지하고 범위만 넓힌다.
                           draggingRef.current = true;
+                          setInline(false);
                           onSelectCell({ row: rowIndex, column });
                         }}
                         onMouseEnter={() => {
                           if (draggingRef.current) onSelectCell({ row: rowIndex, column }, true);
                         }}
                         onClick={(event) => {
+                          if ((event.target as HTMLElement).closest('.grid__editor') !== null) return;
+                          setInline(false);
                           onSelectCell({ row: rowIndex, column }, event.shiftKey);
                         }}
-                        onDoubleClick={() => {
+                        onDoubleClick={(event) => {
+                          if ((event.target as HTMLElement).closest('.grid__editor') !== null) return;
+                          event.preventDefault();
                           onSelectCell({ row: rowIndex, column });
                           onEditingChange(cell?.value !== undefined && isFormula(cell.value) ? `=${cell.value.formula}` : value);
+                          setInline(true);
                         }}
                         aria-label={cellAddress(rowIndex, column)}
                       >
-                        <button
-                          type="button"
-                          className={`grid__cell${align === 'right' ? ' grid__cell--num' : ''}${align === 'center' ? ' grid__cell--center' : ''}${isSelected ? ' grid__cell--selected' : ''}${inRange(rowIndex, column) ? ' grid__cell--range' : ''}`}
-                          tabIndex={isSelected ? 0 : -1}
-                        >
-                          <span>{value}</span>
-                          {cell !== undefined && isFormula(cell.value) ? (
-                            <span className="grid__formula" title={`=${cell.value.formula}`}>
-                              ƒ
-                            </span>
-                          ) : null}
-                        </button>
+                        {inline && isSelected ? (
+                          <input
+                            ref={inlineRef}
+                            className="grid__editor"
+                            data-testid="cell-editor"
+                            aria-label={`${cellAddress(rowIndex, column)} 편집`}
+                            value={editingValue}
+                            onChange={(event) => onEditingChange(event.target.value)}
+                            onCompositionStart={ime.onCompositionStart}
+                            onCompositionEnd={ime.onCompositionEnd}
+                            onKeyDown={handleEditorKey}
+                            onMouseDown={(event) => event.stopPropagation()}
+                            onClick={(event) => event.stopPropagation()}
+                            onDoubleClick={(event) => event.stopPropagation()}
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            className={`grid__cell${align === 'right' ? ' grid__cell--num' : ''}${align === 'center' ? ' grid__cell--center' : ''}${isSelected ? ' grid__cell--selected' : ''}${inRange(rowIndex, column) ? ' grid__cell--range' : ''}`}
+                            tabIndex={isSelected ? 0 : -1}
+                          >
+                            <span>{value}</span>
+                            {cell !== undefined && isFormula(cell.value) ? (
+                              <span className="grid__formula" title={`=${cell.value.formula}`}>
+                                ƒ
+                              </span>
+                            ) : null}
+                          </button>
+                        )}
                       </td>
                     );
                   })}

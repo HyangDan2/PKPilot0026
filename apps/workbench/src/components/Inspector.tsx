@@ -304,28 +304,34 @@ export function Inspector({
       </div>
       <div className="panel__body">
         <div className="inspect">
-          <section className="card" aria-label="선택 객체" data-testid="inspector-target">
-            <h2 className="card__title">
-              {model.title}
-              <span className="tag">{model.kindLabel}</span>
-            </h2>
-            {model.subtitle === undefined ? null : <p className="card__hint">{model.subtitle}</p>}
-            <dl className="kv">
-              {model.rows.map((row) => (
-                <span key={row.label} style={{ display: 'contents' }}>
-                  <dt>{row.label}</dt>
-                  <dd data-testid={row.testId}>
-                    {row.mono === true ? <code>{row.value}</code> : row.value}
-                  </dd>
-                </span>
-              ))}
-            </dl>
-            {model.tags.length === 0 ? null : (
-              <span className="tag-row">
-                {model.tags.map((tag) => (
-                  <span key={tag} className="tag">{tag}</span>
-                ))}
-              </span>
+          <section className="card" aria-label="선택 객체" data-testid="inspector-target" data-empty={model.empty === true ? 'true' : 'false'}>
+            {model.empty === true ? (
+              <h2 className="card__title" data-testid="inspector-empty">선택 없음</h2>
+            ) : (
+              <>
+                <h2 className="card__title">
+                  {model.title}
+                  <span className="tag">{model.kindLabel}</span>
+                </h2>
+                {model.subtitle === undefined ? null : <p className="card__hint">{model.subtitle}</p>}
+                <dl className="kv">
+                  {model.rows.map((row) => (
+                    <span key={row.label} style={{ display: 'contents' }}>
+                      <dt>{row.label}</dt>
+                      <dd data-testid={row.testId}>
+                        {row.mono === true ? <code>{row.value}</code> : row.value}
+                      </dd>
+                    </span>
+                  ))}
+                </dl>
+                {model.tags.length === 0 ? null : (
+                  <span className="tag-row">
+                    {model.tags.map((tag) => (
+                      <span key={tag} className="tag">{tag}</span>
+                    ))}
+                  </span>
+                )}
+              </>
             )}
           </section>
 

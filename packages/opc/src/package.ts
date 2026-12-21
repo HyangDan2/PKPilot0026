@@ -383,14 +383,19 @@ export function validatePackage(pkg: OoxmlPackage): PackageValidation {
     }
   }
 
+  let xmlParts = 0;
+  let binaryParts = 0;
   for (const [name, data] of pkg.parts) {
     if (isXmlPart(name)) {
+      xmlParts += 1;
       const text = partText(data);
       const result = xmlValidation(text);
       if (!result.ok) badXml.push(`${name}: ${result.message}`);
       for (const violation of scanXmlResources(text)) {
         unsafeXml.push(`${name}: ${violation.kind} — ${violation.message}`);
       }
+    } else {
+      binaryParts += 1;
     }
   }
 
@@ -404,7 +409,7 @@ export function validatePackage(pkg: OoxmlPackage): PackageValidation {
     name.toLowerCase().startsWith('_xmlsignatures/'),
   );
   const encrypted = pkg.parts.has('EncryptedPackage') || pkg.parts.has('EncryptionInfo');
-  const manifest = buildManifest(pkg.parts);
+  // D-8 — 검증은 통계용 종류 수만 필요하다. 전 파트 SHA-256(buildManifest)을 다시 계산하지 않는다.
   const errors: string[] = [
     ...dangling.map((entry) => `DANGLING_RELATIONSHIP ${entry}`),
     ...missingContentType.map((part) => `MISSING_CONTENT_TYPE ${part}`),
@@ -422,8 +427,8 @@ export function validatePackage(pkg: OoxmlPackage): PackageValidation {
     warnings,
     stats: {
       parts: pkg.parts.size,
-      xmlParts: manifest.filter((record) => record.kind === 'xml').length,
-      binaryParts: manifest.filter((record) => record.kind === 'binary').length,
+      xmlParts,
+      binaryParts,
       relationships: relationshipCount,
       externalRelationships: externalCount,
       danglingRelationships: dangling,

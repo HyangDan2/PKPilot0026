@@ -4,7 +4,7 @@
  * 손으로 쓴 표는 금방 코드와 갈라진다. 그래서 **기계가 아는 것**은 여기서 생성한다:
  *
  *  - `docs/engineering-a/wo-0006/evidence/inventory.json` — 함수·능력·오류·계약 인벤토리
- *  - `docs/release/CAPABILITY_MATRIX.md` — 77개 함수 표 + 엔진 능력 + 미지원 목록
+ *  - `docs/release/CAPABILITY_MATRIX.md` — 103개 함수 표(PPTX 46 · DOCX 37 · XLSX 20) + 엔진 능력 + 미지원 목록
  *  - `docs/release/RELEASE_MANIFEST.json` — 릴리스 매니페스트(게이트 판정·문서 해시·SHA)
  *
  * 게이트 판정은 `evidence/gates.json`(사람이 QA 뒤에 확정), 회귀 수치는
@@ -34,6 +34,7 @@ import {
   type Capability,
   type FormatFunctionManifest,
 } from '@pkpilot0026/contracts';
+import { XLSX_MANIFEST, validateXlsxManifest } from '@pkpilot0026/core';
 import { PPTX_CAPABILITY, PPTX_MANIFEST, PPTX_UNSUPPORTED, validatePptxManifest } from '@pkpilot0026/pptx';
 import { DOCX_CAPABILITY, DOCX_MANIFEST, DOCX_UNSUPPORTED, validateDocxManifest } from '@pkpilot0026/docx';
 import { XLSX_CAPABILITY, XLSX_FUNCTION_IDS, XLSX_UNSUPPORTED } from '@pkpilot0026/xlsx/session';
@@ -101,10 +102,24 @@ function sha256File(path: string): string {
   return createHash('sha256').update(readFileSync(path)).digest('hex');
 }
 
-const manifests: Array<{ format: 'pptx' | 'docx'; manifest: FormatFunctionManifest; capability: Capability; unsupported: typeof PPTX_UNSUPPORTED; validation: { ok: boolean; violations: Array<{ path: string; message: string }> } }> = [
-  { format: 'pptx', manifest: PPTX_MANIFEST, capability: PPTX_CAPABILITY, unsupported: PPTX_UNSUPPORTED, validation: validatePptxManifest() },
-  { format: 'docx', manifest: DOCX_MANIFEST, capability: DOCX_CAPABILITY, unsupported: DOCX_UNSUPPORTED, validation: validateDocxManifest() },
+interface ManifestEntry {
+  format: 'pptx' | 'docx' | 'xlsx';
+  owner: 'pickle-a' | 'pickle-b';
+  label: string;
+  manifest: FormatFunctionManifest;
+  capability: Capability;
+  unsupported: typeof PPTX_UNSUPPORTED;
+  validation: { ok: boolean; violations: Array<{ path: string; message: string }> };
+}
+
+/** R1.1 계약 v1.1.0 — PPTX 46 · DOCX 37 · XLSX 20(합계 103) 함수 manifest 3종. */
+const manifests: ManifestEntry[] = [
+  { format: 'pptx', owner: 'pickle-a', label: 'Pickle A', manifest: PPTX_MANIFEST, capability: PPTX_CAPABILITY, unsupported: PPTX_UNSUPPORTED, validation: validatePptxManifest() },
+  { format: 'docx', owner: 'pickle-a', label: 'Pickle A', manifest: DOCX_MANIFEST, capability: DOCX_CAPABILITY, unsupported: DOCX_UNSUPPORTED, validation: validateDocxManifest() },
+  { format: 'xlsx', owner: 'pickle-b', label: 'Pickle B', manifest: XLSX_MANIFEST, capability: XLSX_CAPABILITY, unsupported: XLSX_UNSUPPORTED, validation: validateXlsxManifest() },
 ];
+
+const xlsxManifestEntry = manifests.find((entry) => entry.format === 'xlsx')!;
 
 function escapeCell(value: string): string {
   return value.replace(/\|/g, '\\|').replace(/\n/g, ' ');
@@ -232,7 +247,7 @@ if (releaseVerification && carryResult.checks.some((check) => check.status === '
 const functionCounts = {
   pptx: PPTX_MANIFEST.functions.length,
   docx: DOCX_MANIFEST.functions.length,
-  xlsx: XLSX_FUNCTION_IDS.length,
+  xlsx: XLSX_MANIFEST.functions.length,
 };
 const totalFunctions = functionCounts.pptx + functionCounts.docx + functionCounts.xlsx;
 
@@ -240,7 +255,7 @@ const totalFunctions = functionCounts.pptx + functionCounts.docx + functionCount
 
 const inventory = {
   product: 'PKPilot0026 — Office Standalone',
-  phase: 'R1.0 RC (WO-0006A Engine Closure)',
+  phase: 'R1.1 RC (R1.1 Native Editing Experience · WO-0006A Engine Closure)',
   contractVersion: CONTRACT_VERSION,
   contractFreeze: { status: CONTRACT_FREEZE.status, releaseCandidate: CONTRACT_FREEZE.releaseCandidate, frozenAt: CONTRACT_FREEZE.frozenAt, areas: CONTRACT_FREEZE.areas },
   functionCounts: { ...functionCounts, total: totalFunctions },
@@ -270,11 +285,22 @@ const inventory = {
     functions: [...XLSX_FUNCTION_IDS],
     capability: XLSX_CAPABILITY,
     unsupported: XLSX_UNSUPPORTED,
-    manifest: '없음 — B 소유 엔진은 manifest를 내지 않는다(R1.0 범위 밖, G04에서 표면만 검증)',
+    manifest: {
+      source: '@pkpilot0026/core#XLSX_MANIFEST (buildFormatManifest)',
+      format: XLSX_MANIFEST.format,
+      digest: XLSX_MANIFEST.digest,
+      manifestVersion: XLSX_MANIFEST.manifestVersion,
+      generatedBy: XLSX_MANIFEST.generatedBy,
+      contractVersion: XLSX_MANIFEST.contractVersion,
+      valid: xlsxManifestEntry.validation.ok,
+      violations: xlsxManifestEntry.validation.violations,
+      functions: XLSX_MANIFEST.functions.length,
+    },
   },
   capabilities: {
     pptx: PPTX_CAPABILITY,
     docx: DOCX_CAPABILITY,
+    xlsx: XLSX_CAPABILITY,
   },
   errorContract: { codes: COMMON_ERROR_CODES, runtimeCodes: RUNTIME_ERROR_CODES },
   conformanceChecks: CONFORMANCE_CHECKS,
@@ -282,7 +308,7 @@ const inventory = {
     { id: 'browser', owner: 'pickle-a', surface: 'RuntimeAdapter(io: null) + File API', parity: 'chromium-page · chromium-worker' },
     { id: 'node', owner: 'pickle-a', surface: '@pkpilot0026/node-adapter (readPath·writePath)', parity: 'node' },
     { id: 'tauri-webview', owner: 'pickle-b', surface: 'apps/desktop(Tauri WebView) — 패키징·파일 접근 패리티 PASS, GUI 실행 NOT RUN', parity: 'G10 PENDING_B' },
-    { id: 'mcp-adapter', owner: 'pickle-a', surface: 'adapters/mcp (도구 기술자 74개, 서버는 R2.0)', parity: '—' },
+    { id: 'mcp-adapter', owner: 'pickle-a', surface: 'adapters/mcp (도구 기술자 83개, 서버는 R2.0)', parity: '—' },
   ],
 };
 
@@ -292,7 +318,7 @@ await writeFile(join(evidenceDir, 'inventory.json'), `${JSON.stringify(inventory
 /* ── 2. CAPABILITY_MATRIX.md ───────────────────────────────────────── */
 
 const lines: string[] = [];
-lines.push('# CAPABILITY MATRIX — R1.0 RC');
+lines.push('# CAPABILITY MATRIX — R1.1 RC');
 lines.push('');
 lines.push('**PKPilot0026 — Office Standalone** · 생성기 `docs/engineering-a/wo-0006/tools/build-release-docs.ts`');
 lines.push(`계약 **v${CONTRACT_VERSION}** (${CONTRACT_FREEZE.status}, ${CONTRACT_FREEZE.frozenAt}) · 함수 **${totalFunctions}개** (PPTX ${functionCounts.pptx} · DOCX ${functionCounts.docx} · XLSX ${functionCounts.xlsx})`);
@@ -306,39 +332,24 @@ lines.push('| 포맷 | 소유 | 함수 | 생성(create) | 보존 등급 | 멱등
 lines.push('| --- | --- | ---: | :---: | --- | :---: | :---: | --- |');
 for (const entry of manifests) {
   lines.push(
-    `| ${entry.format.toUpperCase()} | Pickle A | ${entry.manifest.functions.length} | ${entry.capability.creates ? '예' : '—'} | ${entry.capability.preservation} | ${entry.capability.idempotent ? '예' : '아니오'} | ${entry.capability.requiresFullParse ? '예' : '아니오'} | \`${entry.manifest.digest.slice(0, 16)}…\` |`,
+    `| ${entry.format.toUpperCase()} | ${entry.label} | ${entry.manifest.functions.length} | ${entry.capability.creates ? '예' : '—'} | ${entry.capability.preservation} | ${entry.capability.idempotent ? '예' : '아니오'} | ${entry.capability.requiresFullParse ? '예' : '아니오'} | \`${entry.manifest.digest.slice(0, 16)}…\` |`,
   );
 }
-lines.push(
-  `| XLSX | Pickle B | ${XLSX_FUNCTION_IDS.length} | 아니오(모델 재작성 경로) | ${XLSX_CAPABILITY.preservation} | ${XLSX_CAPABILITY.idempotent ? '예' : '아니오'} | ${XLSX_CAPABILITY.requiresFullParse ? '예' : '아니오'} | — |`,
-);
 lines.push('');
 lines.push('보존 등급: `byte-preserving`(변경 파트 밖 바이트 동일) · `part-preserving`(파트 바이트는 달라질 수 있으나 지목하지 않은 객체 보존) · `semantic`(모델링한 의미만 보존).');
 lines.push('');
 lines.push('## 2. 함수 인벤토리');
 lines.push('');
-for (const entry of manifests) {
-  lines.push(`### 2.${entry.format === 'pptx' ? '1' : '2'} ${entry.format.toUpperCase()} — ${entry.manifest.functions.length}개`);
+manifests.forEach((entry, index) => {
+  const ownerSuffix = entry.owner === 'pickle-b' ? ' (Pickle B)' : '';
+  lines.push(`### 2.${index + 1} ${entry.format.toUpperCase()} — ${entry.manifest.functions.length}개${ownerSuffix}`);
   lines.push('');
   lines.push('| Function ID | 이름 | 입력 스키마 | 출력 | 보존 | 생성 | 오류 코드 |');
   lines.push('| --- | --- | --- | --- | --- | :---: | ---: |');
   lines.push(...functionRows(entry.manifest));
   lines.push('');
-}
-lines.push(`### 2.3 XLSX — ${XLSX_FUNCTION_IDS.length}개 (Pickle B)`);
-lines.push('');
-lines.push('| Function ID | 입력 스키마 | 출력 | 비고 |');
-lines.push('| --- | --- | --- | --- |');
-const xlsxNotes: Record<string, string> = {
-  'xlsx.sheet.list': '시트 목록 — `XlsxEngineSurface` 밖의 조회 함수',
-  'xlsx.sheet.read': '사용 범위 읽기 — `XlsxEngineSurface.readUsedRange`',
-  'xlsx.cell.set': '셀 값·수식 쓰기 — `XlsxEngineSurface.setCellValue`',
-};
-for (const id of XLSX_FUNCTION_IDS) {
-  lines.push(`| \`${id}\` | \`${id}/input@1\` | ExecutionResult | ${xlsxNotes[id] ?? '—'} |`);
-}
-lines.push('');
-lines.push('XLSX 엔진은 `ExecutionResult`·`PartStore`·`DocumentRevision`·`ObjectIdentity`를 공용 계약으로 쓰고, 함수 카탈로그만 자기 것이다(CC-08). 계약 호환성 실측: `evidence/xlsx-contract.json`(G04).');
+});
+lines.push('XLSX 엔진은 `ExecutionResult`·`PartStore`·`DocumentRevision`·`ObjectIdentity`를 공용 계약으로 쓰고, 함수 카탈로그(`XLSX_FUNCTIONS` 20개)와 `XLSX_MANIFEST`는 `@pkpilot0026/contracts`·`@pkpilot0026/core`가 정본이다(CC-08). 계약 호환성 실측: `evidence/xlsx-contract.json`(G04).');
 lines.push('');
 lines.push('## 3. 미지원 기능 (엔진이 스스로 보고)');
 lines.push('');
@@ -350,24 +361,13 @@ for (const entry of manifests) {
   for (const feature of [...entry.capability.preserves, ...entry.capability.supports].filter((item) => item.status !== 'supported')) {
     lines.push(`| \`${feature.feature}\` | ${feature.status}${feature.note ? ` — ${escapeCell(feature.note)}` : ''} |`);
   }
+  const knownLabel = entry.format === 'xlsx' ? 'known(편집 시 보존·보고)' : 'known(보존 후 보고)';
   for (const known of entry.unsupported.known) {
     if ([...entry.capability.preserves, ...entry.capability.supports].some((item) => item.feature === known)) continue;
-    lines.push(`| \`${known}\` | known(보존 후 보고) |`);
+    lines.push(`| \`${known}\` | ${knownLabel} |`);
   }
   lines.push('');
 }
-lines.push(`### XLSX — 정책 \`${XLSX_UNSUPPORTED.policy}\``);
-lines.push('');
-lines.push('| 기능 | 처리 |');
-lines.push('| --- | --- |');
-for (const feature of [...XLSX_CAPABILITY.preserves, ...XLSX_CAPABILITY.supports].filter((item) => item.status !== 'supported')) {
-  lines.push(`| \`${feature.feature}\` | ${feature.status}${feature.note ? ` — ${escapeCell(feature.note)}` : ''} |`);
-}
-for (const known of XLSX_UNSUPPORTED.known) {
-  if ([...XLSX_CAPABILITY.preserves, ...XLSX_CAPABILITY.supports].some((item) => item.feature === known)) continue;
-  lines.push(`| \`${known}\` | known(편집 시 보존·보고) |`);
-}
-lines.push('');
 lines.push('## 4. 오류 계약 (11종)');
 lines.push('');
 lines.push('| 코드 | 복구 가능 | 실패 시 문서 무변경 | 의미 |');
@@ -596,13 +596,13 @@ const components = [
   { path: 'packages/contracts', owner: 'pickle-a', role: '동결 계약 — 함수 identity·스키마·오류·리비전·트랜잭션' },
   { path: 'packages/core', owner: 'pickle-a', role: '공용 엔진 코어' },
   { path: 'packages/opc', owner: 'pickle-a', role: 'OOXML 패키지(파트·관계·콘텐츠 타입)' },
-  { path: 'packages/pptx', owner: 'pickle-a', role: 'PPTX 엔진 40함수 + create' },
-  { path: 'packages/docx', owner: 'pickle-a', role: 'DOCX 엔진 34함수 + create' },
-  { path: 'packages/xlsx', owner: 'pickle-b', role: 'XLSX 엔진 3함수 — 계약 호환(G04)' },
+  { path: 'packages/pptx', owner: 'pickle-a', role: 'PPTX 엔진 46함수 + create' },
+  { path: 'packages/docx', owner: 'pickle-a', role: 'DOCX 엔진 37함수 + create' },
+  { path: 'packages/xlsx', owner: 'pickle-b', role: 'XLSX 엔진 20함수 — 공용 계약·커널 어댑터·XLSX_MANIFEST' },
   { path: 'apps/workbench', owner: 'pickle-b', role: '정적 워크벤치(GitHub Pages)' },
   { path: 'apps/desktop', owner: 'pickle-b', role: 'Tauri 데스크톱 셸·파일 접근 어댑터(wo-0005b)' },
-  { path: 'apps/cli', owner: 'pickle-a', role: 'CLI 스캐폴드(inspect·find·replace·template)' },
-  { path: 'adapters/mcp', owner: 'pickle-a', role: 'MCP 도구 기술자 74개(서버는 R2.0)' },
+  { path: 'apps/cli', owner: 'pickle-a', role: 'CLI 스캐폴드(inspect·find·replace·template·exec·batch)' },
+  { path: 'adapters/mcp', owner: 'pickle-a', role: 'MCP 도구 기술자 83개(서버는 R2.0)' },
   { path: 'adapters/node', owner: 'pickle-a', role: 'Node 어댑터(readPath·writePath)' },
 ].map((component) => ({ ...component, present: existsSync(join(repoRoot, component.path)) }));
 
@@ -702,7 +702,7 @@ const manifest = {
   manifestVersion: '1.0',
   product: 'PKPilot0026 — Office Standalone',
   releaseCandidate: releaseCandidateLabel,
-  status: 'R1.0 RC — 통합 PO UAT 대기 (main 병합·정식 태그 금지)',
+  status: 'R1.1 RC — 통합 PO UAT 대기 (main 병합·정식 태그 금지)',
   /**
    * 릴리스 준비 여부 — 게이트 15개가 전부 PASS이고 GUI 실행 증빙이 있을 때만 true다.
    * 실패·PENDING·미실행을 PASS로 올리지 않는다는 규칙을 사람 손이 아니라 여기서 기계가 건다.
@@ -722,7 +722,20 @@ const manifest = {
   functions: {
     counts: { ...functionCounts, total: totalFunctions },
     manifests: manifests.map((entry) => ({ format: entry.format, digest: entry.manifest.digest, valid: entry.validation.ok, functions: entry.manifest.functions.length })),
-    xlsx: { functions: [...XLSX_FUNCTION_IDS], owner: 'pickle-b', manifest: null },
+    xlsx: {
+      functions: [...XLSX_FUNCTION_IDS],
+      owner: 'pickle-b',
+      manifest: {
+        source: '@pkpilot0026/core#XLSX_MANIFEST',
+        format: XLSX_MANIFEST.format,
+        digest: XLSX_MANIFEST.digest,
+        manifestVersion: XLSX_MANIFEST.manifestVersion,
+        generatedBy: XLSX_MANIFEST.generatedBy,
+        contractVersion: XLSX_MANIFEST.contractVersion,
+        valid: xlsxManifestEntry.validation.ok,
+        functions: XLSX_MANIFEST.functions.length,
+      },
+    },
   },
   engines: [
     { format: 'pptx', package: '@pkpilot0026/pptx', owner: 'pickle-a', create: '@pkpilot0026/pptx/create' },
@@ -781,7 +794,7 @@ const manifest = {
   verification: manifestVerification,
   knownLimitations: [
     '데스크톱(Tauri WebView) 설치·실행·RAM 실측과 G10 WebView 패리티는 미실행 — 빌드(Windows/macOS)와 파일 접근 패리티만 PASS다(desktop 블록)',
-    'XLSX 엔진은 트랜잭션·함수 manifest가 없다(B 소유, R1.0 범위 밖)',
+    'XLSX 엔진은 R1.1에서 공용 계약·커널 어댑터와 함수 manifest(20함수, `XLSX_MANIFEST`)를 갖는다 — 문서 생성(create)은 지원하지 않는다',
     '대용량(수십 MB) 문서의 시간·메모리 특성은 미측정',
     'MCP 서버는 R2.0 범위 — 도구 기술자·호출 경로만 고정',
   ],
@@ -794,7 +807,22 @@ await writeFile(join(releaseDir, 'RELEASE_MANIFEST.json'), `${JSON.stringify(man
  * SHA가 서로 다른 커밋을 가리키거나, 기술한 커밋 뒤에 제품 경로가 바뀌었으면 여기서 실패한다.
  * (생성기가 먼저 쓰고 나서 검사하므로, 실패하면 산출물을 커밋하지 말고 원인을 고친다.)
  */
-const selfCheck = manifestCheckModule.checkReleaseManifest({ repoRoot, ref: null, auditRef });
+/**
+ * 자기 검증의 감사 ref — 후보 커밋이 아직 origin/beta에 없으면(후보 브랜치) HEAD를 감사한다.
+ * origin/beta는 후보가 beta 이력에 들어 있을 때만 "기술 커밋 이후 제품 경로 무변경"의 기준이 된다.
+ */
+const candidateInBeta = SHA_PATTERN.test(describedCommit)
+  ? (() => {
+      try {
+        execFileSync('git', ['merge-base', '--is-ancestor', describedCommit, auditRef], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] });
+        return true;
+      } catch {
+        return false;
+      }
+    })()
+  : false;
+const selfAuditRef = candidateInBeta ? auditRef : 'HEAD';
+const selfCheck = manifestCheckModule.checkReleaseManifest({ repoRoot, ref: null, auditRef: selfAuditRef });
 
 console.log(`inventory: ${evidenceDir}/inventory.json`);
 console.log(`capability matrix: ${releaseDir}/CAPABILITY_MATRIX.md (${totalFunctions} 함수)`);

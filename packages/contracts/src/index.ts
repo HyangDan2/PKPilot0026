@@ -33,6 +33,7 @@ export * from './command.js';
 export * from './engine.js';
 export * from './registry.js';
 export * from './xlsx.js';
+export * from './xlsx-functions.js';
 export * from './runtime.js';
 export * from './headless.js';
 export * from './freeze.js';

@@ -168,20 +168,40 @@ export function validateSheetName(name: string, existing: readonly string[]): Sh
   return null;
 }
 
-/** 시트를 추가한다(끝에). 이름이 중복이면 자동 번호를 붙인다. */
-export function addSheet(workbook: Workbook, requestedName: string): Workbook {
+/** 시트를 추가할 때 쓸 결정적 이름(빈 이름·중복 → 자동 번호, 금지 문자 정리, 31자 절단). */
+export function nextSheetName(workbook: Workbook, requestedName: string): string {
   const base = requestedName.trim() === '' ? 'Sheet' : requestedName.trim().replace(/[[\]:*?/\\']/g, ' ').trim();
-  let name = base.slice(0, 31);
+  const safeBase = base === '' ? 'Sheet' : base;
+  let name = safeBase.slice(0, 31);
   let counter = 2;
   while (findSheet(workbook, name) !== undefined) {
     const suffix = String(counter);
-    name = `${base.slice(0, Math.max(1, 31 - suffix.length))}${suffix}`;
+    name = `${safeBase.slice(0, Math.max(1, 31 - suffix.length))}${suffix}`;
     counter += 1;
   }
+  return name;
+}
+
+/** 시트를 추가한다(끝에). 이름이 중복이면 자동 번호를 붙인다. */
+export function addSheet(workbook: Workbook, requestedName: string): Workbook {
+  const name = nextSheetName(workbook, requestedName);
   return {
     meta: workbook.meta,
     sheets: [...workbook.sheets, { name, rows: [] }],
   };
+}
+
+/** 시트를 지정 위치(index, 0-based)에 삽입한다. index === length면 끝 추가. */
+export function addSheetAt(
+  workbook: Workbook,
+  requestedName: string,
+  index: number,
+): { readonly workbook: Workbook; readonly name: string; readonly index: number } {
+  const name = nextSheetName(workbook, requestedName);
+  const at = index < 0 || index > workbook.sheets.length ? workbook.sheets.length : index;
+  const sheets = [...workbook.sheets];
+  sheets.splice(at, 0, { name, rows: [] });
+  return { workbook: { meta: workbook.meta, sheets }, name, index: at };
 }
 
 /** 시트 이름을 바꾼다. */

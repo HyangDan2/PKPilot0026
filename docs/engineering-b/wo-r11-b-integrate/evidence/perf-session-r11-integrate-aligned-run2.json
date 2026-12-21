@@ -1,0 +1,80 @@
+{
+  "label": "r11-integrate-aligned-run2",
+  "generatedAt": "2026-12-20T15:07:10.120Z",
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "linux",
+    "release": "6.12.118-guest-1.2",
+    "cpus": 4,
+    "totalMemBytes": 4120367104,
+    "iterations": 5,
+    "warmup": 1
+  },
+  "note": "median ms over 5 measured runs after 1 warmup. editHeapDeltaBytes: heapUsed after full open→edit→undo/redo→export→reopen cycle minus before open (GC not forced).",
+  "fixtures": [
+    {
+      "fixture": "01-minimal",
+      "bytes": 4983,
+      "sheets": 1,
+      "openMs": 2.72,
+      "listMs": 0.04,
+      "readMs": 0.04,
+      "cellSetMs": 2.6,
+      "rangeSetMs": 2.54,
+      "undoMs": 2.77,
+      "redoMs": 2.78,
+      "exportMs": 0.24,
+      "reopenMs": 2.88,
+      "editHeapDeltaBytes": -3290672,
+      "exportedBytes": 5029
+    },
+    {
+      "fixture": "15-mixed-complex",
+      "bytes": 8934,
+      "sheets": 1,
+      "openMs": 4.27,
+      "listMs": 0.06,
+      "readMs": 0.04,
+      "cellSetMs": 3.75,
+      "rangeSetMs": 3.92,
+      "undoMs": 4.1,
+      "redoMs": 3.98,
+      "exportMs": 0.39,
+      "reopenMs": 4.09,
+      "editHeapDeltaBytes": 4957152,
+      "exportedBytes": 9050
+    },
+    {
+      "fixture": "14-large-2000",
+      "bytes": 69883,
+      "sheets": 1,
+      "openMs": 114.65,
+      "listMs": 0.39,
+      "readMs": 2.04,
+      "cellSetMs": 81.39,
+      "rangeSetMs": 76.95,
+      "undoMs": 120.75,
+      "redoMs": 118.65,
+      "exportMs": 5.05,
+      "reopenMs": 105.49,
+      "editHeapDeltaBytes": 10550624,
+      "exportedBytes": 74937
+    },
+    {
+      "fixture": "synthetic-5000",
+      "bytes": 186209,
+      "sheets": 1,
+      "openMs": 268.91,
+      "listMs": 0.62,
+      "readMs": 4.12,
+      "cellSetMs": 208.32,
+      "rangeSetMs": 215.62,
+      "undoMs": 353.99,
+      "redoMs": 350.52,
+      "exportMs": 13.83,
+      "reopenMs": 313.21,
+      "editHeapDeltaBytes": 2559640,
+      "exportedBytes": 190982
+    }
+  ]
+}

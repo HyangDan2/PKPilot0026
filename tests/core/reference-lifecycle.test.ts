@@ -100,6 +100,49 @@ describe('A307 — 판정 규칙', () => {
     expect(checked.found).toBe(true);
     expect(fingerprintOf(summary).kind).toBe('slide');
   });
+
+  it('같은 지문의 표 쌍둥이가 자기 자리에 살아 있으면 다른 주소의 표를 moved로 오판하지 않고 invalidated다 (m-1)', () => {
+    const table = (index: number, text: string): ObjectSummary => ({
+      object: { partName: 'word/document.xml', kind: 'table', locator: { table: index } },
+      text,
+      ref: `pkref1:docx:table:word/document.xml?table=${index}`,
+    });
+    const ref0 = table(0, '5x3:Part').ref!;
+    const current = [table(0, '5x3:CHANGED'), table(1, '5x3:Part')];
+    const resolve = (ref: string) => {
+      const found = current.find((entry) => entry.ref === ref);
+      return found
+        ? { ref, partName: 'word/document.xml', kind: 'table', slideIndex: null, shapeId: null, found: true, text: found.text ?? null }
+        : { ref, partName: 'word/document.xml', kind: 'table', slideIndex: null, shapeId: null, found: false, text: null };
+    };
+    const checkWith = (ledger: ReferenceLedger) =>
+      checkReference({
+        ref: ref0,
+        revision: 'rev-2',
+        resolve,
+        objects: () => current,
+        canonicalRef: (resolved) => (resolved.found ? resolved.ref : null),
+        ledger,
+      });
+
+    // 둘 다 발급 지문을 알고 있는 경우: 표 1은 제자리의 쌍둥이 — 표 0은 이동이 아니라 변경/충돌이다.
+    const both = new ReferenceLedger();
+    both.remember(table(0, '5x3:Part'));
+    both.remember(table(1, '5x3:Part'));
+    const collision = checkWith(both);
+    expect(collision.status).toBe('invalidated');
+    expect(collision.found).toBe(false);
+    expect(collision.reason).toContain('ambiguous');
+    expect(collision.canonicalRef ?? null).toBeNull();
+
+    // 표 1의 지문을 모르면(발급 전이거나 장부에 없음) 기존대로 유일한 지문 일치를 moved로 찾는다.
+    const onlyFirst = new ReferenceLedger();
+    onlyFirst.remember(table(0, '5x3:Part'));
+    const moved = checkWith(onlyFirst);
+    expect(moved.status).toBe('moved');
+    expect(moved.found).toBe(true);
+    expect(moved.canonicalRef).toBe('pkref1:docx:table:word/document.xml?table=1');
+  });
 });
 
 describe('A307 — 참조지향 편집', () => {

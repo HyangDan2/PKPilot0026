@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-11T18:45:16.638Z",
+  "generatedAt": "2026-12-20T15:06:24.494Z",
   "validator": "ooxml-validate@0.0.5 (Open XML SDK)",
   "environment": {
-    "node": "v24.11.0",
+    "node": "v24.22.3",
     "env": "OOXML_VALIDATE_SKIP_ATTESTATION=1"
   },
   "total": 36,
