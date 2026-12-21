@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { docxMergeOp, docxSplitOp, docxTextCommitOp } from '../lib/docx-edit';
 import { fitScale } from '../lib/fit';
 import { friendlyGroupLabel } from '../lib/outline';
 import type { OfficeRunView } from '../lib/office';
+import type { RunOfficeOps } from '../lib/office-edit';
 import { buildDocxPreview, buildSlidePreview } from '../lib/preview';
+import { deleteOp, duplicateOp, geometryOp, textCommitOps, zOrderOp } from '../lib/pptx-edit';
+import type { PptxGeometry } from '../lib/pptx-edit';
 import type { UiMode } from '../lib/ui-mode';
 import { useImeGuard } from '../lib/use-ime-guard';
 import { DocxPreview } from './DocxPreview';
+import type { DocxMergeResult, DocxSplitResult } from './DocxPreview';
 import { PptxPreview } from './PptxPreview';
 
 interface OfficeDocumentViewProps {
@@ -32,6 +37,10 @@ interface OfficeDocumentViewProps {
   readonly onPendingDraftsChange?: (pending: boolean) => void;
   /** 저장 직전 호출 — 미적용 런 입력을 엔진에 반영한다(요구사항 6). 실패하면 false. */
   readonly flushDraftsRef?: React.MutableRefObject<(() => Promise<boolean>) | null>;
+  /** R1.1 M-1 직접 편집 op 실행기 — App의 커널 `*.execute`·히스토리·알림·리프레시를 한 길로 태운다. */
+  readonly onOfficeOps?: RunOfficeOps;
+  /** 편집 세션 경계 — 다음 편집의 Undo 병합 체인을 끊는다(D-7). */
+  readonly onOfficeBoundary?: () => void;
 }
 
 /** 슬라이드·페이지의 기준 폭(px, 100%). */
@@ -64,6 +73,8 @@ export function OfficeDocumentView({
   onDrop,
   onPendingDraftsChange,
   flushDraftsRef,
+  onOfficeOps,
+  onOfficeBoundary,
 }: OfficeDocumentViewProps): React.JSX.Element {
   // 편집 후 엔진 상태가 바뀌므로 캐시하지 않는다(슬라이드 추가·삭제가 즉시 보여야 한다).
   const groups = doc.groups();
@@ -164,8 +175,104 @@ export function OfficeDocumentView({
   });
 
   const group = groups.find((candidate) => candidate.index === groupIndex);
+  const slidePosition = group?.position ?? groupIndex + 1;
+  // DOCX 그룹 0이 본문(word/document.xml)이다 — 분할·병합은 본문 직계 문단만 엔진이 허용한다.
+  const canSplitMerge = groupIndex === 0;
 
-  return (
+  /* ── R1.1 M-1 / B1 — PPTX 캔버스 직접 편집 핸들러 ─────────────────── */
+
+  const commitPptxGeometry = useCallback(
+    async (shapeId: string, geometry: PptxGeometry): Promise<boolean> => {
+      if (onOfficeOps === undefined) return false;
+      const outcome = await onOfficeOps([geometryOp(slidePosition, shapeId, geometry, '도형 조정')]);
+      return outcome.ok;
+    },
+    [onOfficeOps, slidePosition],
+  );
+
+  const deletePptxShape = useCallback(
+    (shapeId: string): void => {
+      if (onOfficeOps === undefined) return;
+      void onOfficeOps([deleteOp(slidePosition, shapeId)]);
+    },
+    [onOfficeOps, slidePosition],
+  );
+
+  const duplicatePptxShape = useCallback(
+    (shapeId: string): void => {
+      if (onOfficeOps === undefined) return;
+      void onOfficeOps([duplicateOp(slidePosition, shapeId)]);
+    },
+    [onOfficeOps, slidePosition],
+  );
+
+  const zOrderPptxShape = useCallback(
+    (shapeId: string, order: 'front' | 'back' | 'forward' | 'backward'): void => {
+      if (onOfficeOps === undefined) return;
+      void onOfficeOps([zOrderOp(slidePosition, shapeId, order)]);
+    },
+    [onOfficeOps, slidePosition],
+  );
+
+  const commitPptxText = useCallback(
+    async (item: { readonly shapeId: string; readonly text: string; readonly paragraphCount: number }, text: string): Promise<boolean> => {
+      if (onOfficeOps === undefined) return false;
+      const ops = textCommitOps(
+        { slideIndex: slidePosition, shapeId: item.shapeId, paragraphCount: item.paragraphCount },
+        item.text,
+        text,
+      );
+      if (ops.length === 0) return true;
+      const outcome = await onOfficeOps(ops);
+      return outcome.ok;
+    },
+    [onOfficeOps, slidePosition],
+  );
+
+  /* ── R1.1 M-1 / B2 — DOCX 본문 인라인 편집 핸들러 ──────────────────── */
+
+  const commitDocxText = useCallback(
+    async (index: number, before: string, after: string): Promise<boolean> => {
+      if (onOfficeOps === undefined || group === undefined) return false;
+      const op = docxTextCommitOp(group.partName, index, before, after);
+      if (op === null) return true;
+      const outcome = await onOfficeOps([op]);
+      return outcome.ok;
+    },
+    [group, onOfficeOps],
+  );
+
+  const splitDocxParagraph = useCallback(
+    async (index: number, offset: number, expectedText: string): Promise<DocxSplitResult> => {
+      if (onOfficeOps === undefined || !canSplitMerge) return { ok: false };
+      const outcome = await onOfficeOps([docxSplitOp(index, offset, expectedText)]);
+      if (!outcome.ok) return { ok: false };
+      const value = outcome.results[0]?.ok ? (outcome.results[0].value as { right?: string; insertedIndex?: number }) : undefined;
+      return {
+        ok: true,
+        ...(value?.right === undefined ? {} : { right: value.right }),
+        ...(value?.insertedIndex === undefined ? {} : { insertedIndex: value.insertedIndex }),
+      };
+    },
+    [canSplitMerge, onOfficeOps],
+  );
+
+  const mergeDocxParagraph = useCallback(
+    async (leftIndex: number): Promise<DocxMergeResult> => {
+      if (onOfficeOps === undefined || !canSplitMerge) return { ok: false };
+      const outcome = await onOfficeOps([docxMergeOp(leftIndex)]);
+      if (!outcome.ok) return { ok: false };
+      const value = outcome.results[0]?.ok ? (outcome.results[0].value as { after?: string; index?: number }) : undefined;
+      return {
+        ok: true,
+        ...(value?.after === undefined ? {} : { mergedText: value.after }),
+        ...(value?.index === undefined ? {} : { mergedIndex: value.index }),
+      };
+    },
+    [canSplitMerge, onOfficeOps],
+  );
+
+  return ( 
     <section
       className={`panel panel--preview office${dragging ? ' sheet--dragging' : ''}`}
       aria-label="문서 미리보기"
@@ -201,12 +308,28 @@ export function OfficeDocumentView({
             preview={slidePreview}
             zoom={effectiveZoom}
             mode={mode}
+            slidePosition={slidePosition}
             selectedShapeId={selectedShapeId}
             onSelectShape={onSelectShape}
+            onGeometryCommit={commitPptxGeometry}
+            onDeleteShape={deletePptxShape}
+            onDuplicateShape={duplicatePptxShape}
+            onZOrder={zOrderPptxShape}
+            onTextCommit={commitPptxText}
+            onBoundary={onOfficeBoundary}
           />
         )}
         {docxPreview === null ? null : (
-          <DocxPreview preview={docxPreview} zoom={effectiveZoom} partLabel={group?.label ?? ''} />
+          <DocxPreview
+            preview={docxPreview}
+            zoom={effectiveZoom}
+            partLabel={group?.label ?? ''}
+            canSplitMerge={canSplitMerge}
+            onBoundary={onOfficeBoundary}
+            onTextCommit={commitDocxText}
+            onSplit={splitDocxParagraph}
+            onMerge={mergeDocxParagraph}
+          />
         )}
       </div>
 

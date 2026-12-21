@@ -83,6 +83,7 @@ import { cellInputText, formatBytes } from './lib/format';
 import { inspectorModelForSelection, xlsxEngineCapabilities } from './lib/inspect';
 import type { InspectContext, InspectTarget } from './lib/inspect';
 import { applyOfficeEdit as applyOfficeDocumentEdit } from './lib/office-edit';
+import type { OfficeOp, RunOfficeOps } from './lib/office-edit';
 import { isOfficeDirty, markSaved } from './lib/save-state';
 import type { OfficeSaveMark } from './lib/save-state';
 import { CompositionTracker, isComposingKeyEvent } from './lib/composition';
@@ -425,6 +426,8 @@ export function App(): React.JSX.Element {
    */
   /** PPTX·DOCX 런 입력칸에만 있는(엔진에 아직 반영 안 된) 텍스트 보유 여부. */
   const [officeDraftPending, setOfficeDraftPending] = useState(false);
+  /** 다음 PPTX·DOCX 편집 앞에서 병합 체인을 끊어야 하는가(D-7 종료 조건 — 편집 세션·저장 경계). */
+  const officeBreakChainRef = useRef(true);
   /** 저장 직전 미적용 런 입력을 반영하는 훅(OfficeDocumentView가 등록). */
   const officeFlushRef = useRef<(() => Promise<boolean>) | null>(null);
   /** 현재 리비전이 마지막 저장본과 다르면 Dirty — 트랜잭션 commit/abort·undo 뒤에도 정확하다. */
@@ -586,12 +589,73 @@ export function App(): React.JSX.Element {
   }, []);
 
   const applyOfficeEdit = useCallback(
-    async (functionId: string, request: unknown): Promise<Awaited<ReturnType<OfficeDocument['execute']>>> => {
+    async (
+      functionId: string,
+      request: unknown,
+      history?: HistoryOptions,
+    ): Promise<Awaited<ReturnType<OfficeDocument['execute']>>> => {
       if (officeDoc === null) throw new Error('문서가 열려 있지 않습니다.');
       // 트랜잭션 중이면 스테이징 래퍼를 ExecutionResult로 복원한다(lib/office-edit).
-      return applyOfficeDocumentEdit(officeDoc, transaction?.id ?? null, functionId, request);
+      return applyOfficeDocumentEdit(officeDoc, transaction?.id ?? null, functionId, request, history);
     },
     [officeDoc, transaction],
+  );
+
+  /** 편집 세션 경계 — 다음 Office 편집의 Undo 병합 체인을 끊는다(D-7). */
+  const markOfficeBoundary = useCallback(() => {
+    officeBreakChainRef.current = true;
+  }, []);
+
+  /**
+   * R1.1 M-1 직접 편집 op 실행기 — PPTX·DOCX 인라인 편집·도형 조작을 한 길로 태운다.
+   * 각 op는 선택 히스토리 힌트(label·targetRef·mergeKey)를 싣고 커널 `execute`를 지난다.
+   * 경계 뒤 첫 op에는 `breakChain`을 실어 지난 편집 단위와 합쳐지지 않게 한다(D-7).
+   */
+  const runOfficeOps: RunOfficeOps = useCallback(
+    async (ops: readonly OfficeOp[]) => {
+      if (officeDoc === null) {
+        return { ok: false, results: [], error: { code: 'NO_DOCUMENT', message: '문서가 열려 있지 않습니다.' } };
+      }
+      const results = [];
+      for (const op of ops) {
+        const history: HistoryOptions = {
+          label: op.label,
+          ...(op.targetRef === undefined ? {} : { targetRef: op.targetRef }),
+          ...(op.mergeKey === undefined ? {} : { mergeKey: op.mergeKey, coalesce: true }),
+          ...(officeBreakChainRef.current ? { breakChain: true } : {}),
+        };
+        officeBreakChainRef.current = false;
+        try {
+          const result = await applyOfficeEdit(op.functionId, op.request, history);
+          results.push(result);
+          if (!result.ok) {
+            const message = `${result.error.code} — ${result.error.message}`;
+            setNotice({ kind: 'error', text: `${op.label} 실패: ${message}` });
+            return { ok: false, results, error: { code: result.error.code, message } };
+          }
+        } catch (cause) {
+          const message = cause instanceof Error ? cause.message : String(cause);
+          setNotice({ kind: 'error', text: `${op.label} 실패: ${message}` });
+          return { ok: false, results, error: { code: 'ERROR', message } };
+        }
+      }
+      officeDoc.refresh();
+      setOfficeTick((tick) => tick + 1);
+      if (ops.some((op) => op.functionId === 'pptx.shape.delete')) setSelectedNode(null);
+      const last = results[results.length - 1];
+      if (last !== undefined && last.ok) {
+        const label = ops[ops.length - 1]?.label ?? '편집';
+        setNotice({
+          kind: 'ok',
+          text: developer
+            ? `${label} · 파트 ${last.meta.changedParts.length}개 갱신 · 리비전 ${last.meta.revisionAfter.slice(0, 22)}…`
+            : `${label} 완료`,
+        });
+      }
+      void readOfficeHistory(officeDoc);
+      return { ok: true, results };
+    },
+    [applyOfficeEdit, developer, officeDoc, readOfficeHistory],
   );
 
   const undoAction = useCallback(async (): Promise<void> => {
@@ -1033,6 +1097,44 @@ export function App(): React.JSX.Element {
     [markXlsxBoundary],
   );
 
+  /** R1.1 B3 — Ctrl+V TSV 붙여넣기. 선택 셀부터 행렬 크기만큼 `xlsx.range.set`으로 쓴다. */
+  const pasteXlsxMatrix = useCallback(
+    (matrix: string[][]) => {
+      if (sheet === undefined) return;
+      const rows = matrix.length;
+      const cols = matrix.reduce((max, row) => Math.max(max, row.length), 0);
+      if (rows === 0 || cols === 0) return;
+      const targetSheet = sheet.name;
+      const fromRef = cellAddress(selection.row, selection.column);
+      const toRef = cellAddress(selection.row + rows - 1, selection.column + cols - 1);
+      const rangeRef = rows === 1 && cols === 1 ? fromRef : `${fromRef}:${toRef}`;
+      const values = matrix.map((row) =>
+        Array.from({ length: cols }, (_, column) => xlsxCellValueFromInput(row[column] ?? '')),
+      );
+      void (async () => {
+        try {
+          const doc = await ensureXlsxDoc();
+          const result = await doc.execute<{ sheet: string; range: string }>({
+            functionId: 'xlsx.range.set',
+            request: { sheet: targetSheet, range: rangeRef, values },
+            history: takeXlsxHistory('붙여넣기', `xlsx:${targetSheet}!${rangeRef}`),
+          });
+          if (!result.ok) {
+            setNotice({ kind: 'error', text: `붙여넣기 실패: ${result.error.code} — ${result.error.message}` });
+            return;
+          }
+          syncXlsxFromDoc(doc);
+          void refreshXlsxHistory(doc);
+          setEditText(null);
+          setNotice({ kind: 'ok', text: `${targetSheet}!${rangeRef} · 붙여넣기 ${rows}×${cols}` });
+        } catch (cause) {
+          setNotice({ kind: 'error', text: `붙여넣기 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
+        }
+      })();
+    },
+    [ensureXlsxDoc, refreshXlsxHistory, selection.column, selection.row, sheet, syncXlsxFromDoc, takeXlsxHistory],
+  );
+
   const commitCell = useCallback(
     (input: string) => {
       if (sheet === undefined) return;
@@ -1269,6 +1371,9 @@ export function App(): React.JSX.Element {
         if (attempt.reason !== 'canceled') raiseSaveAlert(message);
         return attempt;
       }
+      // R1.1 m-3·D-7 — 커널 저장 경계: 열린 병합 체인을 닫아 저장 뒤 첫 편집이 저장 전 Undo 단위와 합쳐지지 않게 한다.
+      officeDoc.markSaved();
+      officeBreakChainRef.current = true;
       setOfficeSaved(markSaved(officeDoc));
       setSaveAlert(null);
       setLastExport({
@@ -1538,6 +1643,7 @@ export function App(): React.JSX.Element {
           const kind = probe.format;
           const doc = await openOfficeDocument(bytes, name, kind, documentIdFor(name, bytes));
           setOfficeDoc(doc);
+          officeBreakChainRef.current = true;
           setSlideSize(readSlideSize(bytes));
           setTransaction(null);
           xlsxDocRef.current = null;
@@ -2017,6 +2123,7 @@ export function App(): React.JSX.Element {
   const openCreatedOffice = useCallback(async (kind: 'pptx' | 'docx', bytes: Uint8Array, name: string) => {
     const doc = await openOfficeDocument(bytes, name, kind, newDocumentId());
     setOfficeDoc(doc);
+    officeBreakChainRef.current = true;
     setOfficeGroup(doc.groups()[0]?.index ?? 0);
     setOfficeSaved(markSaved(doc));
     setOfficeDraftPending(false);
@@ -2154,6 +2261,7 @@ export function App(): React.JSX.Element {
    */
   const onSelectGroup = useCallback(
     (index: number) => {
+      markOfficeBoundary();
       setOfficeGroup(index);
       if (officeDoc === null) return;
       if (officeDoc.kind === 'pptx') {
@@ -2619,6 +2727,8 @@ export function App(): React.JSX.Element {
             editingValue={editingValue}
             onEditingChange={setEditText}
             onCommit={commitCell}
+            onPasteMatrix={pasteXlsxMatrix}
+            onClearRange={clearSelection}
             dragging={dragging}
             onDragOver={(event) => {
               event.preventDefault();
@@ -2634,6 +2744,8 @@ export function App(): React.JSX.Element {
               groupIndex={officeGroup}
               onSelectGroup={onSelectGroup}
               onEditRun={editOfficeRun}
+              onOfficeOps={runOfficeOps}
+              onOfficeBoundary={markOfficeBoundary}
               sourceBytes={officeSourceBytes}
               dirty={officeDirty}
               mode={mode}

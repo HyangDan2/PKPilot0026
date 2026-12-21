@@ -8,6 +8,7 @@ import type {
   DocumentIdentity,
   DocumentInventory,
   ExecutionResult,
+  HistoryOptions,
   ObjectSummary,
   ResolvedObjectReference,
 } from '@pkpilot0026/contracts';
@@ -55,8 +56,23 @@ export interface OfficeShapeView {
   readonly name: string | null;
   readonly elementKind: 'shape' | 'picture' | 'graphicFrame' | 'connector' | 'group';
   readonly text: string;
-  readonly geometry: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
+  readonly geometry: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+    /** 도 단위 회전(엔진 `geometry.rotation`). */
+    readonly rotation: number;
+  } | null;
+  readonly paragraphCount: number;
   readonly table: { readonly rows: number; readonly cols: number } | null;
+}
+
+/** DOCX 본문 직계 문단 뷰 — 엔진 `paragraphs()`의 인덱스가 `docx.text.edit`·`split`·`merge` 주소와 같다. */
+export interface OfficeParagraphView {
+  readonly index: number;
+  readonly text: string;
+  readonly hasSectionBreak: boolean;
 }
 
 export interface OfficeCommandResult {
@@ -90,8 +106,15 @@ export interface OfficeDocument {
   setText(run: OfficeRunView, text: string): Promise<ExecutionResult<unknown>>;
   /** 런 텍스트 편집의 계약 함수 요청 — 트랜잭션 apply에 그대로 넘긴다(B312). */
   textRequest(run: OfficeRunView, text: string): { readonly functionId: string; readonly request: unknown };
-  /** 계약 함수 실행 — PPTX 15종·DOCX 13종 표면을 그대로 호출한다(B208). */
-  execute(functionId: string, request: unknown): Promise<ExecutionResult<unknown>>;
+  /** 계약 함수 실행 — PPTX 15종·DOCX 13종 표면을 그대로 호출한다(B208). R1.1 히스토리 힌트(선택). */
+  execute(functionId: string, request: unknown, history?: HistoryOptions): Promise<ExecutionResult<unknown>>;
+  /**
+   * 커널 저장 경계(R1.1 m-3·D-7) — 열린 병합 체인을 닫는다.
+   * PPTX·DOCX 저장 성공 시 호출해 저장 뒤 첫 편집이 저장 전 Undo 단위와 합쳐지지 않게 한다.
+   */
+  markSaved(): void;
+  /** DOCX 본문 직계 문단 목록(PPTX는 빈 배열) — 인라인 편집 주소의 정본. */
+  bodyParagraphs(): readonly OfficeParagraphView[];
   /** `pkref1:` 참조 해석 — 저장·재개방 후에도 같은 객체인지 확인한다. */
   resolveReference(ref: string): ResolvedObjectReference;
   /** 객체 인벤토리(참조 포함) — 탐색기·검사기가 쓴다. */
@@ -229,13 +252,27 @@ class PptxAdapter implements OfficeDocument {
               y: shape.geometry.y,
               width: shape.geometry.cx,
               height: shape.geometry.cy,
+              rotation: shape.geometry.rotation,
             },
+      paragraphCount: shape.paragraphCount,
       table: shape.table,
     }));
   }
 
-  async execute(functionId: string, request: unknown): Promise<ExecutionResult<unknown>> {
-    return (await this.#doc.execute({ functionId, request })) as ExecutionResult<unknown>;
+  async execute(functionId: string, request: unknown, history?: HistoryOptions): Promise<ExecutionResult<unknown>> {
+    return (await this.#doc.execute({
+      functionId,
+      request,
+      ...(history === undefined ? {} : { history }),
+    })) as ExecutionResult<unknown>;
+  }
+
+  markSaved(): void {
+    this.#doc.markSaved(this.#doc.revision.revision);
+  }
+
+  bodyParagraphs(): readonly OfficeParagraphView[] {
+    return [];
   }
 
   resolveReference(ref: string): ResolvedObjectReference {
@@ -372,8 +409,24 @@ class DocxAdapter implements OfficeDocument {
     return [];
   }
 
-  async execute(functionId: string, request: unknown): Promise<ExecutionResult<unknown>> {
-    return (await this.#doc.execute({ functionId, request })) as ExecutionResult<unknown>;
+  async execute(functionId: string, request: unknown, history?: HistoryOptions): Promise<ExecutionResult<unknown>> {
+    return (await this.#doc.execute({
+      functionId,
+      request,
+      ...(history === undefined ? {} : { history }),
+    })) as ExecutionResult<unknown>;
+  }
+
+  markSaved(): void {
+    this.#doc.markSaved(this.#doc.revision.revision);
+  }
+
+  bodyParagraphs(): readonly OfficeParagraphView[] {
+    return this.#doc.paragraphs().map((paragraph) => ({
+      index: paragraph.index,
+      text: paragraph.text,
+      hasSectionBreak: paragraph.hasSectionBreak,
+    }));
   }
 
   resolveReference(ref: string): ResolvedObjectReference {
