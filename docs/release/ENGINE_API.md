@@ -123,20 +123,6 @@ const out = await doc.export();   // 변경이 없으면 입력 Uint8Array 그�
 참조 수명주기(`ref.check`)는 `valid` / `moved` / `invalidated` 중 하나를 돌려준다.
 `moved`는 `canonicalRef`를 함께 주고, `invalidated`를 `found: true`로 바꾸지 않는다.
 
-참조 지문은 발급 시점의 객체 신원 값이며 세션 메모리에만 남는다(문서에 쓰지 않는다).
-DOCX 표(`table`)는 `objectId`가 없으므로 **구조 요약 `행×열:첫 셀 텍스트`**(예: `10x4:항목`)를
-지문으로 쓴다(`inspect()`의 표 `text`와 `attributes.{rows,cols,firstCellText}`, `resolveReference()`의 `text`).
-
-- 앞에 새 표가 생겨 `table=0` 주소가 다른 표를 가리키면, 예전 지문과 일치하는 표를 문서 안에서 찾아
-  유일하면 `moved`(+`canonicalRef`, 예: `table=1`), 여럿이면 `invalidated(ambiguous)`로 판정한다 — 새 표를
-  `valid`로 오판하지 않는다.
-- 첫 셀 텍스트가 바뀌는 등 구조 지문이 달라지면 같은 주소라도 `invalidated`로 판정하며 `valid`로 남지 않는다.
-  `ref`로 대상을 실제로 바꾼 성공 실행은 그 ref의 세션 지문을 현재 구조로 갱신하므로 연이은 ref 편집이 이어진다.
-  주소(인덱스)로 바꾼 뒤에는 `ref.check`/`ref.refresh`로 다시 확인해야 한다.
-- 한계: 지문 장부는 세션 메모리에만 있다. 현재 DOCX 계약 함수에는 표 삽입·삭제가 없어 한 세션 안에서 표 인덱스
-  이동이 일어나지는 않으며, 세션을 넘긴 기존 ref는 지문 없이 주소로만 해석된다(R2.0 에이전트의 세션 간 ref
-  재사용에는 지문 전달·저장 설계가 따로 필요하다).
-
 ---
 
 ## 4. 오류 계약
@@ -285,7 +271,6 @@ const call = await invokeFunction(session, { functionId: 'pptx.text.find', reque
 | XLSX 함수 manifest | R1.1부터 있음 — 20함수, `@pkpilot0026/core`의 `XLSX_MANIFEST`·`validateXlsxManifest()`(gate-a6가 검증). R1.0에는 없었고 표면 호환은 `evidence/xlsx-contract.json`(G04) |
 | Desktop(Tauri WebView) | 엔진은 런타임 무관이지만 WebView 실행·패키징 검증은 B/PO 환경(G10 **PENDING_B**) |
 | 대용량 문서 | 수십 MB 문서의 시간·메모리는 미측정 |
-| DOCX 표 ref 지문 | 구조 요약(`행×열:첫 셀 텍스트`) 기반 이동·변경 감지 — 세션 장부 범위이며, 세션 간 ref는 주소 해석만 한다. 표 삽입·삭제 함수는 아직 없다 |
 | ZIP 타임스탬프 | 고정 mtime(1980-01-01)이라 export 바이트까지 결정론적이지만, 결정론 판정에서 비결정 메타데이터로 분류한다 |
 | MCP 서버 | R2.0(비승인 범위). 도구 기술자·호출 경로만 고정 |
 
