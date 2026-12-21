@@ -1,12 +1,12 @@
 {
   "workOrder": "WO-0005B",
   "gate": "B5",
-  "generatedAt": "2026-12-20T15:36:33.452Z",
+  "generatedAt": "2026-12-21T00:16:13.033Z",
   "environment": {
     "platform": "win32",
     "arch": "x64",
     "node": "v20.20.2",
-    "temp": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\pkpilot0026-b5-parity-erVOCR",
+    "temp": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\pkpilot0026-b5-parity-a5BuIM",
     "webRuntime": "skipped (--node-only)"
   },
   "fixtures": {
@@ -238,8 +238,8 @@
           "byteLength": 20356,
           "parts": 23,
           "objects": 55,
-          "inventoryDigest": "83cc3a01a23a856a32831e16df3263dcb895ff6408fc3b9369faf48347153aa2",
-          "objectsDigest": "9db85f5541258eb2ff6a0c4b88563bf747d639773b6787730865482511833499",
+          "inventoryDigest": "14993540fd300975e2e275c5256d0c3bbbc727e9b3708e344bbbdef0bea813e8",
+          "objectsDigest": "657cbb610baa3b636d37f8071ef848aabd3b24132c4d6218e36e0a0a35893ca9",
           "partsDigest": "cf878ed3d2ce901390e873de364747da88d387d0c4eef4d13fa17a7b88afb6e9",
           "validation": {
             "ok": true,
@@ -291,8 +291,8 @@
           "byteLength": 20356,
           "parts": 23,
           "objects": 55,
-          "inventoryDigest": "5ed9de7aa06faee26a016e259d3dccfe4909e97b52c42001ceaf5e9879aafdfa",
-          "objectsDigest": "361651875713d86cc745943cec32f15f95a0ef44c4a2b23d036f48a0e53fe8ca",
+          "inventoryDigest": "c1c91cdd68d3949bfe87aebbad58f5977be5b2def653fdea6f472568e97a559a",
+          "objectsDigest": "e55c91055ba2a970e1bbbb7bc31899a99bea052761fdd69fd3368a01ae78fcc8",
           "partsDigest": "01c27bb272528d6b75eae0119c217b25a27e29373322eb3b3e5ac391f2bd6b43",
           "validation": {
             "ok": true,
