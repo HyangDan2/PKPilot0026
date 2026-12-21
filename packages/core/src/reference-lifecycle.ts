@@ -33,8 +33,8 @@ export interface ReferenceFingerprint {
   index: number | null;
 }
 
-/** 참조가 지문을 갖는 종류 — 텍스트를 가진 객체는 텍스트가 신원의 핵심이다. */
-const TEXT_KINDS = new Set(['run', 'paragraph', 'tableCell', 'shape', 'notes', 'headerFooter', 'chartSeries']);
+/** 참조가 지문을 갖는 종류 — 텍스트를 가진 객체는 텍스트가 신원의 핵심이다. 표는 objectId가 없어 구조 요약(행·열 수 + 첫 셀 텍스트)을 `text`로 비교한다(m-1). */
+const TEXT_KINDS = new Set(['run', 'paragraph', 'tableCell', 'table', 'shape', 'notes', 'headerFooter', 'chartSeries']);
 
 export function fingerprintOf(summary: ObjectSummary): ReferenceFingerprint {
   return {

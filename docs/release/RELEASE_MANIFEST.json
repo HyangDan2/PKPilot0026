@@ -26,56 +26,56 @@
       "state": "AWAITING_PO",
       "designatedBy": null,
       "designatedAt": null,
-      "note": "R1.1-RC1 후보(제품 커밋 9a84e5b)는 Contract v1.1.0 additive 개정과 PR #66 통합 위에서 후보 고정 게이트 증빙을 준비한 커밋이다. Acting PO/PO의 R1.1 후보 지정·인수와 Claude Duet 독립 QA는 아직 전이라 designation은 AWAITING_PO로 둔다 — releaseReady=false, G10 NOT RUN은 그대로다."
+      "note": "R1.1-RC1 후보(제품 커밋 86316c9)는 9a84e5b 위에 Claude Duet 독립 감사(CLAUDE-DUET-AUDIT-20261221-004) Minor 3건(m-1·m-2·m-4) 보완을 얹은 커밋이다. Acting PO/PO의 R1.1 후보 지정·인수와 Claude Duet 독립 QA는 아직 전이라 designation은 AWAITING_PO로 둔다 — releaseReady=false, G10 NOT RUN은 그대로다."
     },
     "candidate": {
-      "label": "R1.1-RC1 (R1.1 A+B 통합 + Contract v1.1.0 동결 — 9a84e5b 고정)",
-      "sourceSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
+      "label": "R1.1-RC1 (R1.1 A+B 통합 + Contract v1.1.0 동결 — Duet Minor 보완 86316c9 고정)",
+      "sourceSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
       "sourceRef": "feat/r11-a-candidate-freeze",
-      "productTreeSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-      "recordedAt": "2026-12-20T15:43:31Z",
-      "note": "이 후보는 PR #66(feat/r11-b-integrate, c2fb414) 위에 R1.1 후보 고정 게이트의 단일 제품 커밋 9a84e5b를 얹은 것이다. 9a84e5b에서 CONTRACT_FREEZE를 R1.1-RC1 rc-frozen(frozenAt 2026-12-21)으로 전환하고(CONTRACT_FREEZE_HISTORY 2건·CONTRACT_AMENDMENTS frozen), 생성기·검사기를 103함수 정합(PPTX 46·DOCX 37·XLSX 20, C06 계약 버전별 기대값)으로 갱신했으며 CAPABILITY_MATRIX·RELEASE_MANIFEST·xlsx-contract 증빙을 재생성했다. 설치본은 이 SHA의 Desktop (Tauri) run 50643541886(workflow_dispatch, attempt 1)에서 Windows x64·macOS arm64를 빌드했다. 회귀는 같은 SHA의 CI run 50643539354(69 files 842 tests·Playwright 171 passed)와 OOXML Schema Oracle run 50643544314(긍정 48·부정 1)이다. 제품 경로 이력: 30a0d21(R1.0-RC5) → 9a84e5b(R1.1-RC1). 후보 이후 커밋은 문서·증빙 전용이다(C09)."
+      "productTreeSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+      "recordedAt": "2026-12-21T00:22:31Z",
+      "note": "이 후보는 Duet Audit(CLAUDE-DUET-AUDIT-20261221-004) Minor 3건(m-1·m-2·m-4) 보완을 반영한 제품 커밋 86316c9이다. m-1: DOCX 표 요약에 구조 지문(행×열:첫 셀 텍스트)을 넣어 앞에 새 표가 생겼을 때 table=0 ref가 새 표를 valid로 오판하지 않고 moved(canonicalRef=table=1)/invalidated로 감지하며, ref 성공 편집은 세션 지문을 갱신한다. m-2: L-2(w:body 직계 사이 w:tbl) 문단 병합 거부 회귀 테스트 추가. m-4: 음성 계약 N-01·N-02에 @2 스키마 단계 거부 단언 추가. 계약 v1.1.0 103함수·@1/@2 스키마 형태는 불변이다. 설치본은 이 SHA의 Desktop (Tauri) run 50699554730(workflow_dispatch, attempt 1)에서 Windows x64·macOS arm64를 빌드했다. 회귀는 같은 SHA의 CI run 50699549602(69 files 847 tests·Playwright 171 passed)와 OOXML Schema Oracle run 50699552265(긍정 48·부정 1)이다. 제품 경로 이력: 30a0d21(R1.0-RC5) → 9a84e5b(R1.1-RC1) → 86316c9(R1.1-RC1 Duet Minor 보완). 후보 이후 커밋은 문서·증빙 전용이다(C09)."
     },
     "ci": {
       "workflow": "Desktop (Tauri)",
-      "runId": 50643541886,
-      "runUrl": "https://github.com/HyangDan2/PKPilot0026/actions/runs/50643541886",
-      "headSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
+      "runId": 50699554730,
+      "runUrl": "https://github.com/HyangDan2/PKPilot0026/actions/runs/50699554730",
+      "headSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
       "conclusion": "success",
-      "createdAt": "2026-12-20T15:24:47Z",
-      "completedAt": "2026-12-20T15:41:51Z",
-      "attemptNote": "workflow_dispatch on feat/r11-a-candidate-freeze — head SHA 9a84e5b 불변, attempt 1. 호스팅 러너 대기로 job은 15:35:51Z에 시작했고 세 job 모두 성공했다(재실행·다른 SHA 빌드 대체 없음).",
+      "createdAt": "2026-12-21T00:14:51Z",
+      "completedAt": "2026-12-21T00:19:19Z",
+      "attemptNote": "workflow_dispatch on feat/r11-a-candidate-freeze — head SHA 86316c9 불변, attempt 1. 세 job 모두 성공(재실행·다른 SHA 빌드 대체 없음).",
       "jobs": [
         {
-          "id": 156272681323,
+          "id": 156445128779,
           "name": "파일 접근 패리티 (web · desktop/Node)",
           "conclusion": "success",
-          "ranAt": "2026-12-20T15:35:55Z–2026-12-20T15:36:34Z"
+          "ranAt": "2026-12-21T00:15:14Z–2026-12-21T00:15:52Z"
         },
         {
-          "id": 156272681583,
+          "id": 156445128461,
           "name": "macos — tauri build",
           "conclusion": "success",
-          "ranAt": "2026-12-20T15:35:52Z–2026-12-20T15:40:31Z"
+          "ranAt": "2026-12-21T00:15:09Z–2026-12-21T00:18:01Z"
         },
         {
-          "id": 156272681674,
+          "id": 156445128655,
           "name": "windows — tauri build",
           "conclusion": "success",
-          "ranAt": "2026-12-20T15:35:51Z–2026-12-20T15:41:51Z"
+          "ranAt": "2026-12-21T00:15:10Z–2026-12-21T00:19:19Z"
         }
       ],
       "regression": {
         "workflow": "CI",
-        "runId": 50643539354,
-        "runUrl": "https://github.com/HyangDan2/PKPilot0026/actions/runs/50643539354",
-        "headSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
+        "runId": 50699549602,
+        "runUrl": "https://github.com/HyangDan2/PKPilot0026/actions/runs/50699549602",
+        "headSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
         "conclusion": "success",
-        "note": "workflow_dispatch — typecheck·test·build(Node 20/24) 69 files 842 tests PASS, Playwright smoke 171 passed (1.7m)",
+        "note": "workflow_dispatch — typecheck·test·build(Node 20/24) 69 files 847 tests PASS, Playwright smoke 171 passed (2.5m)",
         "ooxml": {
           "workflow": "OOXML Schema Oracle",
-          "runId": 50643544314,
-          "runUrl": "https://github.com/HyangDan2/PKPilot0026/actions/runs/50643544314",
+          "runId": 50699552265,
+          "runUrl": "https://github.com/HyangDan2/PKPilot0026/actions/runs/50699552265",
           "conclusion": "success",
           "note": "schema oracle (Node 24) — 긍정 통제 48건 · 부정 통제 1건 PASS"
         }
@@ -84,38 +84,38 @@
     "artifacts": [
       {
         "name": "hd2lab-office-windows",
-        "id": 17373806410,
+        "id": 17395587632,
         "attempt": 1,
-        "sizeBytes": 7087246,
-        "digest": "sha256:63d025c16a7c5d5d680fb494cba6fe9aa8865c5040243d5ca5c76885c053b319"
+        "sizeBytes": 7096824,
+        "digest": "sha256:f7cf6751c40b4d055cd4d9e431d3cb4c2b431c573d58f33a15371621b8b17774"
       },
       {
         "name": "hd2lab-office-macos",
-        "id": 17373731888,
+        "id": 17395946567,
         "attempt": 1,
-        "sizeBytes": 7394858,
-        "digest": "sha256:a5d251ebd87b7260dd4019a56d8f1c4c64316ae5b31e8b3b90cc4d7b5020cd0e"
+        "sizeBytes": 7404194,
+        "digest": "sha256:62e7172064300151e2f4c948512df16edac506951f13094cbd21196bab1d1b7f"
       },
       {
         "name": "desktop-evidence-windows",
-        "id": 17374205279,
+        "id": 17395378169,
         "attempt": 1,
-        "sizeBytes": 9309,
-        "digest": "sha256:433b1c974e4e44a3b0c5b1fc5c7054c63f90747c898b6a25d32aee20c4a27411"
+        "sizeBytes": 9308,
+        "digest": "sha256:5254bfdc93800eb055bda3a8f4c078b197b6d37ee26bcb5ab5026017f61caced"
       },
       {
         "name": "desktop-evidence-macos",
-        "id": 17373349743,
+        "id": 17395203454,
         "attempt": 1,
-        "sizeBytes": 9243,
-        "digest": "sha256:989d8c95ce1cd2928ee9be57a8ee5fa240ea44479da31eb84ec3631b01902a46"
+        "sizeBytes": 9250,
+        "digest": "sha256:04c259ed07d5e1f8f71cffa59cae11a312777fe99a0c4bb0f3b2944414f0190a"
       },
       {
         "name": "desktop-parity-evidence",
-        "id": 17373611900,
+        "id": 17396175508,
         "attempt": 1,
-        "sizeBytes": 2790,
-        "digest": "sha256:613e7c90fd1782de48ac3eab75ca76882f683fe9922fc6f097c3492810d0dbe6"
+        "sizeBytes": 2793,
+        "digest": "sha256:e7380ac738d05d2ebee1985ba7b481d22e41c301a0797789b9529995378e7539"
       }
     ],
     "installers": [
@@ -124,58 +124,58 @@
         "arch": "x64",
         "format": "msi",
         "filename": "HD2Lab Office_1.0.0_x64_en-US.msi",
-        "bytes": 3895296,
-        "sha256": "f94e6897b159d1b236017c149741764624f54be484bb51a426d132010df5b593",
+        "bytes": 3899392,
+        "sha256": "50b6e7087e82ba3da4c9605f01dcf389f917416d0c5f36575acf40ce8db3bb8a",
         "artifact": "hd2lab-office-windows",
-        "artifactId": 17373806410,
+        "artifactId": 17395587632,
         "evidenceArtifact": "desktop-evidence-windows",
-        "evidenceArtifactId": 17374205279,
-        "evidenceFile": "docs/engineering-a/wo-0006/evidence/candidate/9a84e5b/desktop-artifacts-windows.json"
+        "evidenceArtifactId": 17395378169,
+        "evidenceFile": "docs/engineering-a/wo-0006/evidence/candidate/86316c9/desktop-artifacts-windows.json"
       },
       {
         "os": "windows",
         "arch": "x64",
         "format": "nsis",
         "filename": "HD2Lab Office_1.0.0_x64-setup.exe",
-        "bytes": 3402424,
-        "sha256": "206d85b82b25504a7e7e56d12cff9851ac2dde6507a5799c44d0ff37b0c2980c",
+        "bytes": 3407483,
+        "sha256": "bcf7c6c486b02879f2dd4b4f0ae02c8eff5925bdb931be0434fb6186a3cecf90",
         "artifact": "hd2lab-office-windows",
-        "artifactId": 17373806410,
+        "artifactId": 17395587632,
         "evidenceArtifact": "desktop-evidence-windows",
-        "evidenceArtifactId": 17374205279,
-        "evidenceFile": "docs/engineering-a/wo-0006/evidence/candidate/9a84e5b/desktop-artifacts-windows.json"
+        "evidenceArtifactId": 17395378169,
+        "evidenceFile": "docs/engineering-a/wo-0006/evidence/candidate/86316c9/desktop-artifacts-windows.json"
       },
       {
         "os": "macos",
         "arch": "arm64",
         "format": "dmg",
         "filename": "HD2Lab Office_1.0.0_aarch64.dmg",
-        "bytes": 3709018,
-        "sha256": "d5a12e24eb0f6ae337c6aa970398894fa93b8015a968dc2332f6dedb4c73513d",
+        "bytes": 3713875,
+        "sha256": "408b1fb82221983f82b362a1887ed4941cacfa3d60639450a667b5adefc73040",
         "artifact": "hd2lab-office-macos",
-        "artifactId": 17373731888,
+        "artifactId": 17395946567,
         "evidenceArtifact": "desktop-evidence-macos",
-        "evidenceArtifactId": 17373349743,
-        "evidenceFile": "docs/engineering-a/wo-0006/evidence/candidate/9a84e5b/desktop-artifacts-macos.json"
+        "evidenceArtifactId": 17395203454,
+        "evidenceFile": "docs/engineering-a/wo-0006/evidence/candidate/86316c9/desktop-artifacts-macos.json"
       },
       {
         "os": "macos",
         "arch": "arm64",
         "format": "app",
         "filename": "HD2Lab Office.app",
-        "bytes": 5700970,
-        "sha256": "ede352678310b6ded68dd9a241701a5c199a648d85597663d062f343206de3e9",
+        "bytes": 5717498,
+        "sha256": "6cef026504d5ec7b1b8905773f705bae129336f3b115936cc7ade39faf4cd505",
         "artifact": "hd2lab-office-macos",
-        "artifactId": 17373731888,
+        "artifactId": 17395946567,
         "evidenceArtifact": "desktop-evidence-macos",
-        "evidenceArtifactId": 17373349743,
-        "evidenceFile": "docs/engineering-a/wo-0006/evidence/candidate/9a84e5b/desktop-artifacts-macos.json"
+        "evidenceArtifactId": 17395203454,
+        "evidenceFile": "docs/engineering-a/wo-0006/evidence/candidate/86316c9/desktop-artifacts-macos.json"
       }
     ],
     "installerSummary": {
       "windows": {
         "count": 2,
-        "totalBytes": 7297720,
+        "totalBytes": 7306875,
         "formats": [
           "msi",
           "nsis"
@@ -183,7 +183,7 @@
       },
       "macos": {
         "count": 2,
-        "totalBytes": 9409988,
+        "totalBytes": 9431373,
         "formats": [
           "dmg",
           "app"
@@ -193,43 +193,43 @@
     "evidenceSnapshots": [
       {
         "artifact": "desktop-evidence-windows",
-        "artifactId": 17374205279,
-        "digest": "sha256:433b1c974e4e44a3b0c5b1fc5c7054c63f90747c898b6a25d32aee20c4a27411",
-        "path": "docs/engineering-a/wo-0006/evidence/candidate/9a84e5b/desktop-artifacts-windows.json",
+        "artifactId": 17395378169,
+        "digest": "sha256:5254bfdc93800eb055bda3a8f4c078b197b6d37ee26bcb5ab5026017f61caced",
+        "path": "docs/engineering-a/wo-0006/evidence/candidate/86316c9/desktop-artifacts-windows.json",
         "sourceFile": "desktop-artifacts-windows.json",
-        "generatedAt": "2026-12-20T15:41:18.335Z"
+        "generatedAt": "2026-12-21T00:19:10.556Z"
       },
       {
         "artifact": "desktop-evidence-macos",
-        "artifactId": 17373349743,
-        "digest": "sha256:989d8c95ce1cd2928ee9be57a8ee5fa240ea44479da31eb84ec3631b01902a46",
-        "path": "docs/engineering-a/wo-0006/evidence/candidate/9a84e5b/desktop-artifacts-macos.json",
+        "artifactId": 17395203454,
+        "digest": "sha256:04c259ed07d5e1f8f71cffa59cae11a312777fe99a0c4bb0f3b2944414f0190a",
+        "path": "docs/engineering-a/wo-0006/evidence/candidate/86316c9/desktop-artifacts-macos.json",
         "sourceFile": "desktop-artifacts-macos.json",
-        "generatedAt": "2026-12-20T15:39:47.729Z"
+        "generatedAt": "2026-12-21T00:17:53.464Z"
       },
       {
         "artifact": "desktop-parity-evidence",
-        "artifactId": 17373611900,
-        "digest": "sha256:613e7c90fd1782de48ac3eab75ca76882f683fe9922fc6f097c3492810d0dbe6",
+        "artifactId": 17396175508,
+        "digest": "sha256:e7380ac738d05d2ebee1985ba7b481d22e41c301a0797789b9529995378e7539",
         "path": "docs/engineering-a/wo-0006/evidence/candidate/desktop-parity.json",
         "sourceFile": "desktop-parity.json",
-        "generatedAt": "2026-12-20T15:36:29.846Z"
+        "generatedAt": "2026-12-21T00:15:48.282Z"
       },
       {
         "artifact": "desktop-evidence-windows",
-        "artifactId": 17374205279,
-        "digest": "sha256:433b1c974e4e44a3b0c5b1fc5c7054c63f90747c898b6a25d32aee20c4a27411",
+        "artifactId": 17395378169,
+        "digest": "sha256:5254bfdc93800eb055bda3a8f4c078b197b6d37ee26bcb5ab5026017f61caced",
         "path": "docs/engineering-a/wo-0006/evidence/candidate/desktop-parity-windows.json",
         "sourceFile": "desktop-parity-windows.json",
-        "generatedAt": "2026-12-20T15:36:33.452Z"
+        "generatedAt": "2026-12-21T00:16:13.033Z"
       },
       {
         "artifact": "desktop-evidence-macos",
-        "artifactId": 17373349743,
-        "digest": "sha256:989d8c95ce1cd2928ee9be57a8ee5fa240ea44479da31eb84ec3631b01902a46",
+        "artifactId": 17395203454,
+        "digest": "sha256:04c259ed07d5e1f8f71cffa59cae11a312777fe99a0c4bb0f3b2944414f0190a",
         "path": "docs/engineering-a/wo-0006/evidence/candidate/desktop-parity-macos.json",
         "sourceFile": "desktop-parity-macos.json",
-        "generatedAt": "2026-12-20T15:36:12.738Z"
+        "generatedAt": "2026-12-21T00:15:34.298Z"
       }
     ],
     "workbenchPageUrl": "https://hyangdan2.github.io/PKPilot0026/",
@@ -412,6 +412,36 @@
             "sha256": "2295701cba46d2741f335a5313be3e0db99b26dd9fd6aa13c44d1c3b4de71b38"
           }
         ]
+      },
+      {
+        "label": "R1.1-RC1 (Duet Audit Minor 보완 전 · 9a84e5b)",
+        "sourceSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
+        "supersededAt": "2026-12-21T00:22:31Z",
+        "reason": "Claude Duet 독립 감사(CLAUDE-DUET-AUDIT-20261221-004) Minor m-1·m-2·m-4 보완(86316c9)으로 대체 — 9a84e5b 설치본·증빙 스냅샷은 candidate/9a84e5b/에 보존한다.",
+        "ciRunId": 50643541886,
+        "evidenceDir": "docs/engineering-a/wo-0006/evidence/candidate/9a84e5b/",
+        "installers": [
+          {
+            "filename": "HD2Lab Office_1.0.0_x64_en-US.msi",
+            "bytes": 3895296,
+            "sha256": "f94e6897b159d1b236017c149741764624f54be484bb51a426d132010df5b593"
+          },
+          {
+            "filename": "HD2Lab Office_1.0.0_x64-setup.exe",
+            "bytes": 3402424,
+            "sha256": "206d85b82b25504a7e7e56d12cff9851ac2dde6507a5799c44d0ff37b0c2980c"
+          },
+          {
+            "filename": "HD2Lab Office_1.0.0_aarch64.dmg",
+            "bytes": 3709018,
+            "sha256": "d5a12e24eb0f6ae337c6aa970398894fa93b8015a968dc2332f6dedb4c73513d"
+          },
+          {
+            "filename": "HD2Lab Office.app",
+            "bytes": 5700970,
+            "sha256": "ede352678310b6ded68dd9a241701a5c199a648d85597663d062f343206de3e9"
+          }
+        ]
       }
     ]
   },
@@ -517,26 +547,26 @@
   ],
   "source": {
     "branch": "feat/r11-a-candidate-freeze",
-    "commit": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-    "betaHead": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-    "recordedAt": "2026-12-20T15:43:31Z",
+    "commit": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+    "betaHead": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+    "recordedAt": "2026-12-21T00:22:31Z",
     "pr": null,
     "prUrl": null,
     "mergeMethod": null,
     "baseline": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
-    "verifiedHead": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-    "note": "이 후보는 PR #66(feat/r11-b-integrate, c2fb414) 위에 R1.1 후보 고정 게이트의 단일 제품 커밋 9a84e5b를 얹은 것이다. 9a84e5b에서 CONTRACT_FREEZE를 R1.1-RC1 rc-frozen(frozenAt 2026-12-21)으로 전환하고(CONTRACT_FREEZE_HISTORY 2건·CONTRACT_AMENDMENTS frozen), 생성기·검사기를 103함수 정합(PPTX 46·DOCX 37·XLSX 20, C06 계약 버전별 기대값)으로 갱신했으며 CAPABILITY_MATRIX·RELEASE_MANIFEST·xlsx-contract 증빙을 재생성했다. 설치본은 이 SHA의 Desktop (Tauri) run 50643541886(workflow_dispatch, attempt 1)에서 Windows x64·macOS arm64를 빌드했다. 회귀는 같은 SHA의 CI run 50643539354(69 files 842 tests·Playwright 171 passed)와 OOXML Schema Oracle run 50643544314(긍정 48·부정 1)이다. 제품 경로 이력: 30a0d21(R1.0-RC5) → 9a84e5b(R1.1-RC1). 후보 이후 커밋은 문서·증빙 전용이다(C09)."
+    "verifiedHead": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+    "note": "이 후보는 Duet Audit(CLAUDE-DUET-AUDIT-20261221-004) Minor 3건(m-1·m-2·m-4) 보완을 반영한 제품 커밋 86316c9이다. m-1: DOCX 표 요약에 구조 지문(행×열:첫 셀 텍스트)을 넣어 앞에 새 표가 생겼을 때 table=0 ref가 새 표를 valid로 오판하지 않고 moved(canonicalRef=table=1)/invalidated로 감지하며, ref 성공 편집은 세션 지문을 갱신한다. m-2: L-2(w:body 직계 사이 w:tbl) 문단 병합 거부 회귀 테스트 추가. m-4: 음성 계약 N-01·N-02에 @2 스키마 단계 거부 단언 추가. 계약 v1.1.0 103함수·@1/@2 스키마 형태는 불변이다. 설치본은 이 SHA의 Desktop (Tauri) run 50699554730(workflow_dispatch, attempt 1)에서 Windows x64·macOS arm64를 빌드했다. 회귀는 같은 SHA의 CI run 50699549602(69 files 847 tests·Playwright 171 passed)와 OOXML Schema Oracle run 50699552265(긍정 48·부정 1)이다. 제품 경로 이력: 30a0d21(R1.0-RC5) → 9a84e5b(R1.1-RC1) → 86316c9(R1.1-RC1 Duet Minor 보완). 후보 이후 커밋은 문서·증빙 전용이다(C09)."
   },
   "audit": {
     "ref": "origin/beta",
     "sha": "d0feb1b186cbf23482caf620467a84bd55ca5ca9",
-    "recordedAt": "2026-12-20T15:44:04.101Z",
+    "recordedAt": "2026-12-21T00:22:33.642Z",
     "manifestReadFrom": "worktree(생성기 산출 직후) — 독립 재검증은 `node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs --ref <sha>`로 그 ref의 git 객체를 읽는다",
     "note": "제품 RC SHA(source.commit)와 감사한 beta SHA(audit.sha)가 다를 수 있다. C09는 source.commit..audit.sha 제품 경로 변경이 0인지 본다."
   },
   "releaseRecord": {
     "state": "PINNED",
-    "describesCommit": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
+    "describesCommit": "86316c9e4b592f570dea3dea24438d6b92f99baa",
     "invariant": "source.commit = source.betaHead = source.verifiedHead 은 이 매니페스트가 기술하는 제품 트리 커밋이다. 이 커밋 이후 beta의 커밋은 문서 전용이며 제품 경로(packages·apps·adapters·tests·scripts·fixtures·루트 설정)를 바꾸지 않는다.",
     "verify": "node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs",
     "verifySuites": "npm run qa:release-manifest",
@@ -636,46 +666,46 @@
       "windows": {
         "status": "BUILT",
         "artifacts": 2,
-        "totalBytes": 7297720,
-        "generatedAt": "2026-12-20T15:41:18.335Z",
-        "candidateSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-        "runId": 50643541886,
+        "totalBytes": 7306875,
+        "generatedAt": "2026-12-21T00:19:10.556Z",
+        "candidateSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+        "runId": 50699554730,
         "installers": [
           {
             "filename": "HD2Lab Office_1.0.0_x64_en-US.msi",
-            "bytes": 3895296,
-            "sha256": "f94e6897b159d1b236017c149741764624f54be484bb51a426d132010df5b593"
+            "bytes": 3899392,
+            "sha256": "50b6e7087e82ba3da4c9605f01dcf389f917416d0c5f36575acf40ce8db3bb8a"
           },
           {
             "filename": "HD2Lab Office_1.0.0_x64-setup.exe",
-            "bytes": 3402424,
-            "sha256": "206d85b82b25504a7e7e56d12cff9851ac2dde6507a5799c44d0ff37b0c2980c"
+            "bytes": 3407483,
+            "sha256": "bcf7c6c486b02879f2dd4b4f0ae02c8eff5925bdb931be0434fb6186a3cecf90"
           }
         ],
-        "evidence": "docs/engineering-a/wo-0006/evidence/candidate/9a84e5b/desktop-artifacts-windows.json",
+        "evidence": "docs/engineering-a/wo-0006/evidence/candidate/86316c9/desktop-artifacts-windows.json",
         "historicalEvidence": "docs/engineering-b/wo-0005/evidence/desktop-artifacts-windows.json",
         "note": "이 후보의 CI 설치본 2종 — 크기·SHA-256은 evidence/candidate 스냅샷과 같다(C10이 검사)."
       },
       "macos": {
         "status": "BUILT",
         "artifacts": 2,
-        "totalBytes": 9409988,
-        "generatedAt": "2026-12-20T15:39:47.729Z",
-        "candidateSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-        "runId": 50643541886,
+        "totalBytes": 9431373,
+        "generatedAt": "2026-12-21T00:17:53.464Z",
+        "candidateSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+        "runId": 50699554730,
         "installers": [
           {
             "filename": "HD2Lab Office_1.0.0_aarch64.dmg",
-            "bytes": 3709018,
-            "sha256": "d5a12e24eb0f6ae337c6aa970398894fa93b8015a968dc2332f6dedb4c73513d"
+            "bytes": 3713875,
+            "sha256": "408b1fb82221983f82b362a1887ed4941cacfa3d60639450a667b5adefc73040"
           },
           {
             "filename": "HD2Lab Office.app",
-            "bytes": 5700970,
-            "sha256": "ede352678310b6ded68dd9a241701a5c199a648d85597663d062f343206de3e9"
+            "bytes": 5717498,
+            "sha256": "6cef026504d5ec7b1b8905773f705bae129336f3b115936cc7ade39faf4cd505"
           }
         ],
-        "evidence": "docs/engineering-a/wo-0006/evidence/candidate/9a84e5b/desktop-artifacts-macos.json",
+        "evidence": "docs/engineering-a/wo-0006/evidence/candidate/86316c9/desktop-artifacts-macos.json",
         "historicalEvidence": "docs/engineering-b/wo-0005/evidence/desktop-artifacts-macos.json",
         "note": "이 후보의 CI 설치본 2종 — 크기·SHA-256은 evidence/candidate 스냅샷과 같다(C10이 검사)."
       }
@@ -702,8 +732,8 @@
         }
       },
       "measuredAtCandidate": {
-        "runId": 50643541886,
-        "generatedAt": "2026-12-20T15:36:29.846Z",
+        "runId": 50699554730,
+        "generatedAt": "2026-12-21T00:15:48.282Z",
         "snapshots": [
           "docs/engineering-a/wo-0006/evidence/candidate/desktop-parity.json",
           "docs/engineering-a/wo-0006/evidence/candidate/desktop-parity-windows.json",
@@ -857,7 +887,7 @@
   "documents": [
     {
       "path": "docs/release/ENGINE_API.md",
-      "sha256": "7c400d04084475bb09adb0c9ee2e8acf510c104a47822e5f4b58ee85aa44a5b9",
+      "sha256": "e53a6c52eb4b29c1663f815f6081391be3886c99f51686f60ed384dc686fd2ca",
       "present": true
     },
     {
@@ -877,7 +907,7 @@
     },
     {
       "path": "docs/release/PO_UAT_HANDOFF.md",
-      "sha256": "e33d5046dff215054e543f31ac4defbd263b9f661aacf0b7dce54b3c6451fcb7",
+      "sha256": "cd9ac470b5601e7e18e53a22b12242f8e8adf86c2302b04eb54b3ed7a39df99a",
       "present": true,
       "note": "후보·설치본 블록은 생성기가 단일 출처에서 채운다 — 손으로 고치면 C10이 잡는다(F5)"
     },
@@ -904,13 +934,13 @@
     }
   ],
   "verification": {
-    "ranAt": "2026-12-20T15:26:15Z",
+    "ranAt": "2026-12-21T00:20:46Z",
     "baseline": "7cc3beb3686609c5e0c83ad0bf53712786b24df8",
-    "head": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
+    "head": "86316c9e4b592f570dea3dea24438d6b92f99baa",
     "dirty": false,
-    "node": "v22.23.5",
+    "node": "v22.14.0",
     "platform": "linux-x64",
-    "composition": "COMPOSITE — 후보 커밋 9a84e5b 기준. unit·typecheck·e2e는 이 후보의 CI 실행(run 50643539354), ooxml은 OOXML run 50643544314, build·preservation·parity·xlsx-contract·oss-license는 후보 체크아웃 로컬 실행(Node v22.23.5)이다. 엔진·앱 경로를 후보에서 직접 재측정했고 이월 0건이다.",
+    "composition": "COMPOSITE — 후보 커밋 86316c9 기준. unit·typecheck·e2e는 이 후보의 CI 실행(run 50699549602: 69 files 847 tests, Playwright 171 passed), ooxml은 OOXML run 50699552265, build·preservation·parity·xlsx-contract·oss-license는 후보 제품 트리 로컬 실행(Node v22.14.0)이다. 엔진·앱 경로를 후보에서 직접 재측정했고 이월 0건이다.",
     "classification": {
       "engineInvariant": [
         "preservation",
@@ -948,28 +978,28 @@
         "command": "npx vitest run",
         "status": "PASS",
         "exitCode": 0,
-        "summary": "842 tests / 69 files (R1.1 통합·동결 게이트 포함)",
+        "summary": "847 tests / 69 files (R1.1 통합·동결 게이트 + Duet Audit Minor 3건 보완 테스트 포함)",
         "classification": "ui-workbench",
         "pathScopes": [
           "tests",
           "packages",
           "apps"
         ],
-        "measuredAtSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-        "measuredAt": "2026-12-20T15:26:14Z",
+        "measuredAtSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+        "measuredAt": "2026-12-21T00:15:51Z",
         "carriesForward": false,
         "provenance": {
           "kind": "ci-run",
           "workflow": "CI",
-          "runId": 50643539354,
-          "jobId": 156268911611,
+          "runId": 50699549602,
+          "jobId": 156445024378,
           "jobName": "typecheck · test · build (Node 20)",
-          "detail": "후보 커밋에서 직접 실행 — 69 files 842 passed",
-          "crossCheck": "job 156268911357 (Node 24) 같은 결과 · 로컬 재실행(Node v22.23.5)도 842 passed"
+          "detail": "후보 커밋에서 직접 실행 — 69 files 847 passed",
+          "crossCheck": "job 156445024630 (Node 24) 같은 결과 (69 files 847 passed)"
         },
         "tail": [
           "Test Files  69 passed (69)",
-          "Tests  842 passed (842)"
+          "Tests  847 passed (847)"
         ]
       },
       {
@@ -985,16 +1015,16 @@
           "adapters",
           "tests"
         ],
-        "measuredAtSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-        "measuredAt": "2026-12-20T15:26:14Z",
+        "measuredAtSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+        "measuredAt": "2026-12-21T00:15:51Z",
         "carriesForward": false,
         "provenance": {
           "kind": "ci-run",
           "workflow": "CI",
-          "runId": 50643539354,
-          "jobId": 156268911611,
+          "runId": 50699549602,
+          "jobId": 156445024378,
           "jobName": "typecheck · test · build (Node 20)",
-          "crossCheck": "job 156268911357 (Node 24) · 로컬 npm run typecheck PASS"
+          "crossCheck": "job 156445024630 (Node 24) · 로컬 npm run typecheck PASS (Node v22.14.0)"
         }
       },
       {
@@ -1002,23 +1032,23 @@
         "command": "npm run build",
         "status": "PASS",
         "exitCode": 0,
-        "summary": "workbench production build (index-D25dOiNF.js 612.51 kB)",
+        "summary": "workbench production build (index-DLqJw8wL.js 612.51 kB)",
         "classification": "ui-workbench",
         "pathScopes": [
           "apps",
           "packages"
         ],
-        "measuredAtSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-        "measuredAt": "2026-12-20T15:24:30Z",
+        "measuredAtSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+        "measuredAt": "2026-12-21T00:20:32Z",
         "carriesForward": false,
         "provenance": {
           "kind": "local-run",
-          "detail": "9a84e5b worktree(Node v22.23.5) · ✓ built in 945ms",
-          "crossCheck": "CI run 50643539354 build step (Node 20/24)"
+          "detail": "86316c9 제품 트리(Node v22.14.0) · ✓ built in 602ms",
+          "crossCheck": "CI run 50699549602 build step (Node 20/24) ✓ built in 380ms/593ms"
         },
         "tail": [
-          "✓ built in 945ms",
-          "dist/assets/index-D25dOiNF.js 612.51 kB"
+          "✓ built in 602ms",
+          "dist/assets/index-DLqJw8wL.js 612.51 kB"
         ]
       },
       {
@@ -1032,19 +1062,19 @@
           "tests",
           "apps"
         ],
-        "measuredAtSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-        "measuredAt": "2026-12-20T15:28:45Z",
+        "measuredAtSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+        "measuredAt": "2026-12-21T00:19:17Z",
         "carriesForward": false,
         "provenance": {
           "kind": "ci-run",
           "workflow": "CI",
-          "runId": 50643539354,
-          "jobId": 156269447813,
+          "runId": 50699549602,
+          "jobId": 156445503742,
           "jobName": "Playwright smoke",
-          "detail": "후보 커밋에서 직접 실행 — 171 passed (1.7m)"
+          "detail": "후보 커밋에서 직접 실행 — 171 passed (2.5m)"
         },
         "tail": [
-          "171 passed (1.7m)"
+          "171 passed (2.5m)"
         ]
       },
       {
@@ -1058,12 +1088,12 @@
           "packages",
           "fixtures"
         ],
-        "measuredAtSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-        "measuredAt": "2026-12-20T15:25:12Z",
+        "measuredAtSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+        "measuredAt": "2026-12-21T00:20:40Z",
         "carriesForward": false,
         "provenance": {
           "kind": "local-run",
-          "detail": "9a84e5b worktree(Node v22.23.5) — 엔진 스위트를 후보에서 재측정"
+          "detail": "86316c9 제품 트리(Node v22.14.0) — 엔진 스위트를 후보에서 재측정"
         },
         "tail": [
           "no-op byte 35/35 · reopen 35/35 · unrelated changes 0 · identity 100.00%",
@@ -1082,14 +1112,14 @@
           "fixtures",
           "packages"
         ],
-        "measuredAtSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-        "measuredAt": "2026-12-20T15:25:36Z",
+        "measuredAtSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+        "measuredAt": "2026-12-21T00:15:14Z",
         "carriesForward": false,
         "provenance": {
           "kind": "ci-run",
           "workflow": "OOXML Schema Oracle",
-          "runId": 50643544314,
-          "jobId": 156268926859,
+          "runId": 50699552265,
+          "jobId": 156445031044,
           "jobName": "schema oracle (Node 24)",
           "detail": "후보 커밋에서 직접 실행 — 긍정 48 · 부정 1 PASS"
         },
@@ -1114,13 +1144,13 @@
           "chromium-worker",
           "workbench-page"
         ],
-        "measuredAtSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-        "measuredAt": "2026-12-20T15:25:33Z",
+        "measuredAtSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+        "measuredAt": "2026-12-21T00:20:46Z",
         "carriesForward": false,
         "provenance": {
           "kind": "local-run",
-          "detail": "9a84e5b worktree(Node v22.23.5) + 이 트리에서 빌드한 workbench dist — Workbench 페이지 런타임까지 재측정",
-          "crossCheck": "데스크톱 파일 접근 패리티: Desktop run 50643541886 parity job 156272681323 (Linux/chromium 4/4 webSame=true)"
+          "detail": "86316c9 제품 트리(Node v22.14.0) + 이 트리에서 빌드한 workbench dist — Workbench 페이지 런타임까지 재측정",
+          "crossCheck": "데스크톱 파일 접근 패리티: Desktop run 50699554730 parity job 156445128779 (Linux/chromium 4/4 webSame=true)"
         },
         "tail": [
           "pass: true · runners node·chromium-page·chromium-worker·workbench-page"
@@ -1136,12 +1166,12 @@
         "pathScopes": [
           "packages"
         ],
-        "measuredAtSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-        "measuredAt": "2026-12-20T15:23:05Z",
+        "measuredAtSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+        "measuredAt": "2026-12-21T00:20:42Z",
         "carriesForward": false,
         "provenance": {
           "kind": "local-run",
-          "detail": "9a84e5b worktree(Node v22.23.5) — 후보에서 재측정 14/14 PASS (contractVersion 1.1.0)"
+          "detail": "86316c9 제품 트리(Node v22.14.0) — 후보에서 재측정 14/14 PASS (contractVersion 1.1.0)"
         },
         "tail": [
           "G04 XLSX 계약 호환성: 14/14 PASS → PASS"
@@ -1158,12 +1188,12 @@
           "package.json",
           "package-lock.json"
         ],
-        "measuredAtSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
-        "measuredAt": "2026-12-20T15:25:20Z",
+        "measuredAtSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+        "measuredAt": "2026-12-21T00:20:42Z",
         "carriesForward": false,
         "provenance": {
           "kind": "local-run",
-          "detail": "9a84e5b worktree(Node v22.23.5) — 후보에서 재측정, 웹 배포물 차단 0건"
+          "detail": "86316c9 제품 트리(Node v22.14.0) — 후보에서 재측정, 웹 배포물 차단 0건"
         },
         "tail": [
           "분포: permissive=202, unknown=1",
@@ -1261,6 +1291,12 @@
         "label": "R1.0-RC5",
         "candidateSha": "30a0d21be1a0975d351f476f3c6538bc609289a5",
         "note": "R1.0-RC5 마감 증빙은 beta d0feb1b에 보존한다. R1.1-RC1 후보(9a84e5b)에서 9개 스위트를 후보에서 직접 다시 쟀고 이월 0건이다.",
+        "carriedOver": []
+      },
+      {
+        "label": "R1.1-RC1 (Duet Audit Minor 보완 전 · 9a84e5b)",
+        "candidateSha": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
+        "note": "Duet 독립 감사(CLAUDE-DUET-AUDIT-20261221-004) Minor m-1·m-2·m-4 보완 제품 커밋 86316c9로 대체됐다. 9a84e5b는 CI run 50643539354·OOXML run 50643544314·Desktop run 50643541886에서 9개 스위트를 후보에서 직접 쟀고 이월 0건이었다.",
         "carriedOver": []
       }
     ],

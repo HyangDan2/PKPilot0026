@@ -12,8 +12,9 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { validateSchema } from '@pkpilot0026/core';
+import { ReferenceLedger, checkReference, validateSchema } from '@pkpilot0026/core';
 import { DocxDocument, DOCX_INPUT_SCHEMAS } from '@pkpilot0026/docx';
+import { OoxmlPackage } from '@pkpilot0026/opc';
 
 const INPUT = new Uint8Array(
   readFileSync(fileURLToPath(new URL('../../../fixtures/docx/complex-report.docx', import.meta.url))),
@@ -126,12 +127,15 @@ const CASES: Case[] = [
 
 describe('R1.1 DOCX ref 완화 — 음성 계약 30케이스 (N-<함수>-01..05)', () => {
   for (const spec of CASES) {
-    it(`N-${spec.id}-01 ref+주소 동시 지정 → INVALID_REQUEST`, async () => {
+    it(`N-${spec.id}-01 ref+주소 동시 지정 → INVALID_REQUEST (스키마 단계 거부)`, async () => {
       const doc = DocxDocument.open(INPUT);
       const refs = refsOf(doc);
+      const request = spec.both(refs);
+      // m-4: @2 oneOf의 두 갈래(주소형·ref형) 모두 additionalProperties:false라 스키마 단계에서 거부된다.
+      expect(validateSchema(request, DOCX_INPUT_SCHEMAS[`${spec.fn}/input@2`]!).ok).toBe(false);
       const beforeBytes = sha256(doc.save());
       const before = doc.revision.revision;
-      const result = await doc.execute({ functionId: spec.fn, request: spec.both(refs) });
+      const result = await doc.execute({ functionId: spec.fn, request });
       expect(result.ok).toBe(false);
       if (result.ok) return;
       expect(result.error.code).toBe('INVALID_REQUEST');
@@ -141,11 +145,14 @@ describe('R1.1 DOCX ref 완화 — 음성 계약 30케이스 (N-<함수>-01..05)
       expect(sha256(doc.save())).toBe(beforeBytes);
     });
 
-    it(`N-${spec.id}-02 둘 다 없음(주소 필수 누락) → INVALID_REQUEST`, async () => {
+    it(`N-${spec.id}-02 둘 다 없음(주소 필수 누락) → INVALID_REQUEST (스키마 단계 거부)`, async () => {
       const doc = DocxDocument.open(INPUT);
+      const request = spec.neither();
+      // m-4: 주소형은 필수 필드 누락, ref형은 ref 누락으로 스키마 단계에서 거부된다.
+      expect(validateSchema(request, DOCX_INPUT_SCHEMAS[`${spec.fn}/input@2`]!).ok).toBe(false);
       const beforeBytes = sha256(doc.save());
       const before = doc.revision.revision;
-      const result = await doc.execute({ functionId: spec.fn, request: spec.neither() });
+      const result = await doc.execute({ functionId: spec.fn, request });
       expect(result.ok).toBe(false);
       if (result.ok) return;
       expect(result.error.code).toBe('INVALID_REQUEST');
@@ -213,6 +220,99 @@ describe('R1.1 DOCX ref 완화 — 음성 계약 30케이스 (N-<함수>-01..05)
       expect(sha256(doc.save())).toBe(beforeBytes);
     });
   }
+});
+
+describe('R1.1 DOCX ref 완화 — 표 지문 이동·변경 감지 (m-1)', () => {
+  /** 본문 첫 w:tbl 앞에 새 1x1 표를 끼워 모든 표 인덱스를 하나씩 민다. */
+  function withPrependedTable(): Uint8Array {
+    const pkg = OoxmlPackage.open(INPUT, { validate: false });
+    const xml = pkg.xml('word/document.xml');
+    const match = /<w:tbl(?=[\s>])/.exec(xml);
+    if (!match) throw new Error('fixture에서 w:tbl을 찾지 못했다');
+    const prepended =
+      '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
+      '<w:tr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>' +
+      '<w:p><w:r><w:t>PREPENDED_TABLE</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+    pkg.setXml('word/document.xml', xml.slice(0, match.index) + prepended + xml.slice(match.index));
+    return pkg.save();
+  }
+
+  it('표 요약이 구조(행×열·첫 셀 텍스트)를 담아 서로 다른 표를 구분한다', () => {
+    const doc = DocxDocument.open(INPUT);
+    const tables = doc.inspect().objects.filter((entry) => entry.object.kind === 'table');
+    expect(tables).toHaveLength(1);
+    const summary = tables[0]!.text ?? '';
+    expect(summary).toMatch(/^\d+x\d+:/);
+    expect(summary.endsWith(`:${tables[0]!.attributes?.['firstCellText'] ?? ''}`)).toBe(true);
+    expect(tables[0]!.attributes?.['cols']).toBeGreaterThan(0);
+    expect(doc.resolveReference(tables[0]!.ref!).text).toBe(summary);
+
+    const shifted = DocxDocument.open(withPrependedTable());
+    const shiftedTables = shifted.inspect().objects.filter((entry) => entry.object.kind === 'table');
+    expect(shiftedTables).toHaveLength(2);
+    expect(shiftedTables[0]!.text).toBe('1x1:PREPENDED_TABLE');
+    expect(shiftedTables[1]!.text).toBe(summary);
+  });
+
+  it('앞에 새 표가 생기면 기존 table=0 ref는 새 표를 valid로 보지 않고 moved(table=1)로 판정된다', () => {
+    const docA = DocxDocument.open(INPUT);
+    const objectsA = docA.inspect().objects;
+    const tableRefA = objectsA.find((entry) => entry.object.kind === 'table')!.ref!;
+    expect(tableRefA).toBe('pkref1:docx:table:word/document.xml?table=0');
+    const ledger = new ReferenceLedger();
+    ledger.rememberAll(objectsA);
+
+    const docB = DocxDocument.open(withPrependedTable());
+    const checked = checkReference({
+      ref: tableRefA,
+      revision: docB.revision.revision,
+      resolve: (ref) => docB.resolveReference(ref),
+      objects: () => docB.inspect().objects,
+      canonicalRef: (resolved) => (resolved.found ? resolved.ref : null),
+      ledger,
+    });
+    expect(checked.status).toBe('moved');
+    expect(checked.found).toBe(true);
+    expect(checked.reason).toBe('index-shifted');
+    expect(checked.canonicalRef).toBe('pkref1:docx:table:word/document.xml?table=1');
+    // docA의 표 지문이 docB의 표 1번 요약과 같다 — 표 0번(새 표) 요약과는 다르다.
+    const tablesB = docB.inspect().objects.filter((entry) => entry.object.kind === 'table');
+    expect(tablesB[0]!.ref).toBe(tableRefA);
+    expect(tablesB[1]!.text).toBe(objectsA.find((entry) => entry.object.kind === 'table')!.text);
+  });
+
+  it('같은 주소의 표 내용이 주소 편집으로 바뀌면 ref는 valid가 아니라 invalidated로 판정된다', () => {
+    const doc = DocxDocument.open(INPUT);
+    const tableRef = doc.inspect().objects.find((entry) => entry.object.kind === 'table')!.ref!;
+    expect(doc.referenceCheck(tableRef).status).toBe('valid');
+    // 주소(table=0)로 첫 셀을 바꾼다 — 세션 장부의 발급 지문은 갱신되지 않는다.
+    const edited = doc.setTableCellText({ table: 0, row: 0, col: 0, text: 'CHANGED_HEADER' });
+    expect(edited.ok).toBe(true);
+    const checked = doc.referenceCheck(tableRef);
+    expect(checked.status).toBe('invalidated');
+    expect(checked.found).toBe(false);
+    const rejected = doc.setTableCellText({ ref: tableRef, row: 1, col: 1, text: 'X' });
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) {
+      expect(rejected.error.code).toBe('TARGET_NOT_FOUND');
+      expect(rejected.error.details).toMatchObject({ ref: tableRef, status: 'invalidated' });
+    }
+  });
+
+  it('ref로 표를 바꾼 성공 실행은 그 ref 지문을 갱신해 연이은 ref 편집이 계속된다', () => {
+    const doc = DocxDocument.open(INPUT);
+    const tableRef = doc.inspect().objects.find((entry) => entry.object.kind === 'table')!.ref!;
+    const before = doc.inspect().objects.find((entry) => entry.object.kind === 'table')!.text;
+    const headerEdit = doc.setTableCellText({ ref: tableRef, row: 0, col: 0, text: 'NEW_HEADER' });
+    expect(headerEdit.ok).toBe(true);
+    expect(doc.referenceCheck(tableRef).status).toBe('valid');
+    expect(doc.inspect().objects.find((entry) => entry.object.kind === 'table')!.text).not.toBe(before);
+    const inserted = doc.insertTableRow({ ref: tableRef, at: 1 });
+    expect(inserted.ok).toBe(true);
+    const deleted = doc.deleteTableRow({ ref: tableRef, row: 1 });
+    expect(deleted.ok).toBe(true);
+  });
 });
 
 describe('R1.1 DOCX ref 완화 — 양성·회귀·수명주기', () => {
