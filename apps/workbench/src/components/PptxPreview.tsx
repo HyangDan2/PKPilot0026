@@ -5,11 +5,12 @@ import {
   MIN_SHAPE_INCH,
   PPTX_HANDLES,
   moveGeometry,
+  paragraphsOf,
   pointerAngleDeg,
   resizeGeometry,
   rotationFromDrag,
 } from '../lib/pptx-edit';
-import type { PptxGeometry, PptxHandle } from '../lib/pptx-edit';
+import type { PptxGeometry, PptxHandle, PptxMergeResult, PptxPasteResult, PptxSplitResult } from '../lib/pptx-edit';
 import { isEditableTarget } from '../lib/shortcuts';
 import type { UiMode } from '../lib/ui-mode';
 import { useImeGuard } from '../lib/use-ime-guard';
@@ -28,10 +29,40 @@ interface PptxPreviewProps {
   readonly onDeleteShape?: (shapeId: string) => void;
   readonly onDuplicateShape?: (shapeId: string) => void;
   readonly onZOrder?: (shapeId: string, order: 'front' | 'back' | 'forward' | 'backward') => void;
-  /** 인라인 텍스트 편집 커밋 — 엔진 반영 성공 여부. */
-  readonly onTextCommit?: (item: SlideItem, text: string) => Promise<boolean>;
+  /** 문단 텍스트 커밋(blur) — 엔진 반영 성공 여부. */
+  readonly onTextCommit?: (item: SlideItem, paragraphIndex: number, original: string, value: string) => Promise<boolean>;
+  /** Enter 문단 분할 — 캐럿 위치 기반 `pptx.paragraph.split` 경유(대기 편집이 있으면 한 트랜잭션). */
+  readonly onSplit?: (
+    item: SlideItem,
+    paragraphIndex: number,
+    original: string,
+    value: string,
+    offset: number,
+  ) => Promise<PptxSplitResult>;
+  /** 문단 선두 Backspace 병합 — `pptx.paragraph.merge` 경유(오른쪽 문단 index를 보낸다). */
+  readonly onMerge?: (item: SlideItem, paragraphIndex: number, original: string, value: string) => Promise<PptxMergeResult>;
+  /** 여러 줄 붙여넣기 — `pptx.text.edit` + `pptx.paragraph.split`×N을 한 트랜잭션으로 실행한다. */
+  readonly onPasteLines?: (
+    item: SlideItem,
+    paragraphIndex: number,
+    original: string,
+    value: string,
+    start: number,
+    end: number,
+    pastedText: string,
+  ) => Promise<PptxPasteResult>;
   /** 편집 세션 경계 — 다음 편집의 Undo 병합 체인을 끊는다(D-7). */
   readonly onBoundary?: () => void;
+}
+
+interface PptxParagraphEditing {
+  readonly shapeId: string;
+  readonly paragraphIndex: number;
+  readonly value: string;
+  /** 편집 시작 시점 문단 평문 — 바뀌지 않았으면 blur·분할·병합에서 텍스트 op를 보내지 않는다. */
+  readonly original: string;
+  /** 분할·병합 뒤 캐럿 위치 — 새 문단은 0, 병합 뒤에는 왼쪽 문단 끝. */
+  readonly caret?: number;
 }
 
 /** 일반 모드의 도형 종류 표기 — 사용자 말. 내부 `elementKind` 값은 쓰지 않는다. */
@@ -89,6 +120,9 @@ export function PptxPreview({
   onDuplicateShape,
   onZOrder,
   onTextCommit,
+  onSplit,
+  onMerge,
+  onPasteLines,
   onBoundary,
 }: PptxPreviewProps): React.JSX.Element {
   const scale = zoom / 100;
@@ -99,10 +133,11 @@ export function PptxPreview({
   const pxPerInY = height / preview.heightIn;
 
   const [draft, setDraft] = useState<{ shapeId: string; geometry: PptxGeometry } | null>(null);
-  const [editing, setEditing] = useState<{ shapeId: string; value: string } | null>(null);
+  const [editing, setEditing] = useState<PptxParagraphEditing | null>(null);
   const dragRef = useRef<DragSession | null>(null);
   const lastGeometryRef = useRef<PptxGeometry | null>(null);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
+  const busyRef = useRef(false);
   const ime = useImeGuard();
 
   // 선택이 바뀌면 다른 도형의 인라인 편집은 닫는다.
@@ -110,9 +145,14 @@ export function PptxPreview({
     setEditing((current) => (current !== null && current.shapeId === selectedShapeId ? current : null));
   }, [selectedShapeId]);
 
+  // 편집 중인 문단으로 포커스를 옮기고, 분할·병합 뒤에는 정해진 캐럿 위치로 되돌린다.
   useEffect(() => {
-    if (editing !== null) editorRef.current?.focus();
-  }, [editing?.shapeId]);
+    if (editing === null) return;
+    const element = editorRef.current;
+    if (element === null) return;
+    element.focus();
+    if (editing.caret !== undefined) element.setSelectionRange(editing.caret, editing.caret);
+  }, [editing?.shapeId, editing?.paragraphIndex, editing?.caret]);
 
   const geometryOf = useCallback(
     (item: SlideItem): PptxGeometry =>
@@ -248,20 +288,157 @@ export function PptxPreview({
     installDragListeners();
   };
 
-  const startInlineEdit = (item: SlideItem): void => {
-    if (!isTextEditable(item) || editing !== null) return;
+  /** 도형의 문단 평문 목록 — 본문이 없는 도형(문단 0개)은 빈 문단 하나로 편집한다. */
+  const paragraphsFor = (item: SlideItem): string[] =>
+    item.paragraphCount > 0 ? paragraphsOf(item.text, item.paragraphCount) : [''];
+
+  /** 지정한 문단 편집 시작 — 편집 세션 경계를 끊는다(D-7). */
+  const beginParagraphEditing = (item: SlideItem, paragraphIndex: number): void => {
+    if (!isTextEditable(item)) return;
     onBoundary?.();
-    setEditing({ shapeId: item.shapeId, value: item.text });
+    const paragraphs = paragraphsFor(item);
+    const index = Math.min(Math.max(paragraphIndex, 0), Math.max(0, paragraphs.length - 1));
+    const value = paragraphs[index] ?? '';
+    setEditing({ shapeId: item.shapeId, paragraphIndex: index, value, original: value });
   };
 
+  const startInlineEdit = (item: SlideItem): void => {
+    if (!isTextEditable(item) || editing !== null) return;
+    beginParagraphEditing(item, 0);
+  };
+
+  /** blur — 바뀐 문단 텍스트만 최소 변경 구간 `pptx.text.edit` 1회로 커밋한다. */
   const commitEditing = useCallback(async (): Promise<void> => {
-    if (editing === null) return;
+    if (editing === null || busyRef.current) return;
     const item = preview.items.find((candidate) => candidate.shapeId === editing.shapeId);
-    const value = editing.value;
-    setEditing(null);
-    if (item === undefined || value === item.text) return;
-    await onTextCommit?.(item, value);
+    const { shapeId, paragraphIndex, value, original } = editing;
+    if (item === undefined) {
+      setEditing(null);
+      return;
+    }
+    if (value === original) {
+      setEditing(null);
+      return;
+    }
+    busyRef.current = true;
+    try {
+      const ok = onTextCommit === undefined ? true : await onTextCommit(item, paragraphIndex, original, value);
+      if (ok) {
+        // 그 사이 다른 문단으로 편집이 옮겨 갔으면 건드리지 않는다.
+        setEditing((current) =>
+          current !== null && current.shapeId === shapeId && current.paragraphIndex === paragraphIndex && current.value === value
+            ? null
+            : current,
+        );
+      }
+    } finally {
+      busyRef.current = false;
+    }
   }, [editing, onTextCommit, preview.items]);
+
+  /**
+   * Enter — 캐럿 위치에서 문단을 둘로 나눈다(`pptx.paragraph.split` 1회 + 대기 텍스트 편집은 한 트랜잭션).
+   * 분할 뒤 편집기는 오른쪽(새) 문단으로 옮겨 가고 캐럿을 맨 앞에 둔다.
+   */
+  const handleSplit = useCallback(
+    async (caret: number | null): Promise<void> => {
+      if (editing === null || busyRef.current) return;
+      const item = preview.items.find((candidate) => candidate.shapeId === editing.shapeId);
+      if (item === undefined) return;
+      const { shapeId, paragraphIndex, value, original } = editing;
+      // 본문이 아예 없는 도형은 나눌 문단이 없다 — Enter는 첫 텍스트 커밋으로 동작한다.
+      if (item.paragraphCount <= 0) {
+        await commitEditing();
+        return;
+      }
+      busyRef.current = true;
+      try {
+        const offset = Math.min(Math.max(caret ?? value.length, 0), value.length);
+        const result = onSplit === undefined ? undefined : await onSplit(item, paragraphIndex, original, value, offset);
+        if (result === undefined || !result.ok) return;
+        const right = result.right ?? value.slice(offset);
+        const insertedIndex = result.insertedIndex ?? paragraphIndex + 1;
+        setEditing({ shapeId, paragraphIndex: insertedIndex, value: right, original: right, caret: 0 });
+      } finally {
+        busyRef.current = false;
+      }
+    },
+    [commitEditing, editing, onSplit, preview.items],
+  );
+
+  /**
+   * 문단 선두 Backspace — 앞 문단과 합친다(`pptx.paragraph.merge` 1회 + 대기 텍스트 편집은 한 트랜잭션).
+   * 병합 뒤 편집기는 왼쪽 문단으로 옮겨 가고 캐럿을 원래 경계(왼쪽 문단 끝)에 둔다.
+   */
+  const handleMerge = useCallback(async (): Promise<void> => {
+    if (editing === null || busyRef.current) return;
+    const item = preview.items.find((candidate) => candidate.shapeId === editing.shapeId);
+    if (item === undefined) return;
+    const { shapeId, paragraphIndex, value, original } = editing;
+    if (paragraphIndex <= 0 || item.paragraphCount <= 1) return;
+    busyRef.current = true;
+    try {
+      const leftText = paragraphsFor(item)[paragraphIndex - 1] ?? '';
+      const result = onMerge === undefined ? undefined : await onMerge(item, paragraphIndex, original, value);
+      if (result === undefined || !result.ok) return;
+      const mergedText = result.mergedText ?? leftText + value;
+      const mergedIndex = result.mergedIndex ?? paragraphIndex - 1;
+      setEditing({ shapeId, paragraphIndex: mergedIndex, value: mergedText, original: mergedText, caret: leftText.length });
+    } finally {
+      busyRef.current = false;
+    }
+  }, [editing, onMerge, preview.items]);
+
+  /**
+   * 여러 줄 붙여넣기 — 줄바꿈을 문단 경계로 바꿔 `pptx.text.edit` + `pptx.paragraph.split`×N을
+   * 한 트랜잭션으로 실행한다(복수 op이므로 실행기가 한 동작 = Undo 1단계로 묶는다).
+   * 편집기는 마지막 줄 문단으로 옮겨 가고 캐럿을 붙여넣은 텍스트 끝에 둔다.
+   */
+  const handleMultilinePaste = useCallback(
+    async (pastedText: string, start: number, end: number): Promise<void> => {
+      if (editing === null || busyRef.current) return;
+      const item = preview.items.find((candidate) => candidate.shapeId === editing.shapeId);
+      if (item === undefined || onPasteLines === undefined) return;
+      const { shapeId, paragraphIndex, value, original } = editing;
+      busyRef.current = true;
+      try {
+        const result = await onPasteLines(item, paragraphIndex, original, value, start, end, pastedText);
+        if (!result.ok || result.paragraphIndex === undefined || result.value === undefined) return;
+        const nextValue = result.value;
+        const caret = result.caret ?? nextValue.length;
+        setEditing({ shapeId, paragraphIndex: result.paragraphIndex, value: nextValue, original: nextValue, caret });
+      } finally {
+        busyRef.current = false;
+      }
+    },
+    [editing, onPasteLines, preview.items],
+  );
+
+  /**
+   * 편집 중 다른 문단을 두번 클릭하면 그 문단으로 편집기를 옮긴다.
+   * 대기 편집이 있으면 먼저 최소 구간 `pptx.text.edit`로 커밋한 뒤 옮겨 간다(문단 이동에도 손실 없음).
+   */
+  const switchEditingParagraph = useCallback(
+    async (item: SlideItem, paragraphIndex: number): Promise<void> => {
+      if (editing === null || busyRef.current) return;
+      if (editing.shapeId !== item.shapeId || editing.paragraphIndex === paragraphIndex) return;
+      busyRef.current = true;
+      try {
+        const { shapeId, paragraphIndex: currentIndex, value, original } = editing;
+        if (value !== original) {
+          const ok = onTextCommit === undefined ? true : await onTextCommit(item, currentIndex, original, value);
+          if (!ok) return;
+        }
+        const paragraphs = paragraphsFor(item);
+        const index = Math.min(Math.max(paragraphIndex, 0), Math.max(0, paragraphs.length - 1));
+        const next = paragraphs[index] ?? '';
+        setEditing({ shapeId, paragraphIndex: index, value: next, original: next, caret: next.length });
+      } finally {
+        busyRef.current = false;
+      }
+    },
+    [editing, onTextCommit],
+  );
 
   // 선택 도형 키보드 조작 — 입력 포커스가 아닐 때만(Delete/Backspace·Ctrl+D·Ctrl+]·[).
   useEffect(() => {
@@ -345,6 +522,7 @@ export function PptxPreview({
               }}
               data-testid={`slide-item-${item.shapeId}`}
               data-kind={item.kind}
+              data-editing={editingThis ? 'true' : undefined}
               data-rotation={geometry.rotation.toFixed(2)}
               aria-label={label}
               title={label}
@@ -366,44 +544,104 @@ export function PptxPreview({
               {item.kind === 'chart' ? <span className="slide__badge">차트 · 미리보기 미지원</span> : null}
               {item.kind === 'group' ? <span className="slide__badge">그룹 · 개별 배치 미지원</span> : null}
               {item.kind === 'connector' ? <span className="slide__connector" aria-hidden="true" /> : null}
-              {item.text !== '' && item.kind !== 'table' && !editingThis ? (
-                <span className="slide__text">{item.text}</span>
-              ) : null}
-              {editingThis ? (
-                <textarea
-                  ref={editorRef}
-                  className="pptx-inline-editor"
-                  data-testid="pptx-inline-editor"
-                  aria-label="도형 텍스트 편집"
-                  value={editing.value}
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={(event) => event.stopPropagation()}
-                  onDoubleClick={(event) => event.stopPropagation()}
-                  onChange={(event) => setEditing({ shapeId: item.shapeId, value: event.target.value })}
-                  onCompositionStart={ime.onCompositionStart}
-                  onCompositionEnd={ime.onCompositionEnd}
-                  onBlur={() => {
-                    if (!ime.canCommitOnBlur()) return;
-                    void commitEditing();
-                  }}
-                  onKeyDown={(event) => {
-                    // 조합 중 Enter/Escape/단축키는 IME에 양보한다(Q7).
-                    // textarea는 양보만 하면 Enter가 줄바꿈을 넣으므로 조합 중 Enter의 기본 동작만 막는다.
-                    if (ime.shouldIgnoreKey(event)) {
-                      if (event.key === 'Enter') event.preventDefault();
-                      return;
+              {item.kind !== 'table' && (item.text !== '' || editingThis) ? (
+                <div
+                  className={`slide__text${editingThis ? ' slide__text--editing' : ''}`}
+                  data-editing-paragraph={editingThis && editing !== null ? editing.paragraphIndex : undefined}
+                >
+                  {(isTextEditable(item) ? paragraphsFor(item) : [item.text]).map((paragraphText, paragraphIndex) => {
+                    const editingThisParagraph = editingThis && editing !== null && editing.paragraphIndex === paragraphIndex;
+                    if (editingThisParagraph && editing !== null) {
+                      return (
+                        <textarea
+                          key={`editor-${paragraphIndex}`}
+                          ref={editorRef}
+                          className="pptx-inline-editor"
+                          data-testid="pptx-inline-editor"
+                          aria-label={`문단 ${paragraphIndex + 1} 편집`}
+                          rows={1}
+                          value={editing.value}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onClick={(event) => event.stopPropagation()}
+                          onDoubleClick={(event) => event.stopPropagation()}
+                          onChange={(event) => {
+                            const nextValue = event.target.value;
+                            setEditing((current) =>
+                              current === null || current.shapeId !== item.shapeId ? current : { ...current, value: nextValue },
+                            );
+                          }}
+                          onCompositionStart={ime.onCompositionStart}
+                          onCompositionEnd={ime.onCompositionEnd}
+                          onBlur={() => {
+                            if (!ime.canCommitOnBlur()) return;
+                            void commitEditing();
+                          }}
+                          onPaste={(event) => {
+                            const text = event.clipboardData.getData('text/plain');
+                            if (!/\r|\n/.test(text)) return; // 한 줄 붙여넣기는 기본 동작(보통 텍스트 편집)
+                            event.preventDefault();
+                            const element = event.currentTarget;
+                            void handleMultilinePaste(text, element.selectionStart, element.selectionEnd);
+                          }}
+                          onKeyDown={(event) => {
+                            // 조합 중 Enter/Backspace/Escape/단축키는 IME에 양보한다(Q7).
+                            // textarea는 양보만 하면 Enter가 줄바꿈을 넣으므로 조합 중 Enter의 기본 동작만 막는다.
+                            if (ime.shouldIgnoreKey(event)) {
+                              if (event.key === 'Enter') event.preventDefault();
+                              return;
+                            }
+                            const element = event.currentTarget;
+                            if (event.key === 'Escape') {
+                              event.preventDefault();
+                              setEditing(null);
+                              return;
+                            }
+                            if (event.key === 'Enter') {
+                              event.preventDefault();
+                              void handleSplit(element.selectionStart);
+                              return;
+                            }
+                            if (
+                              event.key === 'Backspace' &&
+                              element.selectionStart === 0 &&
+                              element.selectionEnd === 0 &&
+                              editing.paragraphIndex > 0
+                            ) {
+                              event.preventDefault();
+                              void handleMerge();
+                            }
+                          }}
+                        />
+                      );
                     }
-                    if (event.key === 'Escape') {
-                      event.preventDefault();
-                      setEditing(null);
-                      return;
+                    if (!isTextEditable(item)) {
+                      return paragraphText === '' ? null : (
+                        <span key={`p-${paragraphIndex}`} className="slide__text-paragraph">
+                          {paragraphText}
+                        </span>
+                      );
                     }
-                    if (event.key === 'Enter' && !event.shiftKey) {
-                      event.preventDefault();
-                      void commitEditing();
-                    }
-                  }}
-                />
+                    return (
+                      <span
+                        key={`p-${paragraphIndex}`}
+                        className="slide__text-paragraph"
+                        data-testid={`pptx-paragraph-${paragraphIndex}`}
+                        title={`문단 ${paragraphIndex + 1}`}
+                        onMouseDown={editingThis ? (event) => event.preventDefault() : undefined}
+                        onDoubleClick={(event) => {
+                          event.stopPropagation();
+                          if (editingThis) {
+                            void switchEditingParagraph(item, paragraphIndex);
+                          } else {
+                            beginParagraphEditing(item, paragraphIndex);
+                          }
+                        }}
+                      >
+                        {paragraphText === '' && editingThis ? '\u00a0' : paragraphText}
+                      </span>
+                    );
+                  })}
+                </div>
               ) : null}
               {selected && !editingThis ? (
                 <>

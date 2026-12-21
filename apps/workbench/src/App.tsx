@@ -82,7 +82,7 @@ import { exportWorkbookInWorker, openWorkbookInWorker, workerEnabled } from './l
 import { cellInputText, formatBytes } from './lib/format';
 import { inspectorModelForSelection, xlsxEngineCapabilities } from './lib/inspect';
 import type { InspectContext, InspectTarget } from './lib/inspect';
-import { applyOfficeEdit as applyOfficeDocumentEdit } from './lib/office-edit';
+import { applyOfficeEdit as applyOfficeDocumentEdit, runOfficeOpsWithDocument } from './lib/office-edit';
 import type { OfficeOp, RunOfficeOps } from './lib/office-edit';
 import { isOfficeDirty, markSaved } from './lib/save-state';
 import type { OfficeSaveMark } from './lib/save-state';
@@ -608,54 +608,47 @@ export function App(): React.JSX.Element {
 
   /**
    * R1.1 M-1 직접 편집 op 실행기 — PPTX·DOCX 인라인 편집·도형 조작을 한 길로 태운다.
-   * 각 op는 선택 히스토리 힌트(label·targetRef·mergeKey)를 싣고 커널 `execute`를 지난다.
-   * 경계 뒤 첫 op에는 `breakChain`을 실어 지난 편집 단위와 합쳐지지 않게 한다(D-7).
+   *
+   * R1.1 M-2·M-3 교정: 단일 op(split 1회·merge 1회·text.edit 1회)는 엔진 명령 1회 직접 실행 =
+   * Undo 1단계. 복수 op(예: 텍스트 수정 직후 Enter → text.edit + split)는 엔진 트랜잭션으로
+   * 원자 실행해 한 동작 = Undo 1단계, 중간 실패 시 abort로 문서 무변경을 보장한다(lib/office-edit).
+   * 경계 뒤 첫 op(또는 트랜잭션 커밋)에는 `breakChain`을 실어 지난 편집 단위와 합쳐지지 않게 한다(D-7).
    */
   const runOfficeOps: RunOfficeOps = useCallback(
     async (ops: readonly OfficeOp[]) => {
       if (officeDoc === null) {
         return { ok: false, results: [], error: { code: 'NO_DOCUMENT', message: '문서가 열려 있지 않습니다.' } };
       }
-      const results = [];
-      for (const op of ops) {
-        const history: HistoryOptions = {
-          label: op.label,
-          ...(op.targetRef === undefined ? {} : { targetRef: op.targetRef }),
-          ...(op.mergeKey === undefined ? {} : { mergeKey: op.mergeKey, coalesce: true }),
-          ...(officeBreakChainRef.current ? { breakChain: true } : {}),
-        };
-        officeBreakChainRef.current = false;
-        try {
-          const result = await applyOfficeEdit(op.functionId, op.request, history);
-          results.push(result);
-          if (!result.ok) {
-            const message = `${result.error.code} — ${result.error.message}`;
-            setNotice({ kind: 'error', text: `${op.label} 실패: ${message}` });
-            return { ok: false, results, error: { code: result.error.code, message } };
-          }
-        } catch (cause) {
-          const message = cause instanceof Error ? cause.message : String(cause);
-          setNotice({ kind: 'error', text: `${op.label} 실패: ${message}` });
-          return { ok: false, results, error: { code: 'ERROR', message } };
-        }
-      }
+      const breakChain = officeBreakChainRef.current;
+      officeBreakChainRef.current = false;
+      const outcome = await runOfficeOpsWithDocument(officeDoc, ops, {
+        stagedTransactionId: transaction?.id ?? null,
+        breakChain,
+      });
+      // 엔진 상태(성공 반영·중간 실패 abort 복원)를 화면에 다시 읽힌다.
       officeDoc.refresh();
       setOfficeTick((tick) => tick + 1);
-      if (ops.some((op) => op.functionId === 'pptx.shape.delete')) setSelectedNode(null);
-      const last = results[results.length - 1];
-      if (last !== undefined && last.ok) {
-        const label = ops[ops.length - 1]?.label ?? '편집';
-        setNotice({
-          kind: 'ok',
-          text: developer
-            ? `${label} · 파트 ${last.meta.changedParts.length}개 갱신 · 리비전 ${last.meta.revisionAfter.slice(0, 22)}…`
-            : `${label} 완료`,
-        });
+      if (!outcome.ok) {
+        const error = outcome.error;
+        const label = error?.label ?? ops[Math.max(0, outcome.results.length - 1)]?.label ?? ops[ops.length - 1]?.label ?? '편집';
+        setNotice({ kind: 'error', text: `${label} 실패: ${error?.message ?? '알 수 없는 오류'}` });
+        void readOfficeHistory(officeDoc);
+        return outcome;
       }
+      if (ops.some((op) => op.functionId === 'pptx.shape.delete')) setSelectedNode(null);
+      const label = ops[ops.length - 1]?.label ?? '편집';
+      const changedParts = outcome.changedParts?.length ?? 0;
+      const revisionAfter = outcome.revisionAfter ?? officeDoc.revision();
+      setNotice({
+        kind: 'ok',
+        text: developer
+          ? `${label} · 파트 ${changedParts}개 갱신 · 리비전 ${revisionAfter.slice(0, 22)}…`
+          : `${label} 완료`,
+      });
       void readOfficeHistory(officeDoc);
-      return { ok: true, results };
+      return outcome;
     },
-    [applyOfficeEdit, developer, officeDoc, readOfficeHistory],
+    [developer, officeDoc, readOfficeHistory, transaction],
   );
 
   const undoAction = useCallback(async (): Promise<void> => {

@@ -147,7 +147,8 @@ test.describe('R1.1 서식 보존 — PPTX 혼합 서식 문단 UI 편집', () =
     await expect(editor).toHaveValue(PPTX_SHAPE3_TEXT);
     const after3 = PPTX_SHAPE3_TEXT.replace('every untouched part', 'Every untouched part');
     await editor.fill(after3);
-    await page.keyboard.press('Enter');
+    // R1.1 M-2 — Enter는 문단 분할이 되었으므로 커밋은 바깥 클릭(blur)으로 한다(한 문단 1글자 편집 시나리오 그대로).
+    await page.getByTestId('pptx-preview-note').click();
     await expect(editor).toHaveCount(0);
     await expect(shape3).toContainText('Every untouched part');
     await expect(page.getByTestId('status-notice')).toContainText('텍스트 편집');
@@ -157,7 +158,7 @@ test.describe('R1.1 서식 보존 — PPTX 혼합 서식 문단 UI 편집', () =
     await expect(editor).toHaveValue(PPTX_SHAPE4_TEXT);
     const after4 = PPTX_SHAPE4_TEXT.replace('Target run: ', 'Target run! ');
     await editor.fill(after4);
-    await page.keyboard.press('Enter');
+    await page.getByTestId('pptx-preview-note').click();
     await expect(editor).toHaveCount(0);
     await expect(shape4).toContainText('Target run! ');
     await expect(saveState(page)).toHaveAttribute('data-state', 'dirty');

@@ -222,10 +222,10 @@ test.describe('R1.1 M-1/B1 — PPTX 캔버스 직접 편집', () => {
     await expect(editor).toBeVisible();
     await expect(page.getByTestId('status-notice')).toHaveText(revisionBefore);
 
-    // 조합 종료 뒤 Enter 한 번 = 커밋 1회
+    // 조합 종료 뒤 바깥 클릭(blur) 한 번 = 최소 구간 편집 1회 커밋(R1.1 M-2 — Enter는 분할, blur는 커밋)
     await ime.finish('프레젠');
     await expect(editor).toHaveValue('프레젠');
-    await page.keyboard.press('Enter');
+    await page.getByTestId('pptx-preview-note').click();
     await expect(editor).toHaveCount(0);
     await expect(item).toContainText('프레젠');
     await expect(page.getByTestId('status-notice')).toContainText('텍스트 편집');
@@ -235,19 +235,25 @@ test.describe('R1.1 M-1/B1 — PPTX 캔버스 직접 편집', () => {
     await page.getByTestId('btn-undo').click();
     await expect(item).toContainText('Office Standalone');
 
-    // 여러 문단(Shift+Enter 대신 텍스트의 줄바꿈) — paragraph.insert 경유
+    // Enter = 캐럿 위치 문단 분할(pptx.paragraph.split 1회) — "Office| Standalone"
     await item.dblclick();
     await expect(editor).toHaveValue('Office Standalone');
-    await editor.fill('첫째 문단\n둘째 문단');
+    await editor.evaluate((element) => {
+      const area = element as HTMLTextAreaElement;
+      area.setSelectionRange(7, 7);
+    });
     await page.keyboard.press('Enter');
+    await expect(editor).toHaveValue('Standalone');
+    await expect(item.locator('.slide__text-paragraph')).toHaveCount(1);
+    await expect(item.locator('.slide__text-paragraph').nth(0)).toHaveText('Office');
+    await page.keyboard.press('Escape');
     await expect(editor).toHaveCount(0);
-    await expect(item).toContainText('첫째 문단');
-    await expect(item).toContainText('둘째 문단');
-    // 문단 추가(insert)와 문단 편집이 각각 Undo 1단계다
+    await expect(item.locator('.slide__text-paragraph')).toHaveCount(2);
+    await expect(item.locator('.slide__text-paragraph').nth(0)).toHaveText('Office');
+    await expect(item.locator('.slide__text-paragraph').nth(1)).toHaveText('Standalone');
+    // 분할 1회 = Undo 1단계
     await page.getByTestId('btn-undo').click();
-    await expect(item).toContainText('첫째 문단');
-    await expect(item).not.toContainText('둘째 문단');
-    await page.getByTestId('btn-undo').click();
+    await expect(item.locator('.slide__text-paragraph')).toHaveCount(1);
     await expect(item).toContainText('Office Standalone');
 
     // Escape는 편집을 취소한다
@@ -268,7 +274,7 @@ test.describe('R1.1 M-1/B1 — PPTX 캔버스 직접 편집', () => {
 
     await item.dblclick();
     await page.getByTestId('pptx-inline-editor').fill('저장 전 편집');
-    await page.keyboard.press('Enter');
+    await page.getByTestId('pptx-preview-note').click();
     await expect(item).toContainText('저장 전 편집');
     await expect(saveState(page)).toHaveAttribute('data-state', 'dirty');
 
@@ -281,7 +287,7 @@ test.describe('R1.1 M-1/B1 — PPTX 캔버스 직접 편집', () => {
     // 저장 뒤 같은 문단 편집 — 저장 경계가 체인을 닫아 저장 전 Undo 단위와 분리된다
     await item.dblclick();
     await page.getByTestId('pptx-inline-editor').fill('저장 뒤 편집');
-    await page.keyboard.press('Enter');
+    await page.getByTestId('pptx-preview-note').click();
     await expect(item).toContainText('저장 뒤 편집');
     await expect(saveState(page)).toHaveAttribute('data-state', 'dirty');
 

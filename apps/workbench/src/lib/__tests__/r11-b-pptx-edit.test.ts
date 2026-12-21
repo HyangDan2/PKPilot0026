@@ -25,6 +25,8 @@ import {
   normalizeRotation,
   paragraphsOf,
   pointerAngleDeg,
+  pptxMergeOp,
+  pptxSplitOp,
   resizeGeometry,
   rotationFromDrag,
   textCommitOps,
@@ -143,32 +145,9 @@ describe('textCommitOps — 문단 평문을 계약 함수 열로', () => {
     expect(textCommitOps(target, '가\n나', '가\n나')).toEqual([]);
   });
 
-  it('문단이 늘면 기존 편집 뒤 pptx.paragraph.insert로 추가한다', () => {
-    const ops = textCommitOps(target, '가\n나', '가\n나\n셋');
-    expect(ops.map((op) => op.functionId)).toEqual(['pptx.paragraph.insert']);
-    expect(ops[0]?.request).toEqual({
-      slideIndex: 1,
-      shapeId: '2',
-      paragraphIndex: 2,
-      text: '셋',
-      templateParagraphIndex: 1,
-    });
-  });
-
-  it('문단이 줄면 초과 문단을 비우고 합친 뒤 남은 문단을 고친다', () => {
-    const ops = textCommitOps({ ...target, paragraphCount: 3 }, '가\n나\n셋', '시작');
-    expect(ops.map((op) => op.functionId)).toEqual([
-      'pptx.text.edit',
-      'pptx.text.edit',
-      'pptx.paragraph.merge',
-      'pptx.paragraph.merge',
-      'pptx.text.edit',
-    ]);
-    expect(ops[0]?.request).toMatchObject({ paragraphIndex: 1, start: 0, end: 1, text: '', expectedText: '나' });
-    expect(ops[1]?.request).toMatchObject({ paragraphIndex: 2, start: 0, end: 1, text: '', expectedText: '셋' });
-    expect(ops[2]?.request).toEqual({ slideIndex: 1, shapeId: '2', paragraphIndex: 0 });
-    expect(ops[3]?.request).toEqual({ slideIndex: 1, shapeId: '2', paragraphIndex: 0 });
-    expect(ops[4]?.request).toMatchObject({ paragraphIndex: 0, start: 0, end: 1, text: '시작', expectedText: '가' });
+  it('문단 수가 바뀌는 입력은 위치 인덱스 대조로 다시 쓰지 않고 거부한다(M-2 — 캐럿 기반 split/merge 전용)', () => {
+    expect(() => textCommitOps(target, '가\n나', '가\n나\n셋')).toThrow(/문단 수가 바뀌/);
+    expect(() => textCommitOps({ ...target, paragraphCount: 3 }, '가\n나\n셋', '시작')).toThrow(/문단 수가 바뀌/);
   });
 
   it('본문이 없는 도형(paragraphCount 0)은 pptx.shape.setText로 첫 본문을 만든다', () => {
@@ -236,33 +215,26 @@ describe('PPTX 엔진 연동 — 103함수 커널 경유', () => {
     expect(doc.shapes(0).some((shape) => shape.shapeId === newId)).toBe(false);
   });
 
-  it('인라인 텍스트 커밋 — 문단 늘리기(insert)·줄이기(merge) 모두 엔진에 반영된다', async () => {
+  it('인라인 텍스트 커밋 — Enter 분할(pptx.paragraph.split)·선두 Backspace 병합(pptx.paragraph.merge)이 엔진에 반영된다', async () => {
     const doc = await openDeck();
-    const item = { slideIndex: 1, shapeId: '2', paragraphCount: 1 };
     const oldText = 'Office Standalone';
 
-    const grow = textCommitOps(item, oldText, '새 제목\n둘째 문단');
-    expect(grow.map((op) => op.functionId)).toEqual(['pptx.text.edit', 'pptx.paragraph.insert']);
-    for (const op of grow) {
-      const result = await runOp(doc, op);
-      expect(result.ok).toBe(true);
-    }
+    // Enter — 캐럿(6번째 문자: "Office| Standalone")에서 분할 1회.
+    const split = await runOp(doc, pptxSplitOp(1, '2', 0, 6, oldText));
+    expect(split.ok).toBe(true);
     const shape = doc.shapes(0).find((candidate) => candidate.shapeId === '2');
-    expect(shape?.text).toBe('새 제목\n둘째 문단');
+    expect(shape?.text).toBe('Office\n Standalone');
     expect(shape?.paragraphCount).toBe(2);
+    const afterSplit = await doc.execute('pptx.history.state', {});
+    expect(afterSplit.ok && (afterSplit.value as { undoDepth: number }).undoDepth).toBe(1);
 
-    const shrink = textCommitOps({ ...item, paragraphCount: 2 }, '새 제목\n둘째 문단', '합쳐진 제목');
-    expect(shrink.map((op) => op.functionId)).toEqual([
-      'pptx.text.edit',
-      'pptx.paragraph.merge',
-      'pptx.text.edit',
-    ]);
-    for (const op of shrink) {
-      const result = await runOp(doc, op);
-      expect(result.ok).toBe(true);
-    }
+    // 문단 선두 Backspace — 왼쪽 문단(0)에 합친다(1회).
+    const merge = await runOp(doc, pptxMergeOp(1, '2', 0));
+    expect(merge.ok).toBe(true);
     const merged = doc.shapes(0).find((candidate) => candidate.shapeId === '2');
-    expect(merged?.text).toBe('합쳐진 제목');
+    expect(merged?.text).toBe('Office Standalone');
     expect(merged?.paragraphCount).toBe(1);
+    const afterMerge = await doc.execute('pptx.history.state', {});
+    expect(afterMerge.ok && (afterMerge.value as { undoDepth: number }).undoDepth).toBe(2);
   });
 });
