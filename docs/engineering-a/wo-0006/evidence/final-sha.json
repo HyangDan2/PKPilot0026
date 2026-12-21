@@ -1,14 +1,14 @@
 {
   "generatedBy": "docs/engineering-a/wo-0006/tools/build-release-docs.ts (evidence/release-candidate.json에서 파생)",
   "branch": "feat/r11-a-candidate-freeze",
-  "commit": "86316c9e4b592f570dea3dea24438d6b92f99baa",
-  "betaHead": "86316c9e4b592f570dea3dea24438d6b92f99baa",
-  "recordedAt": "2026-12-21T00:22:31Z",
+  "commit": "35159150f4dee594416057d47bb2387c31f45622",
+  "betaHead": "35159150f4dee594416057d47bb2387c31f45622",
+  "recordedAt": "2026-12-21T02:30:45Z",
   "designation": {
     "state": "AWAITING_PO",
     "designatedBy": null,
     "designatedAt": null,
-    "note": "R1.1-RC1 후보(제품 커밋 86316c9)는 9a84e5b 위에 Claude Duet 독립 감사(CLAUDE-DUET-AUDIT-20261221-004) Minor 3건(m-1·m-2·m-4) 보완을 얹은 커밋이다. Acting PO/PO의 R1.1 후보 지정·인수와 Claude Duet 독립 QA는 아직 전이라 designation은 AWAITING_PO로 둔다 — releaseReady=false, G10 NOT RUN은 그대로다."
+    "note": "R1.1-RC1 후보(제품 커밋 3515915)는 86316c9 위에 Pickle B PR #68(M-1 PPTX/DOCX/XLSX UI 직접 편집·Q7 IME 가드, m-3 doc.markSaved()) 통합을 얹은 커밋이다. Acting PO/PO의 R1.1 후보 지정·인수와 Claude Duet 독립 재감사(Q1~Q12 및 M-1·m-1~m-5 해소 검증)는 아직 전이라 designation은 AWAITING_PO로 둔다 — releaseReady=false, G10 PENDING_B는 그대로다."
   },
   "auditedRef": "origin/beta",
   "auditedSha": "d0feb1b186cbf23482caf620467a84bd55ca5ca9",
@@ -58,6 +58,12 @@
       "commit": "9a84e5bfa262dc9f16f26ae4666bbe681b792a6d",
       "supersededAt": "2026-12-21T00:22:31Z",
       "reason": "Claude Duet 독립 감사(CLAUDE-DUET-AUDIT-20261221-004) Minor m-1·m-2·m-4 보완(86316c9)으로 대체 — 9a84e5b 설치본·증빙 스냅샷은 candidate/9a84e5b/에 보존한다."
+    },
+    {
+      "label": "R1.1-RC1 (Duet Audit Minor 보완 · 86316c9)",
+      "commit": "86316c9e4b592f570dea3dea24438d6b92f99baa",
+      "supersededAt": "2026-12-21T02:30:45Z",
+      "reason": "Pickle B PR #68(feat/r11-b-ui-direct-edit, M-1 PPTX/DOCX/XLSX UI 직접 편집·Q7 IME 가드, m-3 doc.markSaved()) 통합 머지 커밋 3515915로 대체 — 86316c9 설치본·증빙 스냅샷은 candidate/86316c9/에 보존한다."
     }
   ],
   "note": "이 파일은 후보 단일 출처에서 생성된다. 과거 후보는 history[]에만 남긴다. PO가 후보 SHA를 지정하면 designation.state가 DESIGNATED가 된다."
