@@ -6,8 +6,19 @@ import { friendlyGroupLabel } from '../lib/outline';
 import type { OfficeRunView } from '../lib/office';
 import type { RunOfficeOps } from '../lib/office-edit';
 import { buildDocxPreview, buildSlidePreview } from '../lib/preview';
-import { deleteOp, duplicateOp, geometryOp, textCommitOps, zOrderOp } from '../lib/pptx-edit';
-import type { PptxGeometry } from '../lib/pptx-edit';
+import type { SlideItem } from '../lib/preview';
+import {
+  deleteOp,
+  duplicateOp,
+  geometryOp,
+  pptxMergeOp,
+  pptxMultilinePasteOps,
+  pptxSetShapeTextOp,
+  pptxSplitOp,
+  pptxTextCommitOp,
+  zOrderOp,
+} from '../lib/pptx-edit';
+import type { PptxGeometry, PptxMergeResult, PptxOp, PptxPasteResult, PptxSplitResult } from '../lib/pptx-edit';
 import type { UiMode } from '../lib/ui-mode';
 import { useImeGuard } from '../lib/use-ime-guard';
 import { DocxPreview } from './DocxPreview';
@@ -214,17 +225,123 @@ export function OfficeDocumentView({
     [onOfficeOps, slidePosition],
   );
 
+  /**
+   * R1.1 M-2 — PPTX 문단 인라인 편집(blur) — 문단 하나의 최소 구간 `pptx.text.edit` 1회.
+   * 문단 수가 바뀌는 편집은 여기서 하지 않는다(Enter=분할·선두 Backspace=병합 1회 호출).
+   */
   const commitPptxText = useCallback(
-    async (item: { readonly shapeId: string; readonly text: string; readonly paragraphCount: number }, text: string): Promise<boolean> => {
+    async (item: SlideItem, paragraphIndex: number, original: string, value: string): Promise<boolean> => {
       if (onOfficeOps === undefined) return false;
-      const ops = textCommitOps(
-        { slideIndex: slidePosition, shapeId: item.shapeId, paragraphCount: item.paragraphCount },
-        item.text,
-        text,
-      );
-      if (ops.length === 0) return true;
-      const outcome = await onOfficeOps(ops);
+      if (item.paragraphCount <= 0) {
+        const op = pptxSetShapeTextOp(slidePosition, item.shapeId, [value]);
+        if (op === null) return true;
+        const outcome = await onOfficeOps([op]);
+        return outcome.ok;
+      }
+      const op = pptxTextCommitOp({ slideIndex: slidePosition, shapeId: item.shapeId, paragraphIndex }, original, value);
+      if (op === null) return true;
+      const outcome = await onOfficeOps([op]);
       return outcome.ok;
+    },
+    [onOfficeOps, slidePosition],
+  );
+
+  /**
+   * R1.1 M-2 — Enter 문단 분할. 대기 편집(original→value)이 있으면 `pptx.text.edit` + `pptx.paragraph.split`
+   * 순서의 복수 op로 보내고, runOfficeOps가 엔진 트랜잭션으로 묶어 한 동작 = Undo 1단계로 처리한다.
+   * 대기 편집이 없으면 split 1회 호출 = Undo 1단계다.
+   */
+  const splitPptxParagraph = useCallback(
+    async (item: SlideItem, paragraphIndex: number, original: string, value: string, offset: number): Promise<PptxSplitResult> => {
+      if (onOfficeOps === undefined) return { ok: false };
+      const ops: PptxOp[] = [];
+      if (value !== original) {
+        const edit = pptxTextCommitOp({ slideIndex: slidePosition, shapeId: item.shapeId, paragraphIndex }, original, value);
+        if (edit !== null) ops.push(edit);
+      }
+      ops.push(pptxSplitOp(slidePosition, item.shapeId, paragraphIndex, offset, value));
+      const outcome = await onOfficeOps(ops);
+      if (!outcome.ok) return { ok: false };
+      const last = outcome.results[outcome.results.length - 1];
+      const splitValue = last?.ok ? (last.value as { left?: string; right?: string }) : undefined;
+      return {
+        ok: true,
+        ...(splitValue?.left === undefined ? {} : { left: splitValue.left }),
+        ...(splitValue?.right === undefined ? {} : { right: splitValue.right }),
+      };
+    },
+    [onOfficeOps, slidePosition],
+  );
+
+  /**
+   * R1.1 M-2 — 문단 선두 Backspace 병합(오른쪽 문단 index를 받아 `paragraphIndex-1` 문단에 합친다).
+   * 대기 편집이 있으면 `pptx.text.edit`(오른쪽 문단) + `pptx.paragraph.merge` 순서의 복수 op → 트랜잭션 1회.
+   */
+  const mergePptxParagraph = useCallback(
+    async (item: SlideItem, paragraphIndex: number, original: string, value: string): Promise<PptxMergeResult> => {
+      if (onOfficeOps === undefined || paragraphIndex <= 0) return { ok: false };
+      const leftIndex = paragraphIndex - 1;
+      const ops: PptxOp[] = [];
+      if (value !== original) {
+        const edit = pptxTextCommitOp({ slideIndex: slidePosition, shapeId: item.shapeId, paragraphIndex }, original, value);
+        if (edit !== null) ops.push(edit);
+      }
+      ops.push(pptxMergeOp(slidePosition, item.shapeId, leftIndex));
+      const outcome = await onOfficeOps(ops);
+      if (!outcome.ok) return { ok: false };
+      const last = outcome.results[outcome.results.length - 1];
+      const mergeValue = last?.ok ? (last.value as { after?: string; paragraphIndex?: number }) : undefined;
+      return {
+        ok: true,
+        ...(mergeValue?.after === undefined ? {} : { mergedText: mergeValue.after }),
+        mergedIndex: typeof mergeValue?.paragraphIndex === 'number' ? mergeValue.paragraphIndex : leftIndex,
+      };
+    },
+    [onOfficeOps, slidePosition],
+  );
+
+  /**
+   * R1.1 M-3 — 여러 줄 붙여넣기. `pptx.text.edit` + `pptx.paragraph.split`×N 복수 op를 만들어
+   * runOfficeOps가 엔진 트랜잭션으로 원자 실행한다(한 동작 = Undo 1단계).
+   */
+  const pastePptxLines = useCallback(
+    async (
+      item: SlideItem,
+      paragraphIndex: number,
+      original: string,
+      value: string,
+      start: number,
+      end: number,
+      pastedText: string,
+    ): Promise<PptxPasteResult> => {
+      if (onOfficeOps === undefined) return { ok: false };
+      if (item.paragraphCount <= 0) {
+        // 본문이 아예 없는 도형 — `pptx.shape.setText` 1회로 줄마다 문단을 만든다.
+        const lines = pastedText.replace(/\r\n?/g, '\n').split('\n');
+        if (lines.length <= 1) return { ok: false };
+        const s = Math.min(Math.max(start, 0), value.length);
+        const e = Math.min(Math.max(end, s), value.length);
+        const prefix = value.slice(0, s);
+        const suffix = value.slice(e);
+        const paragraphs = [prefix + (lines[0] as string), ...lines.slice(1, -1), (lines[lines.length - 1] as string) + suffix];
+        const op = pptxSetShapeTextOp(slidePosition, item.shapeId, paragraphs);
+        if (op === null) return { ok: false };
+        const outcome = await onOfficeOps([op]);
+        if (!outcome.ok) return { ok: false };
+        const lastLine = lines[lines.length - 1] as string;
+        return { ok: true, paragraphIndex: paragraphs.length - 1, value: lastLine + suffix, caret: lastLine.length };
+      }
+      const plan = pptxMultilinePasteOps(
+        { slideIndex: slidePosition, shapeId: item.shapeId, paragraphIndex },
+        original,
+        value,
+        { start, end },
+        pastedText,
+      );
+      if (plan === null) return { ok: false };
+      const outcome = await onOfficeOps(plan.ops);
+      if (!outcome.ok) return { ok: false };
+      return { ok: true, paragraphIndex: plan.paragraphIndex, value: plan.value, caret: plan.caret };
     },
     [onOfficeOps, slidePosition],
   );
@@ -316,6 +433,9 @@ export function OfficeDocumentView({
             onDuplicateShape={duplicatePptxShape}
             onZOrder={zOrderPptxShape}
             onTextCommit={commitPptxText}
+            onSplit={splitPptxParagraph}
+            onMerge={mergePptxParagraph}
+            onPasteLines={pastePptxLines}
             onBoundary={onOfficeBoundary}
           />
         )}

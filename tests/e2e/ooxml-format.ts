@@ -139,3 +139,19 @@ export function pptxShapeParagraphRuns(slideXml: string, shapeId: string): RunSp
   }
   return paragraphs;
 }
+
+/** PPTX 슬라이드 도형(`p:cNvPr id`)의 문단(`a:p`) 원문 XML 목록 — 서식 보존을 원문과 직접 대조한다. */
+export function pptxShapeParagraphXmls(slideXml: string, shapeId: string): string[] {
+  const shapeStart = slideXml.indexOf(`<p:cNvPr id="${shapeId}"`);
+  if (shapeStart < 0) throw new Error(`도형 ${shapeId}를 찾지 못했다`);
+  const txStart = slideXml.indexOf('<p:txBody>', shapeStart);
+  if (txStart < 0) throw new Error(`도형 ${shapeId}에 txBody가 없다`);
+  const txEnd = slideXml.indexOf('</p:txBody>', txStart);
+  const txBody = slideXml.slice(txStart, txEnd);
+  return [...txBody.matchAll(/<a:p\b[^>]*>[\s\S]*?<\/a:p>/g)].map((match) => match[0]);
+}
+
+/** 문단 XML의 단락 서식 `a:pPr` 원문(없으면 빈 문자열). */
+export function pptxParagraphPPr(paragraphXml: string): string {
+  return /<a:pPr\b[^>]*>[\s\S]*?<\/a:pPr>|<a:pPr\b[^>]*\/>/.exec(paragraphXml)?.[0] ?? '';
+}
