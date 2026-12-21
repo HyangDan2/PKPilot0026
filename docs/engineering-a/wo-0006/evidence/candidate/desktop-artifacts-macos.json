@@ -1,7 +1,7 @@
 {
   "workOrder": "WO-0005B",
   "gate": "B5",
-  "generatedAt": "2026-12-21T02:27:29.415Z",
+  "generatedAt": "2026-12-21T03:50:43.281Z",
   "environment": {
     "platform": "darwin",
     "arch": "arm64",
@@ -12,19 +12,19 @@
     {
       "path": "apps/desktop/src-tauri/target/release/bundle/dmg/HD2Lab Office_1.0.0_aarch64.dmg",
       "kind": "file",
-      "bytes": 3739410,
+      "bytes": 3746059,
       "mib": 3.57,
       "files": 1,
-      "sha256": "9b2fc42e49f9993d3b7eafe1b5e07a4bfabdac23472339777537e47aa16cc7d8"
+      "sha256": "e5c3d371a11bd089584b43dfb8b4a9773d96797cf81d3308160ae68a6299aefb"
     },
     {
       "path": "apps/desktop/src-tauri/target/release/bundle/macos/HD2Lab Office.app",
       "kind": "app-bundle",
-      "bytes": 5734010,
-      "mib": 5.47,
+      "bytes": 5750522,
+      "mib": 5.48,
       "files": 3,
-      "sha256": "dae6527e1022f8621d2b311a6c77f227a749facda55acceb160ac69fb6f7808a"
+      "sha256": "90860792771d3c179c1161976b9ea71b004b208e2450f0a6f2cb27d5d09217b1"
     }
   ],
-  "totalBytes": 9473420
+  "totalBytes": 9496581
 }

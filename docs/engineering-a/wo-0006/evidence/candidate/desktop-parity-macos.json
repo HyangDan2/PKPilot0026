@@ -1,12 +1,12 @@
 {
   "workOrder": "WO-0005B",
   "gate": "B5",
-  "generatedAt": "2026-12-21T02:25:09.078Z",
+  "generatedAt": "2026-12-21T03:48:31.329Z",
   "environment": {
     "platform": "darwin",
     "arch": "arm64",
     "node": "v20.20.2",
-    "temp": "/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pkpilot0026-b5-parity-cqHyus",
+    "temp": "/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/pkpilot0026-b5-parity-WI9yEt",
     "webRuntime": "skipped (--node-only)"
   },
   "fixtures": {

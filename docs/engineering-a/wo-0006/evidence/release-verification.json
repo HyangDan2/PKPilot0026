@@ -3,57 +3,57 @@
   "schemaVersion": 1,
   "writtenBy": "pickle-a",
   "workOrder": "PO-PKP0026-WO-R10-HOTFIX-A-RC-GATE-TEST-REV00",
-  "candidateSha": "35159150f4dee594416057d47bb2387c31f45622",
-  "ranAt": "2026-12-21T02:30:45Z",
-  "note": "R1.1-RC1 후보(3515915)는 86316c9 위에 Pickle B PR #68(M-1 PPTX/DOCX/XLSX UI 직접 편집·Q7 IME 가드, m-3 doc.markSaved()) 통합을 얹은 제품 커밋이다(881 tests / 73 files). unit·typecheck·build·e2e는 이 후보의 CI run 50714066174(Node 20/24, 73 files 881 tests·Playwright smoke 180 passed), ooxml은 OOXML Schema Oracle run 50714071700(긍정 48·부정 1), build·preservation·parity·xlsx-contract·oss-license는 3515915 제품 트리(/workspace/pk26)에서 로컬 재측정했다(Node v22.14.0). 이월(carriesForward) 0건이다.",
+  "candidateSha": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
+  "ranAt": "2026-12-21T03:53:29Z",
+  "note": "R1.1-RC1 후보(ffed634)는 초설이(Dots) 감사 Major 교정 제품 커밋 c4f470a 위에 Pickle B PR #69(인라인 편집 최소 구간 치환 — DOCX·PPTX 혼합 서식 보존) 통합을 얹은 제품 커밋이다(932 tests / 75 files). unit·typecheck·build·e2e는 이 후보의 CI run 50723627120(Node 20/24, 75 files 932 tests·Playwright smoke 182 passed), ooxml은 OOXML Schema Oracle run 50723632111(긍정 48·부정 1), build·preservation·parity·xlsx-contract·oss-license는 ffed634 제품 트리(/workspace/pk26)에서 로컬 재측정했다(Node v22.14.0). 이월(carriesForward) 0건이다.",
   "measurementTree": {
-    "candidate": "35159150f4dee594416057d47bb2387c31f45622",
-    "ciHead": "35159150f4dee594416057d47bb2387c31f45622",
-    "note": "CI run 50714066174(unit·typecheck·build·e2e)·OOXML run 50714071700·Desktop run 50714069020은 후보 커밋 3515915에서 직접 실행됐다(workflow_dispatch, head SHA 불변). 로컬 측정은 /workspace/pk26 — 3515915 제품 트리(제품 경로 변경 0)에서 했다."
+    "candidate": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
+    "ciHead": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
+    "note": "CI run 50723627120(unit·typecheck·build·e2e)·OOXML run 50723632111·Desktop run 50723629693은 후보 커밋 ffed634에서 직접 실행됐다(workflow_dispatch, head SHA 불변). 로컬 측정은 /workspace/pk26 — ffed634 제품 트리(제품 경로 변경 0)에서 했다."
   },
   "environment": {
     "local": {
       "node": "v22.14.0",
       "platform": "linux-x64",
-      "tree": "3515915 제품 트리(제품 경로 변경 0) · workbench dist를 먼저 빌드해 workbench-page 패리티까지 측정",
+      "tree": "ffed634 제품 트리(제품 경로 변경 0) · workbench dist를 먼저 빌드해 workbench-page 패리티까지 측정",
       "browser": "Chromium (playwright) · PLAYWRIGHT_BROWSERS_PATH=/workspace/.pw-browsers · LD_LIBRARY_PATH=/workspace/.tools/syslibs/usr/lib/x86_64-linux-gnu"
     },
     "ci": {
       "workflow": "CI",
-      "runId": 50714066174,
-      "headSha": "35159150f4dee594416057d47bb2387c31f45622",
+      "runId": 50723627120,
+      "headSha": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
       "note": "workflow_dispatch on feat/r11-a-candidate-freeze — typecheck·test·build(Node 20/24)와 Playwright smoke"
     }
   },
-  "composition": "COMPOSITE — 후보 커밋 3515915 기준. unit·typecheck·e2e는 이 후보의 CI 실행(run 50714066174: 73 files 881 tests, Playwright 180 passed), ooxml은 OOXML run 50714071700, build·preservation·parity·xlsx-contract·oss-license는 후보 제품 트리 로컬 실행(Node v22.14.0)이다. 엔진·앱 경로를 후보에서 직접 재측정했고 이월 0건이다.",
+  "composition": "COMPOSITE — 후보 커밋 ffed634 기준. unit·typecheck·e2e는 이 후보의 CI 실행(run 50723627120: 75 files 932 tests, Playwright 182 passed), ooxml은 OOXML run 50723632111, build·preservation·parity·xlsx-contract·oss-license는 후보 제품 트리 로컬 실행(Node v22.14.0)이다. 엔진·앱 경로를 후보에서 직접 재측정했고 이월 0건이다.",
   "suites": [
     {
       "name": "unit",
       "command": "npx vitest run",
       "status": "PASS",
       "exitCode": 0,
-      "summary": "881 tests / 73 files (R1.1 통합·동결 게이트 + Duet Audit Minor 3건 + PR #68 M-1·m-3 UI 직접 편집 테스트 포함)",
+      "summary": "932 tests / 75 files (R1.1 통합·동결 게이트 + Duet Audit Minor 3건 + PR #68 M-1·m-3 UI 직접 편집 + PR #69 최소 구간 치환·혼합 서식 보존 테스트 포함)",
       "classification": "ui-workbench",
       "pathScopes": [
         "tests",
         "packages",
         "apps"
       ],
-      "measuredAtSha": "35159150f4dee594416057d47bb2387c31f45622",
-      "measuredAt": "2026-12-21T02:25:58Z",
+      "measuredAtSha": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
+      "measuredAt": "2026-12-21T03:49:46Z",
       "carriesForward": false,
       "provenance": {
         "kind": "ci-run",
         "workflow": "CI",
-        "runId": 50714066174,
-        "jobId": 156490996097,
+        "runId": 50723627120,
+        "jobId": 156521322490,
         "jobName": "typecheck · test · build (Node 20)",
-        "detail": "후보 커밋에서 직접 실행 — 73 files 881 passed",
-        "crossCheck": "job 156490996442 (Node 24) 같은 결과 (73 files 881 passed)"
+        "detail": "후보 커밋에서 직접 실행 — 75 files 932 passed",
+        "crossCheck": "job 156521322357 (Node 24) 같은 결과 (75 files 932 passed)"
       },
       "tail": [
-        "Test Files  73 passed (73)",
-        "Tests  881 passed (881)"
+        "Test Files  75 passed (75)",
+        "Tests  932 passed (932)"
       ]
     },
     {
@@ -69,40 +69,41 @@
         "adapters",
         "tests"
       ],
-      "measuredAtSha": "35159150f4dee594416057d47bb2387c31f45622",
-      "measuredAt": "2026-12-21T02:25:58Z",
+      "measuredAtSha": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
+      "measuredAt": "2026-12-21T03:49:56Z",
       "carriesForward": false,
       "provenance": {
         "kind": "ci-run",
         "workflow": "CI",
-        "runId": 50714066174,
-        "jobId": 156490996097,
+        "runId": 50723627120,
+        "jobId": 156521322490,
         "jobName": "typecheck · test · build (Node 20)",
-        "crossCheck": "job 156490996442 (Node 24) · 로컬 npm run typecheck PASS (Node v22.14.0)"
-      }
+        "crossCheck": "job 156521322357 (Node 24) · 로컬 npm run typecheck PASS (Node v22.14.0)"
+      },
+      "tail": []
     },
     {
       "name": "build",
       "command": "npm run build",
       "status": "PASS",
       "exitCode": 0,
-      "summary": "workbench production build (index-D-fpiwcM.js 633.58 kB)",
+      "summary": "workbench production build (index-8X9wMdYq.js 634.19 kB)",
       "classification": "ui-workbench",
       "pathScopes": [
         "apps",
         "packages"
       ],
-      "measuredAtSha": "35159150f4dee594416057d47bb2387c31f45622",
-      "measuredAt": "2026-12-21T02:25:52Z",
+      "measuredAtSha": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
+      "measuredAt": "2026-12-21T03:49:56Z",
       "carriesForward": false,
       "provenance": {
         "kind": "local-run",
-        "detail": "3515915 제품 트리(Node v22.14.0) · ✓ built in 1.13s",
-        "crossCheck": "CI run 50714066174 build step (Node 20/24) ✓ built in 469ms/463ms"
+        "detail": "ffed634 제품 트리(Node v22.14.0) · ✓ built in 452ms",
+        "crossCheck": "CI run 50723627120 build step (Node 20/24) ✓ built in 497ms/453ms"
       },
       "tail": [
-        "✓ built in 1.13s",
-        "dist/assets/index-D-fpiwcM.js 633.58 kB"
+        "✓ built in 452ms",
+        "dist/assets/index-8X9wMdYq.js 634.19 kB"
       ]
     },
     {
@@ -110,25 +111,25 @@
       "command": "npm run test:e2e",
       "status": "PASS",
       "exitCode": 0,
-      "summary": "180 Playwright tests (chromium)",
+      "summary": "182 Playwright tests (chromium)",
       "classification": "ui-workbench",
       "pathScopes": [
         "tests",
         "apps"
       ],
-      "measuredAtSha": "35159150f4dee594416057d47bb2387c31f45622",
-      "measuredAt": "2026-12-21T02:29:32Z",
+      "measuredAtSha": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
+      "measuredAt": "2026-12-21T03:51:14Z",
       "carriesForward": false,
       "provenance": {
         "kind": "ci-run",
         "workflow": "CI",
-        "runId": 50714066174,
-        "jobId": 156491524887,
+        "runId": 50723627120,
+        "jobId": 156521825427,
         "jobName": "Playwright smoke",
-        "detail": "후보 커밋에서 직접 실행 — 180 passed (2.8m)"
+        "detail": "후보 커밋에서 직접 실행 — 182 passed (2.3m)"
       },
       "tail": [
-        "180 passed (2.8m)"
+        "182 passed (2.3m)"
       ]
     },
     {
@@ -142,17 +143,14 @@
         "packages",
         "fixtures"
       ],
-      "measuredAtSha": "35159150f4dee594416057d47bb2387c31f45622",
-      "measuredAt": "2026-12-21T02:27:49Z",
+      "measuredAtSha": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
+      "measuredAt": "2026-12-21T03:51:26Z",
       "carriesForward": false,
       "provenance": {
         "kind": "local-run",
-        "detail": "3515915 제품 트리(Node v22.14.0) — 엔진 스위트를 후보에서 재측정"
+        "detail": "ffed634 제품 트리(Node v22.14.0) — 엔진 스위트를 후보에서 재측정"
       },
-      "tail": [
-        "no-op byte 35/35 · reopen 35/35 · unrelated changes 0 · identity 100.00%",
-        "rels 0 · contentTypes 0 · dataLoss 0 · imageLoss 0 · chartLoss 0 · themeLoss 0 · styleLoss 0 · fontLoss 0"
-      ]
+      "tail": []
     },
     {
       "name": "ooxml",
@@ -166,14 +164,14 @@
         "fixtures",
         "packages"
       ],
-      "measuredAtSha": "35159150f4dee594416057d47bb2387c31f45622",
-      "measuredAt": "2026-12-21T02:25:01Z",
+      "measuredAtSha": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
+      "measuredAt": "2026-12-21T03:48:22Z",
       "carriesForward": false,
       "provenance": {
         "kind": "ci-run",
         "workflow": "OOXML Schema Oracle",
-        "runId": 50714071700,
-        "jobId": 156491014411,
+        "runId": 50723632111,
+        "jobId": 156521336765,
         "jobName": "schema oracle (Node 24)",
         "detail": "후보 커밋에서 직접 실행 — 긍정 48 · 부정 1 PASS"
       },
@@ -198,17 +196,15 @@
         "chromium-worker",
         "workbench-page"
       ],
-      "measuredAtSha": "35159150f4dee594416057d47bb2387c31f45622",
-      "measuredAt": "2026-12-21T02:27:58Z",
+      "measuredAtSha": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
+      "measuredAt": "2026-12-21T03:51:32Z",
       "carriesForward": false,
       "provenance": {
         "kind": "local-run",
-        "detail": "3515915 제품 트리(Node v22.14.0) + 이 트리에서 빌드한 workbench dist — Workbench 페이지 런타임까지 재측정",
-        "crossCheck": "데스크톱 파일 접근 패리티: Desktop run 50714069020 parity job 156491005061 (Linux/chromium 4/4 webSame=true)"
+        "detail": "ffed634 제품 트리(Node v22.14.0) + 이 트리에서 빌드한 workbench dist — Workbench 페이지 런타임까지 재측정",
+        "crossCheck": "데스크톱 파일 접근 패리티: Desktop run 50723629693 parity job 156521330937 (Linux/chromium 4/4 webSame=true)"
       },
-      "tail": [
-        "pass: true · runners node·chromium-page·chromium-worker·workbench-page"
-      ]
+      "tail": []
     },
     {
       "name": "xlsx-contract",
@@ -220,16 +216,14 @@
       "pathScopes": [
         "packages"
       ],
-      "measuredAtSha": "35159150f4dee594416057d47bb2387c31f45622",
-      "measuredAt": "2026-12-21T02:27:54Z",
+      "measuredAtSha": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
+      "measuredAt": "2026-12-21T03:51:27Z",
       "carriesForward": false,
       "provenance": {
         "kind": "local-run",
-        "detail": "3515915 제품 트리(Node v22.14.0) — 후보에서 재측정 14/14 PASS (contractVersion 1.1.0)"
+        "detail": "ffed634 제품 트리(Node v22.14.0) — 후보에서 재측정 14/14 PASS (contractVersion 1.1.0)"
       },
-      "tail": [
-        "G04 XLSX 계약 호환성: 14/14 PASS → PASS"
-      ]
+      "tail": []
     },
     {
       "name": "oss-license",
@@ -242,18 +236,14 @@
         "package.json",
         "package-lock.json"
       ],
-      "measuredAtSha": "35159150f4dee594416057d47bb2387c31f45622",
-      "measuredAt": "2026-12-21T02:27:56Z",
+      "measuredAtSha": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
+      "measuredAt": "2026-12-21T03:51:27Z",
       "carriesForward": false,
       "provenance": {
         "kind": "local-run",
-        "detail": "3515915 제품 트리(Node v22.14.0) — 후보에서 재측정, 웹 배포물 차단 0건"
+        "detail": "ffed634 제품 트리(Node v22.14.0) — 후보에서 재측정, 웹 배포물 차단 0건"
       },
-      "tail": [
-        "분포: permissive=202, unknown=1",
-        "웹 배포물 차단: 0건 → PASS",
-        "REVIEW(node-only) buffers@0.1.1 (none)"
-      ]
+      "tail": []
     }
   ],
   "notRun": [
@@ -357,6 +347,12 @@
       "label": "R1.1-RC1 (Duet Audit Minor 보완 · 86316c9)",
       "candidateSha": "86316c9e4b592f570dea3dea24438d6b92f99baa",
       "note": "Duet Audit Minor m-1·m-2·m-4 보완 제품 커밋 86316c9. CI run 50699549602·OOXML run 50699552265·Desktop run 50699554730에서 9개 스위트를 후보에서 직접 쟀고 이월 0건이었다. Pickle B PR #68(M-1 UI 직접 편집·m-3 doc.markSaved()) 통합 커밋 3515915로 대체됐다.",
+      "carriedOver": []
+    },
+    {
+      "label": "R1.1-RC1 (PR #68 B UI 직접 편집 통합 · 3515915)",
+      "candidateSha": "35159150f4dee594416057d47bb2387c31f45622",
+      "note": "Pickle B PR #68(M-1 UI 직접 편집·m-3 doc.markSaved()) 통합 커밋 3515915. CI run 50714066174(73 files 881 tests·Playwright 180 passed)·OOXML run 50714071700·Desktop run 50714069020에서 9개 스위트를 후보에서 직접 쟀고 이월 0건이었다. 초설이 감사 Major 교정 c4f470a와 PR #69 통합 커밋 ffed634로 대체됐다.",
       "carriedOver": []
     }
   ]
