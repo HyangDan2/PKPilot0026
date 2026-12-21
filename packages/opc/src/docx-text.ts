@@ -38,10 +38,45 @@ interface DocxRunCtx {
 type DocxItem =
   | { kind: 'prop'; raw: string }
   | { kind: 'text'; text: string; absStart: number; absEnd: number; run: DocxRunCtx }
-  | { kind: 'nontext'; raw: string; gap: number; fieldChar?: 'begin' | 'separate' | 'end' }
+  | { kind: 'nontext'; raw: string; gap: number; fieldChar?: 'begin' | 'separate' | 'end'; owner?: DocxRunCtx }
   | { kind: 'wrapperOpen'; raw: string; gap: number; name: string }
   | { kind: 'wrapperClose'; raw: string; name: string }
   | { kind: 'field'; raw: string; absStart: number; absEnd: number };
+
+/** 복합 런(단일 rPr+t가 아닌 w:r) 조각들이 공유하는 문맥 — 편집 범위 밖이면 원문 런을 통째로 보존하는 데 쓴다. */
+function complexOwnerOf(item: DocxItem): DocxRunCtx | null {
+  if (item.kind === 'text') return item.run.simple ? null : item.run;
+  if (item.kind === 'nontext') return item.owner ?? null;
+  return null;
+}
+
+/** 복합 런 그룹 전체가 편집 시작점 왼쪽에 있는가(모든 텍스트 absEnd ≤ start, 비텍스트 gap ≤ start). */
+function complexGroupBefore(group: readonly DocxItem[], start: number): boolean {
+  for (const item of group) {
+    if (item.kind === 'text') {
+      if (item.absEnd > start) return false;
+    } else if (item.kind === 'nontext') {
+      if (item.gap > start) return false;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** 복합 런 그룹 전체가 편집 끝점 오른쪽에 있는가(모든 텍스트 absStart ≥ end, 비텍스트 gap > end). */
+function complexGroupAfter(group: readonly DocxItem[], end: number): boolean {
+  for (const item of group) {
+    if (item.kind === 'text') {
+      if (item.absStart < end) return false;
+    } else if (item.kind === 'nontext') {
+      if (item.gap <= end) return false;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
 
 const TRACKED_REVISION_TAGS = /<w:(?:ins|del|moveFrom|moveTo)\b/;
 
@@ -145,6 +180,7 @@ function itemizeDocxParagraph(xml: string, paragraph: ElementRange): DocxItem[] 
         kind: 'nontext',
         raw: `<w:r>${rPrRaw}${rawChild}</w:r>`,
         gap: pos,
+        owner: ctx,
         ...(fieldChar ? { fieldChar } : {}),
       });
     }
@@ -455,7 +491,22 @@ export function editDocxParagraph(
     }
   };
 
-  for (const item of items) {
+  let cursor = 0;
+  while (cursor < items.length) {
+    const item = items[cursor]!;
+    const owner = complexOwnerOf(item);
+    if (owner) {
+      let groupEnd = cursor + 1;
+      while (groupEnd < items.length && complexOwnerOf(items[groupEnd]!) === owner) groupEnd += 1;
+      const group = items.slice(cursor, groupEnd);
+      if (complexGroupBefore(group, start) || complexGroupAfter(group, end)) {
+        // 편집 범위 밖의 복합 런은 조각내지 않고 원문 바이트(런 속성 포함)를 그대로 둔다.
+        builder.raw(owner.rawRun);
+        cursor = groupEnd;
+        continue;
+      }
+    }
+    cursor += 1;
     if (item.kind === 'prop') {
       builder.raw(item.raw);
       continue;
@@ -588,7 +639,26 @@ export function splitDocxParagraph(
   leftBuilder.raw(pPrRaw);
   rightBuilder.raw(pPrRaw);
   const wrapperSides: Array<'left' | 'right'> = [];
-  for (const item of items) {
+  let splitCursor = 0;
+  while (splitCursor < items.length) {
+    const item = items[splitCursor]!;
+    const owner = complexOwnerOf(item);
+    if (owner) {
+      let groupEnd = splitCursor + 1;
+      while (groupEnd < items.length && complexOwnerOf(items[groupEnd]!) === owner) groupEnd += 1;
+      const group = items.slice(splitCursor, groupEnd);
+      if (complexGroupBefore(group, offset)) {
+        leftBuilder.raw(owner.rawRun);
+        splitCursor = groupEnd;
+        continue;
+      }
+      if (complexGroupAfter(group, offset)) {
+        rightBuilder.raw(owner.rawRun);
+        splitCursor = groupEnd;
+        continue;
+      }
+    }
+    splitCursor += 1;
     if (item.kind === 'prop') continue;
     if (item.kind === 'field') {
       if (item.absEnd <= offset) leftBuilder.raw(item.raw);

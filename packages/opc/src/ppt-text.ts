@@ -32,8 +32,43 @@ interface TextRunCtx {
 type ParaItem =
   | { kind: 'prop'; role: 'pPr' | 'endParaRPr'; raw: string }
   | { kind: 'text'; text: string; absStart: number; absEnd: number; run: TextRunCtx }
-  | { kind: 'nontext'; raw: string; gap: number }
+  | { kind: 'nontext'; raw: string; gap: number; owner?: TextRunCtx }
   | { kind: 'field'; raw: string; absStart: number; absEnd: number };
+
+/** 복합 런(단일 rPr+t가 아닌 a:r) 조각들이 공유하는 문맥 — 편집 범위 밖이면 원문 런을 통째로 보존하는 데 쓴다. */
+function complexOwnerOf(item: ParaItem): TextRunCtx | null {
+  if (item.kind === 'text') return item.run.simple ? null : item.run;
+  if (item.kind === 'nontext') return item.owner ?? null;
+  return null;
+}
+
+/** 복합 런 그룹 전체가 편집 시작점 왼쪽에 있는가(모든 텍스트 absEnd ≤ start, 비텍스트 gap ≤ start). */
+function complexGroupBefore(group: readonly ParaItem[], start: number): boolean {
+  for (const item of group) {
+    if (item.kind === 'text') {
+      if (item.absEnd > start) return false;
+    } else if (item.kind === 'nontext') {
+      if (item.gap > start) return false;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** 복합 런 그룹 전체가 편집 끝점 오른쪽에 있는가(모든 텍스트 absStart ≥ end, 비텍스트 gap > end). */
+function complexGroupAfter(group: readonly ParaItem[], end: number): boolean {
+  for (const item of group) {
+    if (item.kind === 'text') {
+      if (item.absStart < end) return false;
+    } else if (item.kind === 'nontext') {
+      if (item.gap <= end) return false;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
 
 function within(range: ElementRange, parent: ShapeRecord | ElementRange): boolean {
   return range.start >= parent.start && range.end <= parent.end;
@@ -142,6 +177,7 @@ function itemizeParagraph(xml: string, paragraph: ElementRange): ParaItem[] {
             kind: 'nontext',
             raw: `<a:r>${rPrRaw}${xml.slice(part.start, part.end)}</a:r>`,
             gap: pos,
+            owner: run,
           });
         }
       }
@@ -389,7 +425,22 @@ export function editPptxParagraph(
     for (const raw of crossed) builder.raw(raw);
   };
 
-  for (const item of context.items) {
+  let cursor = 0;
+  while (cursor < context.items.length) {
+    const item = context.items[cursor]!;
+    const owner = complexOwnerOf(item);
+    if (owner) {
+      let groupEnd = cursor + 1;
+      while (groupEnd < context.items.length && complexOwnerOf(context.items[groupEnd]!) === owner) groupEnd += 1;
+      const group = context.items.slice(cursor, groupEnd);
+      if (complexGroupBefore(group, start) || complexGroupAfter(group, end)) {
+        // 편집 범위 밖의 복합 런은 조각내지 않고 원문 바이트(런 속성 포함)를 그대로 둔다.
+        builder.raw(owner.rawRun);
+        cursor = groupEnd;
+        continue;
+      }
+    }
+    cursor += 1;
     if (item.kind === 'prop') {
       if (item.role === 'endParaRPr' && !emittedNew && insertion && start === plain.length) flushNew();
       builder.raw(item.raw);
@@ -493,7 +544,26 @@ export function splitPptxParagraph(
   const rightBuilder = new PieceBuilder();
   leftBuilder.raw(pPrRaw);
   rightBuilder.raw(pPrRaw);
-  for (const item of context.items) {
+  let splitCursor = 0;
+  while (splitCursor < context.items.length) {
+    const item = context.items[splitCursor]!;
+    const owner = complexOwnerOf(item);
+    if (owner) {
+      let groupEnd = splitCursor + 1;
+      while (groupEnd < context.items.length && complexOwnerOf(context.items[groupEnd]!) === owner) groupEnd += 1;
+      const group = context.items.slice(splitCursor, groupEnd);
+      if (complexGroupBefore(group, offset)) {
+        leftBuilder.raw(owner.rawRun);
+        splitCursor = groupEnd;
+        continue;
+      }
+      if (complexGroupAfter(group, offset)) {
+        rightBuilder.raw(owner.rawRun);
+        splitCursor = groupEnd;
+        continue;
+      }
+    }
+    splitCursor += 1;
     if (item.kind === 'prop') continue;
     if (item.kind === 'field') {
       if (item.absEnd <= offset) leftBuilder.raw(item.raw);
@@ -592,18 +662,43 @@ export function mergePptxParagraph(
 
   const builder = new PieceBuilder();
   builder.raw(pPrRaw);
-  for (let index = 0; index < leftContent.length; index += 1) {
-    const item = leftContent[index]!;
-    if (canMergeRuns && index === leftContent.length - 1 && item.kind === 'text') {
+  let leftIndex = 0;
+  while (leftIndex < leftContent.length) {
+    const item = leftContent[leftIndex]!;
+    const owner = complexOwnerOf(item);
+    if (owner) {
+      let groupEnd = leftIndex + 1;
+      while (groupEnd < leftContent.length && complexOwnerOf(leftContent[groupEnd]!) === owner) groupEnd += 1;
+      builder.raw(owner.rawRun);
+      leftIndex = groupEnd;
+      continue;
+    }
+    if (canMergeRuns && leftIndex === leftContent.length - 1 && item.kind === 'text') {
       const right = firstRight as Extract<ParaItem, { kind: 'text' }>;
       builder.run(item.run.rPrRaw, item.text + right.text);
+      leftIndex += 1;
       continue;
     }
     emitContent(item, builder);
+    leftIndex += 1;
   }
-  for (let index = 0; index < rightContent.length; index += 1) {
-    if (canMergeRuns && index === 0) continue;
-    emitContent(rightContent[index]!, builder);
+  let rightIndex = 0;
+  while (rightIndex < rightContent.length) {
+    const item = rightContent[rightIndex]!;
+    if (canMergeRuns && rightIndex === 0) {
+      rightIndex += 1;
+      continue;
+    }
+    const owner = complexOwnerOf(item);
+    if (owner) {
+      let groupEnd = rightIndex + 1;
+      while (groupEnd < rightContent.length && complexOwnerOf(rightContent[groupEnd]!) === owner) groupEnd += 1;
+      builder.raw(owner.rawRun);
+      rightIndex = groupEnd;
+      continue;
+    }
+    emitContent(item, builder);
+    rightIndex += 1;
   }
   builder.raw(endParaRaw || rightEndPara);
 

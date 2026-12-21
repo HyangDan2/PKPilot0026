@@ -154,6 +154,9 @@ const NO_SELF_HISTORY = new Set([
   'docx.history.redo',
 ]);
 
+/** ref로 지목한 대상을 제거해 같은 주소에 다른 객체가 밀려들게 하는 함수 — 실행 뒤 ref 지문을 새 점유자로 덮어쓰지 않는다. */
+const REF_REMOVING_FUNCTIONS = new Set(['docx.paragraph.delete']);
+
 export interface ParagraphAddress {
   kind: 'paragraph';
   partName?: string;
@@ -893,7 +896,7 @@ export class DocxDocument implements DocumentSession {
     const result = this.kernel.execute(operation as KernelOperation<Req, Res>, request, {
       recordHistory: !NO_SELF_HISTORY.has(functionId),
     });
-    this.refreshUsedRef(request, result);
+    this.refreshUsedRef(functionId, request, result);
     return result;
   }
 
@@ -902,9 +905,15 @@ export class DocxDocument implements DocumentSession {
    * 발급 당시 지문을 유지하는 이유는 밖에서 밀린 객체를 moved로 잡기 위해서다 — 엔진이
    * 이번 요청으로 직접 바꾼 객체는 같은 객체이므로 갱신해야 연이은 ref 편집이 막히지 않는다.
    * 변경이 없는 호출(예: docx.ref.check)은 지문을 건드리지 않는다.
+   *
+   * 단, 대상을 제거하는 함수(문단 삭제)는 예외다 — 삭제 뒤 같은 주소에는 **다른 객체**가
+   * 밀려 들어오므로, 그 새 점유자로 지문을 덮어쓰면 잃은 참조가 유효한 것처럼 바뀐다.
+   * 이때는 발급 지문을 그대로 두어 다음 `ref.check`가 invalidated/moved를 판정하게 한다.
+   * (배치·트랜잭션 내부 명령의 ref는 여기서 갱신되지 않는다 — 필요 시 `ref.refresh`/재판독.)
    */
-  private refreshUsedRef(request: unknown, result: ExecutionResult<unknown>): void {
+  private refreshUsedRef(functionId: string, request: unknown, result: ExecutionResult<unknown>): void {
     if (!result.ok || result.meta.changedParts.length === 0) return;
+    if (REF_REMOVING_FUNCTIONS.has(functionId)) return;
     const ref = (request as { ref?: unknown } | null)?.ref;
     if (typeof ref !== 'string') return;
     const summary = this.inspect().objects.find((entry) => entry.ref === ref);
@@ -2038,7 +2047,7 @@ export class DocxDocument implements DocumentSession {
         recordHistory: !NO_SELF_HISTORY.has(command.functionId),
         ...(command.history ? { history: command.history } : {}),
       });
-      this.refreshUsedRef(command.request, result);
+      this.refreshUsedRef(command.functionId, command.request, result);
       return result;
     } finally {
       this.pendingHistory = previousHistory;

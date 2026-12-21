@@ -320,3 +320,85 @@ describe('R1.1 pptx.paragraph.{insert,split,merge}', () => {
     if (!bad.ok) expect(bad.error.code).toBe('TARGET_NOT_FOUND');
   });
 });
+
+describe('R1.1 감사 Major 교정 — 최소 변경 구간 편집의 혼합 서식 보존', () => {
+  const MIXED =
+    '<a:p><a:r><a:rPr sz="1800" b="1"/><a:t xml:space="preserve">Hello </a:t></a:r>' +
+    '<a:r><a:rPr i="1"/><a:t>World</a:t></a:r></a:p>';
+  const BOLD_RAW = '<a:r><a:rPr sz="1800" b="1"/><a:t xml:space="preserve">Hello </a:t></a:r>';
+
+  it('혼합 서식 문단 1글자 최소 범위 편집 → 저장 → 재개방 후 미편집 런 서식 유지', () => {
+    const doc = PptxDocument.open(withCustomParagraphs(MIXED));
+    const result = doc.editText({ slideIndex: 1, shapeId: '2', paragraphIndex: 0, start: 7, end: 8, text: 'O' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.before).toBe('Hello World');
+    expect(result.value.after).toBe('Hello WOrld');
+
+    const out = doc.save();
+    const xml = slide1Xml(out);
+    // 미편집 굵은 런은 원문 바이트 그대로다(크기·굵기·공백 보존 속성 포함).
+    expect(xml).toContain(BOLD_RAW);
+    // 편집한 이탤릭 런은 자기 rPr을 유지한 채 새 텍스트만 바꾼다.
+    expect(xml).toContain('<a:r><a:rPr i="1"/><a:t>WOrld</a:t></a:r>');
+
+    const reopened = PptxDocument.open(out);
+    expect(reopened.validate().ok).toBe(true);
+    expect(reopened.shapes(1).find((shape) => shape.shapeId === '2')!.text).toBe('Hello WOrld');
+    expect(slide1Xml(reopened.save())).toContain(BOLD_RAW);
+    expect(slide1Xml(reopened.save())).toContain('<a:r><a:rPr i="1"/><a:t>WOrld</a:t></a:r>');
+    const diff = diffManifests(BASE, buildManifest(unzipMap(out)));
+    expect(diff.changed).toEqual(['ppt/slides/slide1.xml']);
+    expect(diff.added).toEqual([]);
+    expect(diff.removed).toEqual([]);
+  });
+
+  it('한 글자 편집이 첫(굵은) 런 안에 있어도 뒤 미편집 이탤릭 런은 원문 그대로다', () => {
+    const doc = PptxDocument.open(withCustomParagraphs(MIXED));
+    const result = doc.editText({ slideIndex: 1, shapeId: '2', paragraphIndex: 0, start: 1, end: 2, text: 'a' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.after).toBe('Hallo World');
+    const xml = slide1Xml(doc.save());
+    expect(xml).toContain('<a:r><a:rPr sz="1800" b="1"/><a:t xml:space="preserve">Hallo </a:t></a:r>');
+    expect(xml).toContain('<a:r><a:rPr i="1"/><a:t>World</a:t></a:r>');
+    const reopened = PptxDocument.open(doc.save());
+    expect(reopened.validate().ok).toBe(true);
+    expect(reopened.shapes(1).find((shape) => shape.shapeId === '2')!.text).toBe('Hallo World');
+  });
+
+  it('경계를 가로지르는 최소 삭제와 경계 삽입은 양쪽 잔여 런의 서식을 유지한다', () => {
+    const del = PptxDocument.open(withCustomParagraphs(MIXED));
+    const deleted = del.editText({ slideIndex: 1, shapeId: '2', paragraphIndex: 0, start: 4, end: 8, text: '' });
+    expect(deleted.ok).toBe(true);
+    if (!deleted.ok) return;
+    expect(deleted.value.after).toBe('Hellrld');
+    const delXml = slide1Xml(del.save());
+    expect(delXml).toContain('<a:r><a:rPr sz="1800" b="1"/><a:t>Hell</a:t></a:r>');
+    expect(delXml).toContain('<a:r><a:rPr i="1"/><a:t>rld</a:t></a:r>');
+    expect(PptxDocument.open(del.save()).shapes(1).find((shape) => shape.shapeId === '2')!.text).toBe('Hellrld');
+
+    const ins = PptxDocument.open(withCustomParagraphs(MIXED));
+    const inserted = ins.editText({ slideIndex: 1, shapeId: '2', paragraphIndex: 0, start: 6, end: 6, text: 'X' });
+    expect(inserted.ok).toBe(true);
+    if (!inserted.ok) return;
+    expect(inserted.value.after).toBe('Hello XWorld');
+    const insXml = slide1Xml(ins.save());
+    expect(insXml).toContain('<a:r><a:rPr sz="1800" b="1"/><a:t>Hello X</a:t></a:r>');
+    expect(insXml).toContain('<a:r><a:rPr i="1"/><a:t>World</a:t></a:r>');
+    expect(PptxDocument.open(ins.save()).shapes(1).find((shape) => shape.shapeId === '2')!.text).toBe('Hello XWorld');
+  });
+
+  it('편집 범위 밖의 복합 런은 조각내지 않고 원문 바이트를 그대로 둔다', () => {
+    const complexRun = '<a:r><a:rPr b="1"/><a:t>AB</a:t><a:t>CD</a:t></a:r>';
+    const doc = PptxDocument.open(withCustomParagraphs(`<a:p><a:r><a:t>X</a:t></a:r>${complexRun}</a:p>`));
+    const result = doc.editText({ slideIndex: 1, shapeId: '2', paragraphIndex: 0, start: 0, end: 1, text: 'Y' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.after).toBe('YABCD');
+    expect(slide1Xml(doc.save())).toContain(complexRun);
+    const reopened = PptxDocument.open(doc.save());
+    expect(reopened.validate().ok).toBe(true);
+    expect(reopened.shapes(1).find((shape) => shape.shapeId === '2')!.text).toBe('YABCD');
+  });
+});

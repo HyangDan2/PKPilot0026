@@ -313,6 +313,108 @@ describe('R1.1 DOCX ref 완화 — 표 지문 이동·변경 감지 (m-1)', () =
     const deleted = doc.deleteTableRow({ ref: tableRef, row: 1 });
     expect(deleted.ok).toBe(true);
   });
+
+  /** 본문 첫 표를 복사해 바로 뒤에 같은 표를 하나 더 붙인다 — 구조·첫 셀 텍스트가 같은 표 둘(m-1 충돌). */
+  function withDuplicatedTable(): Uint8Array {
+    const pkg = OoxmlPackage.open(INPUT, { validate: false });
+    const xml = pkg.xml('word/document.xml');
+    const match = /<w:tbl>[\s\S]*?<\/w:tbl>/.exec(xml);
+    if (!match) throw new Error('fixture에서 w:tbl을 찾지 못했다');
+    const copy = match[0];
+    const at = match.index + copy.length;
+    pkg.setXml('word/document.xml', xml.slice(0, at) + copy + xml.slice(at));
+    return pkg.save();
+  }
+
+  it('같은 지문의 표가 둘일 때 하나를 주소로 고치면 다른 표로 moved 오판하지 않고 invalidated다 (m-1 충돌)', () => {
+    const doc = DocxDocument.open(withDuplicatedTable());
+    const tables = doc.inspect().objects.filter((entry) => entry.object.kind === 'table');
+    expect(tables).toHaveLength(2);
+    expect(tables[0]!.text).toBe(tables[1]!.text);
+    expect(tables[0]!.text).toBe('5x3:Part');
+    const ref0 = tables[0]!.ref!;
+    const ref1 = tables[1]!.ref!;
+    expect(doc.referenceCheck(ref0).status).toBe('valid');
+    expect(doc.referenceCheck(ref1).status).toBe('valid');
+
+    // 표 0의 첫 셀을 주소로 고친다 — 표 1은 그대로다.
+    const edited = doc.setTableCellText({ table: 0, row: 0, col: 0, text: 'CHANGED_HEADER' });
+    expect(edited.ok).toBe(true);
+
+    // 예전 ref0은 쌍둥이 표 1을 moved(canonicalRef)로 가리키지 않고 보수적으로 무효화된다.
+    const checked0 = doc.referenceCheck(ref0);
+    expect(checked0.status).toBe('invalidated');
+    expect(checked0.found).toBe(false);
+    expect(checked0.reason).toContain('ambiguous');
+    expect(checked0.canonicalRef ?? null).toBeNull();
+    expect(checked0.reason).toContain('table=1');
+
+    // 표 1의 ref는 여전히 valid이고, 무효화된 ref0으로의 편집은 거부되어 표 1을 건드리지 않는다.
+    expect(doc.referenceCheck(ref1).status).toBe('valid');
+    const rejected = doc.setTableCellText({ ref: ref0, row: 1, col: 1, text: 'WRONG_TABLE' });
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) {
+      expect(rejected.error.code).toBe('TARGET_NOT_FOUND');
+      expect(rejected.error.details).toMatchObject({ ref: ref0, status: 'invalidated' });
+    }
+    const cell11OfTable1 = doc
+      .inspect()
+      .objects.find(
+        (entry) =>
+          entry.object.kind === 'tableCell' &&
+          entry.object.locator['table'] === 1 &&
+          entry.object.locator['row'] === 1 &&
+          entry.object.locator['col'] === 1,
+      )!;
+    expect(cell11OfTable1.text).not.toBe('WRONG_TABLE');
+
+    // 표 1을 ref로 고치면 그 ref 지문은 갱신되어 계속 이어진다.
+    const twinEdit = doc.setTableCellText({ ref: ref1, row: 0, col: 0, text: 'TWIN_HEADER' });
+    expect(twinEdit.ok).toBe(true);
+    expect(doc.referenceCheck(ref1).status).toBe('valid');
+    expect(doc.referenceCheck(ref0).status).toBe('invalidated');
+  });
+
+  it('대상을 삭제한 ref는 새 점유자로 지문을 덮어쓰지 않고 invalidated다 (refreshUsedRef)', () => {
+    const doc = DocxDocument.open(INPUT);
+    const target = doc.inspect().objects.find(
+      (entry) => entry.object.kind === 'paragraph' && entry.object.locator['paragraphIndex'] === 2,
+    )!;
+    const ref = target.ref!;
+    expect(target.text).toBe('Independent paragraph (must stay byte-identical).');
+    expect(doc.referenceCheck(ref).status).toBe('valid');
+
+    const deleted = doc.deleteParagraph({ ref });
+    expect(deleted.ok).toBe(true);
+    // 같은 주소(paragraphIndex=2)에는 다음 문단이 밀려 들어왔지만, 삭제된 ref는 새 점유자를 가리키지 않는다.
+    expect(doc.paragraphs()[2]!.text).toBe('Callout style paragraph — not a target.');
+    const checked = doc.referenceCheck(ref);
+    expect(checked.status).toBe('invalidated');
+    expect(checked.found).toBe(false);
+
+    const rejected = doc.editText({ ref, start: 0, end: 1, text: 'Z' });
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) {
+      expect(rejected.error.code).toBe('TARGET_NOT_FOUND');
+      expect(rejected.error.details).toMatchObject({ ref, status: 'invalidated' });
+    }
+    // 밀려 들어온 문단은 그대로다(오편집 없음).
+    expect(doc.paragraphs()[2]!.text).toBe('Callout style paragraph — not a target.');
+  });
+
+  it('ref로 문단을 편집한 성공 실행은 지문을 갱신해 연이은 ref 편집이 이어진다', () => {
+    const doc = DocxDocument.open(INPUT);
+    const paragraph = doc.inspect().objects.find(
+      (entry) => entry.object.kind === 'paragraph' && entry.object.locator['paragraphIndex'] === 3,
+    )!;
+    const ref = paragraph.ref!;
+    const first = doc.editText({ ref, start: 0, end: 1, text: 'C' });
+    expect(first.ok).toBe(true);
+    expect(doc.referenceCheck(ref).status).toBe('valid');
+    const second = doc.editText({ ref, start: 1, end: 2, text: 'A' });
+    expect(second.ok).toBe(true);
+    expect(doc.referenceCheck(ref).status).toBe('valid');
+  });
 });
 
 describe('R1.1 DOCX ref 완화 — 양성·회귀·수명주기', () => {

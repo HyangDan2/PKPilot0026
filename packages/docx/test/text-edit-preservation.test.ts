@@ -478,3 +478,101 @@ describe('R1.1 docx.paragraph.split / merge', () => {
     expect(allowed.ok).toBe(true);
   });
 });
+
+describe('R1.1 감사 Major 교정 — 최소 변경 구간 편집의 혼합 서식 보존', () => {
+  const MIXED =
+    '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Hello </w:t></w:r>' +
+    '<w:r><w:rPr><w:i/></w:rPr><w:t>World</w:t></w:r></w:p>';
+  const BOLD_RAW = '<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Hello </w:t></w:r>';
+
+  it('혼합 서식 문단 1글자 최소 범위 편집 → 저장 → 재개방 후 미편집 런 서식 유지', () => {
+    const doc = DocxDocument.open(withCustomParagraphs(MIXED));
+    // 'World'의 'o'(7)만 'O'로 최소 범위 치환 — 런 전체 치환 [0, before.length)이 아니다.
+    const result = doc.editText({ kind: 'paragraph', paragraphIndex: 2, start: 7, end: 8, text: 'O' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.before).toBe('Hello World');
+    expect(result.value.after).toBe('Hello WOrld');
+    expect(result.value.target).toMatchObject({ kind: 'paragraph', paragraphIndex: 2, runIndex: 1 });
+
+    const out = doc.save();
+    const xml = docXmlAfter(out);
+    // 미편집 굵은 런은 원문 바이트 그대로다(서식·공백 보존 속성 포함).
+    expect(xml).toContain(BOLD_RAW);
+    // 편집한 이탤릭 런은 자기 rPr을 유지한 채 새 텍스트만 바꾼다.
+    expect(xml).toContain('<w:r><w:rPr><w:i/></w:rPr><w:t>WOrld</w:t></w:r>');
+
+    // 저장 → 재개방: 텍스트·서식 모두 유지.
+    const reopened = DocxDocument.open(out);
+    expect(reopened.validate().ok).toBe(true);
+    expect(reopened.paragraphs()[2]!.text).toBe('Hello WOrld');
+    const reopenedXml = docXmlAfter(reopened.save());
+    expect(reopenedXml).toContain(BOLD_RAW);
+    expect(reopenedXml).toContain('<w:r><w:rPr><w:i/></w:rPr><w:t>WOrld</w:t></w:r>');
+    const runs = reopened.runs().filter((run) => run.paragraphIndex === 2);
+    expect(runs.map((run) => run.text)).toEqual(['Hello ', 'WOrld']);
+    // 비대상 파트는 바이트 동일(본문 파트만 변경).
+    const diff = diffManifests(BASE, buildManifest(unzipMap(out)));
+    expect(diff.changed).toEqual(['word/document.xml']);
+    expect(diff.added).toEqual([]);
+    expect(diff.removed).toEqual([]);
+  });
+
+  it('한 글자 편집이 첫(굵은) 런 안에 있어도 뒤 미편집 이탤릭 런은 원문 그대로다', () => {
+    const doc = DocxDocument.open(withCustomParagraphs(MIXED));
+    const result = doc.editText({ kind: 'paragraph', paragraphIndex: 2, start: 1, end: 2, text: 'a' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.after).toBe('Hallo World');
+    const xml = docXmlAfter(doc.save());
+    expect(xml).toContain('<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Hallo </w:t></w:r>');
+    expect(xml).toContain('<w:r><w:rPr><w:i/></w:rPr><w:t>World</w:t></w:r>');
+    const reopened = DocxDocument.open(doc.save());
+    expect(reopened.validate().ok).toBe(true);
+    expect(reopened.paragraphs()[2]!.text).toBe('Hallo World');
+  });
+
+  it('경계를 가로지르는 최소 삭제와 경계 삽입은 양쪽 잔여 런의 서식을 유지한다', () => {
+    const del = DocxDocument.open(withCustomParagraphs(MIXED));
+    const deleted = del.editText({ kind: 'paragraph', paragraphIndex: 2, start: 4, end: 8, text: '' });
+    expect(deleted.ok).toBe(true);
+    if (!deleted.ok) return;
+    expect(deleted.value.after).toBe('Hellrld');
+    const delXml = docXmlAfter(del.save());
+    expect(delXml).toContain('<w:r><w:rPr><w:b/></w:rPr><w:t>Hell</w:t></w:r>');
+    expect(delXml).toContain('<w:r><w:rPr><w:i/></w:rPr><w:t>rld</w:t></w:r>');
+    expect(DocxDocument.open(del.save()).paragraphs()[2]!.text).toBe('Hellrld');
+
+    // 런 경계(6)에 정확히 놓인 삽입은 왼쪽(굵은) 런 서식을 상속하고 오른쪽 이탤릭 런은 원문 그대로다.
+    const ins = DocxDocument.open(withCustomParagraphs(MIXED));
+    const inserted = ins.editText({ kind: 'paragraph', paragraphIndex: 2, start: 6, end: 6, text: 'X' });
+    expect(inserted.ok).toBe(true);
+    if (!inserted.ok) return;
+    expect(inserted.value.after).toBe('Hello XWorld');
+    const insXml = docXmlAfter(ins.save());
+    expect(insXml).toContain('<w:r><w:rPr><w:b/></w:rPr><w:t>Hello X</w:t></w:r>');
+    expect(insXml).toContain('<w:r><w:rPr><w:i/></w:rPr><w:t>World</w:t></w:r>');
+    expect(DocxDocument.open(ins.save()).paragraphs()[2]!.text).toBe('Hello XWorld');
+  });
+
+  it('편집 범위 밖의 복합 런은 조각내지 않고 원문 바이트(런 속성 포함)를 그대로 둔다', () => {
+    const complexRun = '<w:r w:rsidR="00AB"><w:rPr><w:b/></w:rPr><w:t>A</w:t><w:br/><w:t>B</w:t></w:r>';
+    const doc = DocxDocument.open(withCustomParagraphs(`<w:p><w:r><w:t>X</w:t></w:r>${complexRun}</w:p>`));
+    const result = doc.editText({ kind: 'paragraph', paragraphIndex: 2, start: 0, end: 1, text: 'Y' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.after).toBe('YAB');
+    const out = doc.save();
+    expect(docXmlAfter(out)).toContain(complexRun);
+    // 반대로 편집 뒤에 오는 경우에도 원문 그대로다.
+    const tail = DocxDocument.open(withCustomParagraphs(`<w:p>${complexRun}<w:r><w:rPr><w:i/></w:rPr><w:t>X</w:t></w:r></w:p>`));
+    const tailEdit = tail.editText({ kind: 'paragraph', paragraphIndex: 2, start: 2, end: 3, text: 'Y' });
+    expect(tailEdit.ok).toBe(true);
+    if (!tailEdit.ok) return;
+    expect(tailEdit.value.after).toBe('ABY');
+    expect(docXmlAfter(tail.save())).toContain(complexRun);
+    const reopened = DocxDocument.open(out);
+    expect(reopened.validate().ok).toBe(true);
+    expect(reopened.paragraphs()[2]!.text).toBe('YAB');
+  });
+});
