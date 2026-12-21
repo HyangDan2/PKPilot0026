@@ -26,8 +26,9 @@ async function openReport(): Promise<OfficeDocument> {
 }
 
 describe('docx-edit — 순수 요청·캐럿 계산', () => {
-  it('문단 텍스트 커밋 — 바뀐 점이 없으면 null, 있으면 docx.text.edit + mergeKey', () => {
+  it('문단 텍스트 커밋 — 바뀐 점이 없으면 null, 있으면 최소 변경 구간만 docx.text.edit + mergeKey', () => {
     expect(docxTextCommitOp('word/document.xml', 2, '같음', '같음')).toBeNull();
+    // 문단 전체([0,5))가 아니라 실제로 바뀐 첫 글자 [0,1)만 치환한다.
     expect(docxTextCommitOp('word/document.xml', 2, '옛 텍스트', '새 텍스트')).toEqual({
       functionId: 'docx.text.edit',
       request: {
@@ -35,14 +36,32 @@ describe('docx-edit — 순수 요청·캐럿 계산', () => {
         partName: 'word/document.xml',
         paragraphIndex: 2,
         start: 0,
-        end: 5,
-        text: '새 텍스트',
+        end: 1,
+        text: '새',
         expectedText: '옛 텍스트',
       },
       label: '문단 편집',
       targetRef: 'docx:word/document.xml:p:2',
       mergeKey: 'docx:text:word/document.xml:2',
     });
+  });
+
+  it('문단 텍스트 커밋 — 한 글자 삽입·삭제·중간 치환은 그 최소 구간만 보낸다', () => {
+    const requestOf = (before: string, after: string): Record<string, unknown> =>
+      docxTextCommitOp('word/document.xml', 1, before, after)?.request as Record<string, unknown>;
+    expect(requestOf('혼합 서식 문단', '혼합 서식 문단!')).toEqual({
+      kind: 'paragraph',
+      partName: 'word/document.xml',
+      paragraphIndex: 1,
+      start: 8,
+      end: 8,
+      text: '!',
+      expectedText: '혼합 서식 문단',
+    });
+    expect(requestOf('혼합 서식 문단', '혼합 서식 단')).toMatchObject({ start: 6, end: 7, text: '' });
+    expect(requestOf('혼합 서식 문단', '혼합 형식 문단')).toMatchObject({ start: 3, end: 4, text: '형' });
+    // 이모지(서로게이트 쌍) 치환은 두 코드 유닛을 함께 덮는다.
+    expect(requestOf('가😀나', '가😁나')).toMatchObject({ start: 1, end: 3, text: '😁' });
   });
 
   it('분할·병합 요청', () => {
