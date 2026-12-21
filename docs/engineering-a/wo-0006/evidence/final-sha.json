@@ -1,14 +1,14 @@
 {
   "generatedBy": "docs/engineering-a/wo-0006/tools/build-release-docs.ts (evidence/release-candidate.json에서 파생)",
   "branch": "feat/r11-a-candidate-freeze",
-  "commit": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
-  "betaHead": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
-  "recordedAt": "2026-12-21T03:53:29Z",
+  "commit": "47a508a4b8974b9418b000587a516277397eb3ab",
+  "betaHead": "47a508a4b8974b9418b000587a516277397eb3ab",
+  "recordedAt": "2026-12-21T09:30:00Z",
   "designation": {
     "state": "AWAITING_PO",
     "designatedBy": null,
     "designatedAt": null,
-    "note": "R1.1-RC1 후보(제품 커밋 ffed634)는 초설이(Dots) 감사 Major 교정 제품 커밋 c4f470a 위에 Pickle B PR #69(인라인 편집 최소 구간 치환 — DOCX·PPTX 혼합 서식 보존, text-diff 최소 변경 구간) 통합을 얹은 커밋이다. Acting PO/PO의 R1.1 후보 지정·인수와 초설이(Dots) delta 재감사(Major 해소·m-1 표 지문 충돌·refreshUsedRef 교정 검증)는 아직 전이라 designation은 AWAITING_PO로 둔다 — releaseReady=false, G10 PENDING_B는 그대로다."
+    "note": "R1.1-RC1 후보(제품 커밋 47a508a)는 Claude Duet delta 재감사(CLAUDE-DUET-AUDIT-20261221-005) Major M-2·M-3 교정 제품 커밋 5005892를 Pickle B PR #70(feat/r11-b-pptx-split-merge-batch — PPTX 문단 분할·병합 캐럿 기반 전환 + 복수 op 트랜잭션 원자 실행)으로 feat/r11-a-candidate-freeze에 통합(머지 커밋 47a508a)한 커밋이다. Acting PO/PO의 R1.1 후보 지정·인수와 Claude Duet 변경 영향(delta) 재감사(M-2·M-3 해소 검증)는 아직 전이라 designation은 AWAITING_PO로 둔다 — releaseReady=false, G10 PENDING_B는 그대로다."
   },
   "auditedRef": "origin/beta",
   "auditedSha": "d0feb1b186cbf23482caf620467a84bd55ca5ca9",
@@ -70,6 +70,12 @@
       "commit": "35159150f4dee594416057d47bb2387c31f45622",
       "supersededAt": "2026-12-21T03:53:29Z",
       "reason": "초설이(Dots) 감사 Major 교정 제품 커밋 c4f470a(엔진 서식 보존 보강·m-1·refreshUsedRef 교정)와 Pickle B PR #69(feat/r11-b-inline-min-diff, 인라인 편집 최소 구간 치환 — DOCX·PPTX 혼합 서식 보존) 통합 머지 커밋 ffed634로 대체 — 3515915 설치본·증빙 스냅샷은 candidate/3515915/에 보존한다."
+    },
+    {
+      "label": "R1.1-RC1 (PR #69 인라인 최소 구간 치환 통합 · ffed634)",
+      "commit": "ffed6344f01294601e7113f8d2ee4bda7e92bb91",
+      "supersededAt": "2026-12-21T09:30:00Z",
+      "reason": "Claude Duet delta 재감사(CLAUDE-DUET-AUDIT-20261221-005) Major M-2·M-3 교정 — Pickle B PR #70(feat/r11-b-pptx-split-merge-batch, PPTX 문단 분할·병합 캐럿 기반 전환 + 복수 op 트랜잭션 원자 실행) 통합 머지 커밋 47a508a로 대체 — ffed634 설치본·증빙 스냅샷은 candidate/ffed634/에 보존한다."
     }
   ],
   "note": "이 파일은 후보 단일 출처에서 생성된다. 과거 후보는 history[]에만 남긴다. PO가 후보 SHA를 지정하면 designation.state가 DESIGNATED가 된다."
