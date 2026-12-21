@@ -49,6 +49,22 @@ export interface RunOfficeOpsRequest {
   readonly breakChain?: boolean;
 }
 
+/**
+ * R1.2 m-8 — E2E 실패 주입 전용 테스트 훅.
+ *
+ * Playwright 스펙이 `globalThis.__pkpilot0026OfficeTestHooks`를 설정한 경우에만 동작하고,
+ * 미설정이면 아무 일도 하지 않는다(제품 동작 변경 0). 트랜잭션 중간 op를 고의로 실패시켜
+ * UI 경로의 `abort` → 문서 무변경을 검증하는 데만 쓴다.
+ */
+export interface OfficeOpsTestHooks {
+  /** 실행 직전 op 목록을 가공해 돌려준다(예: 중간 split 요청의 offset을 범위 밖으로 바꿔 엔진이 거부하게). */
+  readonly transformOps?: (ops: readonly OfficeOp[]) => readonly OfficeOp[];
+}
+
+function officeTestHooks(): OfficeOpsTestHooks | undefined {
+  return (globalThis as { __pkpilot0026OfficeTestHooks?: OfficeOpsTestHooks }).__pkpilot0026OfficeTestHooks;
+}
+
 function errorOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
@@ -71,9 +87,12 @@ function errorOf(cause: unknown): string {
  */
 export async function runOfficeOpsWithDocument(
   doc: OfficeDocument,
-  ops: readonly OfficeOp[],
+  requestedOps: readonly OfficeOp[],
   request: RunOfficeOpsRequest = {},
 ): Promise<OfficeOpsOutcome> {
+  // 테스트 훅 미설정 시 requestedOps 그대로 — 프로덕션 동작 변화 없음.
+  const hooks = officeTestHooks();
+  const ops = hooks?.transformOps === undefined ? requestedOps : hooks.transformOps(requestedOps);
   if (ops.length === 0) {
     return { ok: true, results: [], changedParts: [], revisionAfter: doc.revision() };
   }
