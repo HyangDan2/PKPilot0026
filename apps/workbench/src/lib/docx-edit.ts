@@ -5,6 +5,8 @@
  * 선두 Backspace 병합(`docx.paragraph.merge`)의 계약 요청을 만든다. 캐럿 위치 계산과
  * 문단 텍스트 결합은 DOM 없이 검증 가능한 순수 함수다.
  */
+import { computeMinimalTextEdit } from './text-diff';
+
 export interface DocxOp {
   readonly functionId: string;
   readonly request: Record<string, unknown>;
@@ -13,23 +15,29 @@ export interface DocxOp {
   readonly mergeKey?: string;
 }
 
-/** 문단 전체 텍스트를 [0, before.length) 범위 치환으로 바꾼다(바뀐 점이 없으면 null). */
+/**
+ * 바뀐 최소 구간만 `docx.text.edit`로 바꾼다(바뀐 점이 없으면 null).
+ *
+ * 범위 밖 런은 엔진이 원문 그대로 다시 쓰므로, 문단 전체가 아니라 최소 구간을 보내야
+ * 미편집 런의 혼합 서식(굵게·기울임·색상 등)이 보존된다(R1.1 초설이 감사 Major 교정).
+ */
 export function docxTextCommitOp(
   partName: string,
   paragraphIndex: number,
   before: string,
   after: string,
 ): DocxOp | null {
-  if (before === after) return null;
+  const edit = computeMinimalTextEdit(before, after);
+  if (edit === null) return null;
   return {
     functionId: 'docx.text.edit',
     request: {
       kind: 'paragraph',
       partName,
       paragraphIndex,
-      start: 0,
-      end: before.length,
-      text: after,
+      start: edit.start,
+      end: edit.end,
+      text: edit.text,
       expectedText: before,
     },
     label: '문단 편집',

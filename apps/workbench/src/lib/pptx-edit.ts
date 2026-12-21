@@ -5,6 +5,8 @@
  * (복제·z-order·삭제), 인라인 텍스트 편집을 계약 함수 요청(`pptx.*`)으로 만든다.
  * DOM·React에 의존하지 않아 Vitest에서 그대로 검증한다(실제 실행은 엔진 커널 경유).
  */
+import { computeMinimalTextEdit } from './text-diff';
+
 export const EMU_PER_INCH = 914_400;
 /** 리사이즈 최소 크기(인치) — 0 크기 도형이 사라지지 않게 한다. */
 export const MIN_SHAPE_INCH = 0.1;
@@ -206,20 +208,25 @@ export function textCommitOps(
   const oldParagraphs = paragraphsOf(oldText, target.paragraphCount);
   const oldCount = oldParagraphs.length;
   const newCount = newParagraphs.length;
-  const editOp = (index: number, before: string, after: string): PptxOp => ({
-    functionId: 'pptx.text.edit',
-    request: {
-      ...base,
-      paragraphIndex: index,
-      start: 0,
-      end: before.length,
-      text: after,
-      expectedText: before,
-    },
-    label: '텍스트 편집',
-    targetRef: `${targetRefBase}:p:${index}`,
-    mergeKey: `pptx:text:${target.slideIndex}:${target.shapeId}:${index}`,
-  });
+  // 범위 밖 런은 엔진이 원문 그대로 두므로 문단 전체가 아닌 최소 변경 구간만 보낸다 —
+  // 혼합 서식(굵게·색상·기울임 등)이 있는 문단에서 미편집 런의 서식 손실을 막는다.
+  const editOp = (index: number, before: string, after: string): PptxOp => {
+    const edit = computeMinimalTextEdit(before, after) ?? { start: 0, end: before.length, text: after };
+    return {
+      functionId: 'pptx.text.edit',
+      request: {
+        ...base,
+        paragraphIndex: index,
+        start: edit.start,
+        end: edit.end,
+        text: edit.text,
+        expectedText: before,
+      },
+      label: '텍스트 편집',
+      targetRef: `${targetRefBase}:p:${index}`,
+      mergeKey: `pptx:text:${target.slideIndex}:${target.shapeId}:${index}`,
+    };
+  };
 
   const ops: PptxOp[] = [];
   if (newCount === oldCount) {
