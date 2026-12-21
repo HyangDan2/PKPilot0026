@@ -414,6 +414,34 @@ describe('R1.1 docx.paragraph.split / merge', () => {
     expect(sha256(doc.save())).toBe(before);
   });
 
+  it('L-2: w:body 직계에서 사이에 w:tbl이 있으면 병합은 UNSUPPORTED_FEATURE reason=non-adjacent-siblings이고 문서는 그대로다', () => {
+    const bytes = withCustomParagraphs(
+      '<w:p><w:r><w:t>left</w:t></w:r></w:p>' +
+        '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>' +
+        '<w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>' +
+        '<w:tr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>' +
+        '<w:p><w:r><w:t>inside table</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+        '<w:p><w:r><w:t>right</w:t></w:r></w:p>',
+    );
+    const doc = DocxDocument.open(bytes);
+    const before = sha256(bytes);
+    // 표 셀 안 문단은 본문 문단 목록에 없다 — left와 right는 문단 인덱스상 이웃이지만 body 직계에선 표로 갈린다.
+    const texts = doc.paragraphs().map((paragraph) => paragraph.text);
+    expect(texts).toContain('left');
+    expect(texts).toContain('right');
+    expect(texts).not.toContain('inside table');
+    const leftIndex = doc.paragraphs().find((paragraph) => paragraph.text === 'left')!.index;
+    const rightIndex = doc.paragraphs().find((paragraph) => paragraph.text === 'right')!.index;
+    expect(rightIndex).toBe(leftIndex + 1);
+    const rejected = doc.mergeParagraph({ index: leftIndex });
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) {
+      expect(rejected.error.code).toBe('UNSUPPORTED_FEATURE');
+      expect(rejected.error.details).toMatchObject({ reason: 'non-adjacent-siblings' });
+    }
+    expect(sha256(doc.save())).toBe(before);
+  });
+
   it('D-2: 대상 문단에 변경 추적(w:ins/w:del)이 있으면 UNSUPPORTED_FEATURE이고 문서는 그대로다', () => {
     const bytes = withCustomParagraphs(
       '<w:p><w:r><w:t>kept </w:t></w:r><w:ins w:id="1" w:author="A" w:date="2026-01-01T00:00:00Z"><w:r><w:t>added</w:t></w:r></w:ins></w:p>',

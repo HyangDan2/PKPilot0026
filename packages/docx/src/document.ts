@@ -91,6 +91,7 @@ import {
   type PackageValidation,
   type ParagraphRecord,
   type TableCellRef,
+  type TableRecord,
   type TextRunRecord,
 } from '@pkpilot0026/opc';
 
@@ -775,8 +776,9 @@ export class DocxDocument implements DocumentSession {
       return { ...base, found: runs.length > 0, text: runs[0]?.text ?? null };
     }
     if (parsed.kind === 'table') {
-      const table = listTables(this.pkg.xml(parsed.partName))[Number(parsed.locator['table'])];
-      return { ...base, found: table !== undefined, text: null };
+      const xml = this.pkg.xml(parsed.partName);
+      const table = listTables(xml)[Number(parsed.locator['table'])];
+      return { ...base, found: table !== undefined, text: table ? docxTableStructure(xml, table).summary : null };
     }
     if (parsed.kind === 'section') {
       const section = this.sections().find((candidate) => candidate.index === Number(parsed.locator['sectionIndex']));
@@ -888,9 +890,25 @@ export class DocxDocument implements DocumentSession {
   private run<Req, Res>(functionId: string, request: Req): ExecutionResult<Res> {
     const operation = this.operations.get(functionId);
     if (!operation) throw new Error(`등록되지 않은 함수 ${functionId}`);
-    return this.kernel.execute(operation as KernelOperation<Req, Res>, request, {
+    const result = this.kernel.execute(operation as KernelOperation<Req, Res>, request, {
       recordHistory: !NO_SELF_HISTORY.has(functionId),
     });
+    this.refreshUsedRef(request, result);
+    return result;
+  }
+
+  /**
+   * ref로 대상 객체를 실제로 바꾼 성공 실행 뒤, 그 ref의 세션 지문을 현재 구조로 갱신한다.
+   * 발급 당시 지문을 유지하는 이유는 밖에서 밀린 객체를 moved로 잡기 위해서다 — 엔진이
+   * 이번 요청으로 직접 바꾼 객체는 같은 객체이므로 갱신해야 연이은 ref 편집이 막히지 않는다.
+   * 변경이 없는 호출(예: docx.ref.check)은 지문을 건드리지 않는다.
+   */
+  private refreshUsedRef(request: unknown, result: ExecutionResult<unknown>): void {
+    if (!result.ok || result.meta.changedParts.length === 0) return;
+    const ref = (request as { ref?: unknown } | null)?.ref;
+    if (typeof ref !== 'string') return;
+    const summary = this.inspect().objects.find((entry) => entry.ref === ref);
+    if (summary) this.references.rebind(ref, fingerprintOf(summary));
   }
 
   /* ---------------------------------------------------------------- */
@@ -1898,12 +1916,15 @@ export class DocxDocument implements DocumentSession {
           kind: 'table',
           locator: { table: table.index },
         },
+        // 표는 objectId가 없으므로 구조 요약(행·열 수 + 첫 셀 텍스트)이 지문의 신원이다(m-1).
+        // 앞에 다른 표가 생기면 `table=0` ref는 새 표를 valid로 보지 않고 moved/invalidated로 판정된다.
+        text: table.summary,
         ref: objectRef('docx', {
           partName: this.bodyPartName,
           kind: 'table',
           locator: { table: table.index },
         }),
-        attributes: { rows: table.rows },
+        attributes: { rows: table.rows, cols: table.cols, firstCellText: table.firstCellText },
       });
     }
     for (const run of this.allRuns()) {
@@ -1969,8 +1990,9 @@ export class DocxDocument implements DocumentSession {
     };
   }
 
-  private tablesForInventory(): Array<{ index: number; rows: number }> {
-    return listTables(this.pkg.xml(this.bodyPartName)).map((table) => ({ index: table.index, rows: table.rows }));
+  private tablesForInventory(): Array<{ index: number; rows: number; cols: number; firstCellText: string; summary: string }> {
+    const xml = this.pkg.xml(this.bodyPartName);
+    return listTables(xml).map((table) => ({ index: table.index, ...docxTableStructure(xml, table) }));
   }
 
   unsupportedFeatures(): UnsupportedFeatureReport[] {
@@ -2011,11 +2033,13 @@ export class DocxDocument implements DocumentSession {
     const previousHistory = this.pendingHistory;
     this.pendingHistory = command.history;
     try {
-      return this.kernel.execute(operation as KernelOperation<unknown, Res>, command.request, {
+      const result = this.kernel.execute(operation as KernelOperation<unknown, Res>, command.request, {
         ...(command.expectedRevision ? { expectedRevision: command.expectedRevision } : {}),
         recordHistory: !NO_SELF_HISTORY.has(command.functionId),
         ...(command.history ? { history: command.history } : {}),
       });
+      this.refreshUsedRef(command.request, result);
+      return result;
     } finally {
       this.pendingHistory = previousHistory;
     }
@@ -2543,6 +2567,28 @@ function docxRowRanges(xml: string, table: ElementRange): ElementRange[] {
 
 function docxCellRanges(xml: string, row: ElementRange): ElementRange[] {
   return directChildren(xml, row, new Set(['w:tc']));
+}
+
+/**
+ * 표 지문 요약 — 구조(행·열 수)와 첫 셀 텍스트로 표를 구분한다(m-1).
+ * 문서 XML만으로 결정적으로 계산되며, 같은 구조·첫 셀 텍스트인 표가 둘이면 지문도 같아
+ * reference-lifecycle이 moved 대신 invalidated(ambiguous)로 보수적으로 판정한다.
+ */
+function docxTableStructure(
+  xml: string,
+  table: TableRecord,
+): { rows: number; cols: number; firstCellText: string; summary: string } {
+  const rows = docxRowRanges(xml, table.range);
+  const firstRow = rows[0];
+  const cells = firstRow ? docxCellRanges(xml, firstRow) : [];
+  const firstCell = cells[0];
+  const firstCellText = firstCell
+    ? scanDocxRuns(xml.slice(firstCell.start, firstCell.end), 'cell')
+        .map((run) => run.text)
+        .join('')
+    : '';
+  const cols = cells.length;
+  return { rows: table.rows, cols, firstCellText, summary: `${table.rows}x${cols}:${firstCellText}` };
 }
 
 /** 리비전을 바이트에서 다시 계산한다(어댑터·테스트 편의). */
