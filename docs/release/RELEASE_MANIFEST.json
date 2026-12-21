@@ -9,10 +9,6 @@
     {
       "gate": "G10",
       "verdict": "PENDING_B"
-    },
-    {
-      "gate": "CANDIDATE",
-      "verdict": "AWAITING_PO"
     }
   ],
   "generatedBy": "docs/engineering-a/wo-0006/tools/build-release-docs.ts",
@@ -23,10 +19,10 @@
     "workOrder": "WO-PK0026-NEXT / R1.1-RC1 후보 고정 게이트",
     "note": "이 파일이 후보에 대한 유일한 출처다. docs/release/RELEASE_MANIFEST.json의 candidate{} 와 docs/release/PO_UAT_HANDOFF.md의 후보 생성 블록은 docs/engineering-a/wo-0006/tools/build-release-docs.ts가 이 파일에서 만든다. 손으로 옮겨 적지 않는다(F5).",
     "designation": {
-      "state": "AWAITING_PO",
-      "designatedBy": null,
-      "designatedAt": null,
-      "note": "R1.1-RC1 후보(제품 커밋 47a508a)는 Claude Duet delta 재감사(CLAUDE-DUET-AUDIT-20261221-005) Major M-2·M-3 교정 제품 커밋 5005892를 Pickle B PR #70(feat/r11-b-pptx-split-merge-batch — PPTX 문단 분할·병합 캐럿 기반 전환 + 복수 op 트랜잭션 원자 실행)으로 feat/r11-a-candidate-freeze에 통합(머지 커밋 47a508a)한 커밋이다. Acting PO/PO의 R1.1 후보 지정·인수와 Claude Duet 변경 영향(delta) 재감사(M-2·M-3 해소 검증)는 아직 전이라 designation은 AWAITING_PO로 둔다 — releaseReady=false, G10 PENDING_B는 그대로다."
+      "state": "DESIGNATED",
+      "designatedBy": "Acting PO Muse (PO Kujo 승인) · #issuecomment-7910407425",
+      "designatedAt": "2026-12-21T11:22:39Z",
+      "note": "R1.1-RC1 후보(제품 커밋 47a508a)는 Claude Duet delta 재감사(#issuecomment-7910020666, Critical 0·Major 0·Minor 2) 수렴 후 PO Kujo 승인으로 Acting PO Muse가 2026-12-21 DESIGNATED로 지정했다(#issuecomment-7910407425). 이 지정은 R1.1 후보 지정이며 main 병합·정식 태그·Release·배포 승인이 아니다 — releaseReady=false, G10 PENDING_B 유지, OS 한글 IME·Desktop G10 실기 NOT RUN, B4 PASS 미승격 유지, m-8(중간 실패 무변경·텍스트 수정 직후 선두 Backspace 병합 UI E2E)은 R1.2 게이트 전 보강 항목으로 남긴다."
     },
     "candidate": {
       "label": "R1.1-RC1 (R1.1 A+B 통합 + Duet M-2·M-3 교정 — PR #70 PPTX 문단 분할·병합·트랜잭션 통합 47a508a 고정)",
@@ -649,8 +645,8 @@
   },
   "audit": {
     "ref": "origin/beta",
-    "sha": "d0feb1b186cbf23482caf620467a84bd55ca5ca9",
-    "recordedAt": "2026-12-21T09:28:44.865Z",
+    "sha": "20a87724c59e85e514498d69ea4757793ae6d818",
+    "recordedAt": "2026-12-21T23:36:14.070Z",
     "manifestReadFrom": "worktree(생성기 산출 직후) — 독립 재검증은 `node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs --ref <sha>`로 그 ref의 git 객체를 읽는다",
     "note": "제품 RC SHA(source.commit)와 감사한 beta SHA(audit.sha)가 다를 수 있다. C09는 source.commit..audit.sha 제품 경로 변경이 0인지 본다."
   },
@@ -997,7 +993,7 @@
     },
     {
       "path": "docs/release/PO_UAT_HANDOFF.md",
-      "sha256": "d8dd89a3df860dc8ebafacc8bd0965ce454809d05af268dd0195d4a4e8782ff3",
+      "sha256": "b7892a3db6b192515353b0272e878650153b7a2cef5ffd34fac1a1bfb6c1b326",
       "present": true,
       "note": "후보·설치본 블록은 생성기가 단일 출처에서 채운다 — 손으로 고치면 C10이 잡는다(F5)"
     },
