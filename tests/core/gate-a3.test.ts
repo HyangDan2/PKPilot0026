@@ -37,7 +37,7 @@ const DOCX = new Uint8Array(
 
 describe('Gate A3 — 계약·카탈로그', () => {
   it('계약 1.1.0이며 모든 신규 함수가 엔진에 바인딩되어 있다', async () => {
-    expect(CONTRACT_VERSION).toBe('1.2.0');
+    expect(CONTRACT_VERSION).toBe('1.3.0');
     const pptx = PptxDocument.open(PPTX);
     for (const entry of PPTX_FUNCTIONS.filter((candidate) => !candidate.creates)) {
       const result = await pptx.execute({ functionId: entry.identity.functionId, request: {} });

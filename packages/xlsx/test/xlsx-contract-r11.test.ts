@@ -43,16 +43,16 @@ async function exportAndReopen(doc: XlsxDocument): Promise<{ bytes: Uint8Array; 
 
 /* ── 카탈로그 · manifest ──────────────────────────────────────────── */
 
-describe('R1.1/R1.2 XLSX 카탈로그·manifest (21함수)', () => {
-  it('카탈로그는 21함수(기존 3 + R1.1 신규 17 + R1.2 styles.compact 1)이고 스키마 ID가 중복·접두 위반 없이 물질화된다', () => {
-    expect(XLSX_FUNCTIONS).toHaveLength(21);
-    expect(XLSX_CATALOG_FUNCTION_IDS).toHaveLength(21);
-    expect(new Set(XLSX_CATALOG_FUNCTION_IDS).size).toBe(21);
+describe('R1.1/R1.2/R1.3 XLSX 카탈로그·manifest (25함수)', () => {
+  it('카탈로그는 25함수(기존 3 + R1.1 신규 17 + R1.2 styles.compact 1 + R1.3 행·열 4)이고 스키마 ID가 중복·접두 위반 없이 물질화된다', () => {
+    expect(XLSX_FUNCTIONS).toHaveLength(25);
+    expect(XLSX_CATALOG_FUNCTION_IDS).toHaveLength(25);
+    expect(new Set(XLSX_CATALOG_FUNCTION_IDS).size).toBe(25);
     expect(XLSX_CATALOG_FUNCTION_IDS.every((id) => id.startsWith('xlsx.'))).toBe(true);
     const validation = validateXlsxManifest();
     expect(validation.violations).toEqual([]);
     expect(validation.ok).toBe(true);
-    expect(XLSX_MANIFEST.functions).toHaveLength(21);
+    expect(XLSX_MANIFEST.functions).toHaveLength(25);
     expect(XLSX_MANIFEST.contractVersion).toBe(CONTRACT_VERSION);
     for (const entry of XLSX_MANIFEST.functions) {
       expect(entry.input.materialized, entry.functionId).toBe(true);

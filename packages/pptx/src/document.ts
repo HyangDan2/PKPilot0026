@@ -63,11 +63,18 @@ import {
   OoxmlPackage,
   PackageError,
   PackagePartStore,
+  appendShape,
   applyTextEdits,
   assertImageMatchesContentType,
   decodeBase64,
   deleteTableRow,
   duplicateShapeInXml,
+  formatShapeTextInXml,
+  setShapeFillInXml,
+  setShapeLineInXml,
+  type PptxBasicShapePreset,
+  type PptxLineOptions,
+  type PptxTextAlign,
   editPptxParagraph,
   fillTemplate,
   findElement,
@@ -135,6 +142,10 @@ import {
   SET_TEXTS_INPUT_SCHEMA,
   SET_TEXT_INPUT_SCHEMA,
   SHAPE_ADD_TEXTBOX_INPUT_SCHEMA,
+  SHAPE_ADD_INPUT_SCHEMA,
+  SHAPE_SET_FILL_INPUT_SCHEMA,
+  SHAPE_SET_LINE_INPUT_SCHEMA,
+  TEXT_FORMAT_INPUT_SCHEMA,
   SHAPE_DELETE_INPUT_SCHEMA,
   SHAPE_SET_GEOMETRY_INPUT_SCHEMA,
   SHAPE_SET_TEXT_INPUT_SCHEMA,
@@ -370,6 +381,50 @@ export interface AddTextBoxRequest extends ShapeTargetRequest {
   text?: string;
   paragraphs?: string[];
   name?: string;
+}
+
+export interface AddShapeRequest {
+  slideIndex?: number;
+  prst: PptxBasicShapePreset;
+  x: number;
+  y: number;
+  cx: number;
+  cy: number;
+  rotation?: number;
+  name?: string;
+  text?: string;
+  paragraphs?: string[];
+  fill?: string;
+  line?: PptxLineOptions;
+}
+
+export interface SetShapeFillRequest extends ShapeTargetRequest {
+  fill: { kind: 'solid'; color?: string } | { kind: 'none' };
+}
+
+export interface SetShapeLineRequest extends ShapeTargetRequest {
+  line: PptxLineOptions;
+}
+
+export interface TextFormatRequest extends ShapeTargetRequest {
+  paragraphIndex?: number;
+  runIndex?: number;
+  align?: PptxTextAlign;
+  fontSizePt?: number;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  color?: string;
+  fontFamily?: string;
+}
+
+export interface ShapeFormatValue extends ShapeRefValue {
+  changed: boolean;
+}
+
+export interface TextFormatValue extends ShapeFormatValue {
+  paragraphs: number;
+  runs: number;
 }
 
 export interface ShapeRefValue {
@@ -1559,6 +1614,77 @@ export class PptxDocument implements DocumentSession {
         kind: 'shape',
         locator: { slideIndex: slide.position, shapeId: appended.shapeId },
       }),
+    };
+  }
+
+  private applyAddShape(request: AddShapeRequest): ShapeRefValue {
+    const slide = this.slideAt(request.slideIndex!);
+    const paragraphs = request.paragraphs ?? (request.text !== undefined ? [request.text] : ['']);
+    const appended = appendShape(this.pkg.xml(slide.partName), {
+      prst: request.prst,
+      x: request.x,
+      y: request.y,
+      cx: request.cx,
+      cy: request.cy,
+      ...(request.rotation !== undefined ? { rotation: request.rotation } : {}),
+      ...(request.name !== undefined ? { name: request.name } : {}),
+      paragraphs,
+      ...(request.fill !== undefined ? { fill: request.fill } : {}),
+      ...(request.line !== undefined ? { line: request.line } : {}),
+    });
+    this.pkg.setXml(slide.partName, appended.xml);
+    return {
+      slideIndex: slide.position,
+      partName: slide.partName,
+      shapeId: appended.shapeId,
+      ref: objectRef('pptx', {
+        partName: slide.partName,
+        kind: 'shape',
+        locator: { slideIndex: slide.position, shapeId: appended.shapeId },
+      }),
+    };
+  }
+
+  private applySetShapeFill(request: SetShapeFillRequest): ShapeFormatValue {
+    const context = this.shapeTarget(request);
+    const fill =
+      request.fill.kind === 'none'
+        ? ({ kind: 'none' } as const)
+        : ({ kind: 'solid', color: request.fill.color ?? '' } as const);
+    if (fill.kind === 'solid' && fill.color === '') {
+      throw new PackageError('INVALID_REQUEST', 'solid 채우기에는 color(#RRGGBB)가 필요하다');
+    }
+    const outcome = setShapeFillInXml(context.xml, context.record, fill);
+    if (outcome.changed) this.pkg.setXml(context.partName, outcome.xml);
+    return { ...this.shapeRefValue(context), changed: outcome.changed };
+  }
+
+  private applySetShapeLine(request: SetShapeLineRequest): ShapeFormatValue {
+    const context = this.shapeTarget(request);
+    const outcome = setShapeLineInXml(context.xml, context.record, request.line);
+    if (outcome.changed) this.pkg.setXml(context.partName, outcome.xml);
+    return { ...this.shapeRefValue(context), changed: outcome.changed };
+  }
+
+  private applyFormatText(request: TextFormatRequest): TextFormatValue {
+    const context = this.shapeTarget(request);
+    const outcome = formatShapeTextInXml(context.xml, context.record, {
+      ...(request.paragraphIndex !== undefined ? { paragraphIndex: request.paragraphIndex } : {}),
+      ...(request.runIndex !== undefined ? { runIndex: request.runIndex } : {}),
+      ...(request.align !== undefined ? { align: request.align } : {}),
+      ...(request.fontSizePt !== undefined ? { fontSizePt: request.fontSizePt } : {}),
+      ...(request.bold !== undefined ? { bold: request.bold } : {}),
+      ...(request.italic !== undefined ? { italic: request.italic } : {}),
+      ...(request.underline !== undefined ? { underline: request.underline } : {}),
+      ...(request.color !== undefined ? { color: request.color } : {}),
+      ...(request.fontFamily !== undefined ? { fontFamily: request.fontFamily } : {}),
+    });
+    if (outcome.changed) this.pkg.setXml(context.partName, outcome.xml);
+    return {
+      ...this.shapeRefValue(context),
+      changed: outcome.changed,
+      paragraphs: outcome.paragraphs,
+      runs: outcome.runs,
     };
   }
 
@@ -2974,6 +3100,60 @@ export class PptxDocument implements DocumentSession {
         (request) => this.applyRenderInspect(request as PptxRenderInspectRequest),
         undefined,
         { mutates: false },
+      ),
+      operation(
+        'pptx.shape.add',
+        SHAPE_ADD_INPUT_SCHEMA,
+        (request) => this.applyAddShape(request as AddShapeRequest),
+        (request) => {
+          const value = request as AddShapeRequest;
+          return value.text !== undefined && value.paragraphs !== undefined
+            ? { ok: false, violations: [{ path: '(root)', message: 'text와 paragraphs는 하나만 지정한다' }] }
+            : { ok: true, violations: [] };
+        },
+      ),
+      operation(
+        'pptx.shape.setFill',
+        SHAPE_SET_FILL_INPUT_SCHEMA,
+        (request) => this.applySetShapeFill(request as SetShapeFillRequest),
+        (request) => {
+          const value = request as SetShapeFillRequest;
+          if (value.fill?.kind === 'solid' && value.fill.color === undefined) {
+            return { ok: false, violations: [{ path: 'fill.color', message: 'solid 채우기에는 color가 필요하다' }] };
+          }
+          return { ok: true, violations: [] };
+        },
+      ),
+      operation(
+        'pptx.shape.setLine',
+        SHAPE_SET_LINE_INPUT_SCHEMA,
+        (request) => this.applySetShapeLine(request as SetShapeLineRequest),
+        (request) => {
+          const line = (request as SetShapeLineRequest).line;
+          const has = line && (line.color !== undefined || line.widthPt !== undefined || line.none !== undefined);
+          return has
+            ? { ok: true, violations: [] }
+            : { ok: false, violations: [{ path: 'line', message: 'color·widthPt·none 중 하나가 필요하다' }] };
+        },
+      ),
+      operation(
+        'pptx.text.format',
+        TEXT_FORMAT_INPUT_SCHEMA,
+        (request) => this.applyFormatText(request as TextFormatRequest),
+        (request) => {
+          const value = request as TextFormatRequest;
+          const has =
+            value.align !== undefined ||
+            value.fontSizePt !== undefined ||
+            value.bold !== undefined ||
+            value.italic !== undefined ||
+            value.underline !== undefined ||
+            value.color !== undefined ||
+            value.fontFamily !== undefined;
+          return has
+            ? { ok: true, violations: [] }
+            : { ok: false, violations: [{ path: '(root)', message: '바꿀 서식 필드가 하나 필요하다' }] };
+        },
       ),
     ];
     // A504 — 카탈로그가 선언한 입력 스키마 id를 등록된 연산에 붙인다. 스키마 객체는

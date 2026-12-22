@@ -79,6 +79,13 @@ export const TRANSACTION_STATUS_INPUT_SCHEMA: InputSchema = strictInput('xlsx.tr
 export const BATCH_EXECUTE_INPUT_SCHEMA: InputSchema = strictInput('xlsx.batch.execute/input@1');
 export const STYLES_COMPACT_INPUT_SCHEMA: InputSchema = strictInput('xlsx.styles.compact/input@1');
 
+/* ── R1.3 Contract v1.3.0 4함수 (행·열 삽입/삭제) ─────────────────── */
+
+export const ROWS_INSERT_INPUT_SCHEMA: InputSchema = strictInput('xlsx.rows.insert/input@1');
+export const ROWS_DELETE_INPUT_SCHEMA: InputSchema = strictInput('xlsx.rows.delete/input@1');
+export const COLS_INSERT_INPUT_SCHEMA: InputSchema = strictInput('xlsx.cols.insert/input@1');
+export const COLS_DELETE_INPUT_SCHEMA: InputSchema = strictInput('xlsx.cols.delete/input@1');
+
 const R10_XLSX_FUNCTION_IDS = ['xlsx.sheet.list', 'xlsx.sheet.read', 'xlsx.cell.set'] as const;
 
 /**

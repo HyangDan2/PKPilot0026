@@ -89,7 +89,7 @@ export type ContractFreezeStatus = 'amending' | 'rc-frozen';
 export interface ContractFreezeRecord {
   readonly version: string;
   readonly status: ContractFreezeStatus;
-  readonly releaseCandidate: 'R1.0-RC1' | 'R1.1-RC1' | 'R1.2-RC1';
+  readonly releaseCandidate: 'R1.0-RC1' | 'R1.1-RC1' | 'R1.2-RC1' | 'R1.3-RC1';
   /** `amending` 동안 `null`. 후보 게이트 고정 시 후보 고정일(`YYYY-MM-DD`). */
   readonly frozenAt: string | null;
   /** 후보 게이트 고정 시 제품 SHA(40hex). 구현 기간에는 없다. */
@@ -116,10 +116,23 @@ const R11_FREEZE_RECORD: ContractFreezeRecord = {
  * `rc-frozen`으로 승격한 레코드다. `frozenAt: '2026-12-22'`.
  */
 const R12_FREEZE_RECORD: ContractFreezeRecord = {
-  version: CONTRACT_VERSION,
+  version: '1.2.0',
   status: 'rc-frozen',
   releaseCandidate: 'R1.2-RC1',
   frozenAt: '2026-12-22',
+  areas: CONTRACT_FROZEN_AREAS,
+  changePolicy: POST_FREEZE_CHANGE_POLICY,
+};
+
+/**
+ * R1.3 동결 레코드 — 구현 기간(`amending`)이다. 후보 게이트에서 `rc-frozen`으로 승격한다.
+ * `frozenAt: null`.
+ */
+const R13_FREEZE_RECORD: ContractFreezeRecord = {
+  version: CONTRACT_VERSION,
+  status: 'amending',
+  releaseCandidate: 'R1.3-RC1',
+  frozenAt: null,
   areas: CONTRACT_FROZEN_AREAS,
   changePolicy: POST_FREEZE_CHANGE_POLICY,
 };
@@ -139,12 +152,13 @@ export const CONTRACT_FREEZE_HISTORY: readonly ContractFreezeRecord[] = [
   },
   R11_FREEZE_RECORD,
   R12_FREEZE_RECORD,
+  R13_FREEZE_RECORD,
 ];
 
 /**
- * 현재(최신) 계약 동결 상태 — R1.2-RC1 후보 게이트(2026-12-22)에서 `rc-frozen`으로 고정됐다.
+ * 현재(최신) 계약 동결 상태 — R1.3-RC1 구현 기간(`amending`), 후보 고정 전이다.
  */
-export const CONTRACT_FREEZE: ContractFreezeRecord = R12_FREEZE_RECORD;
+export const CONTRACT_FREEZE: ContractFreezeRecord = R13_FREEZE_RECORD;
 
 /** 계약 개정 기록 — 승인 사실과 범위를 남긴다(additive). */
 export interface ContractAmendment {
@@ -185,5 +199,18 @@ export const CONTRACT_AMENDMENTS: readonly ContractAmendment[] = [
       'Contract v1.2.0 additive 개정 — 기존 103개 함수 불변, 신규 3개(pptx.render.inspect · docx.render.inspect · xlsx.styles.compact, 합계 106 = PPTX 47 · DOCX 38 · XLSX 21), ' +
       'pptx 그룹 3함수(setGeometry·setZOrder·duplicate) 지원 확장(스키마 무변경), xlsx.sheet.rename 시트 참조 재작성·선택 출력 rewritten, ' +
       'R1.0·R1.1 동결 기록 보존, R1.2-RC1 후보 고정 전까지 amending.',
+  },
+  {
+    version: '1.3.0',
+    fromVersion: '1.2.0',
+    kind: 'additive',
+    status: 'approved',
+    approvedBy: 'Acting PO Hatsuyuki (WO-PK0026-R13-0001)',
+    approvalRef: '#76',
+    approvedAt: '2026-12-22T16:20:35Z',
+    summary:
+      'Contract v1.3.0 additive 개정 — 기존 106개 함수 불변, 신규 12개(PPTX +4 · DOCX +4 · XLSX +4, 합계 118 = PPTX 51 · DOCX 42 · XLSX 25): ' +
+      'XLSX 행·열 삽입/삭제(수식·참조·병합 정합), PPTX 기본 도형 추가·채우기·선·텍스트 서식, DOCX 문단 서식·페이지 나누기·표 열 삽입/삭제. ' +
+      'R1.0·R1.1·R1.2 동결 기록 보존, R1.3-RC1 후보 고정 전까지 amending.',
   },
 ];

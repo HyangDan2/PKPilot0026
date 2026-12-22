@@ -67,8 +67,15 @@ export const FORMAT_DESCRIPTORS: Readonly<Record<DocumentFormat, FormatDescripto
  * `xlsx.sheet.rename` 출력의 선택 필드 `rewritten`, PPTX 그룹 3함수(`setGeometry`·`setZOrder`·
  * `duplicate`)의 지원 대상 확장(스키마 무변경)을 더한다. R1.2-RC1 후보 고정 전까지
  * `CONTRACT_FREEZE.status`는 `'amending'`이다.
+ * 1.3.0(R1.3, WO-PK0026-R13-0001 §1 / issue #76): 전부 **추가**다 — 기존 106개 함수 ID·필수 필드·
+ * 입력 스키마·오류 코드·리비전·ref 형식은 불변. 신규 12개 함수(PPTX +4: `pptx.shape.add` ·
+ * `pptx.shape.setFill` · `pptx.shape.setLine` · `pptx.text.format`, DOCX +4:
+ * `docx.paragraph.format` · `docx.pageBreak.insert` · `docx.table.insertColumn` ·
+ * `docx.table.deleteColumn`, XLSX +4: `xlsx.rows.insert` · `xlsx.rows.delete` ·
+ * `xlsx.cols.insert` · `xlsx.cols.delete`, 합계 118 = PPTX 51 · DOCX 42 · XLSX 25)을 더한다.
+ * R1.3-RC1 후보 고정 전까지 `CONTRACT_FREEZE.status`는 `'amending'`이다.
  */
-export const CONTRACT_VERSION = '1.2.0' as const;
+export const CONTRACT_VERSION = '1.3.0' as const;
 
 /** 문자열이 R1.0 지원 포맷인지 좁힌다. */
 export function isDocumentFormat(value: string): value is DocumentFormat {

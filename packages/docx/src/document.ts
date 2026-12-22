@@ -61,8 +61,12 @@ import {
   assertImageMatchesContentType,
   buildHeaderFooterXml,
   decodeBase64,
+  docxDeleteTableColumn,
   docxDeleteTableRow,
+  docxInsertTableColumn,
   docxInsertTableRow,
+  formatDocxParagraphInXml,
+  insertDocxPageBreak,
   docxSetTableCellText,
   directChildren,
   editDocxParagraph,
@@ -87,6 +91,7 @@ import {
   insertParagraph as insertParagraphXml,
   findParagraph as findParagraphXml,
   removeParagraph as removeParagraphXml,
+  type DocxParagraphFormatOptions,
   type ElementRange,
   type PackageValidation,
   type ParagraphRecord,
@@ -128,6 +133,10 @@ import {
   DOCX_PARAGRAPH_SPLIT_INPUT_SCHEMA,
   DOCX_PARAGRAPH_MERGE_INPUT_SCHEMA,
   RENDER_INSPECT_INPUT_SCHEMA as DOCX_RENDER_INSPECT_INPUT_SCHEMA,
+  DOCX_PARAGRAPH_FORMAT_INPUT_SCHEMA,
+  DOCX_PAGE_BREAK_INSERT_INPUT_SCHEMA,
+  DOCX_TABLE_INSERT_COLUMN_INPUT_SCHEMA,
+  DOCX_TABLE_DELETE_COLUMN_INPUT_SCHEMA,
 } from './schemas.js';
 import { docxRenderInspect, type DocxRenderInspectRequest } from './render-inspect.js';
 
@@ -176,6 +185,39 @@ export interface TableCellAddress {
 }
 
 export type DocxAddress = ParagraphAddress | TableCellAddress;
+
+export interface ParagraphFormatRequest {
+  partName?: string;
+  index?: number;
+  ref?: string;
+  align?: 'left' | 'center' | 'right' | 'both';
+  styleId?: string | null;
+  fontFamily?: string;
+  fontSizePt?: number;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  color?: string | null;
+}
+
+export interface PageBreakInsertRequest {
+  index?: number;
+}
+
+export interface TableInsertColumnRequest {
+  partName?: string;
+  table?: number;
+  ref?: string;
+  at?: number;
+  templateCol?: number;
+}
+
+export interface TableDeleteColumnRequest {
+  partName?: string;
+  table?: number;
+  ref?: string;
+  col: number;
+}
 
 export interface SetDocxTextRequest {
   kind?: 'paragraph' | 'tableCell';
@@ -1081,6 +1123,83 @@ export class DocxDocument implements DocumentSession {
     return { index, before: paragraph.text, after: request.text };
   }
 
+  /* --- R1.3 문단 서식 · 페이지 나누기 · 표 열 ----------------------- */
+
+  private applyParagraphFormat(request: ParagraphFormatRequest): {
+    partName: string;
+    index: number;
+    changed: boolean;
+    runs: number;
+  } {
+    let partName = request.partName ?? this.bodyPartName;
+    let index = request.index;
+    if (typeof request.ref === 'string') {
+      const resolved = this.resolveParagraphRefTarget(request.ref);
+      partName = resolved.partName;
+      index = resolved.index;
+    }
+    if (index === undefined) throw new PackageError('INVALID_REQUEST', 'index 또는 ref가 필요하다');
+    if (!this.pkg.has(partName)) throw new PackageError('PART_NOT_FOUND', `${partName} 파트가 이 패키지에 없다`, { partName });
+    const xml = this.pkg.xml(partName);
+    const paragraph = listBodyParagraphs(xml).find((candidate) => candidate.index === index);
+    if (!paragraph) throw new PackageError('TARGET_NOT_FOUND', `문단 ${index}번이 없다`, { partName });
+    const options: DocxParagraphFormatOptions = {
+      ...(request.align !== undefined ? { align: request.align } : {}),
+      ...(request.styleId !== undefined ? { styleId: request.styleId } : {}),
+      ...(request.fontFamily !== undefined ? { fontFamily: request.fontFamily } : {}),
+      ...(request.fontSizePt !== undefined ? { fontSizePt: request.fontSizePt } : {}),
+      ...(request.bold !== undefined ? { bold: request.bold } : {}),
+      ...(request.italic !== undefined ? { italic: request.italic } : {}),
+      ...(request.underline !== undefined ? { underline: request.underline } : {}),
+      ...(request.color !== undefined ? { color: request.color } : {}),
+    };
+    const outcome = formatDocxParagraphInXml(xml, paragraph.range, options);
+    if (outcome.changed) this.pkg.setXml(partName, outcome.xml);
+    return { partName, index, changed: outcome.changed, runs: outcome.runs };
+  }
+
+  private applyPageBreakInsert(request: PageBreakInsertRequest): { partName: string; index: number; changed: boolean } {
+    const xml = this.pkg.xml(this.bodyPartName);
+    const outcome = insertDocxPageBreak(xml, request.index ?? null);
+    if (outcome.xml !== xml) this.pkg.setXml(this.bodyPartName, outcome.xml);
+    return { partName: this.bodyPartName, index: outcome.index, changed: outcome.xml !== xml };
+  }
+
+  private applyInsertTableColumn(request: TableInsertColumnRequest): { table: number; cols: number } {
+    let partName = request.partName ?? this.bodyPartName;
+    let tableIndex = request.table;
+    if (typeof request.ref === 'string') {
+      const resolved = this.resolveTableRefTarget(request.ref);
+      partName = resolved.partName;
+      tableIndex = resolved.tableIndex;
+    }
+    if (tableIndex === undefined) throw new PackageError('INVALID_REQUEST', 'table 또는 ref가 필요하다');
+    if (!this.pkg.has(partName)) throw new PackageError('PART_NOT_FOUND', `${partName} 파트가 이 패키지에 없다`, { partName });
+    const xml = this.pkg.xml(partName);
+    const result = docxInsertTableColumn(xml, tableIndex, {
+      ...(request.at !== undefined ? { at: request.at } : {}),
+      ...(request.templateCol !== undefined ? { templateCol: request.templateCol } : {}),
+    });
+    if (result.xml !== xml) this.pkg.setXml(partName, result.xml);
+    return { table: tableIndex, cols: result.cols };
+  }
+
+  private applyDeleteTableColumn(request: TableDeleteColumnRequest): { table: number; cols: number; deleted: number } {
+    let partName = request.partName ?? this.bodyPartName;
+    let tableIndex = request.table;
+    if (typeof request.ref === 'string') {
+      const resolved = this.resolveTableRefTarget(request.ref);
+      partName = resolved.partName;
+      tableIndex = resolved.tableIndex;
+    }
+    if (tableIndex === undefined) throw new PackageError('INVALID_REQUEST', 'table 또는 ref가 필요하다');
+    if (!this.pkg.has(partName)) throw new PackageError('PART_NOT_FOUND', `${partName} 파트가 이 패키지에 없다`, { partName });
+    const xml = this.pkg.xml(partName);
+    const result = docxDeleteTableColumn(xml, tableIndex, request.col);
+    if (result.xml !== xml) this.pkg.setXml(partName, result.xml);
+    return { table: tableIndex, cols: result.cols, deleted: request.col };
+  }
+
   private applySetSectionPage(request: SetSectionPageRequest): SectionView {
     const sectionIndex = request.sectionIndex ?? 1;
     const before = this.sections().find((section) => section.index === sectionIndex);
@@ -1656,6 +1775,10 @@ export class DocxDocument implements DocumentSession {
     if (entry.functionId.startsWith('docx.headerFooter.')) {
       keys.push(`headerFooter:${part ?? ''}:${String(request['role'] ?? '*')}:${String(request['type'] ?? 'default')}`);
     }
+    if (entry.functionId === 'docx.paragraph.format' && num('index') !== undefined) {
+      keys.push(`paragraph:${part ?? ''}:${num('index')}`);
+    }
+    if (entry.functionId === 'docx.pageBreak.insert') keys.push(`paragraph-structure:${part ?? ''}`);
     if (entry.functionId === 'docx.template.fill') keys.push('template:docx');
     if (entry.functionId === 'docx.image.replace' && part) keys.push(`image:${part}`);
     return keys.length > 0 ? keys : [`op:${entry.operationId}`];
@@ -2386,6 +2509,49 @@ export class DocxDocument implements DocumentSession {
           checkDocxRefRequest(request as Record<string, unknown>, DOCX_REF_RULE_PARAGRAPH_INDEX),
         unsupported: () => this.unsupportedFeatures(),
         run: (request) => this.applyMergeParagraph(request as DocxParagraphMergeRequest),
+      },
+      {
+        functionId: 'docx.paragraph.format',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_PARAGRAPH_FORMAT_INPUT_SCHEMA,
+        checkRequest: (request) => {
+          const value = (request ?? {}) as Record<string, unknown>;
+          const violations: Array<{ path: string; message: string }> = [];
+          if (value['ref'] !== undefined && value['index'] !== undefined) {
+            violations.push({ path: 'ref', message: 'ref와 index를 함께 지정할 수 없다' });
+          }
+          if (value['ref'] === undefined && value['index'] === undefined) {
+            violations.push({ path: '(root)', message: 'index 또는 ref가 필요하다' });
+          }
+          const formatKeys = ['align', 'styleId', 'fontFamily', 'fontSizePt', 'bold', 'italic', 'underline', 'color'];
+          if (!formatKeys.some((key) => value[key] !== undefined)) {
+            violations.push({ path: '(root)', message: '바꿀 서식 필드가 하나 필요하다' });
+          }
+          return { ok: violations.length === 0, violations };
+        },
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyParagraphFormat(request as ParagraphFormatRequest),
+      },
+      {
+        functionId: 'docx.pageBreak.insert',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_PAGE_BREAK_INSERT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyPageBreakInsert((request ?? {}) as PageBreakInsertRequest),
+      },
+      {
+        functionId: 'docx.table.insertColumn',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_TABLE_INSERT_COLUMN_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyInsertTableColumn(request as TableInsertColumnRequest),
+      },
+      {
+        functionId: 'docx.table.deleteColumn',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_TABLE_DELETE_COLUMN_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => this.applyDeleteTableColumn(request as TableDeleteColumnRequest),
       },
     ];
     // A504 — 카탈로그의 입력 스키마 id를 등록된 연산에 붙인다(실행 스키마 = export 스키마).
