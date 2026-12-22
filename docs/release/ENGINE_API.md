@@ -243,6 +243,13 @@ manifest는 `functions[]`·`functionIds[]`·`digest`·`contractVersion`을 담�
 `validateFormatManifest()`가 위반 11종으로 보고한다. 함수 수·digest는 `CAPABILITY_MATRIX.md`와
 `RELEASE_MANIFEST.json`에 고정되어 있다.
 
+#### R1.2 추가 함수 메모 (Contract v1.2.0 `amending`)
+
+> R1.2-RC1 후보 고정 전 초안이다. 함수 수·매니페스트·`CAPABILITY_MATRIX.md`는 후보 고정 게이트의 생성기 재실행으로 갱신한다.
+
+- `xlsx.styles.compact` — 미참조 `cellXfs`만 제거하고 전 시트의 `s` 참조를 재매핑한다. `s` 속성이 없는 `<c>`는 암묵적으로 `cellXfs[0]`을 쓰므로 **xf 0(기본 서식)은 항상 유지**한다. `<row s>`는 `customFormat="1"`일 때만 참조로 세고 재매핑한다.
+- `pptx.render.inspect` · `docx.render.inspect` — 렌더 속성 읽기 전용 조회(`mutates: false`). 출력 스키마는 최상위 필드만 물질화되어 있다(§7 한계 참조).
+
 ### 6.3 런타임 어댑터
 
 ```ts
@@ -288,5 +295,7 @@ const call = await invokeFunction(session, { functionId: 'pptx.text.find', reque
 | DOCX 표 ref 지문 | 구조 요약(`행×열:첫 셀 텍스트`) 기반 이동·변경 감지 — 세션 장부 범위이며, 세션 간 ref는 주소 해석만 한다. 표 삽입·삭제 함수는 아직 없다 |
 | ZIP 타임스탬프 | 고정 mtime(1980-01-01)이라 export 바이트까지 결정론적이지만, 결정론 판정에서 비결정 메타데이터로 분류한다 |
 | MCP 서버 | R2.0(비승인 범위). 도구 기술자·호출 경로만 고정 |
+| `render.inspect` 출력 스키마 (R1.2) | **최상위 필드만 물질화** — `pptx.render.inspect/output@1`·`docx.render.inspect/output@1`은 최상위 필드 타입만 정의하고 변경안 §3.3·§4.3의 상세 구조(`ColorSpec`·`transform`·`RunFormat` 등)는 스키마에 넣지 않았다. 사유: docx 출력이 일반 레코드 기반이고 2개 포맷의 중첩 타입을 전부 물질화·검증하는 작업이 WO-PK0026-R12-HOLD-01 범위 대비 크고 위험하다. 계획: Acting PO Futaba 판정 후 R1.2-RC1 후보 고정 전 상세 스키마 물질화 여부를 확정한다 |
+| `JsonSchema.uniqueItems` | R1.2 입력 스키마(`render.inspect`의 `include`)에 선언하지만 계약 검증기(`validateSchema`)는 배열 항목 유일성을 강제하지 않는다(문서화된 힌트). MCP·외부 소비자는 별도 검증이 필요하다 |
 
 문의·결함 보고는 `docs/engineering-a/wo-0006/HANDOFF_TO_B.md`의 채널을 따른다.
