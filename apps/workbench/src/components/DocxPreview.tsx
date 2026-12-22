@@ -197,6 +197,7 @@ export function DocxPreview({
                 selectedBlock?.kind === 'paragraph' && selectedBlock.index === block.index ? ' docx-paragraph--selected' : ''
               }`}
               data-testid={`docx-paragraph-${block.index}`}
+              data-style={block.style ?? undefined}
               data-editing={editing?.index === block.index ? 'true' : undefined}
               onClick={() => onSelectBlock?.({ kind: 'paragraph', index: block.index })}
               onDoubleClick={(event) => {
@@ -229,6 +230,17 @@ export function DocxPreview({
                 />
               ) : block.text === '' ? (
                 '\u00a0'
+              ) : block.runs.length > 0 ? (
+                block.runs.map((run, runIndex) => (
+                  <span
+                    key={`run-${runIndex}`}
+                    className="docx-run"
+                    data-testid="docx-run"
+                    data-run-index={runIndex}
+                  >
+                    {run}
+                  </span>
+                ))
               ) : (
                 block.text
               )}

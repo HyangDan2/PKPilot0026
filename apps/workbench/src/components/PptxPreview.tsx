@@ -533,7 +533,9 @@ export function PptxPreview({
                     {item.table.cells.map((row, rowIndex) => (
                       <tr key={rowIndex}>
                         {row.map((cell, column) => (
-                          <td key={column}>{cell}</td>
+                          <td key={column} data-row={rowIndex} data-col={column}>
+                            {cell}
+                          </td>
                         ))}
                       </tr>
                     ))}
@@ -637,7 +639,22 @@ export function PptxPreview({
                           }
                         }}
                       >
-                        {paragraphText === '' && editingThis ? '\u00a0' : paragraphText}
+                        {paragraphText === '' && editingThis ? (
+                          '\u00a0'
+                        ) : (item.paragraphs?.[paragraphIndex]?.runs.length ?? 0) > 0 ? (
+                          (item.paragraphs?.[paragraphIndex]?.runs ?? []).map((run, runIndex) => (
+                            <span
+                              key={`run-${runIndex}`}
+                              className="slide__run"
+                              data-testid="pptx-run"
+                              data-run-index={runIndex}
+                            >
+                              {run}
+                            </span>
+                          ))
+                        ) : (
+                          paragraphText
+                        )}
                       </span>
                     );
                   })}

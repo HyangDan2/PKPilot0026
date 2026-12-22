@@ -72,6 +72,8 @@ export interface OfficeShapeView {
 export interface OfficeParagraphView {
   readonly index: number;
   readonly text: string;
+  /** 엔진 `docx.paragraph.list`의 `w:pStyle` styleId(없으면 null). 화면은 제목·콜아웃 등 스타일 힌트로 쓴다. */
+  readonly style: string | null;
   readonly hasSectionBreak: boolean;
 }
 
@@ -425,6 +427,7 @@ class DocxAdapter implements OfficeDocument {
     return this.#doc.paragraphs().map((paragraph) => ({
       index: paragraph.index,
       text: paragraph.text,
+      style: paragraph.style,
       hasSectionBreak: paragraph.hasSectionBreak,
     }));
   }
