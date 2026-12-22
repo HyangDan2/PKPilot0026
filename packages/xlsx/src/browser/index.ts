@@ -110,6 +110,7 @@ export {
   writeRangeValues,
 } from './range.js';
 export type {
+  CellBorderPatch,
   CellPosition,
   CellRange,
   CellStylePatch,

@@ -5,7 +5,7 @@
  * 정규화된 `CellStyle`로 바꾸고, 쓸 때는 같은 서식을 하나의 xf로 모아
  * 폰트/채움/표시형식을 중복 없이 등록한다.
  */
-import type { CellStyle, HAlign } from '../model.js';
+import type { BorderLineStyle, CellBorder, CellStyle, HAlign } from '../model.js';
 
 import { attr, boolTag, child, children, parseXml } from './xml.js';
 import type { XmlNode } from './xml.js';
@@ -93,19 +93,106 @@ interface FontDef {
   readonly italic?: boolean;
   readonly underline?: boolean;
   readonly color?: string;
+  /** 글꼴명(`<name val>`). */
+  readonly name?: string;
+  /** 글꼴 크기(pt, `<sz val>`). */
+  readonly size?: number;
 }
 
 /** 폰트 서식의 정규화된 표현(모델 `CellStyle`의 글꼴 부분). */
 export type FontDefinition = FontDef;
 
+const BORDER_LINE_STYLES: readonly BorderLineStyle[] = ['thin', 'medium', 'thick', 'dashed', 'dotted', 'double'];
+const isBorderLineStyle = (value: string | undefined): value is BorderLineStyle =>
+  value !== undefined && (BORDER_LINE_STYLES as readonly string[]).includes(value);
+
 function readFont(node: XmlNode): FontDef {
-  const font: { bold?: boolean; italic?: boolean; underline?: boolean; color?: string } = {};
+  const font: {
+    bold?: boolean;
+    italic?: boolean;
+    underline?: boolean;
+    color?: string;
+    name?: string;
+    size?: number;
+  } = {};
   if (boolTag(node, 'b')) font.bold = true;
   if (boolTag(node, 'i')) font.italic = true;
   if (boolTag(node, 'u')) font.underline = true;
   const color = argbToHex(attr(child(node, 'color'), 'rgb'));
   if (color !== undefined) font.color = color;
+  const name = attr(child(node, 'name'), 'val');
+  if (name !== undefined && name.trim() !== '') font.name = name;
+  const size = Number(attr(child(node, 'sz'), 'val'));
+  if (Number.isFinite(size) && size > 0) font.size = size;
   return font;
+}
+
+/** `<border>` 요소(XmlNode)를 모델 기본 테두리로 읽는다(지원 선 스타일·공통 색만). */
+export function readBorderDefinition(node: unknown): CellBorder | undefined {
+  const root = node as XmlNode;
+  const border = child(root, 'border') ?? root;
+  const styleOf = (side: 'top' | 'right' | 'bottom' | 'left'): BorderLineStyle | undefined => {
+    const value = attr(child(border, side), 'style');
+    return isBorderLineStyle(value) ? value : undefined;
+  };
+  const out: { top?: BorderLineStyle; right?: BorderLineStyle; bottom?: BorderLineStyle; left?: BorderLineStyle; color?: string } = {};
+  const top = styleOf('top');
+  const right = styleOf('right');
+  const bottom = styleOf('bottom');
+  const left = styleOf('left');
+  if (top !== undefined) out.top = top;
+  if (right !== undefined) out.right = right;
+  if (bottom !== undefined) out.bottom = bottom;
+  if (left !== undefined) out.left = left;
+  for (const side of ['left', 'right', 'top', 'bottom'] as const) {
+    const color = argbToHex(attr(child(child(border, side), 'color'), 'rgb'));
+    if (color !== undefined) {
+      out.color = color;
+      break;
+    }
+  }
+  return Object.keys(out).length === 0 ? undefined : out;
+}
+
+/** 워크북 기본 글꼴(모델이 생략하는 기본값). */
+export const DEFAULT_FONT_NAME = 'Calibri';
+export const DEFAULT_FONT_SIZE = 11;
+
+/** 모델 글꼴 정의 → `<font>` XML 요소(CT_Font 자식 순서: b·i·u → sz → color → name·family). */
+export function buildFontElement(font: FontDefinition, defaultName = DEFAULT_FONT_NAME, defaultSize = DEFAULT_FONT_SIZE): string {
+  const parts: string[] = [];
+  if (font.bold === true) parts.push('<b/>');
+  if (font.italic === true) parts.push('<i/>');
+  if (font.underline === true) parts.push('<u/>');
+  parts.push(`<sz val="${font.size ?? defaultSize}"/>`);
+  if (font.color !== undefined) parts.push(`<color rgb="${hexToArgb(font.color)}"/>`);
+  parts.push(`<name val="${escapeAttr(font.name ?? defaultName)}"/><family val="2"/>`);
+  return `<font>${parts.join('')}</font>`;
+}
+
+/** 모델 테두리 → `<border>` XML 요소(네 면 공통 색). */
+export function buildBorderElement(border: CellBorder | undefined): string {
+  const side = (name: 'left' | 'right' | 'top' | 'bottom'): string => {
+    const style = border?.[name];
+    if (style === undefined) return `<${name}/>`;
+    const color = border?.color === undefined ? '' : `<color rgb="${hexToArgb(border.color)}"/>`;
+    return `<${name} style="${style}">${color}</${name}>`;
+  };
+  return `<border>${side('left')}${side('right')}${side('top')}${side('bottom')}<diagonal/></border>`;
+}
+
+/** 모델 테두리의 정규화 키(변경 비교·중복 방지용). 테두리 없음은 빈 문자열. */
+export function borderKeyOf(border: CellBorder | undefined): string {
+  if (border === undefined) return '';
+  if (
+    border.top === undefined &&
+    border.right === undefined &&
+    border.bottom === undefined &&
+    border.left === undefined
+  ) {
+    return '';
+  }
+  return JSON.stringify([border.top ?? null, border.right ?? null, border.bottom ?? null, border.left ?? null, border.color ?? null]);
 }
 
 /** `<font>` 요소(XmlNode)를 폰트 정의로 읽는다 — 증분 스타일 패처가 쓴다. */
@@ -143,6 +230,10 @@ function readStylesheetXml(xml: string | undefined): Stylesheet {
 
   const fonts = children(child(root, 'fonts'), 'font').map(readFont);
   const fills = children(child(root, 'fills'), 'fill').map(readFill);
+  const borders = children(child(root, 'borders'), 'border').map(readBorderDefinition);
+  // 워크북 기본 글꼴(보통 fontId 0) — 모델은 기본값과 다른 글꼴명/크기만 노출한다.
+  const defaultFontName = fonts[0]?.name ?? DEFAULT_FONT_NAME;
+  const defaultFontSize = fonts[0]?.size ?? DEFAULT_FONT_SIZE;
 
   const xfs: CellStyle[] = [];
   for (const xf of children(child(root, 'cellXfs'), 'xf')) {
@@ -154,6 +245,9 @@ function readStylesheetXml(xml: string | undefined): Stylesheet {
       fill?: string;
       numFmt?: string;
       align?: HAlign;
+      fontFamily?: string;
+      fontSizePt?: number;
+      border?: CellBorder;
     } = {};
     const fontId = Number(attr(xf, 'fontId') ?? '0');
     const font = fonts[fontId];
@@ -162,10 +256,15 @@ function readStylesheetXml(xml: string | undefined): Stylesheet {
       if (font.italic === true) style.italic = true;
       if (font.underline === true) style.underline = true;
       if (font.color !== undefined) style.color = font.color;
+      if (font.name !== undefined && font.name !== defaultFontName) style.fontFamily = font.name;
+      if (font.size !== undefined && font.size !== defaultFontSize) style.fontSizePt = font.size;
     }
     const fillId = Number(attr(xf, 'fillId') ?? '0');
     const fill = fills[fillId];
     if (fill !== undefined) style.fill = fill;
+    const borderId = Number(attr(xf, 'borderId') ?? '0');
+    const border = Number.isInteger(borderId) ? borders[borderId] : undefined;
+    if (border !== undefined) style.border = border;
 
     const numFmtId = Number(attr(xf, 'numFmtId') ?? '0');
     const code = numFmts.get(numFmtId) ?? BUILTIN_NUM_FORMATS[numFmtId];
@@ -200,7 +299,14 @@ export function readStylesheet(xml: string | undefined): Stylesheet {
 /* ── 쓰기 ──────────────────────────────────────────────────────────── */
 
 function fontKey(font: FontDef): string {
-  return JSON.stringify([font.bold === true, font.italic === true, font.underline === true, font.color ?? null]);
+  return JSON.stringify([
+    font.bold === true,
+    font.italic === true,
+    font.underline === true,
+    font.color ?? null,
+    font.name ?? DEFAULT_FONT_NAME,
+    font.size ?? DEFAULT_FONT_SIZE,
+  ]);
 }
 
 function styleKey(style: CellStyle): string {
@@ -212,15 +318,20 @@ function styleKey(style: CellStyle): string {
     style.fill ?? null,
     style.numFmt ?? null,
     style.align ?? null,
+    style.fontFamily ?? null,
+    style.fontSizePt ?? null,
+    borderKeyOf(style.border),
   ]);
 }
 
 function styleToFont(style: CellStyle): FontDef {
-  const font: { bold?: boolean; italic?: boolean; underline?: boolean; color?: string } = {};
+  const font: { bold?: boolean; italic?: boolean; underline?: boolean; color?: string; name?: string; size?: number } = {};
   if (style.bold === true) font.bold = true;
   if (style.italic === true) font.italic = true;
   if (style.underline === true) font.underline = true;
   if (style.color !== undefined) font.color = style.color;
+  if (style.fontFamily !== undefined) font.name = style.fontFamily;
+  if (style.fontSizePt !== undefined) font.size = style.fontSizePt;
   return font;
 }
 
@@ -236,10 +347,12 @@ export class StyleWriter {
     ['none', 0],
     ['gray125', 1],
   ]);
+  readonly #borders: Array<CellBorder | undefined> = [undefined];
+  readonly #borderIndex = new Map<string, number>([['', 0]]);
   readonly #numFmts = new Map<string, number>();
   #nextNumFmtId = 164;
-  readonly #xfs: Array<{ styleKey: string; numFmt?: string; font: number; fill: number; align?: HAlign }> = [
-    { styleKey: styleKey({}), font: 0, fill: 0 },
+  readonly #xfs: Array<{ styleKey: string; numFmt?: string; font: number; fill: number; border: number; align?: HAlign }> = [
+    { styleKey: styleKey({}), font: 0, fill: 0, border: 0 },
   ];
   readonly #xfIndex = new Map<string, number>([[styleKey({}), 0]]);
 
@@ -262,6 +375,17 @@ export class StyleWriter {
     const index = this.#fills.length;
     this.#fills.push(style.fill);
     this.#fillIndex.set(key, index);
+    return index;
+  }
+
+  #borderId(style: CellStyle): number {
+    const key = borderKeyOf(style.border);
+    if (key === '') return 0;
+    const existing = this.#borderIndex.get(key);
+    if (existing !== undefined) return existing;
+    const index = this.#borders.length;
+    this.#borders.push(style.border);
+    this.#borderIndex.set(key, index);
     return index;
   }
 
@@ -290,6 +414,7 @@ export class StyleWriter {
       ...(style.numFmt === undefined ? {} : { numFmt: style.numFmt }),
       font: this.#fontId(style),
       fill: this.#fillId(style),
+      border: this.#borderId(style),
       ...(style.align === undefined ? {} : { align: style.align }),
     });
     this.#xfIndex.set(key, index);
@@ -310,16 +435,7 @@ export class StyleWriter {
 
     // CT_Font 자식 순서는 스키마가 강제한다: b·i·u 다음에 sz, color, name, family.
     // (색을 sz 앞에 두면 Open XML SDK 검증에서 Sch_UnexpectedElementContentExpectingComplex)
-    const fonts = this.#fonts.map((font) => {
-      const parts: string[] = [];
-      if (font.bold === true) parts.push('<b/>');
-      if (font.italic === true) parts.push('<i/>');
-      if (font.underline === true) parts.push('<u/>');
-      parts.push('<sz val="11"/>');
-      if (font.color !== undefined) parts.push(`<color rgb="${hexToArgb(font.color)}"/>`);
-      parts.push('<name val="Calibri"/><family val="2"/>');
-      return `<font>${parts.join('')}</font>`;
-    });
+    const fonts = this.#fonts.map((font) => buildFontElement(font));
 
     const fills = [
       '<fill><patternFill patternType="none"/></fill>',
@@ -330,6 +446,7 @@ export class StyleWriter {
           : `<fill><patternFill patternType="solid"><fgColor rgb="${hexToArgb(color)}"/><bgColor indexed="64"/></patternFill></fill>`,
       ),
     ];
+    const borders = this.#borders.map((border) => buildBorderElement(border));
 
     const xfs = this.#xfs.map((xf) => {
       const numFmtId = xf.numFmt === undefined ? 0 : (numFmtIds.get(xf.numFmt) ?? CODE_TO_BUILTIN[xf.numFmt] ?? 0);
@@ -337,12 +454,13 @@ export class StyleWriter {
         `numFmtId="${numFmtId}"`,
         `fontId="${xf.font}"`,
         `fillId="${xf.fill}"`,
-        'borderId="0"',
+        `borderId="${xf.border}"`,
         'xfId="0"',
       ];
       if (xf.numFmt !== undefined) attrs.push('applyNumberFormat="1"');
       if (xf.font !== 0) attrs.push('applyFont="1"');
       if (xf.fill !== 0) attrs.push('applyFill="1"');
+      if (xf.border !== 0) attrs.push('applyBorder="1"');
       const align = xf.align;
       if (align !== undefined) {
         attrs.push('applyAlignment="1"');
@@ -357,7 +475,7 @@ export class StyleWriter {
       numFmts.length === 0 ? '' : `<numFmts count="${numFmts.length}">${numFmts.join('')}</numFmts>`,
       `<fonts count="${fonts.length}">${fonts.join('')}</fonts>`,
       `<fills count="${fills.length}">${fills.join('')}</fills>`,
-      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>',
+      `<borders count="${borders.length}">${borders.join('')}</borders>`,
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>',
       `<cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>`,
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>',

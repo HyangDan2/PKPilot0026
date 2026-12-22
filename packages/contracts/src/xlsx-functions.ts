@@ -157,7 +157,8 @@ export const XLSX_RANGE_STYLE_INPUT_SCHEMA: JsonSchema = {
       type: 'object',
       title: 'CellStylePatch',
       description:
-        'CellStylePatch 7필드와 정확히 일치(bold·italic·underline·color·fill·numFmt·align). 생략=유지, null=해제. align의 general은 null과 같은 해제.',
+        'CellStylePatch 10필드(bold·italic·underline·color·fill·numFmt·align·fontFamily·fontSizePt·border). 생략=유지, null=해제. align의 general은 null과 같은 해제. ' +
+        'fontFamily·fontSizePt는 워크북 기본 글꼴과 다른 값만 모델에 남는다. border는 네 면(위·오른쪽·아래·왼쪽) 기본 테두리다.',
       additionalProperties: false,
       properties: {
         bold: NULLABLE({ type: 'boolean' }),
@@ -167,6 +168,26 @@ export const XLSX_RANGE_STYLE_INPUT_SCHEMA: JsonSchema = {
         fill: NULLABLE({ type: 'string', pattern: '^#[0-9A-Fa-f]{6}$' }),
         numFmt: NULLABLE({ type: 'string', maxLength: 64 }),
         align: NULLABLE({ type: 'string', enum: ['left', 'center', 'right', 'general'] }),
+        fontFamily: NULLABLE({ type: 'string', minLength: 1, maxLength: 64 }),
+        fontSizePt: NULLABLE({ type: 'number', minimum: 1, maximum: 409 }),
+        border: {
+          oneOf: [
+            {
+              type: 'object',
+              title: 'CellBorderPatch',
+              additionalProperties: false,
+              properties: {
+                all: NULLABLE({ type: 'string', enum: ['thin', 'medium', 'thick', 'dashed', 'dotted', 'double'] }),
+                top: NULLABLE({ type: 'string', enum: ['thin', 'medium', 'thick', 'dashed', 'dotted', 'double'] }),
+                right: NULLABLE({ type: 'string', enum: ['thin', 'medium', 'thick', 'dashed', 'dotted', 'double'] }),
+                bottom: NULLABLE({ type: 'string', enum: ['thin', 'medium', 'thick', 'dashed', 'dotted', 'double'] }),
+                left: NULLABLE({ type: 'string', enum: ['thin', 'medium', 'thick', 'dashed', 'dotted', 'double'] }),
+                color: NULLABLE({ type: 'string', pattern: '^#[0-9A-Fa-f]{6}$' }),
+              },
+            },
+            { type: 'null' },
+          ],
+        },
       },
     },
   },
