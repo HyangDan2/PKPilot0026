@@ -112,7 +112,7 @@ interface ManifestEntry {
   validation: { ok: boolean; violations: Array<{ path: string; message: string }> };
 }
 
-/** R1.1 계약 v1.1.0 — PPTX 46 · DOCX 37 · XLSX 20(합계 103) 함수 manifest 3종. */
+/** R1.2 계약 v1.2.0 — PPTX 47 · DOCX 38 · XLSX 21(합계 106) 함수 manifest 3종. */
 const manifests: ManifestEntry[] = [
   { format: 'pptx', owner: 'pickle-a', label: 'Pickle A', manifest: PPTX_MANIFEST, capability: PPTX_CAPABILITY, unsupported: PPTX_UNSUPPORTED, validation: validatePptxManifest() },
   { format: 'docx', owner: 'pickle-a', label: 'Pickle A', manifest: DOCX_MANIFEST, capability: DOCX_CAPABILITY, unsupported: DOCX_UNSUPPORTED, validation: validateDocxManifest() },
@@ -255,7 +255,7 @@ const totalFunctions = functionCounts.pptx + functionCounts.docx + functionCount
 
 const inventory = {
   product: 'PKPilot0026 — Office Standalone',
-  phase: 'R1.1 RC (R1.1 Native Editing Experience · WO-0006A Engine Closure)',
+  phase: 'R1.2 RC (R1.2 Rendering & Compatibility · WO-0006A Engine Closure)',
   contractVersion: CONTRACT_VERSION,
   contractFreeze: { status: CONTRACT_FREEZE.status, releaseCandidate: CONTRACT_FREEZE.releaseCandidate, frozenAt: CONTRACT_FREEZE.frozenAt, areas: CONTRACT_FREEZE.areas },
   functionCounts: { ...functionCounts, total: totalFunctions },
@@ -318,7 +318,7 @@ await writeFile(join(evidenceDir, 'inventory.json'), `${JSON.stringify(inventory
 /* ── 2. CAPABILITY_MATRIX.md ───────────────────────────────────────── */
 
 const lines: string[] = [];
-lines.push('# CAPABILITY MATRIX — R1.1 RC');
+lines.push('# CAPABILITY MATRIX — R1.2 RC');
 lines.push('');
 lines.push('**PKPilot0026 — Office Standalone** · 생성기 `docs/engineering-a/wo-0006/tools/build-release-docs.ts`');
 lines.push(`계약 **v${CONTRACT_VERSION}** (${CONTRACT_FREEZE.status}, ${CONTRACT_FREEZE.frozenAt}) · 함수 **${totalFunctions}개** (PPTX ${functionCounts.pptx} · DOCX ${functionCounts.docx} · XLSX ${functionCounts.xlsx})`);
@@ -702,7 +702,7 @@ const manifest = {
   manifestVersion: '1.0',
   product: 'PKPilot0026 — Office Standalone',
   releaseCandidate: releaseCandidateLabel,
-  status: 'R1.1 RC — 통합 PO UAT 대기 (main 병합·정식 태그 금지)',
+  status: 'R1.2 RC — 통합 PO UAT 대기 (main 병합·정식 태그 금지)',
   /**
    * 릴리스 준비 여부 — 게이트 15개가 전부 PASS이고 GUI 실행 증빙이 있을 때만 true다.
    * 실패·PENDING·미실행을 PASS로 올리지 않는다는 규칙을 사람 손이 아니라 여기서 기계가 건다.
@@ -794,7 +794,7 @@ const manifest = {
   verification: manifestVerification,
   knownLimitations: [
     '데스크톱(Tauri WebView) 설치·실행·RAM 실측과 G10 WebView 패리티는 미실행 — 빌드(Windows/macOS)와 파일 접근 패리티만 PASS다(desktop 블록)',
-    'XLSX 엔진은 R1.1에서 공용 계약·커널 어댑터와 함수 manifest(20함수, `XLSX_MANIFEST`)를 갖는다 — 문서 생성(create)은 지원하지 않는다',
+    'XLSX 엔진은 R1.2에서 공용 계약·커널 어댑터와 함수 manifest(21함수, `XLSX_MANIFEST`)를 갖는다 — 문서 생성(create)은 지원하지 않는다',
     '대용량(수십 MB) 문서의 시간·메모리 특성은 미측정',
     'MCP 서버는 R2.0 범위 — 도구 기술자·호출 경로만 고정',
   ],

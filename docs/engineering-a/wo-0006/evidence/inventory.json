@@ -1,11 +1,11 @@
 {
   "product": "PKPilot0026 — Office Standalone",
-  "phase": "R1.1 RC (R1.1 Native Editing Experience · WO-0006A Engine Closure)",
-  "contractVersion": "1.1.0",
+  "phase": "R1.2 RC (R1.2 Rendering & Compatibility · WO-0006A Engine Closure)",
+  "contractVersion": "1.2.0",
   "contractFreeze": {
-    "status": "rc-frozen",
-    "releaseCandidate": "R1.1-RC1",
-    "frozenAt": "2026-12-21",
+    "status": "amending",
+    "releaseCandidate": "R1.2-RC1",
+    "frozenAt": null,
     "areas": [
       "function-identity",
       "input-schema",
@@ -20,15 +20,15 @@
     ]
   },
   "functionCounts": {
-    "pptx": 46,
-    "docx": 37,
-    "xlsx": 20,
-    "total": 103
+    "pptx": 47,
+    "docx": 38,
+    "xlsx": 21,
+    "total": 106
   },
   "manifests": [
     {
       "format": "pptx",
-      "digest": "16e95c6f68a51928332c861be86608f0dc4d9c4e712b5a39920cec7d28e823b3",
+      "digest": "16458c5dc0a17ab36443d5bea1f061e2cf09d8d0a7fdd6a8aa39361a30ddb0be",
       "manifestVersion": "1.0",
       "generatedBy": "@pkpilot0026/core#buildFormatManifest",
       "valid": true,
@@ -1431,12 +1431,42 @@
           "evidence": [
             "packages/pptx/test/zorder-duplicate.test.ts"
           ]
+        },
+        {
+          "functionId": "pptx.render.inspect",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Inspect slide render properties",
+            "ko": "슬라이드 렌더 속성 조회"
+          },
+          "inputSchemaId": "pptx.render.inspect/input@1",
+          "outputSchemaId": "pptx.render.inspect/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/pptx/test/render-inspect.test.ts"
+          ]
         }
       ]
     },
     {
       "format": "docx",
-      "digest": "020b4e2b11ead29cf62eb9d52ce0ef2482768df45451f61fe2dd1720c23dac8f",
+      "digest": "6527dd9642b032933ed6867bf9d7448b32998987de38d578b2eceecf73df793e",
       "manifestVersion": "1.0",
       "generatedBy": "@pkpilot0026/core#buildFormatManifest",
       "valid": true,
@@ -2528,12 +2558,41 @@
           "evidence": [
             "packages/docx/test/text-edit-preservation.test.ts"
           ]
+        },
+        {
+          "functionId": "docx.render.inspect",
+          "version": "1.0.0",
+          "displayName": {
+            "en": "Inspect document render properties",
+            "ko": "문서 렌더 속성 조회"
+          },
+          "inputSchemaId": "docx.render.inspect/input@1",
+          "outputSchemaId": "docx.render.inspect/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "byte-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/docx/test/render-inspect.test.ts"
+          ]
         }
       ]
     },
     {
       "format": "xlsx",
-      "digest": "3d42f373e180fa7ecd87805074b4d89d45e1ef1c1e7190aed393dc51def69269",
+      "digest": "4ff7bd03882804f6378d666ad2a7de33cf8e257cf2b06224ec2e2ffe8147b1ea",
       "manifestVersion": "1.0",
       "generatedBy": "@pkpilot0026/core#buildFormatManifest",
       "valid": true,
@@ -3138,6 +3197,37 @@
           "evidence": [
             "packages/xlsx/test/r11-xlsx.test.ts"
           ]
+        },
+        {
+          "functionId": "xlsx.styles.compact",
+          "version": "1.0.0",
+          "displayName": {
+            "ko": "스타일 시트 정리",
+            "en": "Compact unused cell styles"
+          },
+          "inputSchemaId": "xlsx.styles.compact/input@1",
+          "outputSchemaId": "xlsx.styles.compact/output@1",
+          "outputKind": "execution-result",
+          "errorCodes": [
+            "INVALID_PACKAGE",
+            "INVALID_REQUEST",
+            "PART_NOT_FOUND",
+            "TARGET_NOT_FOUND",
+            "AMBIGUOUS_TARGET",
+            "UNSUPPORTED_VALUE",
+            "UNSUPPORTED_FEATURE",
+            "BATCH_CONFLICT",
+            "STALE_REVISION",
+            "LIMIT_EXCEEDED",
+            "INTERNAL"
+          ],
+          "preservation": "part-preserving",
+          "creates": false,
+          "idempotent": null,
+          "evidence": [
+            "packages/xlsx/test/r12-xlsx-rewrite.test.ts",
+            "packages/xlsx/test/r12-styles-compact.test.ts"
+          ]
         }
       ]
     }
@@ -3164,7 +3254,8 @@
       "xlsx.transaction.commit",
       "xlsx.transaction.abort",
       "xlsx.transaction.status",
-      "xlsx.batch.execute"
+      "xlsx.batch.execute",
+      "xlsx.styles.compact"
     ],
     "capability": {
       "documentFormats": [
@@ -3200,6 +3291,16 @@
           "feature": "table.header",
           "status": "supported",
           "note": "표 머리글 셀 변경 시 tableColumn@name 동기화"
+        },
+        {
+          "feature": "sheet.referenceRewrite",
+          "status": "supported",
+          "note": "R1.2 — 시트 이름 변경 시 수식·definedName·차트·하이퍼링크 내부 참조 재작성(범위 밖은 preserve-and-report)"
+        },
+        {
+          "feature": "styles.compact",
+          "status": "supported",
+          "note": "R1.2 — 미사용 cellXfs 정리 + 전 시트 s 인덱스 재매핑"
         }
       ],
       "preserves": [
@@ -3270,13 +3371,13 @@
     "manifest": {
       "source": "@pkpilot0026/core#XLSX_MANIFEST (buildFormatManifest)",
       "format": "xlsx",
-      "digest": "3d42f373e180fa7ecd87805074b4d89d45e1ef1c1e7190aed393dc51def69269",
+      "digest": "4ff7bd03882804f6378d666ad2a7de33cf8e257cf2b06224ec2e2ffe8147b1ea",
       "manifestVersion": "1.0",
       "generatedBy": "@pkpilot0026/core#buildFormatManifest",
-      "contractVersion": "1.1.0",
+      "contractVersion": "1.2.0",
       "valid": true,
       "violations": [],
-      "functions": 20
+      "functions": 21
     }
   },
   "capabilities": {
@@ -3363,7 +3464,17 @@
         {
           "feature": "shape.transform",
           "status": "supported",
-          "note": "a:off/a:ext/rot 수정(그룹 제외)"
+          "note": "a:off/a:ext/rot 수정(그룹 p:grpSp 포함 — R1.2)"
+        },
+        {
+          "feature": "group.geometry",
+          "status": "supported",
+          "note": "R1.2 — 그룹 이동·크기, 최상위 그룹 z-order, 그룹 깊은 복제"
+        },
+        {
+          "feature": "render.inspect",
+          "status": "supported",
+          "note": "R1.2 — 테마 색·글꼴, placeholder 상속, 문단·런 서식, 표 병합, 그림 배치, 그룹 좌표 변환(읽기 전용)"
         },
         {
           "feature": "shape.text",
@@ -3557,6 +3668,11 @@
           "note": "word/media 파트 바이트 교체(같은 포맷)"
         },
         {
+          "feature": "render.inspect",
+          "status": "supported",
+          "note": "R1.2 — docDefaults·스타일 체인·번호·테마 해석, 문단·런 서식, 표, 그림 배치(읽기 전용)"
+        },
+        {
           "feature": "object.reference",
           "status": "supported",
           "note": "객체별 pkref1 참조 발급·해석·수명주기 판정"
@@ -3652,6 +3768,16 @@
           "feature": "table.header",
           "status": "supported",
           "note": "표 머리글 셀 변경 시 tableColumn@name 동기화"
+        },
+        {
+          "feature": "sheet.referenceRewrite",
+          "status": "supported",
+          "note": "R1.2 — 시트 이름 변경 시 수식·definedName·차트·하이퍼링크 내부 참조 재작성(범위 밖은 preserve-and-report)"
+        },
+        {
+          "feature": "styles.compact",
+          "status": "supported",
+          "note": "R1.2 — 미사용 cellXfs 정리 + 전 시트 s 인덱스 재매핑"
         }
       ],
       "preserves": [

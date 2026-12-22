@@ -1,7 +1,7 @@
-# CAPABILITY MATRIX — R1.1 RC
+# CAPABILITY MATRIX — R1.2 RC
 
 **PKPilot0026 — Office Standalone** · 생성기 `docs/engineering-a/wo-0006/tools/build-release-docs.ts`
-계약 **v1.1.0** (rc-frozen, 2026-12-21) · 함수 **103개** (PPTX 46 · DOCX 37 · XLSX 20)
+계약 **v1.2.0** (amending, null) · 함수 **106개** (PPTX 47 · DOCX 38 · XLSX 21)
 
 > 이 문서는 엔진 manifest·capability에서 **생성**된다. 손으로 고치지 말고 생성기를 다시 돌린다.
 > `tests/core/gate-a6.test.ts`가 표의 수치·digest를 실제 manifest와 대조한다.
@@ -10,15 +10,15 @@
 
 | 포맷 | 소유 | 함수 | 생성(create) | 보존 등급 | 멱등 | 전체 구조 해석 | manifest digest |
 | --- | --- | ---: | :---: | --- | :---: | :---: | --- |
-| PPTX | Pickle A | 46 | 예 | byte-preserving | 예 | 아니오 | `16e95c6f68a51928…` |
-| DOCX | Pickle A | 37 | 예 | byte-preserving | 예 | 아니오 | `020b4e2b11ead29c…` |
-| XLSX | Pickle B | 20 | — | part-preserving | 예 | 예 | `3d42f373e180fa7e…` |
+| PPTX | Pickle A | 47 | 예 | byte-preserving | 예 | 아니오 | `16458c5dc0a17ab3…` |
+| DOCX | Pickle A | 38 | 예 | byte-preserving | 예 | 아니오 | `6527dd9642b03293…` |
+| XLSX | Pickle B | 21 | — | part-preserving | 예 | 예 | `4ff7bd03882804f6…` |
 
 보존 등급: `byte-preserving`(변경 파트 밖 바이트 동일) · `part-preserving`(파트 바이트는 달라질 수 있으나 지목하지 않은 객체 보존) · `semantic`(모델링한 의미만 보존).
 
 ## 2. 함수 인벤토리
 
-### 2.1 PPTX — 46개
+### 2.1 PPTX — 47개
 
 | Function ID | 이름 | 입력 스키마 | 출력 | 보존 | 생성 | 오류 코드 |
 | --- | --- | --- | --- | --- | :---: | ---: |
@@ -68,8 +68,9 @@
 | `pptx.paragraph.merge` | 문단 병합 | `pptx.paragraph.merge/input@1` | ExecutionResult | byte-preserving | — | 11 |
 | `pptx.shape.setZOrder` | 도형 z-order 조정 | `pptx.shape.setZOrder/input@1` | ExecutionResult | byte-preserving | — | 11 |
 | `pptx.shape.duplicate` | 도형 복제 | `pptx.shape.duplicate/input@1` | ExecutionResult | byte-preserving | — | 11 |
+| `pptx.render.inspect` | 슬라이드 렌더 속성 조회 | `pptx.render.inspect/input@1` | ExecutionResult | byte-preserving | — | 11 |
 
-### 2.2 DOCX — 37개
+### 2.2 DOCX — 38개
 
 | Function ID | 이름 | 입력 스키마 | 출력 | 보존 | 생성 | 오류 코드 |
 | --- | --- | --- | --- | --- | :---: | ---: |
@@ -110,8 +111,9 @@
 | `docx.text.edit` | 문단 문자 범위 편집 | `docx.text.edit/input@1` | ExecutionResult | byte-preserving | — | 10 |
 | `docx.paragraph.split` | 문단 분할 | `docx.paragraph.split/input@1` | ExecutionResult | byte-preserving | — | 10 |
 | `docx.paragraph.merge` | 문단 병합 | `docx.paragraph.merge/input@1` | ExecutionResult | byte-preserving | — | 10 |
+| `docx.render.inspect` | 문서 렌더 속성 조회 | `docx.render.inspect/input@1` | ExecutionResult | byte-preserving | — | 10 |
 
-### 2.3 XLSX — 20개 (Pickle B)
+### 2.3 XLSX — 21개 (Pickle B)
 
 | Function ID | 이름 | 입력 스키마 | 출력 | 보존 | 생성 | 오류 코드 |
 | --- | --- | --- | --- | --- | :---: | ---: |
@@ -135,6 +137,7 @@
 | `xlsx.transaction.abort` | 트랜잭션 중단 | `xlsx.transaction.abort/input@1` | ExecutionResult | part-preserving | — | 11 |
 | `xlsx.transaction.status` | 트랜잭션 상태 | `xlsx.transaction.status/input@1` | ExecutionResult | part-preserving | — | 11 |
 | `xlsx.batch.execute` | 배치 실행 | `xlsx.batch.execute/input@1` | ExecutionResult | part-preserving | — | 11 |
+| `xlsx.styles.compact` | 스타일 시트 정리 | `xlsx.styles.compact/input@1` | ExecutionResult | part-preserving | — | 11 |
 
 XLSX 엔진은 `ExecutionResult`·`PartStore`·`DocumentRevision`·`ObjectIdentity`를 공용 계약으로 쓰고, 함수 카탈로그(`XLSX_FUNCTIONS` 20개)와 `XLSX_MANIFEST`는 `@pkpilot0026/contracts`·`@pkpilot0026/core`가 정본이다(CC-08). 계약 호환성 실측: `evidence/xlsx-contract.json`(G04).
 
@@ -153,7 +156,6 @@ XLSX 엔진은 `ExecutionResult`·`PartStore`·`DocumentRevision`·`ObjectIdenti
 | `signature.part` | preserved-untouched — _xmlsignatures는 건드리지 않는다 |
 | `chart.embeddedWorkbookSync` | known(보존 후 보고) |
 | `shape.fill` | known(보존 후 보고) |
-| `group.geometry` | known(보존 후 보고) |
 | `animation.timeline` | known(보존 후 보고) |
 | `smartArt` | known(보존 후 보고) |
 | `embedded.ole` | known(보존 후 보고) |
