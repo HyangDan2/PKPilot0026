@@ -15,6 +15,17 @@ declare const process: { env: Record<string, string | undefined> };
  */
 const desktopBuild = process.env['TAURI_ENV_PLATFORM'] !== undefined;
 
+/**
+ * 공개 빌드(GitHub Pages)는 소스맵을 내보내지 않는다 — 저장소가 public이므로 배포 산출물에
+ * `.map`도 `sourceMappingURL` 참조도 실리면 안 된다(WO-PK0026-R12-EXEC-01 §1-B).
+ * 비공개 검사(OSS 라이선스 보고서의 정적 번들 점검 등)만 `VITE_PRIVATE_SOURCEMAP=1`로 켜고,
+ * 그 산출물은 공개 `dist`가 아닌 별도 디렉터리(`VITE_PRIVATE_SOURCEMAP_OUTDIR`, 기본 `dist-private`)에
+ * 쓴다. Desktop(Tauri) 빌드 거동은 그대로다(sourcemap 유지 · outDir `dist`).
+ */
+const privateSourcemap = !desktopBuild && process.env['VITE_PRIVATE_SOURCEMAP'] === '1';
+const buildOutDir = privateSourcemap ? (process.env['VITE_PRIVATE_SOURCEMAP_OUTDIR'] ?? 'dist-private') : 'dist';
+const sourcemap = desktopBuild || privateSourcemap;
+
 export default defineConfig({
   // GitHub Pages: https://hyangdan2.github.io/PKPilot0026/
   base: desktopBuild ? './' : '/PKPilot0026/',
@@ -35,8 +46,8 @@ export default defineConfig({
     ],
   },
   build: {
-    outDir: 'dist',
-    sourcemap: true,
+    outDir: buildOutDir,
+    sourcemap,
     target: 'es2022',
     chunkSizeWarningLimit: 900,
   },

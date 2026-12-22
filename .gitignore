@@ -4,6 +4,7 @@ node_modules/
 
 # build output
 dist/
+dist-private/
 dist-portable/
 build/
 *.tsbuildinfo
