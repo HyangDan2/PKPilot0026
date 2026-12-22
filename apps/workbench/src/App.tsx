@@ -45,6 +45,7 @@ import { OfficeDocumentView } from './components/OfficeDocumentView';
 import { Preview } from './components/Preview';
 import type { XlsxGridEditApi } from './components/Preview';
 import { RangeBar } from './components/RangeBar';
+import type { BorderLineStyle } from './components/RangeBar';
 import { SaveAlert } from './components/SaveAlert';
 import { Header } from './components/Header';
 import { StatusBar } from './components/StatusBar';
@@ -89,6 +90,14 @@ import { applyOfficeEdit as applyOfficeDocumentEdit, runOfficeOpsWithDocument } 
 import type { OfficeOp, RunOfficeOps } from './lib/office-edit';
 import { pageMetricsFromSection } from './lib/docx-pages';
 import type { DocxPageMetrics } from './lib/docx-pages';
+import { describeStructureShiftFailure, suggestSaveAsName } from './lib/r13-g2';
+import {
+  docxParagraphsByIndex,
+  inspectDocxRender,
+  inspectPptxRender,
+  pptxAlignmentCss,
+  pptxShapesById,
+} from './lib/render-inspect';
 import { isOfficeDirty, markSaved } from './lib/save-state';
 import type { OfficeSaveMark } from './lib/save-state';
 import { CompositionTracker, isComposingKeyEvent } from './lib/composition';
@@ -137,6 +146,8 @@ export interface DocxBlockSelection {
   readonly cols?: number;
   /** 표에서 클릭한 행(0부터) — 그 행을 기준으로 행 삽입/삭제를 실행한다. */
   readonly row?: number;
+  /** 표에서 클릭한 열(0부터) — 그 열을 기준으로 열 삽입/삭제를 실행한다. */
+  readonly col?: number;
 }
 
 export interface Notice {
@@ -195,6 +206,30 @@ function loadPaneWidths(): { explorer: number; inspector: number } {
 
 const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+/** R1.3 — 도형 채우기·글자 색 스와치(상단·본문 가독성을 고려한 기본 팔레트). */
+const FILL_SWATCHES = [
+  { value: '#DDEBF7', label: '하늘' },
+  { value: '#D9EAD3', label: '연두' },
+  { value: '#FFE699', label: '노랑' },
+  { value: '#F8CBAD', label: '주황' },
+  { value: '#E4DFEC', label: '연보라' },
+  { value: '#E7E6E6', label: '회색' },
+] as const;
+const LINE_SWATCHES = [
+  { value: '#2F5597', label: '파랑' },
+  { value: '#1F2937', label: '검정' },
+  { value: '#C00000', label: '빨강' },
+  { value: '#548235', label: '초록' },
+  { value: '#BF9000', label: '금색' },
+] as const;
+const TEXT_SIZES = [10, 12, 14, 18, 24, 28, 32, 40] as const;
+const DOCX_ALIGN_LABELS = [
+  ['left', '왼', '왼쪽 정렬'],
+  ['center', '가', '가운데 정렬'],
+  ['right', '오', '오른쪽 정렬'],
+  ['both', '양', '양쪽 정렬'],
+] as const;
 
 /** 첫 화면 문서 — fixture와 같은 모델(수식·서식·병합·틀 고정 포함). */
 const INITIAL_WORKBOOK: Workbook = createDemoWorkbook();
@@ -296,6 +331,32 @@ export function App(): React.JSX.Element {
   const [zoomFit, setZoomFit] = useState(false);
   const [panels, setPanels] = useState(loadPanels);
   const [pane, setPane] = useState<Pane>('preview');
+  /** R1.3 Gate 2 — 문서 닫기(파일 메뉴 → 닫기) 상태. true면 열린 문서가 없고 시작 화면을 보여 준다. */
+  const [closed, setClosed] = useState(false);
+  /** R1.3 — PPTX 도형·텍스트 서식 입력 상태(툴바·컨텍스트 패널). */
+  const [pptxPrst, setPptxPrst] = useState('rect');
+  const [pptxFillColor, setPptxFillColor] = useState('#DDEBF7');
+  const [pptxLineColor, setPptxLineColor] = useState('#2F5597');
+  const [pptxLineWidth, setPptxLineWidth] = useState('1.5');
+  const [pptxTextSize, setPptxTextSize] = useState('18');
+  const [pptxTextColor, setPptxTextColor] = useState('#1F2937');
+  /** R1.3 — DOCX 문단 서식 입력 상태. */
+  const [docxFontSize, setDocxFontSize] = useState('12');
+  const [docxTextColor, setDocxTextColor] = useState('#1F2937');
+  /** 선택 도형의 현재 텍스트 서식(읽기 전용 inspect) — 토글 표시용. */
+  const [pptxTextState, setPptxTextState] = useState<{
+    readonly bold: boolean;
+    readonly italic: boolean;
+    readonly underline: boolean;
+    readonly align: 'left' | 'center' | 'right' | 'justify' | null;
+  } | null>(null);
+  /** 선택 문단의 현재 서식(읽기 전용 inspect) — 토글 표시용. */
+  const [docxParaState, setDocxParaState] = useState<{
+    readonly bold: boolean;
+    readonly italic: boolean;
+    readonly underline: boolean;
+    readonly align: string | null;
+  } | null>(null);
   /** R1.3 — 일반 모드 컨텍스트 속성 패널(기본 닫힘, 필요할 때만 연다). */
   const [contextOpen, setContextOpen] = useState(false);
   /** R1.3 — DOCX 실제 페이지 지표(`docx.section.inspect`)와 선택 블록. */
@@ -488,7 +549,7 @@ export function App(): React.JSX.Element {
     savedDigest: officeSaved?.digest ?? null,
     draftPending: officeDraftPending,
   });
-  const dirtyNow = officeDoc === null ? dirty : officeDirty;
+  const dirtyNow = closed ? false : officeDoc === null ? dirty : officeDirty;
   const [saving, setSaving] = useState(false);
   const [saveAlert, setSaveAlert] = useState<{ readonly message: string } | null>(null);
   const [guard, setGuard] = useState<{ readonly action: GuardActionKind; readonly error: string | null } | null>(null);
@@ -1287,10 +1348,14 @@ export function App(): React.JSX.Element {
     [fileName],
   );
 
-  const saveXlsxNow = useCallback(async (): Promise<SaveAttempt> => {
+  const saveXlsxNow = useCallback(
+    async (options?: { readonly saveAs?: boolean }): Promise<SaveAttempt> => {
     /* 파이프라인은 `lib/xlsx-save.ts`에 있다 — flush 실패 시 저장 중단, Dirty 해제는 본문·부가
      * 산출물 쓰기가 모두 확인된 뒤 한 번만(요구사항 6, MUSE-QA-FAIL-20261212-001 §4·§6).
      * 여기서는 화면 상태를 훅으로 넘겨 줄 뿐 순서를 다시 쓰지 않는다. */
+    const saveAs = options?.saveAs === true;
+    /** 이번 저장으로 실제 파일에 쓰인 이름(다른 이름으로 저장이면 새 이름) — 성공 후 문서 이름을 바꾼다. */
+    const saved = { name: null as string | null };
     return saveXlsxDocument(
       {
         workbook,
@@ -1323,11 +1388,26 @@ export function App(): React.JSX.Element {
           setEditText(null);
         },
         exportWorkbook: (target) => runXlsxExport(target, pkg, sheet?.name ?? ''),
-        persist: persistBytes,
+        persist: async (bytes, name, mediaType) => {
+          // 다른 이름으로 저장 — 제안 이름(사본)으로 플랫폼 저장 계약을 지난다.
+          const targetName = saveAs ? suggestSaveAsName(name) : name;
+          const attempt = await persistBytes(bytes, targetName, mediaType);
+          if (attempt.ok) saved.name = attempt.fileName;
+          return attempt;
+        },
         raiseAlert: raiseSaveAlert,
         showError: (text) => setNotice({ kind: 'error', text }),
         showOk: (text) =>
-          setNotice({ kind: 'ok', text: developer ? text : `${fileName} · 저장했습니다.` }),
+          setNotice({
+            kind: 'ok',
+            text: saveAs
+              ? saved.name === null
+                ? text
+                : `"${saved.name}"로 저장했습니다.`
+              : developer
+                ? text
+                : `${fileName} · 저장했습니다.`,
+          }),
         submitHistory,
         markSaved: ({ result, artifact }) => {
           // D-7 저장 경계 — 커널 markSaved로 열린 병합 체인을 닫고 저장본 리비전을 기록한다.
@@ -1339,8 +1419,13 @@ export function App(): React.JSX.Element {
           xlsxBreakChainRef.current = true;
           setDirty(false);
           setSaveAlert(null);
+          if (saveAs && saved.name !== null) {
+            const nextName = saved.name;
+            setFileName(nextName);
+            setFileInfo((current) => (current === null ? current : { ...current, name: nextName }));
+          }
           setLastExport(
-            exportViewFrom(result.data, artifact.fileName, artifact.bytes.byteLength, result.warnings),
+            exportViewFrom(result.data, saved.name ?? artifact.fileName, artifact.bytes.byteLength, result.warnings),
           );
         },
         setBusy,
@@ -1367,10 +1452,11 @@ export function App(): React.JSX.Element {
     workbook,
   ]);
 
-  const saveOfficeNow = useCallback(async (): Promise<SaveAttempt> => {
+  const saveOfficeNow = useCallback(async (options?: { readonly saveAs?: boolean }): Promise<SaveAttempt> => {
     if (officeDoc === null) {
       return { ok: false, reason: 'failed', message: '열린 문서가 없습니다.' };
     }
+    const saveAs = options?.saveAs === true;
     if (transaction !== null) {
       // 활성 Transaction 중 저장 — 스테이징된 편집이 빠진 채 저장되면 유실이므로 막는다(요구사항 6).
       // 일반 모드에는 내부 용어를 쓰지 않는다(방어 경로 — 전환 게이트가 먼저 막는다).
@@ -1395,10 +1481,12 @@ export function App(): React.JSX.Element {
     setBusy(true);
     try {
       const bytes = await officeDoc.export();
-      const unchanged = bytes.byteLength === officeSourceBytes && !officeDirty;
+      // 다른 이름으로 저장 — 제안 이름(사본)으로 저장하고 성공하면 현재 문서 이름을 새 이름으로 바꾼다.
+      const targetName = saveAs ? suggestSaveAsName(fileName) : fileName;
+      const unchanged = !saveAs && bytes.byteLength === officeSourceBytes && !officeDirty;
       const attempt = await persistBytes(
         bytes,
-        officeDoc.fileName,
+        targetName,
         officeDoc.kind === 'pptx' ? PPTX_MIME : DOCX_MIME,
       );
       if (!attempt.ok) {
@@ -1414,13 +1502,18 @@ export function App(): React.JSX.Element {
         if (attempt.reason !== 'canceled') raiseSaveAlert(message);
         return attempt;
       }
+      const savedName = attempt.ok ? attempt.fileName : targetName;
       // R1.1 m-3·D-7 — 커널 저장 경계: 열린 병합 체인을 닫아 저장 뒤 첫 편집이 저장 전 Undo 단위와 합쳐지지 않게 한다.
       officeDoc.markSaved();
       officeBreakChainRef.current = true;
       setOfficeSaved(markSaved(officeDoc));
       setSaveAlert(null);
+      if (saveAs) {
+        setFileName(savedName);
+        setFileInfo((current) => (current === null ? current : { ...current, name: savedName }));
+      }
       setLastExport({
-        fileName: officeDoc.fileName,
+        fileName: savedName,
         byteLength: bytes.byteLength,
         durationMs: 0,
         verified: true,
@@ -1430,11 +1523,14 @@ export function App(): React.JSX.Element {
       });
       setNotice({
         kind: 'ok',
-        text: unchanged
-          ? '변경 없음 — 원본 바이트를 그대로 내보냈습니다'
-          : developer
-            ? `"${officeDoc.fileName}" · ${formatBytes(bytes.byteLength)} · 리비전 ${officeDoc.revision().slice(0, 22)}…`
-            : `"${officeDoc.fileName}" · ${formatBytes(bytes.byteLength)} · 저장했습니다.`,
+        text:
+          saveAs
+            ? `"${savedName}"로 저장했습니다.`
+            : unchanged
+              ? '변경 없음 — 원본 바이트를 그대로 내보냈습니다'
+              : developer
+                ? `"${savedName}" · ${formatBytes(bytes.byteLength)} · 리비전 ${officeDoc.revision().slice(0, 22)}…`
+                : `"${savedName}" · ${formatBytes(bytes.byteLength)} · 저장했습니다.`,
       });
       setOfficeTick((tick) => tick + 1);
       return attempt;
@@ -1446,17 +1542,25 @@ export function App(): React.JSX.Element {
     } finally {
       setBusy(false);
     }
-  }, [developer, officeDirty, officeDoc, officeSourceBytes, persistBytes, raiseSaveAlert, transaction]);
+  }, [developer, fileName, officeDirty, officeDoc, officeSourceBytes, persistBytes, raiseSaveAlert, transaction]);
 
   /** 단일 저장 진입점 — SaveGate가 진행 중 저장을 중복 실행하지 않는다(요구사항 6). */
-  const saveActiveDocument = useCallback(async (): Promise<SaveAttempt> => {
-    setSaving(true);
-    try {
-      return await saveGateRef.current.run(async () => (officeDoc === null ? saveXlsxNow() : saveOfficeNow()));
-    } finally {
-      setSaving(false);
-    }
-  }, [officeDoc, saveOfficeNow, saveXlsxNow]);
+  const saveActiveDocument = useCallback(
+    async (options?: { readonly saveAs?: boolean }): Promise<SaveAttempt> => {
+      if (closed) {
+        return { ok: false, reason: 'failed', message: '열린 문서가 없습니다.' };
+      }
+      setSaving(true);
+      try {
+        return await saveGateRef.current.run(async () =>
+          officeDoc === null ? saveXlsxNow(options) : saveOfficeNow(options),
+        );
+      } finally {
+        setSaving(false);
+      }
+    },
+    [closed, officeDoc, saveOfficeNow, saveXlsxNow],
+  );
 
   /* ── 3-way 확인 처리 ──────────────────────────────────────────── */
 
@@ -1492,6 +1596,43 @@ export function App(): React.JSX.Element {
       if (pending !== null) void pending.run();
     })();
   }, [saveActiveDocument]);
+
+  /** R1.3 Gate 2 — 파일 메뉴 '닫기': Guard를 지나(미저장이면 3-way 확인) 현재 문서를 닫는다. */
+  const closeDocumentNow = useCallback(() => {
+    setClosed(true);
+    setOfficeDoc(null);
+    setOfficeSaved(null);
+    setOfficeHistory(null);
+    setTransaction(null);
+    setDocxBlock(null);
+    setSelectedNode(null);
+    setSaveAlert(null);
+    setEditText(null);
+    setRangeFocus(null);
+    setPptxEditRequest(null);
+    setOfficeDraftPending(false);
+    setLastExport(null);
+    setDirty(false);
+    setZoomFit(false);
+    xlsxDocRef.current = null;
+    xlsxSourceBytesRef.current = null;
+    xlsxSavedMarkRef.current = null;
+    xlsxStateDirtyRef.current = false;
+    xlsxBreakChainRef.current = true;
+    setXlsxHistory(emptyHistory());
+    setNotice({ kind: 'ok', text: `"${fileName}" 문서를 닫았습니다.` });
+  }, [fileName]);
+
+  const closeDocument = useCallback(() => {
+    if (closed) return;
+    requestGuarded('close-document', closeDocumentNow);
+  }, [closed, closeDocumentNow, requestGuarded]);
+
+  /** 파일 메뉴 '다른 이름으로 저장' — 제안 이름(사본)으로 저장하고 현재 문서 이름을 바꿔 잇는다. */
+  const saveAsDocument = useCallback(() => {
+    if (closed) return;
+    void saveActiveDocument({ saveAs: true });
+  }, [closed, saveActiveDocument]);
 
   const executeCommand = useCallback(
     async (name: string, args: Record<string, string>) => {
@@ -1654,6 +1795,7 @@ export function App(): React.JSX.Element {
               },
       });
       setFileName(name);
+      setClosed(false);
       setSheetIndex(0);
       setSelection({ row: 0, column: 0 });
       setRangeFocus(null);
@@ -1686,6 +1828,7 @@ export function App(): React.JSX.Element {
           const kind = probe.format;
           const doc = await openOfficeDocument(bytes, name, kind, documentIdFor(name, bytes));
           setOfficeDoc(doc);
+          setClosed(false);
           officeBreakChainRef.current = true;
           setSlideSize(readSlideSize(bytes));
           setTransaction(null);
@@ -1778,6 +1921,7 @@ export function App(): React.JSX.Element {
     setOfficeSaved(null);
     setSaveAlert(null);
     setPkg(null);
+    setClosed(false);
     applyWorkbook(next, { notice: { kind: 'ok', text: '빈 워크북을 만들었습니다.' } });
     setFileName('새-워크북.xlsx');
     setFileInfo(null);
@@ -2064,6 +2208,79 @@ export function App(): React.JSX.Element {
     })();
   }, [ensureXlsxDoc, rangeText, refreshXlsxHistory, sheet, syncXlsxFromDoc, takeXlsxHistory]);
 
+  /**
+   * R1.3 — 선택 행·열을 기준으로 행/열을 삽입·삭제한다(`xlsx.rows.insert/delete`, `xlsx.cols.insert/delete`).
+   * 셀·수식 참조·병합·열 너비 이동은 엔진이 처리하고, 보존 객체(표·조건부 서식 등)가 있으면
+   * 엔진이 `UNSUPPORTED_FEATURE`로 명시 거부한다 — 그 사유를 그대로 사용자에게 알린다.
+   */
+  const xlsxStructureShift = useCallback(
+    (kind: 'rows' | 'cols', op: 'insert' | 'delete') => {
+      if (sheet === undefined) return;
+      const targetSheet = sheet.name;
+      const at = kind === 'rows' ? range.from.row + 1 : range.from.column + 1;
+      const count = kind === 'rows' ? range.to.row - range.from.row + 1 : range.to.column - range.from.column + 1;
+      const functionId =
+        kind === 'rows'
+          ? op === 'insert'
+            ? 'xlsx.rows.insert'
+            : 'xlsx.rows.delete'
+          : op === 'insert'
+            ? 'xlsx.cols.insert'
+            : 'xlsx.cols.delete';
+      const label = kind === 'rows' ? (op === 'insert' ? '행 삽입' : '행 삭제') : op === 'insert' ? '열 삽입' : '열 삭제';
+      void (async () => {
+        try {
+          const doc = await ensureXlsxDoc();
+          const result = await doc.execute<{
+            sheet: string;
+            kind: string;
+            op: string;
+            at: number;
+            count: number;
+            movedCells: number;
+            removedCells: number;
+            formulaCells: number;
+            merges: number;
+            changedParts: string[];
+          }>({
+            functionId,
+            request: { sheet: targetSheet, at, count },
+            history: takeXlsxHistory(label, `xlsx:${targetSheet}!${kind}:${at}`),
+          });
+          if (!result.ok) {
+            const details = (result.error as { details?: Readonly<Record<string, unknown>> | null }).details ?? null;
+            setNotice({
+              kind: 'error',
+              text: describeStructureShiftFailure(
+                { code: result.error.code, message: result.error.message, details },
+                label,
+              ),
+            });
+            return;
+          }
+          syncXlsxFromDoc(doc);
+          void refreshXlsxHistory(doc);
+          // 선택을 작업 위치(삽입·삭제한 자리)로 맞춘다.
+          setSelection({
+            row: kind === 'rows' ? Math.max(0, at - 1) : selection.row,
+            column: kind === 'cols' ? Math.max(0, at - 1) : selection.column,
+          });
+          setRangeFocus(null);
+          const value = result.value;
+          const bits = [`${targetSheet}!${label} ${value.count}${kind === 'rows' ? '행' : '열'}`];
+          if (value.movedCells > 0) bits.push(`이동 셀 ${value.movedCells}`);
+          if (value.removedCells > 0) bits.push(`삭제 셀 ${value.removedCells}`);
+          if (value.formulaCells > 0) bits.push(`수식 참조 갱신 ${value.formulaCells}`);
+          if (value.merges > 0) bits.push(`병합 ${value.merges}`);
+          setNotice({ kind: 'ok', text: bits.join(' · ') });
+        } catch (cause) {
+          setNotice({ kind: 'error', text: `${label} 실패: ${cause instanceof Error ? cause.message : String(cause)}` });
+        }
+      })();
+    },
+    [ensureXlsxDoc, range, refreshXlsxHistory, selection.column, selection.row, sheet, syncXlsxFromDoc, takeXlsxHistory],
+  );
+
   /* ── 패널 전환·단축키 (Phase 2 요구사항 2·7) ───────────────────── */
 
   /** 데스크톱: 왼쪽 패널을 아이콘 레일로 접거나 편다. 모바일: 드로어를 열고 닫는다. */
@@ -2136,11 +2353,17 @@ export function App(): React.JSX.Element {
       }
       const action = shortcutFor(event);
       if (action === null) return;
-      if (action !== 'save' && isEditableTarget(event.target)) return;
+      // 문서가 닫혀 있으면 새 문서·열기만 허용한다.
+      if (closed && action !== 'new' && action !== 'open') return;
+      if (action !== 'save' && action !== 'save-as' && isEditableTarget(event.target)) return;
       switch (action) {
         case 'save':
           event.preventDefault();
           void saveActiveDocument();
+          return;
+        case 'save-as':
+          event.preventDefault();
+          void saveActiveDocument({ saveAs: true });
           return;
         case 'undo':
           event.preventDefault();
@@ -2182,6 +2405,7 @@ export function App(): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     applyRangeStylePatch,
+    closed,
     composition,
     newWorkbook,
     officeDoc,
@@ -2196,6 +2420,7 @@ export function App(): React.JSX.Element {
   const openCreatedOffice = useCallback(async (kind: 'pptx' | 'docx', bytes: Uint8Array, name: string) => {
     const doc = await openOfficeDocument(bytes, name, kind, newDocumentId());
     setOfficeDoc(doc);
+    setClosed(false);
     officeBreakChainRef.current = true;
     setOfficeGroup(doc.groups()[0]?.index ?? 0);
     setOfficeSaved(markSaved(doc));
@@ -2743,6 +2968,105 @@ export function App(): React.JSX.Element {
     setPptxEditRequest((current) => ({ shapeId: selectedShapeId, nonce: (current?.nonce ?? 0) + 1 }));
   }, [selectedShapeId]);
 
+  /** R1.3 — 기본 도형 추가(`pptx.shape.add`). 현재 슬라이드에 추가하고 새 도형을 선택한다. */
+  const pptxAddShape = useCallback(
+    (prst: string) => {
+      if (officeDoc === null || officeDoc.kind !== 'pptx') return;
+      const request = {
+        slideIndex: slidePosition,
+        prst,
+        x: Math.round(1.4 * EMU_PER_INCH),
+        y: Math.round(1.6 * EMU_PER_INCH),
+        cx: Math.round(2.6 * EMU_PER_INCH),
+        cy: Math.round(1.4 * EMU_PER_INCH),
+      };
+      void (async () => {
+        const outcome = await runOfficeOps([{ functionId: 'pptx.shape.add', request, label: '도형 추가' }]);
+        if (!outcome.ok) return;
+        const value = outcome.results[0]?.ok ? (outcome.results[0].value as { shapeId?: string }) : undefined;
+        if (value?.shapeId !== undefined) {
+          setSelectedNode({
+            id: `pptx:slide:${officeGroup}:shape:${value.shapeId}`,
+            target: { format: 'pptx', kind: 'shape', index: officeGroup, shapeId: value.shapeId },
+          });
+        }
+      })();
+    },
+    [officeDoc, officeGroup, runOfficeOps, slidePosition],
+  );
+
+  /** R1.3 — 선택 도형 채우기(`pptx.shape.setFill`). color=null이면 채우기 없음. */
+  const pptxShapeFill = useCallback(
+    (color: string | null) => {
+      if (officeDoc === null || officeDoc.kind !== 'pptx' || selectedShapeId === null) return;
+      const request = {
+        slideIndex: slidePosition,
+        shapeId: selectedShapeId,
+        fill: color === null ? { kind: 'none' } : { kind: 'solid', color },
+      };
+      void runOfficeOps([
+        { functionId: 'pptx.shape.setFill', request, label: color === null ? '채우기 없음' : '채우기 적용' },
+      ]);
+    },
+    [officeDoc, runOfficeOps, selectedShapeId, slidePosition],
+  );
+
+  /** R1.3 — 선택 도형 선(`pptx.shape.setLine`). */
+  const pptxShapeLine = useCallback(
+    (line: { readonly color?: string; readonly widthPt?: number; readonly none?: boolean }) => {
+      if (officeDoc === null || officeDoc.kind !== 'pptx' || selectedShapeId === null) return;
+      const request = { slideIndex: slidePosition, shapeId: selectedShapeId, line };
+      void runOfficeOps([
+        { functionId: 'pptx.shape.setLine', request, label: line.none === true ? '선 없음' : '선 서식' },
+      ]);
+    },
+    [officeDoc, runOfficeOps, selectedShapeId, slidePosition],
+  );
+
+  /** R1.3 — 선택 도형 텍스트 서식(`pptx.text.format`). 도형 전체 문단·런에 적용한다. */
+  const pptxTextFormat = useCallback(
+    (patch: {
+      readonly align?: 'left' | 'center' | 'right' | 'justify';
+      readonly fontSizePt?: number;
+      readonly bold?: boolean;
+      readonly italic?: boolean;
+      readonly underline?: boolean;
+      readonly color?: string;
+      readonly fontFamily?: string;
+    }) => {
+      if (officeDoc === null || officeDoc.kind !== 'pptx' || selectedShapeId === null) return;
+      const request = { slideIndex: slidePosition, shapeId: selectedShapeId, ...patch };
+      void runOfficeOps([{ functionId: 'pptx.text.format', request, label: '텍스트 서식' }]);
+    },
+    [officeDoc, runOfficeOps, selectedShapeId, slidePosition],
+  );
+
+  // 선택 도형의 현재 텍스트 서식 — 읽기 전용 `pptx.render.inspect`로 읽어 토글 상태를 맞춘다.
+  useEffect(() => {
+    setPptxTextState(null);
+    if (officeDoc === null || officeDoc.kind !== 'pptx' || selectedShapeId === null) return;
+    let cancelled = false;
+    void inspectPptxRender(officeDoc, slidePosition).then((value) => {
+      if (cancelled || value === null) return;
+      const shape = pptxShapesById(value, slidePosition).get(selectedShapeId);
+      const paragraph = shape?.text?.paragraphs[0];
+      const run = paragraph?.runs[0];
+      setPptxTextState({
+        bold: run?.format.bold === true,
+        italic: run?.format.italic === true,
+        underline:
+          run?.format.underline !== null &&
+          run?.format.underline !== undefined &&
+          run?.format.underline !== '' &&
+          run?.format.underline !== 'none',
+        align: pptxAlignmentCss(paragraph?.alignment ?? null),
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [officeDoc, officeTick, selectedShapeId, slidePosition]);
+
   const docxAddParagraph = useCallback(
     (afterIndex?: number) => {
       if (officeDoc === null || officeDoc.kind !== 'docx') return;
@@ -2809,6 +3133,77 @@ export function App(): React.JSX.Element {
     ]);
   }, [docxMarginsNarrow, officeDoc, runOfficeOps]);
 
+  /** R1.3 — 선택 문단 서식(`docx.paragraph.format`). 본문 직계 문단만 다룬다. */
+  const docxParagraphFormat = useCallback(
+    (patch: {
+      readonly align?: 'left' | 'center' | 'right' | 'both';
+      readonly styleId?: string | null;
+      readonly fontFamily?: string;
+      readonly fontSizePt?: number;
+      readonly bold?: boolean;
+      readonly italic?: boolean;
+      readonly underline?: boolean;
+      readonly color?: string | null;
+    }) => {
+      if (officeDoc === null || officeDoc.kind !== 'docx' || selectedDocxParagraph === null) return;
+      const request = { index: selectedDocxParagraph.index, ...patch };
+      void runOfficeOps([{ functionId: 'docx.paragraph.format', request, label: '문단 서식' }]);
+    },
+    [officeDoc, runOfficeOps, selectedDocxParagraph],
+  );
+
+  /** R1.3 — 페이지 나누기 문단 삽입(`docx.pageBreak.insert`). 선택 문단이 있으면 그 앞, 없으면 본문 끝. */
+  const docxInsertPageBreak = useCallback(() => {
+    if (officeDoc === null || officeDoc.kind !== 'docx') return;
+    const request = selectedDocxParagraph === null ? {} : { index: selectedDocxParagraph.index };
+    void runOfficeOps([{ functionId: 'docx.pageBreak.insert', request, label: '페이지 나누기' }]);
+  }, [officeDoc, runOfficeOps, selectedDocxParagraph]);
+
+  /** R1.3 — 표 열 삽입(`docx.table.insertColumn`). 클릭한 열 뒤에 넣는다(열 미지정이면 마지막 열 뒤). */
+  const docxTableInsertColumn = useCallback(() => {
+    if (officeDoc === null || officeDoc.kind !== 'docx' || selectedDocxTable === null) return;
+    const request = {
+      table: selectedDocxTable.index,
+      ...(selectedDocxTable.col === undefined ? {} : { at: selectedDocxTable.col }),
+    };
+    void runOfficeOps([{ functionId: 'docx.table.insertColumn', request, label: '표 열 추가' }]);
+  }, [officeDoc, runOfficeOps, selectedDocxTable]);
+
+  /** R1.3 — 표 열 삭제(`docx.table.deleteColumn`). 클릭한 열을 지운다. */
+  const docxTableDeleteColumn = useCallback(() => {
+    if (officeDoc === null || officeDoc.kind !== 'docx' || selectedDocxTable === null) return;
+    const col = selectedDocxTable.col ?? Math.max(0, (selectedDocxTable.cols ?? 2) - 1);
+    void runOfficeOps([
+      { functionId: 'docx.table.deleteColumn', request: { table: selectedDocxTable.index, col }, label: '표 열 삭제' },
+    ]);
+  }, [officeDoc, runOfficeOps, selectedDocxTable]);
+
+  // 선택 문단의 현재 서식 — 읽기 전용 `docx.render.inspect`로 읽어 토글 표시를 맞춘다.
+  useEffect(() => {
+    setDocxParaState(null);
+    if (officeDoc === null || officeDoc.kind !== 'docx' || selectedDocxParagraph === null || officeGroup !== 0) return;
+    let cancelled = false;
+    void inspectDocxRender(officeDoc).then((value) => {
+      if (cancelled || value === null) return;
+      const paragraph = docxParagraphsByIndex(value).get(selectedDocxParagraph.index);
+      if (paragraph === undefined) return;
+      const run = paragraph.runs.find((entry) => entry.kind === 'text') ?? paragraph.runs[0];
+      setDocxParaState({
+        bold: run?.format.bold === true,
+        italic: run?.format.italic === true,
+        underline:
+          run?.format.underline !== null &&
+          run?.format.underline !== undefined &&
+          run?.format.underline !== '' &&
+          run?.format.underline !== 'none',
+        align: paragraph.resolved?.alignment ?? null,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [officeDoc, officeGroup, officeTick, selectedDocxParagraph]);
+
   const docTools = useMemo(() => {
     if (officeDoc === null) return undefined;
     if (officeDoc.kind === 'pptx') {
@@ -2841,6 +3236,27 @@ export function App(): React.JSX.Element {
           <button type="button" className="btn btn--tiny" onClick={pptxAddTextBox} data-testid="pptx-add-textbox" title="텍스트 상자 추가">
             + 텍스트 상자
           </button>
+          <select
+            className="field__input field__input--tiny doctools__select"
+            value={pptxPrst}
+            onChange={(event) => setPptxPrst(event.target.value)}
+            aria-label="도형 종류"
+            data-testid="pptx-shape-prst"
+            title="추가할 기본 도형"
+          >
+            <option value="rect">사각형</option>
+            <option value="roundRect">둥근 사각형</option>
+            <option value="ellipse">타원</option>
+            <option value="triangle">삼각형</option>
+            <option value="diamond">마름모</option>
+            <option value="pentagon">오각형</option>
+            <option value="hexagon">육각형</option>
+            <option value="rightArrow">화살표</option>
+            <option value="line">선</option>
+          </select>
+          <button type="button" className="btn btn--tiny" onClick={() => pptxAddShape(pptxPrst)} data-testid="pptx-shape-add" title="선택한 도형을 현재 슬라이드에 추가">
+            도형 추가
+          </button>
           <span className="doctools__sep" aria-hidden="true" />
           <button type="button" className="btn btn--tiny" onClick={pptxStartTextEdit} disabled={shapeDisabled} data-testid="pptx-tb-edit-text" title="선택한 도형의 텍스트 편집">
             텍스트 편집
@@ -2857,6 +3273,162 @@ export function App(): React.JSX.Element {
           <button type="button" className="btn btn--tiny" onClick={() => pptxShapeAction('delete')} disabled={shapeDisabled} data-testid="pptx-tb-shape-delete" title="선택한 도형 삭제">
             도형 삭제
           </button>
+          <span className="doctools__sep" aria-hidden="true" />
+          <select
+            className="field__input field__input--tiny doctools__select"
+            value={pptxFillColor}
+            onChange={(event) => setPptxFillColor(event.target.value)}
+            aria-label="채우기 색"
+            data-testid="pptx-fill-color"
+            title="선택한 도형 채우기 색"
+            disabled={shapeDisabled}
+          >
+            {FILL_SWATCHES.map((swatch) => (
+              <option key={swatch.value} value={swatch.value}>
+                {swatch.label}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="btn btn--tiny" onClick={() => pptxShapeFill(pptxFillColor)} disabled={shapeDisabled} data-testid="pptx-fill-apply" title="선택한 도형에 채우기 적용">
+            채움
+          </button>
+          <button type="button" className="btn btn--tiny" onClick={() => pptxShapeFill(null)} disabled={shapeDisabled} data-testid="pptx-fill-none" title="선택한 도형 채우기 없음">
+            채움 없음
+          </button>
+          <select
+            className="field__input field__input--tiny doctools__select"
+            value={pptxLineColor}
+            onChange={(event) => setPptxLineColor(event.target.value)}
+            aria-label="선 색"
+            data-testid="pptx-line-color"
+            title="선 색"
+            disabled={shapeDisabled}
+          >
+            {LINE_SWATCHES.map((swatch) => (
+              <option key={swatch.value} value={swatch.value}>
+                {swatch.label}
+              </option>
+            ))}
+          </select>
+          <input
+            className="field__input field__input--tiny doctools__num"
+            type="number"
+            min={0}
+            max={20}
+            step={0.25}
+            value={pptxLineWidth}
+            onChange={(event) => setPptxLineWidth(event.target.value)}
+            aria-label="선 굵기(pt)"
+            data-testid="pptx-line-width"
+            title="선 굵기(pt)"
+            disabled={shapeDisabled}
+          />
+          <button
+            type="button"
+            className="btn btn--tiny"
+            onClick={() => pptxShapeLine({ color: pptxLineColor, widthPt: Math.max(0.25, Number(pptxLineWidth) || 1) })}
+            disabled={shapeDisabled}
+            data-testid="pptx-line-apply"
+            title="선 색·굵기 적용"
+          >
+            선
+          </button>
+          <button type="button" className="btn btn--tiny" onClick={() => pptxShapeLine({ none: true })} disabled={shapeDisabled} data-testid="pptx-line-none" title="선 없음">
+            선 없음
+          </button>
+          <span className="doctools__sep" aria-hidden="true" />
+          <button
+            type="button"
+            className={`btn btn--tiny btn--glyph${pptxTextState?.bold === true ? ' btn--on' : ''}`}
+            onClick={() => pptxTextFormat({ bold: pptxTextState?.bold !== true })}
+            disabled={shapeDisabled}
+            aria-pressed={pptxTextState?.bold === true}
+            data-testid="pptx-text-bold"
+            title="굵게"
+          >
+            B
+          </button>
+          <button
+            type="button"
+            className={`btn btn--tiny btn--glyph${pptxTextState?.italic === true ? ' btn--on' : ''}`}
+            onClick={() => pptxTextFormat({ italic: pptxTextState?.italic !== true })}
+            disabled={shapeDisabled}
+            aria-pressed={pptxTextState?.italic === true}
+            data-testid="pptx-text-italic"
+            title="기울임"
+          >
+            <span className="range-bar__glyph-i">I</span>
+          </button>
+          <button
+            type="button"
+            className={`btn btn--tiny btn--glyph${pptxTextState?.underline === true ? ' btn--on' : ''}`}
+            onClick={() => pptxTextFormat({ underline: pptxTextState?.underline !== true })}
+            disabled={shapeDisabled}
+            aria-pressed={pptxTextState?.underline === true}
+            data-testid="pptx-text-underline"
+            title="밑줄"
+          >
+            <span className="range-bar__glyph-u">U</span>
+          </button>
+          <select
+            className="field__input field__input--tiny doctools__select"
+            value={pptxTextSize}
+            onChange={(event) => {
+              const next = event.target.value;
+              setPptxTextSize(next);
+              const size = Number(next);
+              if (Number.isFinite(size) && size > 0) pptxTextFormat({ fontSizePt: size });
+            }}
+            aria-label="글자 크기"
+            data-testid="pptx-text-size"
+            title="글자 크기(pt)"
+            disabled={shapeDisabled}
+          >
+            {TEXT_SIZES.map((size) => (
+              <option key={size} value={String(size)}>
+                {size}pt
+              </option>
+            ))}
+          </select>
+          {(
+            [
+              ['left', '왼', '왼쪽 정렬'],
+              ['center', '가', '가운데 정렬'],
+              ['right', '오', '오른쪽 정렬'],
+            ] as const
+          ).map(([value, glyph, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={`btn btn--tiny btn--glyph${pptxTextState?.align === value ? ' btn--on' : ''}`}
+              onClick={() => pptxTextFormat({ align: value })}
+              disabled={shapeDisabled}
+              aria-pressed={pptxTextState?.align === value}
+              data-testid={`pptx-text-align-${value}`}
+              title={label}
+            >
+              {glyph}
+            </button>
+          ))}
+          <select
+            className="field__input field__input--tiny doctools__select"
+            value={pptxTextColor}
+            onChange={(event) => {
+              const next = event.target.value;
+              setPptxTextColor(next);
+              pptxTextFormat({ color: next });
+            }}
+            aria-label="글자 색"
+            data-testid="pptx-text-color"
+            title="글자 색"
+            disabled={shapeDisabled}
+          >
+            {LINE_SWATCHES.map((swatch) => (
+              <option key={swatch.value} value={swatch.value}>
+                {swatch.label}
+              </option>
+            ))}
+          </select>
         </div>
       );
     }
@@ -2875,13 +3447,109 @@ export function App(): React.JSX.Element {
           문단 삭제
         </button>
         <span className="doctools__sep" aria-hidden="true" />
+        <button
+          type="button"
+          className={`btn btn--tiny btn--glyph${docxParaState?.bold === true ? ' btn--on' : ''}`}
+          onClick={() => docxParagraphFormat({ bold: docxParaState?.bold !== true })}
+          disabled={paragraphDisabled}
+          aria-pressed={docxParaState?.bold === true}
+          data-testid="docx-bold"
+          title="선택한 문단 굵게"
+        >
+          B
+        </button>
+        <button
+          type="button"
+          className={`btn btn--tiny btn--glyph${docxParaState?.italic === true ? ' btn--on' : ''}`}
+          onClick={() => docxParagraphFormat({ italic: docxParaState?.italic !== true })}
+          disabled={paragraphDisabled}
+          aria-pressed={docxParaState?.italic === true}
+          data-testid="docx-italic"
+          title="선택한 문단 기울임"
+        >
+          <span className="range-bar__glyph-i">I</span>
+        </button>
+        <button
+          type="button"
+          className={`btn btn--tiny btn--glyph${docxParaState?.underline === true ? ' btn--on' : ''}`}
+          onClick={() => docxParagraphFormat({ underline: docxParaState?.underline !== true })}
+          disabled={paragraphDisabled}
+          aria-pressed={docxParaState?.underline === true}
+          data-testid="docx-underline"
+          title="선택한 문단 밑줄"
+        >
+          <span className="range-bar__glyph-u">U</span>
+        </button>
+        <select
+          className="field__input field__input--tiny doctools__select"
+          value={docxFontSize}
+          onChange={(event) => {
+            const next = event.target.value;
+            setDocxFontSize(next);
+            const size = Number(next);
+            if (Number.isFinite(size) && size > 0) docxParagraphFormat({ fontSizePt: size });
+          }}
+          aria-label="글자 크기(pt)"
+          data-testid="docx-font-size"
+          title="선택한 문단 글자 크기(pt)"
+          disabled={paragraphDisabled}
+        >
+          {TEXT_SIZES.map((size) => (
+            <option key={size} value={String(size)}>
+              {size}pt
+            </option>
+          ))}
+        </select>
+        {DOCX_ALIGN_LABELS.map(([value, glyph, label]) => (
+          <button
+            key={value}
+            type="button"
+            className={`btn btn--tiny btn--glyph${docxParaState?.align === value ? ' btn--on' : ''}`}
+            onClick={() => docxParagraphFormat({ align: value })}
+            disabled={paragraphDisabled}
+            aria-pressed={docxParaState?.align === value}
+            data-testid={`docx-align-${value}`}
+            title={label}
+          >
+            {glyph}
+          </button>
+        ))}
+        <select
+          className="field__input field__input--tiny doctools__select"
+          value={docxTextColor}
+          onChange={(event) => {
+            const next = event.target.value;
+            setDocxTextColor(next);
+            docxParagraphFormat({ color: next });
+          }}
+          aria-label="글자 색"
+          data-testid="docx-color"
+          title="선택한 문단 글자 색"
+          disabled={paragraphDisabled}
+        >
+          {LINE_SWATCHES.map((swatch) => (
+            <option key={swatch.value} value={swatch.value}>
+              {swatch.label}
+            </option>
+          ))}
+        </select>
+        <span className="doctools__sep" aria-hidden="true" />
         <button type="button" className="btn btn--tiny" onClick={docxTableAddRow} disabled={tableDisabled} data-testid="docx-table-add-row" title="선택한 표에 행 추가">
           + 표 행
         </button>
         <button type="button" className="btn btn--tiny" onClick={docxTableDeleteRow} disabled={tableDisabled} data-testid="docx-table-delete-row" title="선택한 표에서 행 삭제">
           표 행 삭제
         </button>
+        <button type="button" className="btn btn--tiny" onClick={docxTableInsertColumn} disabled={tableDisabled} data-testid="docx-table-add-col" title="클릭한 열 뒤에 열 추가">
+          + 표 열
+        </button>
+        <button type="button" className="btn btn--tiny" onClick={docxTableDeleteColumn} disabled={tableDisabled} data-testid="docx-table-delete-col" title="클릭한 열 삭제">
+          표 열 삭제
+        </button>
         <span className="doctools__sep" aria-hidden="true" />
+        <button type="button" className="btn btn--tiny" onClick={docxInsertPageBreak} disabled={!bodyGroup} data-testid="docx-page-break" title={selectedDocxParagraph === null ? '문서 끝에 페이지 나누기 삽입' : '선택한 문단 앞에 페이지 나누기 삽입'}>
+          페이지 나누기
+        </button>
         <button
           type="button"
           className="btn btn--tiny"
@@ -2899,21 +3567,39 @@ export function App(): React.JSX.Element {
   }, [
     docxAddParagraph,
     docxDeleteParagraph,
+    docxFontSize,
+    docxInsertPageBreak,
     docxLandscape,
     docxMarginsNarrow,
+    docxParaState,
+    docxParagraphFormat,
     docxTableAddRow,
+    docxTableDeleteColumn,
     docxTableDeleteRow,
+    docxTableInsertColumn,
+    docxTextColor,
     docxToggleMargins,
     docxToggleOrientation,
     officeDoc,
     officeGroup,
+    pptxAddShape,
     pptxAddSlide,
     pptxAddTextBox,
     pptxDeleteSlide,
     pptxDuplicateSlide,
+    pptxFillColor,
+    pptxLineColor,
+    pptxLineWidth,
     pptxMoveSlide,
+    pptxPrst,
     pptxShapeAction,
+    pptxShapeFill,
+    pptxShapeLine,
     pptxStartTextEdit,
+    pptxTextColor,
+    pptxTextFormat,
+    pptxTextSize,
+    pptxTextState,
     selectedDocxParagraph,
     selectedDocxTable,
     selectedShapeId,
@@ -2927,6 +3613,18 @@ export function App(): React.JSX.Element {
       if (selectedCell?.style?.bold === true) styleBits.push('굵게');
       if (selectedCell?.style?.italic === true) styleBits.push('기울임');
       if (selectedCell?.style?.underline === true) styleBits.push('밑줄');
+      if (selectedCell?.style?.align !== undefined) {
+        styleBits.push(
+          selectedCell.style.align === 'center'
+            ? '가운데 정렬'
+            : selectedCell.style.align === 'right'
+              ? '오른쪽 정렬'
+              : '왼쪽 정렬',
+        );
+      }
+      if (selectedCell?.style?.fontFamily !== undefined) styleBits.push(`글꼴 ${selectedCell.style.fontFamily}`);
+      if (selectedCell?.style?.fontSizePt !== undefined) styleBits.push(`${selectedCell.style.fontSizePt}pt`);
+      if (selectedCell?.style?.border !== undefined) styleBits.push('테두리');
       if (selectedCell?.style?.numFmt !== undefined) styleBits.push(`표시 형식 ${selectedCell.style.numFmt}`);
       const value = selectedCell?.value;
       const valueText =
@@ -2971,8 +3669,37 @@ export function App(): React.JSX.Element {
               testId: 'context-bold',
               onClick: () => applyRangeStylePatch({ bold: selectedCell?.style?.bold === true ? false : true }),
             },
+            {
+              id: 'italic',
+              label: '기울임',
+              testId: 'context-italic',
+              onClick: () => applyRangeStylePatch({ italic: selectedCell?.style?.italic === true ? false : true }),
+            },
+            {
+              id: 'underline',
+              label: '밑줄',
+              testId: 'context-underline',
+              onClick: () => applyRangeStylePatch({ underline: selectedCell?.style?.underline === true ? false : true }),
+            },
+            { id: 'align-left', label: '왼쪽', testId: 'context-align-left', onClick: () => applyRangeStylePatch({ align: 'left' }) },
+            { id: 'align-center', label: '가운데', testId: 'context-align-center', onClick: () => applyRangeStylePatch({ align: 'center' }) },
+            { id: 'align-right', label: '오른쪽', testId: 'context-align-right', onClick: () => applyRangeStylePatch({ align: 'right' }) },
+            { id: 'border', label: '테두리', testId: 'context-border', onClick: () => applyRangeStylePatch({ border: { all: 'thin', color: '#1F2937' } }) },
+            { id: 'border-clear', label: '테두리 없음', testId: 'context-border-clear', onClick: () => applyRangeStylePatch({ border: null }) },
             { id: 'clear', label: '내용 지우기', testId: 'context-clear', onClick: clearSelection },
           ],
+        },
+        {
+          id: 'structure',
+          title: '행·열',
+          rows: [{ label: '기준', value: rangeText, mono: true }],
+          actions: [
+            { id: 'row-insert', label: '행 삽입', testId: 'context-row-insert', onClick: () => xlsxStructureShift('rows', 'insert') },
+            { id: 'row-delete', label: '행 삭제', testId: 'context-row-delete', onClick: () => xlsxStructureShift('rows', 'delete') },
+            { id: 'col-insert', label: '열 삽입', testId: 'context-col-insert', onClick: () => xlsxStructureShift('cols', 'insert') },
+            { id: 'col-delete', label: '열 삭제', testId: 'context-col-delete', onClick: () => xlsxStructureShift('cols', 'delete') },
+          ],
+          hint: '표·조건부 서식 등 보존 객체가 있는 시트는 엔진이 명시 거부합니다.',
         },
       ];
     }
@@ -3022,7 +3749,21 @@ export function App(): React.JSX.Element {
           actions: [
             { id: 'add-textbox', label: '+ 텍스트 상자', testId: 'context-add-textbox', onClick: pptxAddTextBox },
           ],
-          hint: '기본 도형과 서식 편집은 엔진 API 준비 후 제공됩니다.',
+          hint: '도형은 툴바에서 종류를 고른 뒤 “도형 추가”를 누릅니다.',
+        },
+        {
+          id: 'format',
+          title: '도형 서식',
+          actions: [
+            { id: 'fill', label: '채우기', testId: 'context-shape-fill', disabled: shapeDisabled, onClick: () => pptxShapeFill(pptxFillColor) },
+            { id: 'fill-none', label: '채움 없음', testId: 'context-shape-fill-none', disabled: shapeDisabled, onClick: () => pptxShapeFill(null) },
+            { id: 'line', label: '선', testId: 'context-shape-line', disabled: shapeDisabled, onClick: () => pptxShapeLine({ color: pptxLineColor, widthPt: Math.max(0.25, Number(pptxLineWidth) || 1) }) },
+            { id: 'line-none', label: '선 없음', testId: 'context-shape-line-none', disabled: shapeDisabled, onClick: () => pptxShapeLine({ none: true }) },
+            { id: 'text-bold', label: '굵게', testId: 'context-shape-bold', disabled: shapeDisabled, onClick: () => pptxTextFormat({ bold: pptxTextState?.bold !== true }) },
+            { id: 'text-italic', label: '기울임', testId: 'context-shape-italic', disabled: shapeDisabled, onClick: () => pptxTextFormat({ italic: pptxTextState?.italic !== true }) },
+            { id: 'text-underline', label: '밑줄', testId: 'context-shape-underline', disabled: shapeDisabled, onClick: () => pptxTextFormat({ underline: pptxTextState?.underline !== true }) },
+            { id: 'text-center', label: '가운데 정렬', testId: 'context-shape-align-center', disabled: shapeDisabled, onClick: () => pptxTextFormat({ align: 'center' }) },
+          ],
         },
       ];
     }
@@ -3041,6 +3782,7 @@ export function App(): React.JSX.Element {
         : [
             { label: '표', value: `${selectedDocxTable.rows ?? '?'}행 × ${selectedDocxTable.cols ?? '?'}열`, testId: 'context-table' },
             ...(selectedDocxTable.row === undefined ? [] : [{ label: '선택한 행', value: `${selectedDocxTable.row + 1}행`, testId: 'context-table-row' }]),
+            ...(selectedDocxTable.col === undefined ? [] : [{ label: '선택한 열', value: `${selectedDocxTable.col + 1}열`, testId: 'context-table-col' }]),
           ];
     return [
       {
@@ -3052,7 +3794,23 @@ export function App(): React.JSX.Element {
           { id: 'p-del', label: '문단 삭제', testId: 'context-paragraph-delete', disabled: !bodyGroup || selectedDocxParagraph === null, onClick: docxDeleteParagraph },
           { id: 't-add-row', label: '+ 표 행', testId: 'context-table-add-row', disabled: !bodyGroup || selectedDocxTable === null, onClick: docxTableAddRow },
           { id: 't-del-row', label: '표 행 삭제', testId: 'context-table-delete-row', disabled: !bodyGroup || selectedDocxTable === null, onClick: docxTableDeleteRow },
+          { id: 't-add-col', label: '+ 표 열', testId: 'context-table-add-col', disabled: !bodyGroup || selectedDocxTable === null, onClick: docxTableInsertColumn },
+          { id: 't-del-col', label: '표 열 삭제', testId: 'context-table-delete-col', disabled: !bodyGroup || selectedDocxTable === null, onClick: docxTableDeleteColumn },
+          { id: 'page-break', label: '페이지 나누기', testId: 'context-page-break', disabled: !bodyGroup, onClick: docxInsertPageBreak },
         ],
+      },
+      {
+        id: 'format',
+        title: '문단 서식',
+        actions: [
+          { id: 'p-bold', label: '굵게', testId: 'context-paragraph-bold', disabled: !bodyGroup || selectedDocxParagraph === null, onClick: () => docxParagraphFormat({ bold: docxParaState?.bold !== true }) },
+          { id: 'p-italic', label: '기울임', testId: 'context-paragraph-italic', disabled: !bodyGroup || selectedDocxParagraph === null, onClick: () => docxParagraphFormat({ italic: docxParaState?.italic !== true }) },
+          { id: 'p-underline', label: '밑줄', testId: 'context-paragraph-underline', disabled: !bodyGroup || selectedDocxParagraph === null, onClick: () => docxParagraphFormat({ underline: docxParaState?.underline !== true }) },
+          { id: 'p-left', label: '왼쪽', testId: 'context-paragraph-align-left', disabled: !bodyGroup || selectedDocxParagraph === null, onClick: () => docxParagraphFormat({ align: 'left' }) },
+          { id: 'p-center', label: '가운데', testId: 'context-paragraph-align-center', disabled: !bodyGroup || selectedDocxParagraph === null, onClick: () => docxParagraphFormat({ align: 'center' }) },
+          { id: 'p-right', label: '오른쪽', testId: 'context-paragraph-align-right', disabled: !bodyGroup || selectedDocxParagraph === null, onClick: () => docxParagraphFormat({ align: 'right' }) },
+        ],
+        hint: '선택한 문단의 모든 런에 적용됩니다(문단 서식 엔진).',
       },
       {
         id: 'page',
@@ -3082,11 +3840,16 @@ export function App(): React.JSX.Element {
     deleteSheetQuick,
     docxAddParagraph,
     docxDeleteParagraph,
+    docxInsertPageBreak,
     docxLandscape,
     docxMarginsNarrow,
     docxPage,
+    docxParaState,
+    docxParagraphFormat,
     docxTableAddRow,
+    docxTableDeleteColumn,
     docxTableDeleteRow,
+    docxTableInsertColumn,
     docxToggleMargins,
     docxToggleOrientation,
     duplicateSheetQuick,
@@ -3097,9 +3860,16 @@ export function App(): React.JSX.Element {
     pptxAddTextBox,
     pptxDeleteSlide,
     pptxDuplicateSlide,
+    pptxFillColor,
+    pptxLineColor,
+    pptxLineWidth,
     pptxMoveSlide,
     pptxShapeAction,
+    pptxShapeFill,
+    pptxShapeLine,
     pptxStartTextEdit,
+    pptxTextFormat,
+    pptxTextState,
     rangeFocus,
     rangeText,
     selectedCell,
@@ -3112,6 +3882,7 @@ export function App(): React.JSX.Element {
     slideTotal,
     unmergeSelection,
     workbook.sheets.length,
+    xlsxStructureShift,
   ]);
 
   const commandContext = {
@@ -3138,7 +3909,7 @@ export function App(): React.JSX.Element {
         onToggleTheme={toggleTheme}
         sheetCount={workbook.sheets.length}
         formulaCount={formulas}
-        fileName={fileName}
+        fileName={closed ? '열린 문서 없음' : fileName}
         dirty={dirtyNow}
         saving={saving}
         saveError={saveAlert !== null}
@@ -3147,8 +3918,8 @@ export function App(): React.JSX.Element {
         format={officeDoc === null ? 'xlsx' : officeDoc.kind}
         leftPanel={isMobile ? (pane === 'explorer' ? 'rail' : 'open') : panels.left}
         onToggleLeft={toggleLeftPanel}
-        canUndo={historyState.canUndo}
-        canRedo={historyState.canRedo}
+        canUndo={!closed && historyState.canUndo}
+        canRedo={!closed && historyState.canRedo}
         onUndo={() => void undoAction()}
         onRedo={() => void redoAction()}
         onNewWorkbook={newWorkbook}
@@ -3156,7 +3927,10 @@ export function App(): React.JSX.Element {
         onNewDocument={newDocument}
         onOpen={() => void openViaDialog()}
         onSave={() => void saveActiveDocument()}
-        {...(officeDoc === null
+        onSaveAs={saveAsDocument}
+        onClose={closeDocument}
+        hasDocument={!closed}
+        {...(officeDoc === null && !closed
           ? {
               onExportCsv: exportCsv,
               xlsxEdit: {
@@ -3181,7 +3955,7 @@ export function App(): React.JSX.Element {
         onToggleRight={toggleRightPanel}
         dirty={dirtyNow}
         {...(developer ? {} : { contextOpen: contextVisible, onToggleContext: toggleContext })}
-        {...(docTools === undefined ? {} : { docTools })}
+        {...(docTools === undefined || closed ? {} : { docTools })}
         zoom={zoom}
         fit={zoomFit}
         onZoomChange={(next) => {
@@ -3198,13 +3972,13 @@ export function App(): React.JSX.Element {
         onToggleCommands={() => setCommandOpen((open) => !open)}
         commandOpen={commandOpen}
         sheetName={officeDoc === null ? (sheet?.name ?? '—') : ''}
-        busy={busy}
+        busy={busy || closed}
         saveLabel={officeDoc === null ? '저장 .xlsx' : '저장'}
         format={officeDoc === null ? 'xlsx' : officeDoc.kind}
         onUndo={() => void undoAction()}
         onRedo={() => void redoAction()}
-        canUndo={historyState.canUndo}
-        canRedo={historyState.canRedo}
+        canUndo={!closed && historyState.canUndo}
+        canRedo={!closed && historyState.canRedo}
         historyLabel={historyLabel}
         historyTitle={historyTitle}
         {...(officeDoc === null || !developer
@@ -3219,7 +3993,7 @@ export function App(): React.JSX.Element {
                 onAbort: () => void finishTransaction(false),
               },
             })}
-        {...(officeDoc === null && !developer
+        {...(officeDoc === null && !developer && !closed
           ? {
               rangeTools: (
                 <RangeBar
@@ -3227,7 +4001,35 @@ export function App(): React.JSX.Element {
                   range={rangeText}
                   multi={rangeFocus !== null}
                   disabled={busy || sheet === undefined}
+                  italic={selectedCell?.style?.italic === true}
+                  underline={selectedCell?.style?.underline === true}
+                  align={
+                    selectedCell?.style?.align === 'center' ||
+                    selectedCell?.style?.align === 'right' ||
+                    selectedCell?.style?.align === 'left'
+                      ? selectedCell.style.align
+                      : null
+                  }
                   onBold={() => applyRangeStylePatch({ bold: selectedCell?.style?.bold === true ? false : true })}
+                  onItalic={() => applyRangeStylePatch({ italic: selectedCell?.style?.italic === true ? false : true })}
+                  onUnderline={() => applyRangeStylePatch({ underline: selectedCell?.style?.underline === true ? false : true })}
+                  onAlign={(value) => applyRangeStylePatch({ align: value })}
+                  fontFamily={selectedCell?.style?.fontFamily ?? null}
+                  fontSizePt={selectedCell?.style?.fontSizePt ?? null}
+                  borderStyle={
+                    (selectedCell?.style?.border?.top ??
+                      selectedCell?.style?.border?.right ??
+                      selectedCell?.style?.border?.bottom ??
+                      selectedCell?.style?.border?.left ??
+                      null) as BorderLineStyle | null
+                  }
+                  onFontFamily={(family) => applyRangeStylePatch({ fontFamily: family })}
+                  onFontSize={(size) => applyRangeStylePatch({ fontSizePt: size })}
+                  onBorder={(border) => applyRangeStylePatch({ border })}
+                  onRowInsert={() => xlsxStructureShift('rows', 'insert')}
+                  onRowDelete={() => xlsxStructureShift('rows', 'delete')}
+                  onColInsert={() => xlsxStructureShift('cols', 'insert')}
+                  onColDelete={() => xlsxStructureShift('cols', 'delete')}
                   onColor={() => applyRangeStylePatch({ color: '#8B6CE8' })}
                   onFill={(color) => applyRangeStylePatch({ fill: color })}
                   onNumFmt={(code) => applyRangeStylePatch({ numFmt: code })}
@@ -3252,12 +4054,40 @@ export function App(): React.JSX.Element {
         }}
       />
 
-      {officeDoc === null && developer ? (
+      {officeDoc === null && developer && !closed ? (
         <RangeBar
           range={rangeText}
           multi={rangeFocus !== null}
           disabled={busy || sheet === undefined}
+          italic={selectedCell?.style?.italic === true}
+          underline={selectedCell?.style?.underline === true}
+          align={
+            selectedCell?.style?.align === 'center' ||
+            selectedCell?.style?.align === 'right' ||
+            selectedCell?.style?.align === 'left'
+              ? selectedCell.style.align
+              : null
+          }
           onBold={() => applyRangeStylePatch({ bold: selectedCell?.style?.bold === true ? false : true })}
+          onItalic={() => applyRangeStylePatch({ italic: selectedCell?.style?.italic === true ? false : true })}
+          onUnderline={() => applyRangeStylePatch({ underline: selectedCell?.style?.underline === true ? false : true })}
+          onAlign={(value) => applyRangeStylePatch({ align: value })}
+          fontFamily={selectedCell?.style?.fontFamily ?? null}
+          fontSizePt={selectedCell?.style?.fontSizePt ?? null}
+          borderStyle={
+            (selectedCell?.style?.border?.top ??
+              selectedCell?.style?.border?.right ??
+              selectedCell?.style?.border?.bottom ??
+              selectedCell?.style?.border?.left ??
+              null) as BorderLineStyle | null
+          }
+          onFontFamily={(family) => applyRangeStylePatch({ fontFamily: family })}
+          onFontSize={(size) => applyRangeStylePatch({ fontSizePt: size })}
+          onBorder={(border) => applyRangeStylePatch({ border })}
+          onRowInsert={() => xlsxStructureShift('rows', 'insert')}
+          onRowDelete={() => xlsxStructureShift('rows', 'delete')}
+          onColInsert={() => xlsxStructureShift('cols', 'insert')}
+          onColDelete={() => xlsxStructureShift('cols', 'delete')}
           onColor={() => applyRangeStylePatch({ color: '#8B6CE8' })}
           onFill={(color) => applyRangeStylePatch({ fill: color })}
           onNumFmt={(code) => applyRangeStylePatch({ numFmt: code })}
@@ -3289,7 +4119,7 @@ export function App(): React.JSX.Element {
                 : panels.right === 'rail'
                   ? `${RAIL_WIDTH}px`
                   : `${paneWidths.inspector}px`
-              : contextVisible && !isMobile
+              : contextVisible && !closed && !isMobile
                 ? '288px'
                 : '0px',
             '--right-grip': developer && !isMobile && panels.right !== 'rail' ? '5px' : '0px',
@@ -3297,23 +4127,23 @@ export function App(): React.JSX.Element {
         }
       >
         <Explorer
-          tree={tree}
+          tree={closed ? [] : tree}
           selectedId={selectedNode?.id ?? null}
           onSelect={onSelectNode}
-          fileName={fileName}
-          fileInfo={fileInfo}
+          fileName={closed ? '문서 없음' : fileName}
+          fileInfo={closed ? null : fileInfo}
           dirty={dirtyNow}
           format={officeDoc === null ? 'XLSX' : officeDoc.kind.toUpperCase()}
-          activeSheetName={sheet?.name}
+          activeSheetName={closed ? undefined : sheet?.name}
           mode={mode}
-          outline={outline}
+          outline={closed ? [] : outline}
           onOutlineSelect={onOutlineSelect}
           collapsed={!isMobile && panels.left === 'rail'}
           onCollapse={() => setPanels((current) => ({ ...current, left: 'rail' }))}
           onExpand={() => setPanels((current) => ({ ...current, left: 'open' }))}
           drawerOpen={isMobile && pane === 'explorer'}
           onCloseDrawer={closeDrawer}
-          {...(sheetActions === undefined ? {} : { sheetActions })}
+          {...(sheetActions === undefined || closed ? {} : { sheetActions })}
         />
         <div
           className="resizer resizer--left"
@@ -3325,7 +4155,32 @@ export function App(): React.JSX.Element {
           onDoubleClick={() => setPaneWidths((current) => ({ ...current, explorer: 232 }))}
           title="끌어서 크기 조절 · 더블클릭 초기화"
         />
-        {officeDoc === null ? (
+        {closed ? (
+          <div className="center">
+            <section className="closed-view panel panel--preview" aria-label="열린 문서 없음" data-testid="closed-view">
+              <div className="closed-view__card">
+                <h2 className="closed-view__title">열린 문서가 없습니다</h2>
+                <p className="closed-view__hint">
+                  새 문서를 만들거나 저장된 파일을 열어 시작하세요.
+                </p>
+                <div className="closed-view__actions">
+                  <button type="button" className="btn btn--primary" onClick={newWorkbook} data-testid="closed-new-xlsx">
+                    새 스프레드시트
+                  </button>
+                  <button type="button" className="btn" onClick={newPresentation} data-testid="closed-new-pptx">
+                    새 프레젠테이션
+                  </button>
+                  <button type="button" className="btn" onClick={newDocument} data-testid="closed-new-docx">
+                    새 문서
+                  </button>
+                  <button type="button" className="btn" onClick={() => void openViaDialog()} data-testid="closed-open">
+                    파일 열기…
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        ) : officeDoc === null ? (
           <Preview
             sheet={sheet}
             sheets={workbook.sheets}
@@ -3422,7 +4277,7 @@ export function App(): React.JSX.Element {
             drawerOpen={isMobile && pane === 'inspector'}
             onCloseDrawer={closeDrawer}
           />
-        ) : contextVisible ? (
+        ) : contextVisible && !closed ? (
           <ContextPanel
             sections={contextSections}
             onClose={() => setContextOpen(false)}
@@ -3462,14 +4317,14 @@ export function App(): React.JSX.Element {
       ) : null}
 
       <StatusBar
-        sheetName={officeDoc === null ? (sheet?.name ?? '—') : `${officeDoc.kind.toUpperCase()} 문서`}
+        sheetName={closed ? '문서 없음' : officeDoc === null ? (sheet?.name ?? '—') : `${officeDoc.kind.toUpperCase()} 문서`}
         selection={selection}
-        sheetIndex={officeDoc === null ? sheetIndex : officeGroup}
-        sheetCount={officeDoc === null ? workbook.sheets.length : Math.max(1, officeDoc.groups().length)}
+        sheetIndex={closed ? 0 : officeDoc === null ? sheetIndex : officeGroup}
+        sheetCount={closed ? 0 : officeDoc === null ? workbook.sheets.length : Math.max(1, officeDoc.groups().length)}
         unitLabel={officeDoc === null ? '시트' : officeDoc.kind === 'pptx' ? '슬라이드' : '구역'}
-        showCell={officeDoc === null}
+        showCell={officeDoc === null && !closed}
         zoomLabel={zoomFit && officeDoc !== null ? '맞춤' : `${zoom}%`}
-        fileName={fileName}
+        fileName={closed ? '열린 문서 없음' : fileName}
         dirty={dirtyNow}
         saving={saving}
         saveError={saveAlert !== null}

@@ -6,6 +6,7 @@
  */
 export type ShortcutAction =
   | 'save'
+  | 'save-as'
   | 'undo'
   | 'redo'
   | 'open'
@@ -44,7 +45,7 @@ export function shortcutFor(event: KeyLike): ShortcutAction | null {
 
   switch (key) {
     case 's':
-      return event.shiftKey === true ? null : 'save';
+      return event.shiftKey === true ? 'save-as' : 'save';
     case 'z':
       return event.shiftKey === true ? 'redo' : 'undo';
     case 'y':

@@ -46,6 +46,11 @@ interface HeaderProps {
   readonly onNewDocument: () => void;
   readonly onOpen: () => void;
   readonly onSave: () => void;
+  /** R1.3 Gate 2 — 다른 이름으로 저장·문서 닫기(앱 파일 계약 경유). */
+  readonly onSaveAs?: () => void;
+  readonly onClose?: () => void;
+  /** 열린 문서가 있는가 — 닫힘 화면에서는 저장·닫기 메뉴 항목을 비활성화한다. */
+  readonly hasDocument?: boolean;
   /** XLSX 되돌리기/잘라내기/복사/붙여넣기/지우기 — 편집 메뉴 전용. */
   readonly xlsxEdit?: XlsxEditCommands;
   /** 시트/수식 대신 보여줄 요약(PPTX·DOCX 화면). */
@@ -84,6 +89,9 @@ export function Header({
   onNewDocument,
   onOpen,
   onSave,
+  onSaveAs,
+  onClose,
+  hasDocument = true,
   xlsxEdit,
   metrics,
 }: HeaderProps): React.JSX.Element {
@@ -132,15 +140,51 @@ export function Header({
       label: dirty ? '저장 — 편집됨' : '저장',
       icon: 'save',
       shortcut: 'Ctrl+S',
-      disabled: saving,
+      disabled: saving || !hasDocument,
       onSelect: onSave,
     },
+    ...(onSaveAs === undefined
+      ? []
+      : [
+          {
+            kind: 'item' as const,
+            id: 'save-as',
+            testId: 'menu-save-as',
+            label: '다른 이름으로 저장…',
+            icon: 'save' as const,
+            shortcut: 'Ctrl+Shift+S',
+            disabled: saving || !hasDocument,
+            onSelect: onSaveAs,
+          },
+        ]),
     ...(format === 'xlsx' && onExportCsv !== undefined
       ? [
           { kind: 'separator' as const, id: 'sep-csv' },
-          { kind: 'item' as const, id: 'csv', testId: 'menu-export-csv', label: 'CSV로 내보내기', icon: 'download' as const, onSelect: onExportCsv },
+          {
+            kind: 'item' as const,
+            id: 'csv',
+            testId: 'menu-export-csv',
+            label: 'CSV로 내보내기',
+            icon: 'download' as const,
+            disabled: !hasDocument,
+            onSelect: onExportCsv,
+          },
         ]
       : []),
+    ...(onClose === undefined
+      ? []
+      : [
+          { kind: 'separator' as const, id: 'sep-close' },
+          {
+            kind: 'item' as const,
+            id: 'close',
+            testId: 'menu-close',
+            label: '닫기',
+            icon: 'close' as const,
+            disabled: saving || !hasDocument,
+            onSelect: onClose,
+          },
+        ]),
   ];
 
   const editItems: MenuDefinition['items'][number][] = [

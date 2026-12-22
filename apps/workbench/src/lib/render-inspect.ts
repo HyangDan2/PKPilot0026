@@ -144,6 +144,11 @@ export interface DocxParagraph {
   readonly index: number;
   readonly text: string;
   readonly styleId: string | null;
+  /** 엔진이 병합해 돌려준 문단 서식(정렬 `alignment` · `pageBreakBefore` 등). 없으면 생략. */
+  readonly resolved?: {
+    readonly alignment?: string | null;
+    readonly pageBreakBefore?: boolean | null;
+  } | null;
   readonly runs: readonly DocxTextRun[];
 }
 

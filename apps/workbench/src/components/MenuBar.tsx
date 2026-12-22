@@ -13,7 +13,7 @@ export type MenuEntry =
       readonly disabled?: boolean;
       readonly checked?: boolean;
       readonly dangerous?: boolean;
-      readonly icon?: 'sheet' | 'slide' | 'page' | 'open' | 'save' | 'download' | 'undo' | 'redo' | 'eraser' | 'bold';
+      readonly icon?: 'sheet' | 'slide' | 'page' | 'open' | 'save' | 'download' | 'undo' | 'redo' | 'eraser' | 'bold' | 'close';
       readonly onSelect: () => void;
     }
   | {

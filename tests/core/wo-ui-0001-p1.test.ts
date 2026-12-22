@@ -66,7 +66,8 @@ describe('표준 단축키', () => {
   it('보조키 없는 키·Alt 조합·미매핑 키는 동작하지 않는다', () => {
     expect(shortcutFor({ key: 's' })).toBeNull();
     expect(shortcutFor({ key: 's', ctrlKey: true, altKey: true })).toBeNull();
-    expect(shortcutFor({ key: 's', ctrlKey: true, shiftKey: true })).toBeNull();
+    // R1.3 Gate 2 — Ctrl+Shift+S는 파일 메뉴 '다른 이름으로 저장'에 연결된다.
+    expect(shortcutFor({ key: 's', ctrlKey: true, shiftKey: true })).toBe('save-as');
     expect(shortcutFor({ key: 'q', ctrlKey: true })).toBeNull();
     expect(shortcutFor({ key: 'F2', ctrlKey: true })).toBeNull();
   });

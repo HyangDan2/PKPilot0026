@@ -48,6 +48,36 @@ const MIN_COLUMNS = 8;
 const VIRTUAL_ROW_THRESHOLD = 240;
 const OVERSCAN_ROWS = 12;
 
+const BORDER_CSS: Readonly<Record<string, { readonly width: string; readonly style: string }>> = {
+  thin: { width: '1px', style: 'solid' },
+  medium: { width: '2px', style: 'solid' },
+  thick: { width: '3px', style: 'solid' },
+  dashed: { width: '1px', style: 'dashed' },
+  dotted: { width: '1px', style: 'dotted' },
+  double: { width: '3px', style: 'double' },
+};
+
+function cellBorderCss(cell: Cell): React.CSSProperties {
+  const border = cell.style?.border;
+  if (border === undefined) return {};
+  const color = border.color ?? '#1F2937';
+  const css: React.CSSProperties = {};
+  const side = (line: string | undefined): string | undefined => {
+    if (line === undefined) return undefined;
+    const def = BORDER_CSS[line] ?? BORDER_CSS['thin']!;
+    return `${def.width} ${def.style} ${color}`;
+  };
+  const top = side(border.top);
+  const right = side(border.right);
+  const bottom = side(border.bottom);
+  const left = side(border.left);
+  if (top !== undefined) css.borderTop = top;
+  if (right !== undefined) css.borderRight = right;
+  if (bottom !== undefined) css.borderBottom = bottom;
+  if (left !== undefined) css.borderLeft = left;
+  return css;
+}
+
 function cellStyle(cell: Cell): React.CSSProperties {
   const style: React.CSSProperties = {};
   if (cell.style?.bold === true) style.fontWeight = 650;
@@ -55,7 +85,10 @@ function cellStyle(cell: Cell): React.CSSProperties {
   if (cell.style?.underline === true) style.textDecoration = 'underline';
   if (cell.style?.color !== undefined) style.color = cell.style.color;
   if (cell.style?.fill !== undefined) style.background = cell.style.fill;
-  return style;
+  // R1.3 — 기본 글꼴명·크기·테두리(`xlsx.range.style` 10필드)
+  if (cell.style?.fontFamily !== undefined) style.fontFamily = cell.style.fontFamily;
+  if (cell.style?.fontSizePt !== undefined) style.fontSize = `${cell.style.fontSizePt}pt`;
+  return { ...style, ...cellBorderCss(cell) };
 }
 
 /** 클립보드 쓰기 — 권한이 없으면 숨은 textarea + execCommand로 대체한다. */

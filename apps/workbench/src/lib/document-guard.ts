@@ -18,8 +18,8 @@
  */
 import type { SaveOutcome } from './platform/file-access';
 
-/** Guard가 지키는 이탈 경로 — 네 가지가 같은 판단을 공유한다. */
-export type GuardActionKind = 'new' | 'open' | 'drop' | 'close';
+/** Guard가 지키는 이탈 경로 — 다섯 가지가 같은 판단을 공유한다. */
+export type GuardActionKind = 'new' | 'open' | 'drop' | 'close' | 'close-document';
 
 export interface GuardState {
   /** 미저장 변경이 있는가(XLSX `dirty` · PPTX/DOCX `officeDirty`). */
@@ -48,6 +48,7 @@ export const GUARD_ACTION_LABEL: Readonly<Record<GuardActionKind, string>> = {
   open: '다른 파일 열기',
   drop: '파일 열기',
   close: '앱 닫기',
+  'close-document': '문서 닫기',
 };
 
 export const GUARD_BLOCK_MESSAGE: Readonly<Record<'saving' | 'transaction', string>> = {

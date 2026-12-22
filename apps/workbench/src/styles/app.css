@@ -40,7 +40,8 @@ button {
   /* 단일 열은 minmax(0, 1fr)로 고정한다 — auto면 툴바·상태바의 min-content가
      열 폭을 밀어 올려 모바일에서 문서 가로 넘침이 생긴다(WO-0004B B407). */
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: var(--header-h) var(--toolbar-h) auto minmax(0, 1fr) auto var(--status-h);
+  /* R1.3 Gate 2 — 툴바는 내용이 많으면 두 줄로 접힌다(고정 높이 대신 auto + min-height). */
+  grid-template-rows: var(--header-h) auto auto minmax(0, 1fr) auto var(--status-h);
   height: 100dvh;
   min-height: 0;
   background: var(--background);
@@ -2626,9 +2627,11 @@ button {
 /* ── 아이콘 툴바 ─────────────────────────────────────────────────── */
 
 .toolbar {
-  height: var(--toolbar-h);
+  height: auto;
+  min-height: var(--toolbar-h);
   gap: 6px;
-  padding: 0 8px;
+  padding: 3px 8px;
+  row-gap: 3px;
   flex-wrap: nowrap;
   overflow: visible;
 }
@@ -2678,8 +2681,8 @@ button {
 
 .toolbar__group--format {
   min-width: 0;
-  flex: 0 1 auto;
-  overflow-x: auto;
+  flex: 1 1 auto;
+  overflow-x: visible;
   scrollbar-width: none;
   padding-bottom: 1px;
 }
@@ -2691,8 +2694,10 @@ button {
 .range-tools {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  row-gap: 3px;
   gap: 4px;
-  min-width: max-content;
+  min-width: 0;
 }
 
 .range-tools .range-bar__address {
@@ -2708,8 +2713,8 @@ button {
 
 .range-tools .field__input--tiny {
   height: 22px;
-  min-width: 74px;
-  max-width: 92px;
+  min-width: 58px;
+  max-width: 82px;
   padding: 0 4px;
   font-size: 10.5px;
 }
@@ -3158,8 +3163,8 @@ kbd {
 
 .toolbar__group--doc {
   min-width: 0;
-  flex: 0 1 auto;
-  overflow-x: auto;
+  flex: 1 1 auto;
+  overflow-x: visible;
   scrollbar-width: none;
 }
 
@@ -3170,8 +3175,11 @@ kbd {
 .doctools {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  row-gap: 3px;
   gap: 4px;
-  min-width: max-content;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .doctools__sep {
@@ -3568,4 +3576,126 @@ kbd {
     flex: none;
     width: 104px;
   }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   R1.3 Gate 2 — 행·열 삽입/삭제·기본 서식 노출, PPTX/DOCX 서식 도구,
+   DOCX explicit 페이지 나누기 표시, 닫힘 화면
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.range-bar__glyph {
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.range-bar__glyph-i {
+  font-style: italic;
+  font-weight: 700;
+}
+
+.range-bar__glyph-u {
+  text-decoration: underline;
+  font-weight: 700;
+}
+
+.range-bar__structure {
+  gap: 2px;
+}
+
+.doctools__select {
+  height: 24px;
+  max-width: 96px;
+  padding: 0 4px;
+  font-size: 11px;
+}
+
+.doctools__num {
+  width: 52px;
+  height: 24px;
+  padding: 0 4px;
+  font-size: 11px;
+}
+
+.btn--glyph {
+  min-width: 24px;
+  padding: 0 5px;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.docx-paragraph--pagebreak {
+  margin: 6px 0 10px;
+  text-align: center;
+}
+
+.docx-page-break-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.docx-paragraph--pagebreak::before,
+.docx-paragraph--pagebreak::after {
+  content: '';
+  flex: 1;
+  height: 0;
+  border-top: 1px dashed var(--border);
+}
+
+.docx-paragraph--pagebreak {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ── 문서 닫힘 화면 ─────────────────────────────────────────────────── */
+
+.closed-view {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  min-height: 0;
+  height: 100%;
+  overflow: auto;
+}
+
+.closed-view__card {
+  max-width: 460px;
+  width: 100%;
+  padding: 28px 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 6px 22px rgb(0 0 0 / 6%);
+  text-align: center;
+}
+
+.closed-view__title {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.closed-view__hint {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.closed-view__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
 }

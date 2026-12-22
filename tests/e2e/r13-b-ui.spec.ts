@@ -83,11 +83,11 @@ test.describe('R1.3 Gate 1 — 공통 헤더·메뉴', () => {
     await expect(page.getByTestId('file-menu')).toHaveAttribute('role', 'menu');
     await expect.poll(async () => page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe('file-menu-new');
 
-    // ArrowDown → 다음 항목, Home → 처음
+    // ArrowDown → 다음 항목, End → 마지막 항목(R1.3 Gate 2: 다른 이름으로 저장·닫기 추가)
     await page.keyboard.press('ArrowDown');
     await expect.poll(async () => page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe('menu-open');
     await page.keyboard.press('End');
-    await expect.poll(async () => page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe('menu-export-csv');
+    await expect.poll(async () => page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe('menu-close');
 
     // Esc → 닫고 트리거로 포커스 복귀
     await page.keyboard.press('Escape');

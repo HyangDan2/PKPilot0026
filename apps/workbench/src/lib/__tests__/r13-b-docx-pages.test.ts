@@ -4,6 +4,7 @@ import {
   DOCX_A4_TWIPS,
   DOCX_DEFAULT_MARGINS,
   TWIPS_PER_PX,
+  isExplicitPageBreakParagraph,
   pageMetricsFromSection,
   paginateDocx,
 } from '../docx-pages';
@@ -67,5 +68,37 @@ describe('R1.3 — DOCX 페이지 지표 (docx-pages)', () => {
       { key: 'p-1', heightPx: 100, endsPage: false },
     ];
     expect(paginateDocx(blocks, 500).pages).toEqual([[0], [1]]);
+  });
+});
+
+describe('R1.3 Gate 2 — DOCX 명시적 페이지 나누기 (docx-pages)', () => {
+  it('`docx.pageBreak.insert` 문단(텍스트 없이 break 런만)을 위치 나누기로 판정한다', () => {
+    expect(isExplicitPageBreakParagraph({ text: '', runs: [{ kind: 'break' }] })).toBe(true);
+    // 빈 문단·break가 아닌 런·텍스트가 있는 줄 나눔은 페이지 나누기가 아니다.
+    expect(isExplicitPageBreakParagraph({ text: '', runs: [] })).toBe(false);
+    expect(isExplicitPageBreakParagraph({ text: '', runs: [{ kind: 'text' }] })).toBe(false);
+    expect(isExplicitPageBreakParagraph({ text: 'a', runs: [{ kind: 'break' }, { kind: 'text' }] })).toBe(false);
+  });
+
+  it('명시적 페이지 나누기 문단(endsPage)이 그 페이지를 닫고 다음 블록을 새 페이지로 보낸다', () => {
+    const blocks = [
+      { key: 'p-0', heightPx: 50, endsPage: false },
+      { key: 'p-1', heightPx: 20, endsPage: true },
+      { key: 'p-2', heightPx: 50, endsPage: false },
+    ];
+    expect(paginateDocx(blocks, 800).pages).toEqual([[0, 1], [2]]);
+    // 나누기 문단이 문서 끝이면 뒤에 빈 페이지를 만들지 않는다.
+    expect(paginateDocx(blocks.slice(0, 2), 800).pages).toEqual([[0, 1]]);
+  });
+
+  it('w:pageBreakBefore 문단(startsPage)은 앞 페이지를 닫고 새 페이지에서 시작한다', () => {
+    const blocks = [
+      { key: 'p-0', heightPx: 50, endsPage: false },
+      { key: 'p-1', heightPx: 50, endsPage: false, startsPage: true },
+      { key: 'p-2', heightPx: 50, endsPage: false },
+    ];
+    expect(paginateDocx(blocks, 800).pages).toEqual([[0], [1, 2]]);
+    // 문서 첫 블록이면 빈 페이지를 만들지 않는다.
+    expect(paginateDocx(blocks.slice(1), 800).pages).toEqual([[0, 1]]);
   });
 });
