@@ -1831,6 +1831,12 @@ button {
   overflow: hidden;
 }
 
+/* R1.2 B-2 — 엔진 런 경계를 그대로 그리는 span(런 자체 서식은 렌더 inspect 표면 대기). */
+.slide__run,
+.docx-run {
+  white-space: pre-wrap;
+}
+
 .slide__table {
   width: 100%;
   height: 100%;
@@ -1842,6 +1848,7 @@ button {
   border: 1px solid #cbd5e1;
   padding: 1px 3px;
   vertical-align: top;
+  white-space: pre-wrap;
 }
 
 .preview__note {
@@ -1872,6 +1879,48 @@ button {
 
 .docx-paragraph--empty {
   margin-bottom: 4px;
+}
+
+/* R1.2 B-2 — 엔진 문단 스타일(`w:pStyle`)을 화면에 반영한다. 모르는 styleId 는 기본 문단 모양 그대로다. */
+.docx-paragraph[data-style='Title'] {
+  margin: 0 0 14px;
+  font-size: 24px;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.docx-paragraph[data-style='Heading1'] {
+  margin: 16px 0 8px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.docx-paragraph[data-style='Heading2'] {
+  margin: 12px 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.docx-paragraph[data-style='Heading3'],
+.docx-paragraph[data-style='Heading4'] {
+  margin: 10px 0 4px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.docx-paragraph[data-style='ListParagraph'] {
+  margin-left: 1.25em;
+  padding-left: 0.5em;
+  border-left: 2px solid #cbd5e1;
+}
+
+.docx-paragraph[data-style='Callout'] {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 3px solid #8b6ce8;
+  border-radius: 2px;
+  background: #f6f3ff;
 }
 
 .docx-paragraph--selected {
@@ -1927,6 +1976,7 @@ button {
   border: 1px solid #94a3b8;
   padding: 4px 6px;
   vertical-align: top;
+  white-space: pre-wrap;
 }
 
 .docx-table td:hover {

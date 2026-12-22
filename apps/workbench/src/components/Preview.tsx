@@ -106,7 +106,7 @@ export function Preview({
   const modelColumns = sheet?.rows.reduce((max, row) => Math.max(max, row.length), 0) ?? 0;
   const rowCount = Math.max(modelRows, MIN_ROWS);
   const columnCount = Math.max(modelColumns, MIN_COLUMNS);
-  const rowHeight = dense ? 20 : 26;
+  const rowHeight = Math.max(12, Math.round((dense ? 20 : 26) * (zoom / 100)));
   const virtual = rowCount > VIRTUAL_ROW_THRESHOLD;
   const windowStart = virtual ? Math.max(0, Math.floor(scrollTop / rowHeight) - OVERSCAN_ROWS) : 0;
   const windowEnd = virtual
@@ -481,7 +481,9 @@ export function Preview({
                             className={`grid__cell${align === 'right' ? ' grid__cell--num' : ''}${align === 'center' ? ' grid__cell--center' : ''}${isSelected ? ' grid__cell--selected' : ''}${inRange(rowIndex, column) ? ' grid__cell--range' : ''}`}
                             tabIndex={isSelected ? 0 : -1}
                           >
-                            <span>{value}</span>
+                            <span style={{ textDecoration: cell?.style?.underline === true ? 'underline' : undefined }}>
+                              {value}
+                            </span>
                             {cell !== undefined && isFormula(cell.value) ? (
                               <span className="grid__formula" title={`=${cell.value.formula}`}>
                                 ƒ
