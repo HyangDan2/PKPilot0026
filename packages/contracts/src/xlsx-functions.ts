@@ -223,6 +223,45 @@ export const XLSX_SHEET_REMOVE_INPUT_SCHEMA: JsonSchema = {
   properties: { sheet: SHEET_NAME },
 };
 
+/** R1.3 Contract v1.3.0 — 행·열 삽입/삭제 입력(1부터 시작하는 인덱스). */
+const SHIFT_BASE_PROPERTIES = {
+  sheet: SHEET_NAME,
+  at: { type: 'integer', minimum: 1, maximum: 1048576, description: '1부터 시작하는 행(또는 열) 번호' },
+  count: { type: 'integer', minimum: 1, maximum: 1000, description: '기본값 1' },
+} as const;
+
+export const XLSX_ROWS_INSERT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'XlsxRowsInsertRequest',
+  required: ['sheet', 'at'],
+  additionalProperties: false,
+  properties: { ...SHIFT_BASE_PROPERTIES },
+};
+
+export const XLSX_ROWS_DELETE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'XlsxRowsDeleteRequest',
+  required: ['sheet', 'at'],
+  additionalProperties: false,
+  properties: { ...SHIFT_BASE_PROPERTIES },
+};
+
+export const XLSX_COLS_INSERT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'XlsxColsInsertRequest',
+  required: ['sheet', 'at'],
+  additionalProperties: false,
+  properties: { ...SHIFT_BASE_PROPERTIES },
+};
+
+export const XLSX_COLS_DELETE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'XlsxColsDeleteRequest',
+  required: ['sheet', 'at'],
+  additionalProperties: false,
+  properties: { ...SHIFT_BASE_PROPERTIES },
+};
+
 export const XLSX_EMPTY_INPUT_SCHEMA: JsonSchema = {
   type: 'object',
   title: 'XlsxEmptyRequest',
@@ -423,6 +462,24 @@ const SHEET_RENAME_OUTPUT: JsonSchema = {
   },
 };
 
+const STRUCTURE_SHIFT_OUTPUT: JsonSchema = {
+  type: 'object',
+  title: 'XlsxStructureShiftValue',
+  required: ['sheet', 'kind', 'op', 'at', 'count', 'movedCells', 'formulaCells', 'merges', 'changedParts'],
+  properties: {
+    sheet: { type: 'string' },
+    kind: { type: 'string', enum: ['rows', 'cols'] },
+    op: { type: 'string', enum: ['insert', 'delete'] },
+    at: { type: 'integer', minimum: 1 },
+    count: { type: 'integer', minimum: 1 },
+    movedCells: { type: 'integer', minimum: 0 },
+    formulaCells: { type: 'integer', minimum: 0 },
+    merges: { type: 'integer', minimum: 0 },
+    changedParts: { type: 'array', items: { type: 'string' } },
+    removedCells: { type: 'integer', minimum: 0 },
+  },
+};
+
 const STYLES_COMPACT_OUTPUT: JsonSchema = {
   type: 'object',
   title: 'XlsxStylesCompactValue',
@@ -564,6 +621,7 @@ function entry(
 const EXISTING_EVIDENCE = ['packages/xlsx/test/session.test.ts'];
 const R11_EVIDENCE = ['packages/xlsx/test/r11-xlsx.test.ts'];
 const R12_EVIDENCE = ['packages/xlsx/test/r12-xlsx-rewrite.test.ts', 'packages/xlsx/test/r12-styles-compact.test.ts'];
+const R13_EVIDENCE = ['packages/xlsx/test/r13-structure-shift.test.ts'];
 
 const out = (schemaId: string): string => schemaId.replace('/input@1', '/output@1');
 
@@ -590,6 +648,10 @@ export const XLSX_FUNCTIONS: FunctionRegistryEntry[] = [
   entry('xlsx.transaction.status', '트랜잭션 상태', 'Transaction status', 'xlsx.transaction.status/input@1', out('xlsx.transaction.status/input@1'), R11_EVIDENCE),
   entry('xlsx.batch.execute', '배치 실행', 'Execute a batch', 'xlsx.batch.execute/input@1', out('xlsx.batch.execute/input@1'), R11_EVIDENCE),
   entry('xlsx.styles.compact', '스타일 시트 정리', 'Compact unused cell styles', 'xlsx.styles.compact/input@1', out('xlsx.styles.compact/input@1'), R12_EVIDENCE),
+  entry('xlsx.rows.insert', '행 삽입', 'Insert rows', 'xlsx.rows.insert/input@1', out('xlsx.rows.insert/input@1'), R13_EVIDENCE),
+  entry('xlsx.rows.delete', '행 삭제', 'Delete rows', 'xlsx.rows.delete/input@1', out('xlsx.rows.delete/input@1'), R13_EVIDENCE),
+  entry('xlsx.cols.insert', '열 삽입', 'Insert columns', 'xlsx.cols.insert/input@1', out('xlsx.cols.insert/input@1'), R13_EVIDENCE),
+  entry('xlsx.cols.delete', '열 삭제', 'Delete columns', 'xlsx.cols.delete/input@1', out('xlsx.cols.delete/input@1'), R13_EVIDENCE),
 ];
 
 /** 20함수 입력 스키마 레지스트리 — `buildFormatManifest`의 `inputSchemas`에 그대로 넘긴다. */
@@ -615,6 +677,10 @@ export const XLSX_INPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'xlsx.transaction.status/input@1': XLSX_TRANSACTION_STATUS_INPUT_SCHEMA,
   'xlsx.batch.execute/input@1': XLSX_BATCH_EXECUTE_INPUT_SCHEMA,
   'xlsx.styles.compact/input@1': XLSX_STYLES_COMPACT_INPUT_SCHEMA,
+  'xlsx.rows.insert/input@1': XLSX_ROWS_INSERT_INPUT_SCHEMA,
+  'xlsx.rows.delete/input@1': XLSX_ROWS_DELETE_INPUT_SCHEMA,
+  'xlsx.cols.insert/input@1': XLSX_COLS_INSERT_INPUT_SCHEMA,
+  'xlsx.cols.delete/input@1': XLSX_COLS_DELETE_INPUT_SCHEMA,
 };
 
 /** 20함수 출력 스키마 레지스트리(값 스키마 — manifest가 `materialized: true`로 표시). */
@@ -645,6 +711,10 @@ export const XLSX_OUTPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'xlsx.transaction.status/output@1': TRANSACTION_STATUS_UNION_OUTPUT,
   'xlsx.batch.execute/output@1': BATCH_RESULT_OUTPUT,
   'xlsx.styles.compact/output@1': STYLES_COMPACT_OUTPUT,
+  'xlsx.rows.insert/output@1': STRUCTURE_SHIFT_OUTPUT,
+  'xlsx.rows.delete/output@1': STRUCTURE_SHIFT_OUTPUT,
+  'xlsx.cols.insert/output@1': STRUCTURE_SHIFT_OUTPUT,
+  'xlsx.cols.delete/output@1': STRUCTURE_SHIFT_OUTPUT,
 };
 
 /** 카탈로그에서 파생한 XLSX 함수 ID 목록(20개). */

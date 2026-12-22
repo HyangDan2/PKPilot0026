@@ -106,6 +106,12 @@ import { scanSheetReferences, sheetReferenceDetail } from './browser/reference-s
 import { rewriteSheetReferences, SheetReferenceRewriteError, type RewrittenReport } from './browser/reference-rewrite.js';
 import { compactStyles, StylesCompactError, type StylesCompactValue } from './browser/styles-compact.js';
 import {
+  shiftWorkbookStructure,
+  StructureShiftError,
+  type ShiftAxis,
+  type ShiftOp,
+} from './browser/structure-shift.js';
+import {
   XLSX_FUNCTIONS,
   XLSX_FUNCTION_IDS,
   LIST_SHEETS_INPUT_SCHEMA,
@@ -129,6 +135,10 @@ import {
   TRANSACTION_STATUS_INPUT_SCHEMA,
   BATCH_EXECUTE_INPUT_SCHEMA,
   STYLES_COMPACT_INPUT_SCHEMA,
+  ROWS_INSERT_INPUT_SCHEMA,
+  ROWS_DELETE_INPUT_SCHEMA,
+  COLS_INSERT_INPUT_SCHEMA,
+  COLS_DELETE_INPUT_SCHEMA,
 } from './schemas.js';
 import {
   XlsxModelCache,
@@ -157,6 +167,7 @@ export const XLSX_CAPABILITY: Capability = {
     { feature: 'table.header', status: 'supported', note: '표 머리글 셀 변경 시 tableColumn@name 동기화' },
     { feature: 'sheet.referenceRewrite', status: 'supported', note: 'R1.2 — 시트 이름 변경 시 수식·definedName·차트·하이퍼링크 내부 참조 재작성(범위 밖은 preserve-and-report)' },
     { feature: 'styles.compact', status: 'supported', note: 'R1.2 — 미사용 cellXfs 정리 + 전 시트 s 인덱스 재매핑' },
+    { feature: 'structure.rowColShift', status: 'supported', note: 'R1.3 — 행·열 삽입/삭제, 셀·수식 참조(같은/다른 시트)·병합·열 너비 정합. 표·조건부 서식 등 보존 블록이 있으면 명시 거부' },
   ],
   preserves: [
     { feature: 'theme.master', status: 'preserved-untouched' },
@@ -1196,6 +1207,160 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
     return { from, sheet: to, sheets: this.#sheetsList(), rewritten: applied.rewritten };
   }
 
+  /**
+   * R1.3 — 행·열 삽입/삭제. 대상 시트에 보존 블록(표·조건부 서식·데이터 유효성·자동 필터·
+   * 하이퍼링크·그림·보호·확장)이 있거나, 다른 파트가 대상 시트를 참조하면 안전 왕복이 불가하므로
+   * `UNSUPPORTED_FEATURE`로 명시 거부한다(문서 무변경).
+   */
+  private assertStructureShiftSafe(sheetName: string, targetPart: string): void {
+    const parts = this.#pkg.parts;
+    const targetBytes = parts.get(targetPart);
+    const targetXml = targetBytes === undefined ? '' : strFromU8(targetBytes);
+    const blockedOnTarget: Array<[string, RegExp]> = [
+      ['tableParts', /<tableParts\b/],
+      ['conditionalFormatting', /<conditionalFormatting\b/],
+      ['dataValidation', /<dataValidations\b/],
+      ['autoFilter', /<autoFilter\b/],
+      ['hyperlinks', /<hyperlinks\b/],
+      ['drawing', /<drawing\b|<legacyDrawing\b|<legacyDrawingHF\b/],
+      ['oleObjects', /<oleObjects\b|<controls\b/],
+      ['extLst', /<extLst\b/],
+      ['sheetProtection', /<sheetProtection\b|<protectedRanges\b/],
+      ['pageBreaks', /<rowBreaks\b|<colBreaks\b/],
+    ];
+    for (const [feature, pattern] of blockedOnTarget) {
+      if (pattern.test(targetXml)) {
+        throw new PackageError('UNSUPPORTED_FEATURE', `대상 시트에 ${feature}가 있어 행·열을 안전하게 이동할 수 없다`, {
+          partName: targetPart,
+          details: { feature, reason: 'unsupported-sheet-feature' },
+        });
+      }
+    }
+    const needleRaw = sheetName.toLowerCase();
+    const needleEscaped = sheetName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;').toLowerCase();
+    const mentions = (xml: string): boolean => {
+      const lower = xml.toLowerCase();
+      return lower.includes(needleRaw) || lower.includes(needleEscaped);
+    };
+    const otherSheetRefFeature = /<(conditionalFormatting|dataValidations|autoFilter|hyperlinks|tableParts|extLst)\b/;
+    for (const ref of this.#sheetPartsNow()) {
+      if (ref.partName === targetPart) continue;
+      const bytes = parts.get(ref.partName);
+      if (bytes === undefined) continue;
+      const xml = strFromU8(bytes);
+      if (otherSheetRefFeature.test(xml) && mentions(xml)) {
+        throw new PackageError('UNSUPPORTED_FEATURE', `다른 시트(${ref.name})의 보존 블록이 대상 시트(${sheetName})를 참조해 안전하게 다시 쓸 수 없다`, {
+          partName: ref.partName,
+          details: { feature: 'cross-sheet-preserved-block', reason: 'unsupported-cross-sheet-reference' },
+        });
+      }
+    }
+    for (const [partName, bytes] of parts) {
+      if (/^xl\/(charts|pivotTables|pivotCache|tables|externalLinks)\//.test(partName)) {
+        const xml = strFromU8(bytes);
+        if (mentions(xml)) {
+          throw new PackageError('UNSUPPORTED_FEATURE', `${partName}가 대상 시트(${sheetName})를 참조해 행·열 이동으로 참조가 어긋난다`, {
+            partName,
+            details: { feature: partName.split('/')[1] ?? 'related-part', reason: 'unsupported-cross-sheet-reference' },
+          });
+        }
+        continue;
+      }
+      if (partName === this.#mainPart) {
+        const xml = strFromU8(bytes);
+        const definedNames = [...xml.matchAll(/<definedName\b[^>]*>([\s\S]*?)<\/definedName>/g)]
+          .map((match) => match[1] ?? '')
+          .join('\n');
+        if (definedNames.length > 0 && mentions(definedNames)) {
+          throw new PackageError('UNSUPPORTED_FEATURE', `정의된 이름이 대상 시트(${sheetName})를 참조해 행·열 이동으로 참조가 어긋난다`, {
+            partName: this.#mainPart,
+            details: { feature: 'definedName.formula', reason: 'unsupported-cross-sheet-reference' },
+          });
+        }
+      }
+    }
+  }
+
+  private applyStructureShift(
+    axis: ShiftAxis,
+    op: ShiftOp,
+    request: { sheet: string; at: number; count?: number },
+  ): {
+    sheet: string;
+    kind: ShiftAxis;
+    op: ShiftOp;
+    at: number;
+    count: number;
+    movedCells: number;
+    removedCells: number;
+    formulaCells: number;
+    merges: number;
+    changedParts: string[];
+  } {
+    const { sheet, index } = this.#requireSheet(request.sheet);
+    const at = request.at;
+    const count = request.count ?? 1;
+    if (!Number.isInteger(at) || at < 1) {
+      throw new PackageError('INVALID_REQUEST', `at은 1 이상의 정수여야 한다: ${at}`);
+    }
+    if (!Number.isInteger(count) || count < 1 || count > 1000) {
+      throw new PackageError('INVALID_REQUEST', `count는 1..1000 정수여야 한다: ${count}`);
+    }
+    const sheetPart = this.#sheetPartsNow()[index]?.partName ?? `xl/worksheets/sheet${index + 1}.xml`;
+    this.assertStructureShiftSafe(sheet.name, sheetPart);
+    let outcome;
+    try {
+      outcome = shiftWorkbookStructure(this.#model.current, sheet.name, axis, op, at, count);
+    } catch (error) {
+      if (error instanceof StructureShiftError) {
+        const code =
+          error.code === 'unsupported-feature'
+            ? 'UNSUPPORTED_FEATURE'
+            : error.code === 'limit'
+              ? 'LIMIT_EXCEEDED'
+              : 'INVALID_REQUEST';
+        throw new PackageError(code, error.message, { details: { reason: error.code } });
+      }
+      throw error;
+    }
+    const before = new Map<string, Uint8Array>();
+    for (const [name, bytes] of this.#pkg.parts) before.set(name, bytes);
+    this.#materialize(this.#basePackage(), outcome.workbook);
+    // calcChain은 어느 시트든 수식 참조가 바뀌면 무효다 — 남아 있으면 제거(Excel이 재생성).
+    if (this.#pkg.parts.has('xl/calcChain.xml')) {
+      this.#pkg.parts.delete('xl/calcChain.xml');
+      this.#pkg.reindex();
+      this.#transientUnsupported.push(
+        unsupportedFeature('calcChain', {
+          partName: 'xl/calcChain.xml',
+          action: 'ignored',
+          detail: '행·열 이동으로 수식 참조가 바뀌어 calcChain.xml을 제거 — Excel이 열 때 다시 생성한다',
+        }),
+      );
+    }
+    const changedParts: string[] = [];
+    for (const [name, bytes] of this.#pkg.parts) {
+      const previous = before.get(name);
+      if (previous === undefined || !sameBytes(previous, bytes)) changedParts.push(name);
+    }
+    for (const name of before.keys()) {
+      if (!this.#pkg.parts.has(name)) changedParts.push(name);
+    }
+    changedParts.sort();
+    return {
+      sheet: sheet.name,
+      kind: axis,
+      op,
+      at,
+      count,
+      movedCells: outcome.movedCells,
+      removedCells: outcome.removedCells,
+      formulaCells: outcome.formulaCells,
+      merges: outcome.merges,
+      changedParts,
+    };
+  }
+
   private applyStylesCompact(request: { dryRun?: boolean }): StylesCompactValue {
     const dryRun = request?.dryRun === true;
     let result;
@@ -1434,6 +1599,17 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       const sheetPart = sheetPartOf();
       if (sheetPart !== null) keys.push(`part:${sheetPart}`);
       if (functionId === 'xlsx.range.style') keys.push('part:xl/styles.xml');
+      if (
+        functionId === 'xlsx.rows.insert' ||
+        functionId === 'xlsx.rows.delete' ||
+        functionId === 'xlsx.cols.insert' ||
+        functionId === 'xlsx.cols.delete'
+      ) {
+        keys.push(`part:${this.#mainPart}`);
+        for (const partName of this.#pkg.parts.keys()) {
+          if (/^xl\/worksheets\/[^/]+\.xml$/.test(partName)) keys.push(`part:${partName}`);
+        }
+      }
       if (functionId === 'xlsx.styles.compact') {
         keys.push('part:xl/styles.xml');
         for (const partName of this.#pkg.parts.keys()) {
@@ -1473,6 +1649,14 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       return [`sheet:${sheetName ?? ''}`, 'sheet-structure'];
     }
     if (functionId === 'xlsx.sheet.add') return ['sheet-structure'];
+    if (
+      functionId === 'xlsx.rows.insert' ||
+      functionId === 'xlsx.rows.delete' ||
+      functionId === 'xlsx.cols.insert' ||
+      functionId === 'xlsx.cols.delete'
+    ) {
+      return ['sheet-structure', `sheet:${sheetName ?? ''}`];
+    }
     return [`op:${entry.operationId}`];
   }
 
@@ -1571,6 +1755,18 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       ),
       operation('xlsx.styles.compact', STYLES_COMPACT_INPUT_SCHEMA.schema, (request) =>
         this.applyStylesCompact((request ?? {}) as { dryRun?: boolean }),
+      ),
+      operation('xlsx.rows.insert', ROWS_INSERT_INPUT_SCHEMA.schema, (request) =>
+        this.applyStructureShift('rows', 'insert', request as { sheet: string; at: number; count?: number }),
+      ),
+      operation('xlsx.rows.delete', ROWS_DELETE_INPUT_SCHEMA.schema, (request) =>
+        this.applyStructureShift('rows', 'delete', request as { sheet: string; at: number; count?: number }),
+      ),
+      operation('xlsx.cols.insert', COLS_INSERT_INPUT_SCHEMA.schema, (request) =>
+        this.applyStructureShift('cols', 'insert', request as { sheet: string; at: number; count?: number }),
+      ),
+      operation('xlsx.cols.delete', COLS_DELETE_INPUT_SCHEMA.schema, (request) =>
+        this.applyStructureShift('cols', 'delete', request as { sheet: string; at: number; count?: number }),
       ),
     ];
     // 카탈로그가 선언한 입력 스키마 id를 등록 연산에 붙인다 — export와 실행이 갈라질 수 없다.

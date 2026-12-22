@@ -299,3 +299,16 @@ const call = await invokeFunction(session, { functionId: 'pptx.text.find', reque
 | `JsonSchema.uniqueItems` | R1.2 입력 스키마(`render.inspect`의 `include`)에 선언하지만 계약 검증기(`validateSchema`)는 배열 항목 유일성을 강제하지 않는다(문서화된 힌트). MCP·외부 소비자는 별도 검증이 필요하다 |
 
 문의·결함 보고는 `docs/engineering-a/wo-0006/HANDOFF_TO_B.md`의 채널을 따른다.
+
+---
+
+## 8. R1.3 추가 함수 메모 (Contract v1.3.0 `amending`)
+
+> R1.3-RC1 후보 고정 전 초안이다. 함수 수·매니페스트·`CAPABILITY_MATRIX.md` 갱신은 후보 고정 게이트에서 생성기 재실행으로 한다.
+
+R1.3은 기존 106함수를 그대로 두고 **12함수**를 더한다(합계 118 = PPTX 51 · DOCX 42 · XLSX 25). 상세 요청/응답 필드·의미론·안전 실패는 [`../engineering-a/wo-r13-a/README.md`](../engineering-a/wo-r13-a/README.md)에 있다.
+
+- **XLSX**: `xlsx.rows.insert` · `xlsx.rows.delete` · `xlsx.cols.insert` · `xlsx.cols.delete` — 1부터 시작하는 `at`·`count`(기본 1). 셀·수식 참조·병합·열 너비를 이동하고 `#REF!` 규칙을 따른다. 시트에 표·조건부 서식·데이터 유효성·자동 필터·하이퍼링크·그림·보호·확장이 있거나 다른 파트가 대상 시트를 참조하면 `UNSUPPORTED_FEATURE`로 거절한다(문서 무변경).
+- **PPTX**: `pptx.shape.add`(기본 도형 9종) · `pptx.shape.setFill`(solid/none) · `pptx.shape.setLine`(color/widthPt/none) · `pptx.text.format`(문단 정렬·런 글꼴/크기/굵기/기울임/밑줄/색/글꼴명). 그림·표 프레임·그룹에는 채우기/선/텍스트 서식을 적용하지 않는다(`UNSUPPORTED_FEATURE`).
+- **DOCX**: `docx.paragraph.format`(정렬·pStyle·런 글꼴 서식) · `docx.pageBreak.insert` · `docx.table.insertColumn` · `docx.table.deleteColumn`(병합 셀이 있는 표는 `UNSUPPORTED_FEATURE`).
+- 모든 신규 함수는 기존 undo/redo·트랜잭션·배치 경로를 그대로 사용한다.

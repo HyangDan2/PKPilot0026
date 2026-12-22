@@ -50,6 +50,10 @@ export const PPTX_PARAGRAPH_MERGE_SCHEMA_ID = 'pptx.paragraph.merge/input@1';
 export const PPTX_SHAPE_SET_ZORDER_SCHEMA_ID = 'pptx.shape.setZOrder/input@1';
 export const PPTX_SHAPE_DUPLICATE_SCHEMA_ID = 'pptx.shape.duplicate/input@1';
 export const PPTX_RENDER_INSPECT_SCHEMA_ID = 'pptx.render.inspect/input@1';
+export const PPTX_SHAPE_ADD_SCHEMA_ID = 'pptx.shape.add/input@1';
+export const PPTX_SHAPE_SET_FILL_SCHEMA_ID = 'pptx.shape.setFill/input@1';
+export const PPTX_SHAPE_SET_LINE_SCHEMA_ID = 'pptx.shape.setLine/input@1';
+export const PPTX_TEXT_FORMAT_SCHEMA_ID = 'pptx.text.format/input@1';
 
 export const PPTX_TEXT_SET_OUTPUT_SCHEMA_ID = 'pptx.text.set/output@1';
 export const PPTX_TEXT_SET_BATCH_OUTPUT_SCHEMA_ID = 'pptx.text.setBatch/output@1';
@@ -248,6 +252,104 @@ export const SHAPE_SET_TEXT_INPUT_SCHEMA: JsonSchema = {
     ...SHAPE_TARGET_PROPERTIES,
     text: { type: 'string', maxLength: 32767 },
     paragraphs: PARAGRAPHS,
+  },
+};
+
+const HEX_COLOR: JsonSchema = { type: 'string', pattern: '^#?[0-9A-Fa-f]{6}$' };
+
+/** R1.3 — 기본 도형(사각형·둥근 사각형·타원 등) 추가. 좌표·크기는 EMU. */
+export const SHAPE_ADD_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxShapeAddRequest',
+  additionalProperties: false,
+  required: ['slideIndex', 'prst', 'x', 'y', 'cx', 'cy'],
+  properties: {
+    slideIndex: SLIDE_INDEX,
+    prst: {
+      type: 'string',
+      enum: ['rect', 'roundRect', 'ellipse', 'triangle', 'diamond', 'pentagon', 'hexagon', 'rightArrow', 'line'],
+      description: 'a:prstGeom@prst',
+    },
+    x: { type: 'integer', description: 'a:off@x (EMU)' },
+    y: { type: 'integer', description: 'a:off@y (EMU)' },
+    cx: EMU,
+    cy: EMU,
+    rotation: { type: 'number', minimum: -360, maximum: 360, description: '도 단위' },
+    name: { type: 'string', maxLength: 255 },
+    text: { type: 'string', maxLength: 32767 },
+    paragraphs: PARAGRAPHS,
+    fill: { type: 'string', pattern: '^(none|#?[0-9A-Fa-f]{6})$', description: 'solid 색(#RRGGBB) 또는 none' },
+    line: {
+      type: 'object',
+      title: 'PptxLineOptions',
+      additionalProperties: false,
+      properties: {
+        color: HEX_COLOR,
+        widthPt: { type: 'number', minimum: 0, maximum: 1584 },
+        none: { type: 'boolean' },
+      },
+    },
+  },
+};
+
+/** R1.3 — 도형 채우기(단색·없음). */
+export const SHAPE_SET_FILL_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxShapeSetFillRequest',
+  additionalProperties: false,
+  required: ['fill'],
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    fill: {
+      type: 'object',
+      title: 'PptxFillSpec',
+      additionalProperties: false,
+      required: ['kind'],
+      properties: {
+        kind: { type: 'string', enum: ['solid', 'none'] },
+        color: HEX_COLOR,
+      },
+    },
+  },
+};
+
+/** R1.3 — 도형 선(색·두께·없음). */
+export const SHAPE_SET_LINE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxShapeSetLineRequest',
+  additionalProperties: false,
+  required: ['line'],
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    line: {
+      type: 'object',
+      title: 'PptxLineOptions',
+      additionalProperties: false,
+      properties: {
+        color: HEX_COLOR,
+        widthPt: { type: 'number', minimum: 0, maximum: 1584 },
+        none: { type: 'boolean' },
+      },
+    },
+  },
+};
+
+/** R1.3 — 도형 텍스트 서식(문단 정렬·런 글꼴/굵기/색). */
+export const TEXT_FORMAT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxTextFormatRequest',
+  additionalProperties: false,
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    paragraphIndex: { type: 'integer', minimum: 0 },
+    runIndex: { type: 'integer', minimum: 0 },
+    align: { type: 'string', enum: ['left', 'center', 'right', 'justify'] },
+    fontSizePt: { type: 'number', minimum: 1, maximum: 400 },
+    bold: { type: 'boolean' },
+    italic: { type: 'boolean' },
+    underline: { type: 'boolean' },
+    color: HEX_COLOR,
+    fontFamily: { type: 'string', minLength: 1, maxLength: 128 },
   },
 };
 
@@ -1204,6 +1306,38 @@ export const PPTX_FUNCTIONS: FunctionRegistryEntry[] = [
     PPTX_RENDER_INSPECT_OUTPUT_SCHEMA_ID,
     ['packages/pptx/test/render-inspect.test.ts'],
   ),
+  entry(
+    'pptx.shape.add',
+    '기본 도형 추가',
+    'Add a basic shape',
+    PPTX_SHAPE_ADD_SCHEMA_ID,
+    PPTX_SHAPE_ADD_SCHEMA_ID.replace('/input@1', '/output@1'),
+    ['packages/pptx/test/r13-shape-format.test.ts'],
+  ),
+  entry(
+    'pptx.shape.setFill',
+    '도형 채우기 설정',
+    'Set shape fill',
+    PPTX_SHAPE_SET_FILL_SCHEMA_ID,
+    PPTX_SHAPE_SET_FILL_SCHEMA_ID.replace('/input@1', '/output@1'),
+    ['packages/pptx/test/r13-shape-format.test.ts'],
+  ),
+  entry(
+    'pptx.shape.setLine',
+    '도형 선 설정',
+    'Set shape line',
+    PPTX_SHAPE_SET_LINE_SCHEMA_ID,
+    PPTX_SHAPE_SET_LINE_SCHEMA_ID.replace('/input@1', '/output@1'),
+    ['packages/pptx/test/r13-shape-format.test.ts'],
+  ),
+  entry(
+    'pptx.text.format',
+    '도형 텍스트 서식 설정',
+    'Format shape text',
+    PPTX_TEXT_FORMAT_SCHEMA_ID,
+    PPTX_TEXT_FORMAT_SCHEMA_ID.replace('/input@1', '/output@1'),
+    ['packages/pptx/test/r13-shape-format.test.ts'],
+  ),
 ];
 
 
@@ -1284,6 +1418,10 @@ export const PPTX_INPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'pptx.shape.setZOrder/input@1': SHAPE_SET_ZORDER_INPUT_SCHEMA,
   'pptx.shape.duplicate/input@1': SHAPE_DUPLICATE_INPUT_SCHEMA,
   [PPTX_RENDER_INSPECT_SCHEMA_ID]: RENDER_INSPECT_INPUT_SCHEMA,
+  [PPTX_SHAPE_ADD_SCHEMA_ID]: SHAPE_ADD_INPUT_SCHEMA,
+  [PPTX_SHAPE_SET_FILL_SCHEMA_ID]: SHAPE_SET_FILL_INPUT_SCHEMA,
+  [PPTX_SHAPE_SET_LINE_SCHEMA_ID]: SHAPE_SET_LINE_INPUT_SCHEMA,
+  [PPTX_TEXT_FORMAT_SCHEMA_ID]: TEXT_FORMAT_INPUT_SCHEMA,
   [PPTX_CREATE_SCHEMA_ID]: PPTX_CREATE_INPUT_SCHEMA,
 };
 

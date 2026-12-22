@@ -55,6 +55,13 @@ export const DOCX_PARAGRAPH_MERGE_SCHEMA_ID = 'docx.paragraph.merge/input@1';
 export const DOCX_RENDER_INSPECT_SCHEMA_ID = 'docx.render.inspect/input@1';
 export const DOCX_RENDER_INSPECT_OUTPUT_SCHEMA_ID = 'docx.render.inspect/output@1';
 
+/* ── R1.3 Contract v1.3.0 신규 4함수 ─────────────────────────────── */
+
+export const DOCX_PARAGRAPH_FORMAT_SCHEMA_ID = 'docx.paragraph.format/input@1';
+export const DOCX_PAGE_BREAK_INSERT_SCHEMA_ID = 'docx.pageBreak.insert/input@1';
+export const DOCX_TABLE_INSERT_COLUMN_SCHEMA_ID = 'docx.table.insertColumn/input@1';
+export const DOCX_TABLE_DELETE_COLUMN_SCHEMA_ID = 'docx.table.deleteColumn/input@1';
+
 const RUN_FIELDS: Record<string, JsonSchema> = {
   partName: { type: 'string', description: '기본값은 본문 파트' },
   runIndex: { type: 'integer', minimum: 0 },
@@ -672,6 +679,110 @@ export const RENDER_INSPECT_INPUT_SCHEMA: JsonSchema = {
   },
 };
 
+const HEX_COLOR_OR_NULL: JsonSchema = {
+  oneOf: [
+    { type: 'string', pattern: '^#?[0-9A-Fa-f]{6}$' },
+    { type: 'null' },
+  ],
+};
+
+const STYLE_ID_OR_NULL: JsonSchema = {
+  oneOf: [
+    { type: 'string', pattern: '^[A-Za-z_][\\w.-]{0,63}$' },
+    { type: 'null' },
+  ],
+};
+
+/** R1.3 — 문단 서식(정렬·스타일·런 글꼴). index 또는 ref 중 하나로 대상 문단을 지목한다. */
+export const DOCX_PARAGRAPH_FORMAT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxParagraphFormatRequest',
+  additionalProperties: false,
+  properties: {
+    partName: { type: 'string' },
+    index: { type: 'integer', minimum: 0 },
+    ref: REF_FIELD,
+    align: { type: 'string', enum: ['left', 'center', 'right', 'both'] },
+    styleId: STYLE_ID_OR_NULL,
+    fontFamily: { type: 'string', minLength: 1, maxLength: 128 },
+    fontSizePt: { type: 'number', minimum: 1, maximum: 400 },
+    bold: { type: 'boolean' },
+    italic: { type: 'boolean' },
+    underline: { type: 'boolean' },
+    color: HEX_COLOR_OR_NULL,
+  },
+};
+
+/** R1.3 — 페이지 나누기 문단 삽입. index가 없으면 본문 끝. */
+export const DOCX_PAGE_BREAK_INSERT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxPageBreakInsertRequest',
+  additionalProperties: false,
+  properties: {
+    index: { type: 'integer', minimum: 0, description: '이 문단 앞에 페이지 나누기를 넣는다. 없으면 본문 끝' },
+  },
+};
+
+/** R1.3 — 표 열 삽입(주소형 또는 ref형). */
+export const DOCX_TABLE_INSERT_COLUMN_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxTableInsertColumnRequestV1',
+  oneOf: [
+    {
+      type: 'object',
+      title: 'DocxTableInsertColumnAddress',
+      additionalProperties: false,
+      required: ['table'],
+      properties: {
+        partName: { type: 'string' },
+        table: { type: 'integer', minimum: 0 },
+        at: { type: 'integer', minimum: 0, description: '이 열 뒤에 넣는다. 없으면 마지막 열 뒤' },
+        templateCol: { type: 'integer', minimum: 0 },
+      },
+    },
+    {
+      type: 'object',
+      title: 'DocxTableInsertColumnByRef',
+      additionalProperties: false,
+      required: ['ref'],
+      properties: {
+        ref: REF_FIELD,
+        at: { type: 'integer', minimum: 0 },
+        templateCol: { type: 'integer', minimum: 0 },
+      },
+    },
+  ],
+};
+
+/** R1.3 — 표 열 삭제(주소형 또는 ref형). */
+export const DOCX_TABLE_DELETE_COLUMN_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxTableDeleteColumnRequestV1',
+  oneOf: [
+    {
+      type: 'object',
+      title: 'DocxTableDeleteColumnAddress',
+      additionalProperties: false,
+      required: ['table', 'col'],
+      properties: {
+        partName: { type: 'string' },
+        table: { type: 'integer', minimum: 0 },
+        col: { type: 'integer', minimum: 0 },
+      },
+    },
+    {
+      type: 'object',
+      title: 'DocxTableDeleteColumnByRef',
+      additionalProperties: false,
+      required: ['ref', 'col'],
+      properties: {
+        ref: REF_FIELD,
+        col: { type: 'integer', minimum: 0 },
+      },
+    },
+  ],
+};
+
 export const RENDER_INSPECT_OUTPUT_SCHEMA: JsonSchema = {
   type: 'object',
   title: 'DocxRenderInspectValue',
@@ -1042,6 +1153,38 @@ export const DOCX_FUNCTIONS: FunctionRegistryEntry[] = [
     DOCX_RENDER_INSPECT_OUTPUT_SCHEMA_ID,
     ['packages/docx/test/render-inspect.test.ts'],
   ),
+  entry(
+    'docx.paragraph.format',
+    '문단 서식 설정',
+    'Format paragraph',
+    DOCX_PARAGRAPH_FORMAT_SCHEMA_ID,
+    DOCX_PARAGRAPH_FORMAT_SCHEMA_ID.replace('/input@1', '/output@1'),
+    ['packages/docx/test/r13-format-table.test.ts'],
+  ),
+  entry(
+    'docx.pageBreak.insert',
+    '페이지 나누기 삽입',
+    'Insert page break',
+    DOCX_PAGE_BREAK_INSERT_SCHEMA_ID,
+    DOCX_PAGE_BREAK_INSERT_SCHEMA_ID.replace('/input@1', '/output@1'),
+    ['packages/docx/test/r13-format-table.test.ts'],
+  ),
+  entry(
+    'docx.table.insertColumn',
+    '표 열 삽입',
+    'Insert table column',
+    DOCX_TABLE_INSERT_COLUMN_SCHEMA_ID,
+    DOCX_TABLE_INSERT_COLUMN_SCHEMA_ID.replace('/input@1', '/output@1'),
+    ['packages/docx/test/r13-format-table.test.ts'],
+  ),
+  entry(
+    'docx.table.deleteColumn',
+    '표 열 삭제',
+    'Delete table column',
+    DOCX_TABLE_DELETE_COLUMN_SCHEMA_ID,
+    DOCX_TABLE_DELETE_COLUMN_SCHEMA_ID.replace('/input@1', '/output@1'),
+    ['packages/docx/test/r13-format-table.test.ts'],
+  ),
 ];
 
 
@@ -1119,6 +1262,10 @@ export const DOCX_INPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'docx.paragraph.merge/input@1': DOCX_PARAGRAPH_MERGE_INPUT_SCHEMA,
   [DOCX_RENDER_INSPECT_SCHEMA_ID]: RENDER_INSPECT_INPUT_SCHEMA,
   [DOCX_CREATE_SCHEMA_ID]: DOCX_CREATE_INPUT_SCHEMA,
+  [DOCX_PARAGRAPH_FORMAT_SCHEMA_ID]: DOCX_PARAGRAPH_FORMAT_INPUT_SCHEMA,
+  [DOCX_PAGE_BREAK_INSERT_SCHEMA_ID]: DOCX_PAGE_BREAK_INSERT_INPUT_SCHEMA,
+  [DOCX_TABLE_INSERT_COLUMN_SCHEMA_ID]: DOCX_TABLE_INSERT_COLUMN_INPUT_SCHEMA,
+  [DOCX_TABLE_DELETE_COLUMN_SCHEMA_ID]: DOCX_TABLE_DELETE_COLUMN_INPUT_SCHEMA,
 };
 
 /** 값 스키마가 물질화된 출력 — manifest가 `materialized:true`로 표시한다. */
