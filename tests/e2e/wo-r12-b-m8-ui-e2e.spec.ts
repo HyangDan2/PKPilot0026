@@ -21,6 +21,8 @@ import { mixedParagraphDeck } from './pptx-mixed-paragraph';
  *    문단 길이 밖(999)으로 바꿔 **엔진이 실제로 INVALID_REQUEST를 내게** 하면, 앞서 적용된
  *    text.edit까지 `abort`로 되돌려 문서·Undo 스택이 시작 상태 그대로여야 한다.
  *    (유닛 `r11-b-pptx-split-merge.test.ts`의 중간 실패 주입과 같은 시나리오를 UI 경로에서 검증)
+ *    훅은 `import.meta.env.DEV` 한정(프로덕션 번들 미포함)이므로 이 테스트만 DEV 서버(5173)로 돈다.
+ *    ②·③은 기존처럼 프로덕션 preview 산출물(4173)을 검증한다.
  *
  * ② 텍스트 수정 직후 문단 선두 Backspace 병합([pptx.text.edit, pptx.paragraph.merge]):
  *    미편집 런 서식(a:rPr)·단락 서식(a:pPr) 보존, 저장→재개방, Undo 1회 원상복구(한 동작 = Undo 1단계).
@@ -109,6 +111,10 @@ async function setCaret(page: Page, start: number, end = start): Promise<void> {
 }
 
 test.describe('R1.2 m-8 ① — 트랜잭션 중간 실패 주입 시 abort로 문서 무변경(UI 경로)', () => {
+  // 실패 주입 테스트 훅은 `import.meta.env.DEV`(개발 서버) 한정이라 이 테스트만 DEV 서버로 실행한다.
+  // 프로덕션 preview 산출물(4173)에는 훅이 없으므로 preview로는 이 시나리오를 주입할 수 없다.
+  test.use({ baseURL: 'http://127.0.0.1:5173/PKPilot0026/' });
+
   test('텍스트 수정 직후 Enter의 split이 엔진에서 실패하면 앞선 text.edit까지 되돌아가고 저장 XML·UI·Undo가 시작 상태 그대로다', async ({ page }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));

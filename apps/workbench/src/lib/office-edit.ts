@@ -50,19 +50,22 @@ export interface RunOfficeOpsRequest {
 }
 
 /**
- * R1.2 m-8 — E2E 실패 주입 전용 테스트 훅.
+ * R1.2 m-8 — E2E 실패 주입 전용 테스트 훅은 **개발 서버(`import.meta.env.DEV`) 한정**이다.
  *
- * Playwright 스펙이 `globalThis.__pkpilot0026OfficeTestHooks`를 설정한 경우에만 동작하고,
- * 미설정이면 아무 일도 하지 않는다(제품 동작 변경 0). 트랜잭션 중간 op를 고의로 실패시켜
- * UI 경로의 `abort` → 문서 무변경을 검증하는 데만 쓴다.
+ * 훅 구현은 `./office-test-hooks`로 분리해 두고, 프로덕션 빌드에서는 `import.meta.env.DEV`가
+ * `false`로 치환되며 이 분기와 동적 import가 함께 정적 제거된다 — 프로덕션 번들·빌드 산출물에
+ * 훅 모듈이 포함되지 않는다(dist grep 0건, JS·소스맵 포함).
+ *
+ * Duet 감사 4항목 요약(상세는 `./office-test-hooks.ts`):
+ * 1. 도달 가능성 — 프로덕션 산출물에는 모듈 자체가 없어 도달 불가(DEV 서버 한정).
+ * 2. 미설정 경로 무변경 — 훅이 없으면 `requestedOps`를 그대로 돌려준다(제품 동작 변경 0).
+ * 3. 전역 오염 없음 — 기존 전역을 읽기만 하고, 미설정 시 새 전역을 만들지 않는다.
+ * 4. 신뢰 경계 — DEV 서버 한정, 외부 입력(파일·네트워크)으로 설정 불가, 엔진 검증 경계 불변.
  */
-export interface OfficeOpsTestHooks {
-  /** 실행 직전 op 목록을 가공해 돌려준다(예: 중간 split 요청의 offset을 범위 밖으로 바꿔 엔진이 거부하게). */
-  readonly transformOps?: (ops: readonly OfficeOp[]) => readonly OfficeOp[];
-}
-
-function officeTestHooks(): OfficeOpsTestHooks | undefined {
-  return (globalThis as { __pkpilot0026OfficeTestHooks?: OfficeOpsTestHooks }).__pkpilot0026OfficeTestHooks;
+async function applyTestHooks(ops: readonly OfficeOp[]): Promise<readonly OfficeOp[]> {
+  if (!import.meta.env.DEV) return ops;
+  const { applyOfficeTestHooks } = await import('./office-test-hooks');
+  return applyOfficeTestHooks(ops);
 }
 
 function errorOf(cause: unknown): string {
@@ -90,9 +93,8 @@ export async function runOfficeOpsWithDocument(
   requestedOps: readonly OfficeOp[],
   request: RunOfficeOpsRequest = {},
 ): Promise<OfficeOpsOutcome> {
-  // 테스트 훅 미설정 시 requestedOps 그대로 — 프로덕션 동작 변화 없음.
-  const hooks = officeTestHooks();
-  const ops = hooks?.transformOps === undefined ? requestedOps : hooks.transformOps(requestedOps);
+  // 테스트 훅 미설정(또는 프로덕션 빌드) 시 requestedOps 그대로 — 프로덕션 동작 변화 없음.
+  const ops = await applyTestHooks(requestedOps);
   if (ops.length === 0) {
     return { ok: true, results: [], changedParts: [], revisionAfter: doc.revision() };
   }
