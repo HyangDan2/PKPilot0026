@@ -113,12 +113,12 @@ function diffParts(before: Uint8Array, after: Uint8Array): { changed: string[]; 
 /* ──────────────────────────────────────────────────────────────────── */
 
 describe('Gate A6 — A604 계약 동결', () => {
-  it('계약 1.2.0은 R1.2-RC1 amending(후보 고정 전)이고, R1.0·R1.1 동결 기록이 보존된다', () => {
+  it('계약 1.2.0은 R1.2-RC1 rc-frozen(후보 고정)이고, R1.0·R1.1 동결 기록이 보존된다', () => {
     expect(CONTRACT_VERSION).toBe('1.2.0');
     expect(CONTRACT_FREEZE.version).toBe(CONTRACT_VERSION);
     expect(CONTRACT_FREEZE.releaseCandidate).toBe('R1.2-RC1');
-    expect(CONTRACT_FREEZE.status).toBe('amending');
-    expect(CONTRACT_FREEZE.frozenAt).toBeNull();
+    expect(CONTRACT_FREEZE.status).toBe('rc-frozen');
+    expect(CONTRACT_FREEZE.frozenAt).toBe('2026-12-22');
     // candidateSha는 커밋이 자기 SHA를 담을 수 없어 선택 필드다 — 있다면 40hex여야 한다.
     if (CONTRACT_FREEZE.candidateSha !== undefined) expect(CONTRACT_FREEZE.candidateSha).toMatch(/^[0-9a-f]{40}$/);
     const r10 = CONTRACT_FREEZE_HISTORY.find((record) => record.version === '1.0.0');
@@ -126,7 +126,7 @@ describe('Gate A6 — A604 계약 동결', () => {
     const r11 = CONTRACT_FREEZE_HISTORY.find((record) => record.version === '1.1.0');
     expect(r11).toMatchObject({ status: 'rc-frozen', releaseCandidate: 'R1.1-RC1', frozenAt: '2026-12-21' });
     const r12 = CONTRACT_FREEZE_HISTORY.find((record) => record.version === '1.2.0');
-    expect(r12).toMatchObject({ status: 'amending', releaseCandidate: 'R1.2-RC1', frozenAt: null });
+    expect(r12).toMatchObject({ status: 'rc-frozen', releaseCandidate: 'R1.2-RC1', frozenAt: '2026-12-22' });
     expect(CONTRACT_FREEZE_HISTORY).toHaveLength(3);
     const amendment = CONTRACT_AMENDMENTS.find((entry) => entry.version === '1.1.0');
     expect(amendment).toMatchObject({

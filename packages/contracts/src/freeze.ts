@@ -17,8 +17,8 @@
  *  - v1.1.0 개정 사실은 `CONTRACT_AMENDMENTS`에 남긴다.
  *
  * R1.2(Contract v1.2.0) — 승인 `#issuecomment-7933052514`(Acting PO FINAL ORDER, 2026-12-22):
- *  - 구현 기간에는 `CONTRACT_FREEZE.status = 'amending'`, `frozenAt: null`이다(후보 고정 전).
- *  - R1.2-RC1 후보 게이트에서 `status: 'rc-frozen'`과 `frozenAt`을 확정한다.
+ *  - 구현 기간에는 `CONTRACT_FREEZE.status = 'amending'`, `frozenAt: null`이었다(후보 고정 전).
+ *  - R1.2-RC1 후보 게이트(2026-12-22)에서 `status: 'rc-frozen'`, `frozenAt: '2026-12-22'`으로 동결했다.
  *  - R1.0·R1.1 동결 레코드는 `CONTRACT_FREEZE_HISTORY`에 그대로 보존하고 R1.2 레코드를 뒤에 더한다.
  *
  * 제품 후보 SHA(`source.commit`)는 `docs/engineering-a/wo-0006/evidence/release-candidate.json`과
@@ -112,14 +112,14 @@ const R11_FREEZE_RECORD: ContractFreezeRecord = {
 };
 
 /**
- * R1.2 동결 레코드 — 구현 기간(`amending`). R1.2-RC1 후보 게이트에서 `rc-frozen`으로 승격한다.
- * 후보 고정 전에는 `frozenAt: null`이다(REV.01 §6.1).
+ * R1.2 동결 레코드 — 구현 기간(`amending`)을 거쳐 R1.2-RC1 후보 게이트(2026-12-22)에서
+ * `rc-frozen`으로 승격한 레코드다. `frozenAt: '2026-12-22'`.
  */
 const R12_FREEZE_RECORD: ContractFreezeRecord = {
   version: CONTRACT_VERSION,
-  status: 'amending',
+  status: 'rc-frozen',
   releaseCandidate: 'R1.2-RC1',
-  frozenAt: null,
+  frozenAt: '2026-12-22',
   areas: CONTRACT_FROZEN_AREAS,
   changePolicy: POST_FREEZE_CHANGE_POLICY,
 };
@@ -142,7 +142,7 @@ export const CONTRACT_FREEZE_HISTORY: readonly ContractFreezeRecord[] = [
 ];
 
 /**
- * 현재(최신) 계약 동결 상태 — R1.2 구현 기간(`amending`). `frozenAt`은 후보 고정 전까지 `null`이다.
+ * 현재(최신) 계약 동결 상태 — R1.2-RC1 후보 게이트(2026-12-22)에서 `rc-frozen`으로 고정됐다.
  */
 export const CONTRACT_FREEZE: ContractFreezeRecord = R12_FREEZE_RECORD;
 
