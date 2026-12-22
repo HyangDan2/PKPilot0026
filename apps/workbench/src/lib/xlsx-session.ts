@@ -202,6 +202,114 @@ export function duplicateSheetOperations(model: Workbook, sourceName: string, re
   return ops;
 }
 
+/* ── R1.2 Contract v1.2.0 — rename 참조 재작성 · styles.compact 피드백 ── */
+
+/** `xlsx.sheet.rename`의 선택 출력 `rewritten` (참조 재작성 보고). */
+export interface SheetRenameRewritten {
+  readonly formulaCells: number;
+  readonly definedNames: number;
+  readonly charts: number;
+  readonly conditionalAndValidation: number;
+  readonly hyperlinks: number;
+  readonly total: number;
+  readonly parts: readonly string[];
+  readonly skippedExternal: number;
+  readonly outOfScope: {
+    readonly total: number;
+    readonly parts: readonly string[];
+    readonly kinds: readonly string[];
+  };
+}
+
+export interface SheetRenameValue {
+  readonly from?: string;
+  readonly sheet?: string;
+  readonly sheets?: unknown;
+  readonly rewritten?: SheetRenameRewritten;
+}
+
+/** `ExecutionResult.meta.unsupported` 항목 가운데 화면이 읽는 필드. */
+export interface UnsupportedReportLike {
+  readonly feature: string;
+  readonly action?: string;
+  readonly detail?: string;
+}
+
+export interface SheetRenameFeedback {
+  readonly text: string;
+  /** 재작성하지 못한 참조가 남았다(범위 밖 — 보존하고 경고). */
+  readonly warn: boolean;
+}
+
+/**
+ * `xlsx.sheet.rename` 결과 → 사용자 피드백 문장.
+ *
+ * `rewritten`(실제 재작성 건수)와 `meta.unsupported`의 `sheet.formulaReference`(범위 밖 참조
+ * 보존 경고)를 모두 읽어, 몇 건을 재작성했고 무엇이 미지원으로 남았는지 그대로 알린다.
+ */
+export function describeSheetRename(
+  from: string,
+  to: string,
+  value: SheetRenameValue,
+  unsupported: readonly UnsupportedReportLike[] = [],
+): SheetRenameFeedback {
+  const actualFrom = value.from ?? from;
+  const actualTo = value.sheet ?? to;
+  const rewritten = value.rewritten;
+  const details: string[] = [];
+  let warn = false;
+  if (rewritten !== undefined) {
+    if (rewritten.total > 0) {
+      const kinds: string[] = [];
+      if (rewritten.formulaCells > 0) kinds.push(`수식 ${rewritten.formulaCells}`);
+      if (rewritten.definedNames > 0) kinds.push(`정의된 이름 ${rewritten.definedNames}`);
+      if (rewritten.charts > 0) kinds.push(`차트 ${rewritten.charts}`);
+      if (rewritten.conditionalAndValidation > 0) kinds.push(`조건부 서식·유효성 ${rewritten.conditionalAndValidation}`);
+      if (rewritten.hyperlinks > 0) kinds.push(`하이퍼링크 ${rewritten.hyperlinks}`);
+      details.push(`참조 ${rewritten.total}건 재작성${kinds.length > 0 ? ` (${kinds.join(', ')})` : ''}`);
+    }
+    if (rewritten.skippedExternal > 0) {
+      details.push(`외부 참조 ${rewritten.skippedExternal}건 건너뜀`);
+    }
+    if (rewritten.outOfScope.total > 0) {
+      warn = true;
+      const kinds = rewritten.outOfScope.kinds.length > 0 ? rewritten.outOfScope.kinds.join(', ') : '기타';
+      details.push(`미지원 — 범위 밖 참조 ${rewritten.outOfScope.total}건 보존 (${kinds})`);
+    }
+  }
+  if (!warn) {
+    const report = unsupported.find((entry) => entry.feature === 'sheet.formulaReference');
+    if (report !== undefined) {
+      warn = true;
+      details.push(`미지원 — ${report.detail ?? '시트 참조를 일부 재작성하지 못했습니다'}`);
+    }
+  }
+  return {
+    text: `시트 "${actualFrom}" → "${actualTo}"${details.length > 0 ? ` · ${details.join(' · ')}` : ''}`,
+    warn,
+  };
+}
+
+/** `xlsx.styles.compact` 결과 값. */
+export interface StylesCompactValue {
+  readonly before: number;
+  readonly after: number;
+  readonly removed: number;
+  readonly kept: number;
+  readonly remappedCells: number;
+  readonly remappedParts: readonly string[];
+  readonly changedParts: readonly string[];
+}
+
+/** `xlsx.styles.compact` 결과 → 상태 표시 문장(정리된 cellXfs 수·재매핑 셀·갱신 파트). */
+export function describeStylesCompact(value: StylesCompactValue): string {
+  if (value.removed === 0) {
+    return `스타일 정리 — 미사용 스타일 없음 (cellXfs ${value.before}개 유지)`;
+  }
+  const changedParts = value.changedParts.length > 0 ? value.changedParts.length : 1 + value.remappedParts.length;
+  return `스타일 정리 — cellXfs ${value.before} → ${value.after} (미사용 ${value.removed}개 제거 · 셀 ${value.remappedCells}개 재매핑 · 파트 ${changedParts}개 갱신)`;
+}
+
 /* ── 명령 이름 → 계약 함수 매핑 ───────────────────────────────────── */
 
 /**
@@ -404,10 +512,17 @@ export function mapXlsxCommand(
         targetRef: `xlsx:sheet:${sheet}`,
         changesStructure: true,
         describe: (results) => {
-          const value = (results[0] ?? {}) as { from?: string; sheet?: string; sheets?: unknown };
+          const value = (results[0] ?? {}) as SheetRenameValue;
+          const feedback = describeSheetRename(sheet, to, value);
           return {
-            summary: `시트 "${value.from ?? sheet}" → "${value.sheet ?? to}"`,
-            data: { from: value.from ?? sheet, to: value.sheet ?? to, sheets: value.sheets },
+            summary: feedback.text,
+            data: {
+              from: value.from ?? sheet,
+              to: value.sheet ?? to,
+              sheets: value.sheets,
+              ...(value.rewritten === undefined ? {} : { rewritten: value.rewritten }),
+            },
+            ...(feedback.warn ? { warnings: [feedback.text] } : {}),
           };
         },
       };

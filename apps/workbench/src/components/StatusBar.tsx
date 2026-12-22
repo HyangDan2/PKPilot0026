@@ -67,8 +67,9 @@ export function StatusBar({
       <span className="status__spacer" />
       {notice === null ? null : (
         <span
-          className={`status__item status__notice${notice.kind === 'error' ? ' status__notice--error' : ''}`}
+          className={`status__item status__notice${notice.kind === 'error' ? ' status__notice--error' : notice.kind === 'warn' ? ' status__notice--warn' : ''}`}
           data-testid="status-notice"
+          data-kind={notice.kind}
           role="status"
         >
           {notice.text}

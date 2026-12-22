@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { mergeParagraphText, splitParagraphText } from '../lib/docx-edit';
 import type { DocxPreview as DocxPreviewModel } from '../lib/preview';
+import { docxParagraphsByIndex, docxRunVisual, runVisualCss, runVisualDataAttrs } from '../lib/render-inspect';
+import type { DocxRenderInspectValue } from '../lib/render-inspect';
 import { useImeGuard } from '../lib/use-ime-guard';
 
 export interface DocxSplitResult {
@@ -20,6 +22,8 @@ interface DocxPreviewProps {
   readonly preview: DocxPreviewModel;
   readonly zoom: number;
   readonly partLabel: string;
+  /** R1.2 H-1 — `docx.render.inspect` 응답(문단·런 서식). 없으면 평문 폴백. */
+  readonly render?: DocxRenderInspectValue | null;
   readonly selectedBlock?: { kind: 'paragraph' | 'table'; index: number } | null;
   readonly onSelectBlock?: (block: { kind: 'paragraph' | 'table'; index: number }) => void;
   /** 본문 그룹인가 — 문단 분할·병합은 본문 직계 문단만 엔진이 허용한다. */
@@ -58,6 +62,7 @@ export function DocxPreview({
   preview,
   zoom,
   partLabel,
+  render = null,
   selectedBlock = null,
   onSelectBlock,
   canSplitMerge = true,
@@ -68,6 +73,10 @@ export function DocxPreview({
 }: DocxPreviewProps): React.JSX.Element {
   const scale = zoom / 100;
   const width = Math.round(794 * scale);
+  /** pt → 화면 px — DOCX 페이지는 100%에서 96dpi 기준(1pt = 4/3 px). */
+  const pxPerPt = scale * (96 / 72);
+  /** R1.2 H-1 — 엔진 inspect 응답에서 문단별 런 서식을 찾는다. */
+  const renderedParagraphs = docxParagraphsByIndex(render);
   const [editing, setEditing] = useState<ParagraphEditing | null>(null);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
   const busyRef = useRef(false);
@@ -229,6 +238,26 @@ export function DocxPreview({
                 />
               ) : block.text === '' ? (
                 '\u00a0'
+              ) : (renderedParagraphs.get(block.index)?.runs.length ?? 0) > 0 ? (
+                (renderedParagraphs.get(block.index)?.runs ?? []).map((run, runIndex) => {
+                  const visual = docxRunVisual(run.format, run);
+                  const css = runVisualCss(visual, visual.fontSizePt === null ? null : visual.fontSizePt * pxPerPt);
+                  const linkTitle =
+                    run.hyperlink === null ? undefined : (run.hyperlink.target ?? `하이퍼링크 (${run.hyperlink.relId})`);
+                  return (
+                    <span
+                      key={`run-${runIndex}`}
+                      className={`docx-run${visual.link ? ' docx-run--link' : ''}`}
+                      data-testid="docx-run"
+                      data-run-index={runIndex}
+                      {...runVisualDataAttrs(visual)}
+                      style={css as React.CSSProperties}
+                      title={linkTitle}
+                    >
+                      {run.text ?? ''}
+                    </span>
+                  );
+                })
               ) : (
                 block.text
               )}
