@@ -52,6 +52,8 @@ export const DOCX_TABLE_DELETE_ROW_V2_SCHEMA_ID = 'docx.table.deleteRow/input@2'
 export const DOCX_TEXT_EDIT_SCHEMA_ID = 'docx.text.edit/input@1';
 export const DOCX_PARAGRAPH_SPLIT_SCHEMA_ID = 'docx.paragraph.split/input@1';
 export const DOCX_PARAGRAPH_MERGE_SCHEMA_ID = 'docx.paragraph.merge/input@1';
+export const DOCX_RENDER_INSPECT_SCHEMA_ID = 'docx.render.inspect/input@1';
+export const DOCX_RENDER_INSPECT_OUTPUT_SCHEMA_ID = 'docx.render.inspect/output@1';
 
 const RUN_FIELDS: Record<string, JsonSchema> = {
   partName: { type: 'string', description: '기본값은 본문 파트' },
@@ -649,6 +651,43 @@ export const CAPABILITY_INVENTORY_INPUT_SCHEMA: JsonSchema = {
   properties: {},
 };
 
+/** R1.2 Contract v1.2.0 — `docx.render.inspect` 입력(읽기 전용). */
+export const RENDER_INSPECT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxRenderInspectRequest',
+  additionalProperties: false,
+  properties: {
+    partName: { type: 'string', maxLength: 256, description: '생략 시 본문 파트(officeDocument)' },
+    paragraphIndex: { type: 'integer', minimum: 0, description: '본문 직계 문단 1개 상세 조회' },
+    tableIndex: { type: 'integer', minimum: 0, description: '본문 직계 표 1개 상세 조회(paragraphIndex와 동시 금지)' },
+    include: {
+      type: 'array',
+      uniqueItems: true,
+      items: {
+        type: 'string',
+        enum: ['paragraphs', 'tables', 'styles', 'numbering', 'theme', 'sections', 'images', 'headersFooters'],
+      },
+    },
+    limit: { type: 'integer', minimum: 1, maximum: 10000 },
+  },
+};
+
+export const RENDER_INSPECT_OUTPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxRenderInspectValue',
+  required: ['format', 'partName', 'isBody', 'paragraphs', 'tables', 'images', 'warnings', 'truncated'],
+  properties: {
+    format: { type: 'string', enum: ['docx'] },
+    partName: { type: 'string' },
+    isBody: { type: 'boolean' },
+    paragraphs: { type: 'array', items: { type: 'object' } },
+    tables: { type: 'array', items: { type: 'object' } },
+    images: { type: 'array', items: { type: 'object' } },
+    warnings: { type: 'array', items: { type: 'object' } },
+    truncated: { type: 'boolean' },
+  },
+};
+
 const ERROR_CODES = [
   'INVALID_PACKAGE',
   'INVALID_REQUEST',
@@ -995,6 +1034,14 @@ export const DOCX_FUNCTIONS: FunctionRegistryEntry[] = [
     output(DOCX_PARAGRAPH_MERGE_SCHEMA_ID),
     ['packages/docx/test/text-edit-preservation.test.ts'],
   ),
+  entry(
+    'docx.render.inspect',
+    '문서 렌더 속성 조회',
+    'Inspect document render properties',
+    DOCX_RENDER_INSPECT_SCHEMA_ID,
+    DOCX_RENDER_INSPECT_OUTPUT_SCHEMA_ID,
+    ['packages/docx/test/render-inspect.test.ts'],
+  ),
 ];
 
 
@@ -1070,6 +1117,7 @@ export const DOCX_INPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'docx.text.edit/input@1': DOCX_TEXT_EDIT_INPUT_SCHEMA,
   'docx.paragraph.split/input@1': DOCX_PARAGRAPH_SPLIT_INPUT_SCHEMA,
   'docx.paragraph.merge/input@1': DOCX_PARAGRAPH_MERGE_INPUT_SCHEMA,
+  [DOCX_RENDER_INSPECT_SCHEMA_ID]: RENDER_INSPECT_INPUT_SCHEMA,
   [DOCX_CREATE_SCHEMA_ID]: DOCX_CREATE_INPUT_SCHEMA,
 };
 
@@ -1079,6 +1127,7 @@ export const DOCX_OUTPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'docx.text.edit/output@1': DOCX_TEXT_EDIT_OUTPUT_SCHEMA,
   'docx.paragraph.split/output@1': DOCX_PARAGRAPH_SPLIT_OUTPUT_SCHEMA,
   'docx.paragraph.merge/output@1': DOCX_PARAGRAPH_MERGE_OUTPUT_SCHEMA,
+  [DOCX_RENDER_INSPECT_OUTPUT_SCHEMA_ID]: RENDER_INSPECT_OUTPUT_SCHEMA,
 };
 
 export const DOCX_FUNCTION_IDS = DOCX_FUNCTIONS.map((entryValue) => entryValue.identity.functionId);

@@ -2,14 +2,14 @@
   "format": "xlsx",
   "engine": "pickle-b",
   "fixture": "fixtures/xlsx/advanced-workbook.xlsx",
-  "contractVersion": "1.1.0",
+  "contractVersion": "1.2.0",
   "ok": true,
   "checks": [
     {
       "id": "XC-01",
       "title": "OfficeEngine 표면(format·contractVersion·open)",
       "ok": true,
-      "detail": "format=xlsx, contractVersion=1.1.0, 계약=1.1.0"
+      "detail": "format=xlsx, contractVersion=1.2.0, 계약=1.2.0"
     },
     {
       "id": "XC-02",
@@ -87,7 +87,7 @@
       "id": "XC-14",
       "title": "XLSX 함수 카탈로그(접두·중복)",
       "ok": true,
-      "detail": "functions=xlsx.sheet.list·xlsx.sheet.read·xlsx.cell.set·xlsx.range.set·xlsx.range.clear·xlsx.range.style·xlsx.range.merge·xlsx.range.unmerge·xlsx.sheet.add·xlsx.sheet.rename·xlsx.sheet.remove·xlsx.history.undo·xlsx.history.redo·xlsx.history.state·xlsx.transaction.begin·xlsx.transaction.apply·xlsx.transaction.commit·xlsx.transaction.abort·xlsx.transaction.status·xlsx.batch.execute"
+      "detail": "functions=xlsx.sheet.list·xlsx.sheet.read·xlsx.cell.set·xlsx.range.set·xlsx.range.clear·xlsx.range.style·xlsx.range.merge·xlsx.range.unmerge·xlsx.sheet.add·xlsx.sheet.rename·xlsx.sheet.remove·xlsx.history.undo·xlsx.history.redo·xlsx.history.state·xlsx.transaction.begin·xlsx.transaction.apply·xlsx.transaction.commit·xlsx.transaction.abort·xlsx.transaction.status·xlsx.batch.execute·xlsx.styles.compact"
     }
   ],
   "observed": {
@@ -152,7 +152,8 @@
       "xlsx.transaction.commit",
       "xlsx.transaction.abort",
       "xlsx.transaction.status",
-      "xlsx.batch.execute"
+      "xlsx.batch.execute",
+      "xlsx.styles.compact"
     ]
   },
   "commandResult": {

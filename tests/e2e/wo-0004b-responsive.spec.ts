@@ -82,9 +82,14 @@ async function setTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
   }
 }
 
+// R1.2 B-2 — 모바일부터 와이드 데스크톱까지 주요 뷰포트에서 가로 넘침 0px·패널 배치를 검증한다.
 const VIEWPORTS = [
-  { name: 'desktop-1440x900', width: 1440, height: 900 },
+  { name: 'mobile-360x740', width: 360, height: 740 },
   { name: 'mobile-390x844', width: 390, height: 844 },
+  { name: 'tablet-768x1024', width: 768, height: 1024 },
+  { name: 'laptop-1024x768', width: 1024, height: 768 },
+  { name: 'desktop-1440x900', width: 1440, height: 900 },
+  { name: 'wide-1920x1080', width: 1920, height: 1080 },
 ] as const;
 
 for (const viewport of VIEWPORTS) {
@@ -156,6 +161,19 @@ for (const viewport of VIEWPORTS) {
         expect(box!.x).toBeGreaterThanOrEqual(-0.5);
         expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 0.5);
         expect(box!.y).toBeLessThanOrEqual(viewport.height);
+      }
+      // 탐색기를 연 상태에서도 문서(root) 가로 넘침이 0px 여야 한다(드로어 포함).
+      const openExplorer = await measureOverflow(page);
+      expect(openExplorer.overflowPx, `탐색기 열기 넘침: ${JSON.stringify(openExplorer.offenders)}`).toBe(0);
+      if (viewport.width <= 860) {
+        // 드로어가 열려 있으면 뒤쪽 패널 전환 버튼이 가려진다 — 드로어 오른쪽 빈 백드롭을 눌러 닫고 검사기를 연다.
+        // (백드롭의 정중앙은 드로어 아래에 가려진다 — 뷰포트 오른쪽 끝을 누른다.)
+        await page.getByTestId('drawer-backdrop').click({ position: { x: viewport.width - 12, y: Math.round(viewport.height / 2) } });
+        await expect(page.getByTestId('pane-explorer')).toBeHidden();
+        await page.getByTestId('pane-switch-inspector').click();
+        await expect(page.getByTestId('pane-inspector')).toBeVisible();
+        const openInspector = await measureOverflow(page);
+        expect(openInspector.overflowPx, `검사기 열기 넘침: ${JSON.stringify(openInspector.offenders)}`).toBe(0);
       }
     });
   });

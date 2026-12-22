@@ -982,6 +982,10 @@ button {
   color: var(--danger);
 }
 
+.status__notice--warn {
+  color: #b45309;
+}
+
 /* ── 명령 실행 패널 ────────────────────────────────────────────────── */
 
 .panel--command {
@@ -1765,6 +1769,23 @@ button {
   word-break: break-word;
 }
 
+/* R1.2 H-1 — `pptx.render.inspect` 런 서식(굵게·기울임·밑줄·색·크기·하이퍼링크). */
+.slide__run {
+  white-space: pre-wrap;
+}
+
+.slide__run--link {
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* R1.2 H-1 × B-2 정합 — inspect의 실제 글꼴 크기·행간을 적용하면 autofit 도형 상자보다
+   문단 글이 길어질 수 있다. 텍스트 항목은 넘친 문단이 상자 밖에서 잘려 보이지 않거나
+   두번 클릭·런 선택이 안 되는 일이 없도록 잘라 내지 않는다. */
+.slide__item--text {
+  overflow: visible;
+}
+
 .pptx-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1831,6 +1852,12 @@ button {
   overflow: hidden;
 }
 
+/* R1.2 B-2 — 엔진 런 경계를 그대로 그리는 span(런 자체 서식은 렌더 inspect 표면 대기). */
+.slide__run,
+.docx-run {
+  white-space: pre-wrap;
+}
+
 .slide__table {
   width: 100%;
   height: 100%;
@@ -1842,6 +1869,7 @@ button {
   border: 1px solid #cbd5e1;
   padding: 1px 3px;
   vertical-align: top;
+  white-space: pre-wrap;
 }
 
 .preview__note {
@@ -1874,6 +1902,48 @@ button {
   margin-bottom: 4px;
 }
 
+/* R1.2 B-2 — 엔진 문단 스타일(`w:pStyle`)을 화면에 반영한다. 모르는 styleId 는 기본 문단 모양 그대로다. */
+.docx-paragraph[data-style='Title'] {
+  margin: 0 0 14px;
+  font-size: 24px;
+  font-weight: 750;
+  line-height: 1.35;
+}
+
+.docx-paragraph[data-style='Heading1'] {
+  margin: 16px 0 8px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.docx-paragraph[data-style='Heading2'] {
+  margin: 12px 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.docx-paragraph[data-style='Heading3'],
+.docx-paragraph[data-style='Heading4'] {
+  margin: 10px 0 4px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.docx-paragraph[data-style='ListParagraph'] {
+  margin-left: 1.25em;
+  padding-left: 0.5em;
+  border-left: 2px solid #cbd5e1;
+}
+
+.docx-paragraph[data-style='Callout'] {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 3px solid #8b6ce8;
+  border-radius: 2px;
+  background: #f6f3ff;
+}
+
 .docx-paragraph--selected {
   outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 2px;
@@ -1896,6 +1966,16 @@ button {
   font: inherit;
   line-height: inherit;
   resize: vertical;
+}
+
+/* R1.2 H-1 — `docx.render.inspect` 런 서식(굵게·기울임·밑줄·색·크기·하이퍼링크). */
+.docx-run {
+  white-space: pre-wrap;
+}
+
+.docx-run--link {
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 /* R1.1 B3 — XLSX 셀 내(inline) 편집기 */
@@ -1927,6 +2007,7 @@ button {
   border: 1px solid #94a3b8;
   padding: 4px 6px;
   vertical-align: top;
+  white-space: pre-wrap;
 }
 
 .docx-table td:hover {

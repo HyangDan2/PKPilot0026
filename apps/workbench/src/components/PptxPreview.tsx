@@ -11,6 +11,14 @@ import {
   rotationFromDrag,
 } from '../lib/pptx-edit';
 import type { PptxGeometry, PptxHandle, PptxMergeResult, PptxPasteResult, PptxSplitResult } from '../lib/pptx-edit';
+import {
+  pptxAlignmentCss,
+  pptxRunVisual,
+  pptxShapesById,
+  runVisualCss,
+  runVisualDataAttrs,
+} from '../lib/render-inspect';
+import type { PptxRenderInspectValue, PptxTextRun } from '../lib/render-inspect';
 import { isEditableTarget } from '../lib/shortcuts';
 import type { UiMode } from '../lib/ui-mode';
 import { useImeGuard } from '../lib/use-ime-guard';
@@ -24,6 +32,8 @@ interface PptxPreviewProps {
   readonly mode?: UiMode;
   /** 엔진 주소(1부터) — `pptx.shape.*` 요청의 slideIndex. */
   readonly slidePosition?: number;
+  /** R1.2 H-1 — `pptx.render.inspect` 응답(런 서식·그룹 좌표). 없으면 평문 폴백. */
+  readonly render?: PptxRenderInspectValue | null;
   /** 드래그 종료(pointerup) 커밋 — 성공 여부. 실패하면 화면은 엔진 상태로 되돌아간다. */
   readonly onGeometryCommit?: (shapeId: string, geometry: PptxGeometry) => Promise<boolean>;
   readonly onDeleteShape?: (shapeId: string) => void;
@@ -115,6 +125,7 @@ export function PptxPreview({
   onSelectShape,
   mode = 'standard',
   slidePosition = 1,
+  render = null,
   onGeometryCommit,
   onDeleteShape,
   onDuplicateShape,
@@ -131,6 +142,10 @@ export function PptxPreview({
   const developer = mode === 'developer';
   const pxPerInX = width / preview.widthIn;
   const pxPerInY = height / preview.heightIn;
+  /** pt → 화면 px — 슬라이드 폭 기준(100%에서 13.33″ 슬라이드는 1pt=1px). */
+  const pxPerPt = width / (preview.widthIn * 72);
+  /** R1.2 H-1 — 엔진 inspect 응답에서 도형별 서식·해석 좌표를 찾는다. */
+  const renderedShapes = pptxShapesById(render);
 
   const [draft, setDraft] = useState<{ shapeId: string; geometry: PptxGeometry } | null>(null);
   const [editing, setEditing] = useState<PptxParagraphEditing | null>(null);
@@ -501,6 +516,17 @@ export function PptxPreview({
           // 일반 모드: "도형 3" 수준의 사용자 말. 개발자 모드: 엔진 이름·종류 그대로.
           const label = developer ? `${item.name ?? item.shapeId} · ${item.kind}` : `${friendly} ${index + 1}`;
           const editingThis = editing !== null && editing.shapeId === item.shapeId;
+          const renderedShape = renderedShapes.get(item.shapeId);
+          const resolvedGeometry = renderedShape?.transform?.resolved ?? null;
+          const renderedParagraphs = renderedShape?.text?.paragraphs;
+          const paragraphViews: readonly { readonly text: string; readonly runs: readonly PptxTextRun[]; readonly alignment: string | null }[] =
+            renderedParagraphs !== undefined && renderedParagraphs.length > 0
+              ? renderedParagraphs.map((paragraph) => ({
+                  text: paragraph.text,
+                  runs: paragraph.runs,
+                  alignment: paragraph.alignment,
+                }))
+              : paragraphsFor(item).map((text) => ({ text, runs: [], alignment: null }));
           return (
             <div
               key={item.shapeId}
@@ -524,6 +550,9 @@ export function PptxPreview({
               data-kind={item.kind}
               data-editing={editingThis ? 'true' : undefined}
               data-rotation={geometry.rotation.toFixed(2)}
+              data-depth={renderedShape === undefined ? undefined : renderedShape.depth}
+              data-group-child={renderedShape !== undefined && renderedShape.depth > 0 ? 'true' : undefined}
+              data-resolved-geometry={resolvedGeometry !== null ? 'true' : undefined}
               aria-label={label}
               title={label}
             >
@@ -533,7 +562,9 @@ export function PptxPreview({
                     {item.table.cells.map((row, rowIndex) => (
                       <tr key={rowIndex}>
                         {row.map((cell, column) => (
-                          <td key={column}>{cell}</td>
+                          <td key={column} data-row={rowIndex} data-col={column}>
+                            {cell}
+                          </td>
                         ))}
                       </tr>
                     ))}
@@ -542,14 +573,19 @@ export function PptxPreview({
               ) : null}
               {item.kind === 'picture' ? <span className="slide__badge">그림 · 미리보기 미지원</span> : null}
               {item.kind === 'chart' ? <span className="slide__badge">차트 · 미리보기 미지원</span> : null}
-              {item.kind === 'group' ? <span className="slide__badge">그룹 · 개별 배치 미지원</span> : null}
+              {item.kind === 'group' ? (
+                <span className="slide__badge" data-testid={`pptx-group-badge-${item.shapeId}`}>
+                  {resolvedGeometry !== null ? '그룹' : '그룹 · 개별 배치 미지원'}
+                </span>
+              ) : null}
               {item.kind === 'connector' ? <span className="slide__connector" aria-hidden="true" /> : null}
               {item.kind !== 'table' && (item.text !== '' || editingThis) ? (
                 <div
                   className={`slide__text${editingThis ? ' slide__text--editing' : ''}`}
                   data-editing-paragraph={editingThis && editing !== null ? editing.paragraphIndex : undefined}
                 >
-                  {(isTextEditable(item) ? paragraphsFor(item) : [item.text]).map((paragraphText, paragraphIndex) => {
+                  {paragraphViews.map((paragraph, paragraphIndex) => {
+                    const paragraphText = paragraph.text;
                     const editingThisParagraph = editingThis && editing !== null && editing.paragraphIndex === paragraphIndex;
                     if (editingThisParagraph && editing !== null) {
                       return (
@@ -621,11 +657,14 @@ export function PptxPreview({
                         </span>
                       );
                     }
+                    const alignment = pptxAlignmentCss(paragraph.alignment);
                     return (
                       <span
                         key={`p-${paragraphIndex}`}
                         className="slide__text-paragraph"
                         data-testid={`pptx-paragraph-${paragraphIndex}`}
+                        data-alignment={paragraph.alignment ?? undefined}
+                        style={alignment === null ? undefined : { textAlign: alignment }}
                         title={`문단 ${paragraphIndex + 1}`}
                         onMouseDown={editingThis ? (event) => event.preventDefault() : undefined}
                         onDoubleClick={(event) => {
@@ -637,7 +676,46 @@ export function PptxPreview({
                           }
                         }}
                       >
-                        {paragraphText === '' && editingThis ? '\u00a0' : paragraphText}
+                        {paragraphText === '' && editingThis ? (
+                          '\u00a0'
+                        ) : paragraph.runs.length > 0 ? (
+                          // R1.2 H-1 — 엔진 `pptx.render.inspect`의 문단 런(서식 포함). 런 경계는 B-2 미리보기 모델과 같다.
+                          paragraph.runs.map((run, runIndex) => {
+                            const visual = pptxRunVisual(run.format, run.hyperlink ?? null);
+                            const css = runVisualCss(visual, visual.fontSizePt === null ? null : visual.fontSizePt * pxPerPt);
+                            const linkTitle =
+                              run.hyperlink === null || run.hyperlink === undefined
+                                ? undefined
+                                : (run.hyperlink.targetPartName ?? `하이퍼링크 (${run.hyperlink.relId})`);
+                            return (
+                              <span
+                                key={`run-${runIndex}`}
+                                className={`slide__run${visual.link ? ' slide__run--link' : ''}`}
+                                data-testid="pptx-run"
+                                data-run-index={runIndex}
+                                {...runVisualDataAttrs(visual)}
+                                style={css as React.CSSProperties}
+                                title={linkTitle}
+                              >
+                                {run.text}
+                              </span>
+                            );
+                          })
+                        ) : (item.paragraphs?.[paragraphIndex]?.runs.length ?? 0) > 0 ? (
+                          // R1.2 B-2 — inspect 응답이 없을 때도 엔진 런 경계(평문)를 span으로 보존한다.
+                          (item.paragraphs?.[paragraphIndex]?.runs ?? []).map((run, runIndex) => (
+                            <span
+                              key={`run-${runIndex}`}
+                              className="slide__run"
+                              data-testid="pptx-run"
+                              data-run-index={runIndex}
+                            >
+                              {run}
+                            </span>
+                          ))
+                        ) : (
+                          paragraphText
+                        )}
                       </span>
                     );
                   })}

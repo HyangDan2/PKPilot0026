@@ -8,7 +8,9 @@
   "staticBundle": {
     "present": true,
     "assetFiles": 20,
-    "sourceMaps": 20,
+    "sourceMaps": 0,
+    "sourcemapInspection": "private-sourcemap-build",
+    "privateSourceMaps": 20,
     "packages": [
       "@nodable/entities",
       "@tauri-apps/api",

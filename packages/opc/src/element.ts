@@ -5,7 +5,7 @@
  * 구간만 문자열로 치환한다. 그래야 표·도형·문단을 추가/삭제해도 나머지 바이트가 남는다.
  */
 
-import { escapeXmlAttr, iterTagsFrom, type XmlTag } from './xml.js';
+import { escapeXmlAttr, iterTagsFrom, parseAttributes, type XmlTag } from './xml.js';
 
 export interface ElementRange {
   name: string;
@@ -19,6 +19,8 @@ export interface ElementRange {
   innerEnd: number;
   selfClosing: boolean;
   openTag: string;
+  /** 여는 태그 속성(엔티티 디코드됨). */
+  attrs: Record<string, string>;
 }
 
 function escapeRegExp(value: string): string {
@@ -51,6 +53,7 @@ function toRange(xml: string, open: XmlTag): ElementRange {
     innerEnd: open.isSelfClose ? open.end : Math.max(open.end, end - `</${open.name}>`.length),
     selfClosing: open.isSelfClose,
     openTag: open.raw,
+    attrs: parseAttributes(open.raw),
   };
 }
 
@@ -68,27 +71,31 @@ export function findElement(xml: string, name: string, from = 0, occurrence = 0)
   return null;
 }
 
-function collectTags(xml: string, from: number): XmlTag[] {
-  return [...iterTagsFrom(xml, from)];
-}
-
 /** 부모 요소의 **직접 자식** 요소들을 문서 순서로 돌려준다. */
 export function directChildren(xml: string, parent: ElementRange, names?: ReadonlySet<string>): ElementRange[] {
-  const tags = collectTags(xml, parent.innerStart);
   const out: ElementRange[] = [];
-  let index = 0;
-  while (index < tags.length) {
-    const tag = tags[index]!;
+  const iter = iterTagsFrom(xml, parent.innerStart);
+  let next = iter.next();
+  while (!next.done) {
+    const tag = next.value;
     if (tag.start >= parent.innerEnd) break;
-    if (tag.isClose) {
-      index += 1;
-      continue;
+    next = iter.next();
+    if (tag.isClose) continue;
+    const end = elementEndFrom(xml, tag);
+    if (end > parent.innerEnd) break;
+    if (!names || names.has(tag.name)) {
+      out.push({
+        name: tag.name,
+        start: tag.start,
+        end,
+        innerStart: tag.end,
+        innerEnd: tag.isSelfClose ? tag.end : Math.max(tag.end, end - `</${tag.name}>`.length),
+        selfClosing: tag.isSelfClose,
+        openTag: tag.raw,
+        attrs: tag.attrs,
+      });
     }
-    const range = toRange(xml, tag);
-    if (range.end > parent.innerEnd) break;
-    if (!names || names.has(tag.name)) out.push(range);
-    index += 1;
-    while (index < tags.length && tags[index]!.start < range.end) index += 1;
+    while (!next.done && next.value.start < end) next = iter.next();
   }
   return out;
 }

@@ -1,0 +1,1167 @@
+{
+  "label": "r12-bench-merged",
+  "r11Baseline": {
+    "s2": {
+      "xlsx": {
+        "status": "TIMEOUT",
+        "inputBytes": 31516903,
+        "iterationsRequested": 1,
+        "iterationsDone": 1,
+        "warmup": {
+          "timedOut": true,
+          "elapsedMs": 100108.97
+        },
+        "metrics": {
+          "open": {
+            "samples": [],
+            "medianMs": null,
+            "p95Ms": null,
+            "ok": false
+          },
+          "discovery": {
+            "samples": [],
+            "medianMs": null,
+            "p95Ms": null,
+            "ok": false
+          },
+          "edit": {
+            "samples": [],
+            "medianMs": null,
+            "p95Ms": null,
+            "ok": false
+          },
+          "export": {
+            "samples": [],
+            "medianMs": null,
+            "p95Ms": null,
+            "ok": false
+          },
+          "reopen": {
+            "samples": [],
+            "medianMs": null,
+            "p95Ms": null,
+            "ok": false
+          }
+        },
+        "totalWorkflowMs": {
+          "samples": [
+            100105.32
+          ],
+          "median": 100105.32,
+          "p95": 100105.32
+        },
+        "memory": null,
+        "outputBytes": null,
+        "errors": []
+      },
+      "pptx": {
+        "status": "RUN",
+        "inputBytes": 31460157,
+        "iterationsRequested": 1,
+        "iterationsDone": 1,
+        "warmup": {
+          "timedOut": false,
+          "ok": true,
+          "totalMs": 10840.82,
+          "ops": {
+            "open": {
+              "ok": true,
+              "ms": 3267.77
+            },
+            "discovery": {
+              "ok": true,
+              "ms": 1069.01,
+              "value": {
+                "functionId": "pptx.slide.inspect",
+                "ok": true
+              }
+            },
+            "edit": {
+              "ok": true,
+              "ms": 1867.23,
+              "value": {
+                "functionId": "pptx.shape.setGeometry"
+              }
+            },
+            "export": {
+              "ok": true,
+              "ms": 562.7,
+              "value": {
+                "bytes": 31454044
+              }
+            },
+            "reopen": {
+              "ok": true,
+              "ms": 3168.94,
+              "value": {
+                "slides": 240
+              }
+            }
+          }
+        },
+        "metrics": {
+          "open": {
+            "samples": [
+              3192.08
+            ],
+            "medianMs": 3192.08,
+            "p95Ms": 3192.08,
+            "ok": true
+          },
+          "discovery": {
+            "samples": [
+              1058.75
+            ],
+            "medianMs": 1058.75,
+            "p95Ms": 1058.75,
+            "ok": true
+          },
+          "edit": {
+            "samples": [
+              1848.27
+            ],
+            "medianMs": 1848.27,
+            "p95Ms": 1848.27,
+            "ok": true
+          },
+          "export": {
+            "samples": [
+              569.8
+            ],
+            "medianMs": 569.8,
+            "p95Ms": 569.8,
+            "ok": true
+          },
+          "reopen": {
+            "samples": [
+              3234.71
+            ],
+            "medianMs": 3234.71,
+            "p95Ms": 3234.71,
+            "ok": true
+          }
+        },
+        "totalWorkflowMs": {
+          "samples": [
+            10495.94
+          ],
+          "median": 10495.94,
+          "p95": 10495.94
+        },
+        "memory": {
+          "heapUsedDeltaMedian": 27220848,
+          "rssMedian": 362434560,
+          "rssDeltaMedian": 231727104
+        },
+        "outputBytes": 31454044,
+        "errors": []
+      },
+      "docx": {
+        "status": "ERROR",
+        "inputBytes": 31460745,
+        "iterationsRequested": 1,
+        "iterationsDone": 1,
+        "warmup": {
+          "timedOut": false,
+          "ok": false,
+          "totalMs": 3466.19,
+          "ops": {
+            "open": {
+              "ok": false,
+              "ms": 2615.1,
+              "error": "PackageError",
+              "message": "UNSAFE_XML word/document.xml: elements — XML 요소 수 1843060 > 1000000"
+            }
+          }
+        },
+        "metrics": {
+          "open": {
+            "samples": [
+              2493.99
+            ],
+            "medianMs": 2493.99,
+            "p95Ms": 2493.99,
+            "ok": false
+          },
+          "discovery": {
+            "samples": [],
+            "medianMs": null,
+            "p95Ms": null,
+            "ok": false
+          },
+          "edit": {
+            "samples": [],
+            "medianMs": null,
+            "p95Ms": null,
+            "ok": false
+          },
+          "export": {
+            "samples": [],
+            "medianMs": null,
+            "p95Ms": null,
+            "ok": false
+          },
+          "reopen": {
+            "samples": [],
+            "medianMs": null,
+            "p95Ms": null,
+            "ok": false
+          }
+        },
+        "totalWorkflowMs": {
+          "samples": [
+            3074.76
+          ],
+          "median": 3074.76,
+          "p95": 3074.76
+        },
+        "memory": null,
+        "outputBytes": null,
+        "errors": [
+          "open: PackageError: UNSAFE_XML word/document.xml: elements — XML 요소 수 1843060 > 1000000"
+        ]
+      }
+    },
+    "s3": {
+      "xlsx": {
+        "status": "NOT_RUN",
+        "inputBytes": 52535166,
+        "reason": "실측 범위 밖(50MiB·20시트). S2(30MiB·12시트)가 100s 워크오프 timeout이어서 S3는 NOT RUN으로 분리"
+      },
+      "pptx": {
+        "status": "RUN",
+        "inputBytes": 52433538,
+        "iterationsRequested": 1,
+        "iterationsDone": 1,
+        "warmup": {
+          "timedOut": false,
+          "ok": true,
+          "totalMs": 18422.25,
+          "ops": {
+            "open": {
+              "ok": true,
+              "ms": 5755.83
+            },
+            "discovery": {
+              "ok": true,
+              "ms": 1917.57,
+              "value": {
+                "functionId": "pptx.slide.inspect",
+                "ok": true
+              }
+            },
+            "edit": {
+              "ok": true,
+              "ms": 3359.21,
+              "value": {
+                "functionId": "pptx.shape.setGeometry"
+              }
+            },
+            "export": {
+              "ok": true,
+              "ms": 988.68,
+              "value": {
+                "bytes": 52423345
+              }
+            },
+            "reopen": {
+              "ok": true,
+              "ms": 5731.12,
+              "value": {
+                "slides": 400
+              }
+            }
+          }
+        },
+        "metrics": {
+          "open": {
+            "samples": [
+              5800.06
+            ],
+            "medianMs": 5800.06,
+            "p95Ms": 5800.06,
+            "ok": true
+          },
+          "discovery": {
+            "samples": [
+              1989.59
+            ],
+            "medianMs": 1989.59,
+            "p95Ms": 1989.59,
+            "ok": true
+          },
+          "edit": {
+            "samples": [
+              3474.84
+            ],
+            "medianMs": 3474.84,
+            "p95Ms": 3474.84,
+            "ok": true
+          },
+          "export": {
+            "samples": [
+              1007.71
+            ],
+            "medianMs": 1007.71,
+            "p95Ms": 1007.71,
+            "ok": true
+          },
+          "reopen": {
+            "samples": [
+              5728.56
+            ],
+            "medianMs": 5728.56,
+            "p95Ms": 5728.56,
+            "ok": true
+          }
+        },
+        "totalWorkflowMs": {
+          "samples": [
+            19678.22
+          ],
+          "median": 19678.22,
+          "p95": 19678.22
+        },
+        "memory": {
+          "heapUsedDeltaMedian": 45394784,
+          "rssMedian": 443895808,
+          "rssDeltaMedian": 321912832
+        },
+        "outputBytes": 52423345,
+        "errors": []
+      },
+      "docx": {
+        "status": "NOT_RUN",
+        "inputBytes": 52434575,
+        "reason": "DEFAULT_XML_RESOURCE_LIMITS.maxElements(1,000,000/파트) — S2 docx가 open 2.6s만에 UNSAFE_XML(1,843,060 elements)로 거부되어 S3(3M+ elements)는 실측 생략"
+      }
+    },
+    "s1": {
+      "pptx": {
+        "status": "RUN",
+        "inputBytes": 10486725,
+        "iterationsRequested": 9,
+        "iterationsDone": 9,
+        "warmup": {
+          "timedOut": false,
+          "ok": true,
+          "totalMs": 4363.48,
+          "ops": {
+            "open": {
+              "ok": true,
+              "ms": 1149.02
+            },
+            "discovery": {
+              "ok": true,
+              "ms": 342.09,
+              "value": {
+                "functionId": "pptx.slide.inspect",
+                "ok": true
+              }
+            },
+            "edit": {
+              "ok": true,
+              "ms": 714.85,
+              "value": {
+                "functionId": "pptx.shape.setGeometry"
+              }
+            },
+            "export": {
+              "ok": true,
+              "ms": 182.37,
+              "value": {
+                "bytes": 10484692
+              }
+            },
+            "reopen": {
+              "ok": true,
+              "ms": 1023.81,
+              "value": {
+                "slides": 80
+              }
+            }
+          }
+        },
+        "metrics": {
+          "open": {
+            "samples": [
+              1085.48,
+              1100.31,
+              1099.05,
+              1078.81,
+              1077.29,
+              1078.44,
+              1079.43,
+              1082.27,
+              1086.63
+            ],
+            "medianMs": 1082.27,
+            "p95Ms": 1100.31,
+            "ok": true
+          },
+          "discovery": {
+            "samples": [
+              341.97,
+              343.27,
+              336.2,
+              340.87,
+              341.27,
+              337.16,
+              365.99,
+              356.85,
+              345.09
+            ],
+            "medianMs": 341.97,
+            "p95Ms": 365.99,
+            "ok": true
+          },
+          "edit": {
+            "samples": [
+              648.66,
+              620.69,
+              630.32,
+              607.46,
+              603.45,
+              595.2,
+              669.37,
+              619.22,
+              645.94
+            ],
+            "medianMs": 620.69,
+            "p95Ms": 669.37,
+            "ok": true
+          },
+          "export": {
+            "samples": [
+              183.39,
+              182.74,
+              213.11,
+              183.53,
+              190.67,
+              182.61,
+              182.33,
+              183.48,
+              200.66
+            ],
+            "medianMs": 183.48,
+            "p95Ms": 213.11,
+            "ok": true
+          },
+          "reopen": {
+            "samples": [
+              1070.25,
+              1034.67,
+              1041.44,
+              1043.08,
+              1052.86,
+              1025.25,
+              1029.76,
+              1013.96,
+              1020.72
+            ],
+            "medianMs": 1034.67,
+            "p95Ms": 1070.25,
+            "ok": true
+          }
+        },
+        "totalWorkflowMs": {
+          "samples": [
+            3946.51,
+            3874.99,
+            3897.13,
+            3843.32,
+            3864.81,
+            3806.02,
+            3932.71,
+            3839.42,
+            3873.34
+          ],
+          "median": 3873.34,
+          "p95": 3946.51
+        },
+        "memory": {
+          "heapUsedDeltaMedian": 18063544,
+          "rssMedian": 212324352,
+          "rssDeltaMedian": 122077184
+        },
+        "outputBytes": 10484692,
+        "errors": []
+      },
+      "docx": {
+        "status": "RUN",
+        "inputBytes": 10486915,
+        "iterationsRequested": 9,
+        "iterationsDone": 9,
+        "warmup": {
+          "timedOut": false,
+          "ok": true,
+          "totalMs": 16447.47,
+          "ops": {
+            "open": {
+              "ok": true,
+              "ms": 1998.05
+            },
+            "discovery": {
+              "ok": true,
+              "ms": 3241.87,
+              "value": {
+                "functionId": "docx.paragraph.list",
+                "ok": true
+              }
+            },
+            "edit": {
+              "ok": true,
+              "ms": 6448.64,
+              "value": {
+                "functionId": "docx.paragraph.setText"
+              }
+            },
+            "export": {
+              "ok": true,
+              "ms": 292.58,
+              "value": {
+                "bytes": 10485117
+              }
+            },
+            "reopen": {
+              "ok": true,
+              "ms": 3781.46,
+              "value": {
+                "paragraphs": 40000
+              }
+            }
+          }
+        },
+        "metrics": {
+          "open": {
+            "samples": [
+              1959.91,
+              1966.18,
+              1961.53,
+              1979.04,
+              1974.72,
+              1969.88,
+              1975.25,
+              1971.29,
+              2019.64
+            ],
+            "medianMs": 1971.29,
+            "p95Ms": 2019.64,
+            "ok": true
+          },
+          "discovery": {
+            "samples": [
+              3156.42,
+              3103.43,
+              3131.99,
+              3219.47,
+              3147.34,
+              3109.14,
+              3064.62,
+              3225.49,
+              3389.81
+            ],
+            "medianMs": 3147.34,
+            "p95Ms": 3389.81,
+            "ok": true
+          },
+          "edit": {
+            "samples": [
+              6681.43,
+              6530.89,
+              6554.33,
+              7001.98,
+              6459.56,
+              6728.15,
+              6860.14,
+              6953.15,
+              6617.93
+            ],
+            "medianMs": 6681.43,
+            "p95Ms": 7001.98,
+            "ok": true
+          },
+          "export": {
+            "samples": [
+              291.94,
+              298.93,
+              294.64,
+              293.42,
+              293,
+              293.18,
+              297.68,
+              297.65,
+              292.99
+            ],
+            "medianMs": 293.42,
+            "p95Ms": 298.93,
+            "ok": true
+          },
+          "reopen": {
+            "samples": [
+              3802.12,
+              3817.81,
+              3830.18,
+              3804.68,
+              3816.63,
+              3783.19,
+              3800.54,
+              4003.46,
+              3880.85
+            ],
+            "medianMs": 3816.63,
+            "p95Ms": 4003.46,
+            "ok": true
+          }
+        },
+        "totalWorkflowMs": {
+          "samples": [
+            16501.15,
+            16354.75,
+            16469.11,
+            17831.56,
+            16289.44,
+            16482.6,
+            16604.25,
+            17068.22,
+            16858.05
+          ],
+          "median": 16501.15,
+          "p95": 17831.56
+        },
+        "memory": {
+          "heapUsedDeltaMedian": 255875768,
+          "rssMedian": 508256256,
+          "rssDeltaMedian": 417951744
+        },
+        "outputBytes": 10485117,
+        "errors": []
+      },
+      "xlsx": {
+        "status": "RUN",
+        "inputBytes": 10496217,
+        "iterationsRequested": 2,
+        "iterationsDone": 2,
+        "warmup": {
+          "timedOut": false,
+          "ok": true,
+          "totalMs": 51054.28,
+          "ops": {
+            "open": {
+              "ok": true,
+              "ms": 16808.97
+            },
+            "discovery": {
+              "ok": true,
+              "ms": 134.34,
+              "value": {
+                "functionId": "xlsx.sheet.list",
+                "sheets": 4
+              }
+            },
+            "edit": {
+              "ok": true,
+              "ms": 10514.48,
+              "value": {
+                "functionId": "xlsx.cell.set"
+              }
+            },
+            "export": {
+              "ok": true,
+              "ms": 755.01,
+              "value": {
+                "bytes": 10500406
+              }
+            },
+            "reopen": {
+              "ok": true,
+              "ms": 21858.13,
+              "value": {
+                "valid": true
+              }
+            }
+          }
+        },
+        "metrics": {
+          "open": {
+            "samples": [
+              16620.18,
+              16826.48
+            ],
+            "medianMs": 16723.33,
+            "p95Ms": 16826.48,
+            "ok": true
+          },
+          "discovery": {
+            "samples": [
+              128.4,
+              164.96
+            ],
+            "medianMs": 146.68,
+            "p95Ms": 164.96,
+            "ok": true
+          },
+          "edit": {
+            "samples": [
+              10486.43,
+              11505.75
+            ],
+            "medianMs": 10996.09,
+            "p95Ms": 11505.75,
+            "ok": true
+          },
+          "export": {
+            "samples": [
+              749.82,
+              758.7
+            ],
+            "medianMs": 754.26,
+            "p95Ms": 758.7,
+            "ok": true
+          },
+          "reopen": {
+            "samples": [
+              22120.15,
+              22261.97
+            ],
+            "medianMs": 22191.06,
+            "p95Ms": 22261.97,
+            "ok": true
+          }
+        },
+        "totalWorkflowMs": {
+          "samples": [
+            50735.53,
+            52190.22
+          ],
+          "median": 51462.875,
+          "p95": 52190.22
+        },
+        "memory": {
+          "heapUsedDeltaMedian": 205331380,
+          "rssMedian": 727371776,
+          "rssDeltaMedian": 636035072
+        },
+        "outputBytes": 10500406,
+        "errors": []
+      }
+    }
+  },
+  "r12Candidate": {
+    "s1": {
+      "pptx": {
+        "status": "RUN",
+        "inputBytes": 10486725,
+        "iterationsRequested": 9,
+        "iterationsDone": 9,
+        "warmup": {
+          "timedOut": false,
+          "ok": true,
+          "totalMs": 3993.42,
+          "ops": {
+            "open": {
+              "ok": true,
+              "ms": 1165.36
+            },
+            "discovery": {
+              "ok": true,
+              "ms": 17.7,
+              "value": {
+                "functionId": "pptx.render.inspect",
+                "ok": true
+              }
+            },
+            "edit": {
+              "ok": true,
+              "ms": 611,
+              "value": {
+                "functionId": "pptx.shape.setGeometry"
+              }
+            },
+            "export": {
+              "ok": true,
+              "ms": 184.54,
+              "value": {
+                "bytes": 10484692
+              }
+            },
+            "reopen": {
+              "ok": true,
+              "ms": 1049.37,
+              "value": {
+                "slides": 80
+              }
+            }
+          }
+        },
+        "metrics": {
+          "open": {
+            "samples": [
+              1112.71,
+              1126.53,
+              1129.83,
+              1102.34,
+              1107.61,
+              1144.23,
+              1101.38,
+              1124.74,
+              1099.51
+            ],
+            "medianMs": 1112.71,
+            "p95Ms": 1144.23,
+            "ok": true
+          },
+          "discovery": {
+            "samples": [
+              18.26,
+              18.16,
+              17.83,
+              19.3,
+              17.97,
+              17.87,
+              18.59,
+              19.68,
+              18.62
+            ],
+            "medianMs": 18.26,
+            "p95Ms": 19.68,
+            "ok": true
+          },
+          "edit": {
+            "samples": [
+              620.23,
+              641.28,
+              611.59,
+              640.35,
+              642.53,
+              649.28,
+              647.23,
+              626.2,
+              622.23
+            ],
+            "medianMs": 640.35,
+            "p95Ms": 649.28,
+            "ok": true
+          },
+          "export": {
+            "samples": [
+              191.03,
+              194.28,
+              194.24,
+              188,
+              189.99,
+              196.37,
+              191.09,
+              186.12,
+              186.85
+            ],
+            "medianMs": 191.03,
+            "p95Ms": 196.37,
+            "ok": true
+          },
+          "reopen": {
+            "samples": [
+              1062.88,
+              1052.53,
+              1061.33,
+              1099.33,
+              1081.85,
+              1089.69,
+              1061.02,
+              1088.16,
+              1037.1
+            ],
+            "medianMs": 1062.88,
+            "p95Ms": 1099.33,
+            "ok": true
+          }
+        },
+        "totalWorkflowMs": {
+          "samples": [
+            3621.8,
+            3619.29,
+            3613.8,
+            3636.15,
+            3644.91,
+            3691.97,
+            3614.15,
+            3644.15,
+            3584.4
+          ],
+          "median": 3621.8,
+          "p95": 3691.97
+        },
+        "memory": {
+          "heapUsedDeltaMedian": 18164296,
+          "rssMedian": 210391040,
+          "rssDeltaMedian": 119562240
+        },
+        "outputBytes": 10484692,
+        "errors": []
+      },
+      "docx": {
+        "status": "RUN",
+        "inputBytes": 10486915,
+        "iterationsRequested": 9,
+        "iterationsDone": 9,
+        "warmup": {
+          "timedOut": false,
+          "ok": true,
+          "totalMs": 13901.06,
+          "ops": {
+            "open": {
+              "ok": true,
+              "ms": 2032.54
+            },
+            "discovery": {
+              "ok": true,
+              "ms": 4111.79,
+              "value": {
+                "functionId": "docx.render.inspect",
+                "ok": true
+              }
+            },
+            "edit": {
+              "ok": true,
+              "ms": 3332.22,
+              "value": {
+                "functionId": "docx.paragraph.setText"
+              }
+            },
+            "export": {
+              "ok": true,
+              "ms": 316.12,
+              "value": {
+                "bytes": 10485117
+              }
+            },
+            "reopen": {
+              "ok": true,
+              "ms": 3451.51,
+              "value": {
+                "paragraphs": 40000
+              }
+            }
+          }
+        },
+        "metrics": {
+          "open": {
+            "samples": [
+              2044.28,
+              2040.31,
+              1979.68,
+              2065.11,
+              1953.99,
+              2005.24,
+              1984.7,
+              1996.81,
+              2070.9
+            ],
+            "medianMs": 2005.24,
+            "p95Ms": 2070.9,
+            "ok": true
+          },
+          "discovery": {
+            "samples": [
+              4250.82,
+              4011.93,
+              3894.8,
+              3992.63,
+              4120.28,
+              4106.03,
+              4111.23,
+              4186.57,
+              4210.31
+            ],
+            "medianMs": 4111.23,
+            "p95Ms": 4250.82,
+            "ok": true
+          },
+          "edit": {
+            "samples": [
+              3328.83,
+              3195.61,
+              3145.41,
+              3283.64,
+              3333.38,
+              3192.67,
+              3274.61,
+              3414.08,
+              3322.97
+            ],
+            "medianMs": 3283.64,
+            "p95Ms": 3414.08,
+            "ok": true
+          },
+          "export": {
+            "samples": [
+              295.87,
+              291.19,
+              291.82,
+              296.32,
+              296.3,
+              293.49,
+              294.34,
+              301.03,
+              293.51
+            ],
+            "medianMs": 294.34,
+            "p95Ms": 301.03,
+            "ok": true
+          },
+          "reopen": {
+            "samples": [
+              3527.99,
+              3317.7,
+              3369.26,
+              3445.14,
+              3483.64,
+              3446.74,
+              3446.01,
+              3493.76,
+              3501.22
+            ],
+            "medianMs": 3446.74,
+            "p95Ms": 3527.99,
+            "ok": true
+          }
+        },
+        "totalWorkflowMs": {
+          "samples": [
+            14037.93,
+            13457.05,
+            13237.12,
+            13660.43,
+            13765.48,
+            13655.02,
+            13704.85,
+            14048.78,
+            15078.96
+          ],
+          "median": 13704.85,
+          "p95": 15078.96
+        },
+        "memory": {
+          "heapUsedDeltaMedian": 37111888,
+          "rssMedian": 292130816,
+          "rssDeltaMedian": 202055680
+        },
+        "outputBytes": 10485117,
+        "errors": []
+      },
+      "xlsx": {
+        "status": "RUN",
+        "inputBytes": 10496217,
+        "iterationsRequested": 2,
+        "iterationsDone": 2,
+        "warmup": {
+          "timedOut": false,
+          "ok": true,
+          "totalMs": 56887.67,
+          "ops": {
+            "open": {
+              "ok": true,
+              "ms": 17907.68
+            },
+            "discovery": {
+              "ok": true,
+              "ms": 121.38,
+              "value": {
+                "functionId": "xlsx.sheet.list",
+                "sheets": 4
+              }
+            },
+            "edit": {
+              "ok": true,
+              "ms": 12076.15,
+              "value": {
+                "functionId": "xlsx.cell.set"
+              }
+            },
+            "export": {
+              "ok": true,
+              "ms": 793.62,
+              "value": {
+                "bytes": 10500406
+              }
+            },
+            "reopen": {
+              "ok": true,
+              "ms": 24260.31,
+              "value": {
+                "valid": true
+              }
+            }
+          }
+        },
+        "metrics": {
+          "open": {
+            "samples": [
+              17858.18,
+              17262.88
+            ],
+            "medianMs": 17560.53,
+            "p95Ms": 17858.18,
+            "ok": true
+          },
+          "discovery": {
+            "samples": [
+              177.78,
+              216.27
+            ],
+            "medianMs": 197.025,
+            "p95Ms": 216.27,
+            "ok": true
+          },
+          "edit": {
+            "samples": [
+              11623.05,
+              11869.4
+            ],
+            "medianMs": 11746.224999999999,
+            "p95Ms": 11869.4,
+            "ok": true
+          },
+          "export": {
+            "samples": [
+              766.08,
+              785.65
+            ],
+            "medianMs": 775.865,
+            "p95Ms": 785.65,
+            "ok": true
+          },
+          "reopen": {
+            "samples": [
+              24436.77,
+              22924.98
+            ],
+            "medianMs": 23680.875,
+            "p95Ms": 24436.77,
+            "ok": true
+          }
+        },
+        "totalWorkflowMs": {
+          "samples": [
+            59715.6,
+            56495.64
+          ],
+          "median": 58105.619999999995,
+          "p95": 59715.6
+        },
+        "memory": {
+          "heapUsedDeltaMedian": 209548504,
+          "rssMedian": 695986176,
+          "rssDeltaMedian": 606648320
+        },
+        "outputBytes": 10500406,
+        "errors": []
+      }
+    }
+  },
+  "notes": [
+    "r11Baseline.s2.xlsx(기존 4시트 구성: 파트당 XML 요소 1.94M)는 open 13.6s에서 DEFAULT_XML_RESOURCE_LIMITS.maxElements=1,000,000 초과로 UNSAFE_XML 거부됐다(별도 파일 bench-r11-baseline-xlsx-s23-4sheet-unsafe-xml.json).",
+    "이후 S2 xlsx를 12시트(파트당 ~650k 요소)로 분산 재생성해 bench-r11-baseline-xlsx-s2.json(TIMEOUT @100s 워크오프)과 probe(open 51.8s·list 1.1s·edit 32.9s·export 2.9s)로 재측정했다.",
+    "S2 docx(120k 문단×2런, 파트당 1.84M 요소)는 전용 한도 조정 API가 없어(ExecutionLimits에 XML 요소 한도 없음) 기본 한도에서 open 즉시 거부된다."
+  ]
+}

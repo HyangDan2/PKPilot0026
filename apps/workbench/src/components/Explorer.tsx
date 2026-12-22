@@ -13,6 +13,8 @@ export interface SheetActions {
   readonly onDuplicate: () => void;
   readonly onDelete: () => void;
   readonly onRename: (name: string) => void;
+  /** R1.2 H-3 — `xlsx.styles.compact`(미사용 스타일 정리). */
+  readonly onCompactStyles?: () => void;
 }
 
 interface ExplorerProps {
@@ -253,6 +255,17 @@ export function Explorer({
             <button type="button" className="btn btn--tiny" onClick={sheetActions.onDelete} data-testid="tree-delete-sheet">
               삭제
             </button>
+            {sheetActions.onCompactStyles === undefined ? null : (
+              <button
+                type="button"
+                className="btn btn--tiny"
+                onClick={sheetActions.onCompactStyles}
+                data-testid="tree-compact-styles"
+                title="미사용 스타일을 정리하고 시트의 스타일 참조를 재매핑합니다."
+              >
+                스타일 정리
+              </button>
+            )}
             {renaming ? (
               <form
                 className="tree-rename"

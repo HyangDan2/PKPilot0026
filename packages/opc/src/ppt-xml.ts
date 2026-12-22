@@ -91,6 +91,7 @@ export function removeSlideIdByRelationship(presentationXml: string, relId: stri
     innerEnd: entry.end,
     selfClosing: true,
     openTag: entry.raw,
+    attrs: {},
   };
   return removeElement(presentationXml, range);
 }
@@ -166,10 +167,10 @@ function geometrySnippet(geometry: Partial<ShapeGeometry>, base: ShapeGeometry):
 
 /**
  * 도형의 위치·크기·회전을 바꾼다. `a:xfrm`이 없으면 `p:spPr`(graphicFrame은 `p:graphic` 앞)에
- * 새로 만든다. 그룹은 좌표계가 달라 거부한다(호출자가 `UNSUPPORTED_FEATURE`로 보고).
+ * 새로 만든다. 그룹(`p:grpSp`)은 `p:grpSpPr/a:xfrm`의 `a:off`/`a:ext`/`@rot`만 바꾸며
+ * `a:chOff`·`a:chExt`와 자식 xfrm은 건드리지 않는다(R1.2).
  */
 export function setShapeGeometry(xml: string, record: ShapeRecord, geometry: Partial<ShapeGeometry>): string {
-  if (record.elementKind === 'group') return xml;
   const base: ShapeGeometry = record.geometry ?? { x: 0, y: 0, cx: 0, cy: 0, rotation: 0, flipH: false, flipV: false };
   const xfrm = xfrmOf(xml, record);
   if (!xfrm) {

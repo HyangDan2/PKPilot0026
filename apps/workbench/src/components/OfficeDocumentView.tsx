@@ -5,7 +5,8 @@ import { fitScale } from '../lib/fit';
 import { friendlyGroupLabel } from '../lib/outline';
 import type { OfficeRunView } from '../lib/office';
 import type { RunOfficeOps } from '../lib/office-edit';
-import { buildDocxPreview, buildSlidePreview } from '../lib/preview';
+import { buildDocxPreview } from '../lib/preview';
+import { buildSlidePreviewWithRender } from '../lib/preview-render';
 import type { SlideItem } from '../lib/preview';
 import {
   deleteOp,
@@ -19,6 +20,8 @@ import {
   zOrderOp,
 } from '../lib/pptx-edit';
 import type { PptxGeometry, PptxMergeResult, PptxOp, PptxPasteResult, PptxSplitResult } from '../lib/pptx-edit';
+import { inspectDocxRender, inspectPptxRender } from '../lib/render-inspect';
+import type { DocxRenderInspectValue, PptxRenderInspectValue } from '../lib/render-inspect';
 import type { UiMode } from '../lib/ui-mode';
 import { useImeGuard } from '../lib/use-ime-guard';
 import { DocxPreview } from './DocxPreview';
@@ -104,6 +107,45 @@ export function OfficeDocumentView({
   // 리비전이 바뀌면 프리뷰 모델을 다시 만든다(편집 반영).
   const revision = doc.revision();
 
+  /* ── R1.2 H-1 — `pptx.render.inspect`·`docx.render.inspect`(Contract v1.2.0, 읽기 전용) ──
+   * 런 서식(굵게·기울임·밑줄·색·글꼴 크기·하이퍼링크)과 그룹 좌표 변환 결과는 엔진 inspect가
+   * 돌려주는 값만 쓴다(Workbench ZIP/XML 직접 읽기 0줄). 같은 리비전에서만 유효한 값으로
+   * 태그해, 편집 직후 응답이 오기 전에는 이전 리비전의 서식이 새 텍스트에 섞이지 않게 한다.
+   */
+  const [renderInspect, setRenderInspect] = useState<
+    | { readonly revision: string; readonly kind: 'pptx'; readonly value: PptxRenderInspectValue | null }
+    | { readonly revision: string; readonly kind: 'docx'; readonly value: DocxRenderInspectValue | null }
+    | null
+  >(null);
+  useEffect(() => {
+    let cancelled = false;
+    const groupEntry = doc.groups()[groupIndex];
+    if (groupEntry === undefined) {
+      setRenderInspect(null);
+      return;
+    }
+    if (doc.kind === 'pptx') {
+      void inspectPptxRender(doc, groupEntry.position).then((value) => {
+        if (!cancelled) setRenderInspect({ revision, kind: 'pptx', value });
+      });
+    } else {
+      void inspectDocxRender(doc, groupIndex === 0 ? undefined : groupEntry.partName).then((value) => {
+        if (!cancelled) setRenderInspect({ revision, kind: 'docx', value });
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [doc, groupIndex, revision]);
+  const pptxRender =
+    renderInspect !== null && renderInspect.kind === 'pptx' && renderInspect.revision === revision
+      ? renderInspect.value
+      : null;
+  const docxRender =
+    renderInspect !== null && renderInspect.kind === 'docx' && renderInspect.revision === revision
+      ? renderInspect.value
+      : null;
+
   // 스테이지 폭 — "맞춤" 배율의 기준(창 폭·패널 접힘에 따라 바뀐다).
   useEffect(() => {
     const element = stageRef.current;
@@ -124,9 +166,9 @@ export function OfficeDocumentView({
     setErrors({});
   }, [revision]);
   const slidePreview = useMemo(
-    () => (doc.kind === 'pptx' ? buildSlidePreview(doc, groupIndex, slideSize) : null),
+    () => (doc.kind === 'pptx' ? buildSlidePreviewWithRender(doc, groupIndex, slideSize, pptxRender) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [doc, groupIndex, revision, slideSize.widthIn, slideSize.heightIn],
+    [doc, groupIndex, revision, slideSize.widthIn, slideSize.heightIn, pptxRender],
   );
   const docxPreview = useMemo(
     () => (doc.kind === 'docx' ? buildDocxPreview(doc, groupIndex) : null),
@@ -426,6 +468,7 @@ export function OfficeDocumentView({
             zoom={effectiveZoom}
             mode={mode}
             slidePosition={slidePosition}
+            render={pptxRender}
             selectedShapeId={selectedShapeId}
             onSelectShape={onSelectShape}
             onGeometryCommit={commitPptxGeometry}
@@ -444,6 +487,7 @@ export function OfficeDocumentView({
             preview={docxPreview}
             zoom={effectiveZoom}
             partLabel={group?.label ?? ''}
+            render={docxRender}
             canSplitMerge={canSplitMerge}
             onBoundary={onOfficeBoundary}
             onTextCommit={commitDocxText}

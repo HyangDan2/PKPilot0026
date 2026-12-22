@@ -11,6 +11,7 @@ import { PackageError } from './errors.js';
 import { directChildren, findElement, rewriteTagAttributes, withAttributes, type ElementRange } from './element.js';
 import { nextShapeId } from './ppt-xml.js';
 import type { ShapeGeometry, ShapeRecord } from './shapes.js';
+import { scanPptxShapes } from './shapes.js';
 import { iterTags } from './xml.js';
 
 export type PptxZOrder = 'front' | 'back' | 'forward' | 'backward';
@@ -144,6 +145,7 @@ export function duplicateShapeInXml(
   dx: number,
   dy: number,
 ): PptxDuplicateOutcome {
+  if (record.elementKind === 'group') return duplicateGroupInXml(xml, partName, record, dx, dy);
   const newId = nextShapeId(xml);
   const newName = nextCopyName(xml, record.name, newId);
   let clone = xml.slice(record.start, record.end);
@@ -171,6 +173,7 @@ export function duplicateShapeInXml(
         innerEnd: off.end,
         selfClosing: true,
         openTag: off.raw,
+        attrs: {},
       };
       clone = withAttributes(clone, range, { x: String(newX), y: String(newY) });
     } else {
@@ -201,3 +204,94 @@ export function duplicateShapeInXml(
   const next = xml.slice(0, record.end) + clone + xml.slice(record.end);
   return { xml: next, shapeId: newId, name: newName, geometry };
 }
+
+/**
+ * 그룹(`p:grpSp`) 깊은 복제 — R1.2 계약 §5.3.
+ *
+ * - 서브트리의 모든 `p:cNvPr@id`를 문서 순서대로 새 유일 id로 재발급(루트는 이름도 유일화).
+ * - `a16:creationId`/`p14:creationId`는 가장 가까운 새 id 기반 결정론 GUID로 재작성(D-5 확장).
+ * - `dx/dy`는 루트 그룹 `a:off`에만 적용한다(자식 좌표계 불변).
+ * - 거부: 비표 `p:graphicFrame`(차트·SmartArt·OLE)·`p:ph` placeholder·`mc:AlternateContent` 포함.
+ */
+function duplicateGroupInXml(
+  xml: string,
+  partName: string,
+  record: ShapeRecord,
+  dx: number,
+  dy: number,
+): PptxDuplicateOutcome {
+  const clone = xml.slice(record.start, record.end);
+  if (/<mc:AlternateContent\b/.test(clone)) {
+    throw new PackageError('UNSUPPORTED_FEATURE', '그룹 서브트리에 mc:AlternateContent가 있어 복제할 수 없다', {
+      details: { shapeId: record.shapeId ?? '' },
+    });
+  }
+  const subtree = scanPptxShapes(clone, partName);
+  if (subtree.some((shape) => shape.placeholderType !== null)) {
+    throw new PackageError('UNSUPPORTED_FEATURE', '그룹 서브트리에 placeholder(p:ph)가 있어 복제할 수 없다', {
+      details: { shapeId: record.shapeId ?? '' },
+    });
+  }
+  if (subtree.some((shape) => shape.elementKind === 'graphicFrame' && shape.table === null)) {
+    throw new PackageError('UNSUPPORTED_FEATURE', '그룹 서브트리에 차트·SmartArt·OLE(graphicFrame)가 있어 복제할 수 없다', {
+      details: { shapeId: record.shapeId ?? '' },
+    });
+  }
+
+  let nextId = Number(nextShapeId(xml));
+  if (!Number.isFinite(nextId)) nextId = 1;
+  const replacements: Array<{ start: number; end: number; text: string }> = [];
+  let rootId = String(nextId);
+  let rootName = record.name ?? 'Group';
+  let lastId = rootId;
+  let firstCnv = true;
+  for (const tag of iterTags(clone)) {
+    if (tag.isClose) continue;
+    if (tag.name === 'p:cNvPr') {
+      const id = String(nextId);
+      nextId += 1;
+      lastId = id;
+      const updates: Record<string, string> = { id };
+      if (firstCnv) {
+        updates['name'] = nextCopyName(xml, record.name, id);
+        rootId = id;
+        rootName = updates['name']!;
+        firstCnv = false;
+      }
+      const rewritten = rewriteTagAttributes(tag.raw, updates);
+      if (rewritten !== tag.raw) replacements.push({ start: tag.start, end: tag.end, text: rewritten });
+      continue;
+    }
+    if ((tag.name === 'a16:creationId' || tag.name === 'p14:creationId') && tag.attrs['val'] !== undefined) {
+      const guid = deterministicGuid(`${partName}#${lastId}`);
+      const rewritten = rewriteTagAttributes(tag.raw, { val: guid });
+      if (rewritten !== tag.raw) replacements.push({ start: tag.start, end: tag.end, text: rewritten });
+    }
+  }
+  let nextClone = clone;
+  for (let index = replacements.length - 1; index >= 0; index -= 1) {
+    const replacement = replacements[index]!;
+    nextClone = nextClone.slice(0, replacement.start) + replacement.text + nextClone.slice(replacement.end);
+  }
+
+  let geometry: ShapeGeometry | null = null;
+  if (record.geometry !== null) {
+    const newX = record.geometry.x + dx;
+    const newY = record.geometry.y + dy;
+    const offMatch = /<a:off\b[^>]*\/?>/.exec(nextClone);
+    if (!offMatch) {
+      throw new PackageError('UNSUPPORTED_FEATURE', '그룹에 a:off가 없어 오프셋을 더할 수 없다', {
+        details: { shapeId: record.shapeId ?? '' },
+      });
+    }
+    const tag = offMatch[0];
+    const rewrittenOff = rewriteTagAttributes(tag, { x: String(newX), y: String(newY) });
+    const at = offMatch.index;
+    nextClone = nextClone.slice(0, at) + rewrittenOff + nextClone.slice(at + tag.length);
+    geometry = { ...record.geometry, x: newX, y: newY };
+  }
+
+  const next = xml.slice(0, record.end) + nextClone + xml.slice(record.end);
+  return { xml: next, shapeId: rootId, name: rootName, geometry };
+}
+

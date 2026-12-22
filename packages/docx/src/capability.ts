@@ -25,6 +25,7 @@ export const DOCX_CAPABILITY: Capability = {
     { feature: 'table.row', status: 'supported', note: '행 삽입·삭제(템플릿 행 복제)' },
     { feature: 'headerFooter.text', status: 'supported', note: '섹션 참조(role/type)로 머리글/바닥글 런 지정' },
     { feature: 'image.replace', status: 'supported', note: 'word/media 파트 바이트 교체(같은 포맷)' },
+    { feature: 'render.inspect', status: 'supported', note: 'R1.2 — docDefaults·스타일 체인·번호·테마 해석, 문단·런 서식, 표, 그림 배치(읽기 전용)' },
     { feature: 'object.reference', status: 'supported', note: '객체별 pkref1 참조 발급·해석·수명주기 판정' },
     { feature: 'batch.execute', status: 'supported', note: '객체/파트 충돌 검사 + all-or-nothing 롤백' },
     { feature: 'transaction', status: 'supported', note: 'begin/apply/commit/abort 단일 Undo 단위' },

@@ -230,6 +230,16 @@ export const XLSX_EMPTY_INPUT_SCHEMA: JsonSchema = {
   properties: {},
 };
 
+/** R1.2 · Contract v1.2.0 — `xlsx.styles.compact` 입력. */
+export const XLSX_STYLES_COMPACT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'XlsxStylesCompactRequest',
+  additionalProperties: false,
+  properties: {
+    dryRun: { type: 'boolean', description: 'true면 계산만 하고 파트를 쓰지 않는다' },
+  },
+};
+
 export const XLSX_TRANSACTION_APPLY_INPUT_SCHEMA: JsonSchema = {
   type: 'object',
   title: 'XlsxTransactionApplyRequest',
@@ -376,11 +386,56 @@ const SHEET_ADD_OUTPUT: JsonSchema = {
   },
 };
 
+const SHEET_RENAME_REWRITTEN_OUTPUT: JsonSchema = {
+  type: 'object',
+  title: 'XlsxSheetRenameRewritten',
+  required: ['formulaCells', 'definedNames', 'charts', 'conditionalAndValidation', 'hyperlinks', 'total', 'parts', 'skippedExternal', 'outOfScope'],
+  properties: {
+    formulaCells: { type: 'integer', minimum: 0 },
+    definedNames: { type: 'integer', minimum: 0 },
+    charts: { type: 'integer', minimum: 0 },
+    conditionalAndValidation: { type: 'integer', minimum: 0 },
+    hyperlinks: { type: 'integer', minimum: 0 },
+    total: { type: 'integer', minimum: 0 },
+    parts: { type: 'array', items: { type: 'string' } },
+    skippedExternal: { type: 'integer', minimum: 0 },
+    outOfScope: {
+      type: 'object',
+      required: ['total', 'parts', 'kinds'],
+      properties: {
+        total: { type: 'integer', minimum: 0 },
+        parts: { type: 'array', items: { type: 'string' } },
+        kinds: { type: 'array', items: { type: 'string' } },
+      },
+    },
+  },
+};
+
 const SHEET_RENAME_OUTPUT: JsonSchema = {
   type: 'object',
   title: 'XlsxSheetRenameValue',
   required: ['from', 'sheet', 'sheets'],
-  properties: { from: { type: 'string' }, sheet: { type: 'string' }, sheets: SHEETS_ARRAY },
+  properties: {
+    from: { type: 'string' },
+    sheet: { type: 'string' },
+    sheets: SHEETS_ARRAY,
+    rewritten: SHEET_RENAME_REWRITTEN_OUTPUT,
+  },
+};
+
+const STYLES_COMPACT_OUTPUT: JsonSchema = {
+  type: 'object',
+  title: 'XlsxStylesCompactValue',
+  required: ['before', 'after', 'removed', 'kept', 'remappedCells', 'remappedParts', 'changedParts'],
+  properties: {
+    before: { type: 'integer', minimum: 0 },
+    after: { type: 'integer', minimum: 0 },
+    removed: { type: 'integer', minimum: 0 },
+    kept: { type: 'integer', minimum: 0 },
+    remappedCells: { type: 'integer', minimum: 0 },
+    remappedParts: { type: 'array', items: { type: 'string' } },
+    changedParts: { type: 'array', items: { type: 'string' } },
+  },
 };
 
 const SHEET_REMOVE_OUTPUT: JsonSchema = {
@@ -508,6 +563,7 @@ function entry(
 
 const EXISTING_EVIDENCE = ['packages/xlsx/test/session.test.ts'];
 const R11_EVIDENCE = ['packages/xlsx/test/r11-xlsx.test.ts'];
+const R12_EVIDENCE = ['packages/xlsx/test/r12-xlsx-rewrite.test.ts', 'packages/xlsx/test/r12-styles-compact.test.ts'];
 
 const out = (schemaId: string): string => schemaId.replace('/input@1', '/output@1');
 
@@ -533,6 +589,7 @@ export const XLSX_FUNCTIONS: FunctionRegistryEntry[] = [
   entry('xlsx.transaction.abort', '트랜잭션 중단', 'Abort transaction', 'xlsx.transaction.abort/input@1', out('xlsx.transaction.abort/input@1'), R11_EVIDENCE),
   entry('xlsx.transaction.status', '트랜잭션 상태', 'Transaction status', 'xlsx.transaction.status/input@1', out('xlsx.transaction.status/input@1'), R11_EVIDENCE),
   entry('xlsx.batch.execute', '배치 실행', 'Execute a batch', 'xlsx.batch.execute/input@1', out('xlsx.batch.execute/input@1'), R11_EVIDENCE),
+  entry('xlsx.styles.compact', '스타일 시트 정리', 'Compact unused cell styles', 'xlsx.styles.compact/input@1', out('xlsx.styles.compact/input@1'), R12_EVIDENCE),
 ];
 
 /** 20함수 입력 스키마 레지스트리 — `buildFormatManifest`의 `inputSchemas`에 그대로 넘긴다. */
@@ -557,6 +614,7 @@ export const XLSX_INPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'xlsx.transaction.abort/input@1': XLSX_TRANSACTION_ID_INPUT_SCHEMA,
   'xlsx.transaction.status/input@1': XLSX_TRANSACTION_STATUS_INPUT_SCHEMA,
   'xlsx.batch.execute/input@1': XLSX_BATCH_EXECUTE_INPUT_SCHEMA,
+  'xlsx.styles.compact/input@1': XLSX_STYLES_COMPACT_INPUT_SCHEMA,
 };
 
 /** 20함수 출력 스키마 레지스트리(값 스키마 — manifest가 `materialized: true`로 표시). */
@@ -586,6 +644,7 @@ export const XLSX_OUTPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'xlsx.transaction.abort/output@1': TRANSACTION_COMMIT_OUTPUT,
   'xlsx.transaction.status/output@1': TRANSACTION_STATUS_UNION_OUTPUT,
   'xlsx.batch.execute/output@1': BATCH_RESULT_OUTPUT,
+  'xlsx.styles.compact/output@1': STYLES_COMPACT_OUTPUT,
 };
 
 /** 카탈로그에서 파생한 XLSX 함수 ID 목록(20개). */

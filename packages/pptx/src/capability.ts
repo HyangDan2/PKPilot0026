@@ -26,7 +26,9 @@ export const PPTX_CAPABILITY: Capability = {
     { feature: 'layout.placeholders', status: 'supported', note: '레이아웃 placeholder 복제(materialize)와 구조 조회' },
     { feature: 'shape.add', status: 'supported', note: '텍스트 상자 추가' },
     { feature: 'shape.delete', status: 'supported', note: '도형 요소 제거(같은 슬라이드의 다른 도형 보존)' },
-    { feature: 'shape.transform', status: 'supported', note: 'a:off/a:ext/rot 수정(그룹 제외)' },
+    { feature: 'shape.transform', status: 'supported', note: 'a:off/a:ext/rot 수정(그룹 p:grpSp 포함 — R1.2)' },
+    { feature: 'group.geometry', status: 'supported', note: 'R1.2 — 그룹 이동·크기, 최상위 그룹 z-order, 그룹 깊은 복제' },
+    { feature: 'render.inspect', status: 'supported', note: 'R1.2 — 테마 색·글꼴, placeholder 상속, 문단·런 서식, 표 병합, 그림 배치, 그룹 좌표 변환(읽기 전용)' },
     { feature: 'shape.text', status: 'supported', note: '도형 텍스트 본문 교체(a:bodyPr 유지)' },
     { feature: 'table.row', status: 'supported', note: '행 삽입·삭제(템플릿 행 구조 복제)' },
     { feature: 'notes.text', status: 'supported', note: '발표자 노트 본문 편집(없으면 생성)' },
@@ -62,7 +64,6 @@ export const PPTX_UNSUPPORTED: UnsupportedHandling = {
   known: [
     'chart.embeddedWorkbookSync',
     'shape.fill',
-    'group.geometry',
     'animation.timeline',
     'smartArt',
     'embedded.ole',

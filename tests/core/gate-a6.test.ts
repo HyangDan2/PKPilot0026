@@ -113,25 +113,33 @@ function diffParts(before: Uint8Array, after: Uint8Array): { changed: string[]; 
 /* ──────────────────────────────────────────────────────────────────── */
 
 describe('Gate A6 — A604 계약 동결', () => {
-  it('계약 1.1.0은 R1.1-RC1 rc-frozen이고, R1.0 동결 기록이 보존된다', () => {
-    expect(CONTRACT_VERSION).toBe('1.1.0');
+  it('계약 1.2.0은 R1.2-RC1 rc-frozen(후보 고정)이고, R1.0·R1.1 동결 기록이 보존된다', () => {
+    expect(CONTRACT_VERSION).toBe('1.2.0');
     expect(CONTRACT_FREEZE.version).toBe(CONTRACT_VERSION);
-    expect(CONTRACT_FREEZE.releaseCandidate).toBe('R1.1-RC1');
+    expect(CONTRACT_FREEZE.releaseCandidate).toBe('R1.2-RC1');
     expect(CONTRACT_FREEZE.status).toBe('rc-frozen');
-    expect(CONTRACT_FREEZE.frozenAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(CONTRACT_FREEZE.frozenAt).toBe('2026-12-22');
     // candidateSha는 커밋이 자기 SHA를 담을 수 없어 선택 필드다 — 있다면 40hex여야 한다.
     if (CONTRACT_FREEZE.candidateSha !== undefined) expect(CONTRACT_FREEZE.candidateSha).toMatch(/^[0-9a-f]{40}$/);
     const r10 = CONTRACT_FREEZE_HISTORY.find((record) => record.version === '1.0.0');
     expect(r10).toMatchObject({ status: 'rc-frozen', releaseCandidate: 'R1.0-RC1', frozenAt: '2026-12-11' });
     const r11 = CONTRACT_FREEZE_HISTORY.find((record) => record.version === '1.1.0');
-    expect(r11).toMatchObject({ status: 'rc-frozen', releaseCandidate: 'R1.1-RC1', frozenAt: CONTRACT_FREEZE.frozenAt });
-    expect(CONTRACT_FREEZE_HISTORY).toHaveLength(2);
+    expect(r11).toMatchObject({ status: 'rc-frozen', releaseCandidate: 'R1.1-RC1', frozenAt: '2026-12-21' });
+    const r12 = CONTRACT_FREEZE_HISTORY.find((record) => record.version === '1.2.0');
+    expect(r12).toMatchObject({ status: 'rc-frozen', releaseCandidate: 'R1.2-RC1', frozenAt: '2026-12-22' });
+    expect(CONTRACT_FREEZE_HISTORY).toHaveLength(3);
     const amendment = CONTRACT_AMENDMENTS.find((entry) => entry.version === '1.1.0');
     expect(amendment).toMatchObject({
       fromVersion: '1.0.0',
       kind: 'additive',
       status: 'frozen',
       approvalRef: '#issuecomment-7887858525',
+    });
+    const amendment12 = CONTRACT_AMENDMENTS.find((entry) => entry.version === '1.2.0');
+    expect(amendment12).toMatchObject({
+      fromVersion: '1.1.0',
+      kind: 'additive',
+      approvalRef: '#issuecomment-7933052514',
     });
   });
 
@@ -169,18 +177,18 @@ describe('Gate A6 — A604 계약 동결', () => {
 /* ──────────────────────────────────────────────────────────────────── */
 
 describe('Gate A6 — A601/A602 함수 인벤토리·Capability', () => {
-  it('PPTX 46 · DOCX 37 · XLSX 20 = 103함수가 중복·접두 위반 없이 노출된다', () => {
-    expect(PPTX_FUNCTIONS).toHaveLength(46);
-    expect(DOCX_FUNCTIONS).toHaveLength(37);
-    expect(XLSX_FUNCTIONS).toHaveLength(20);
-    expect(Object.keys(XLSX_INPUT_SCHEMAS)).toHaveLength(20);
-    expect(XLSX_MANIFEST.functions).toHaveLength(20);
+  it('PPTX 47 · DOCX 38 · XLSX 21 = 106함수가 중복·접두 위반 없이 노출된다', () => {
+    expect(PPTX_FUNCTIONS).toHaveLength(47);
+    expect(DOCX_FUNCTIONS).toHaveLength(38);
+    expect(XLSX_FUNCTIONS).toHaveLength(21);
+    expect(Object.keys(XLSX_INPUT_SCHEMAS)).toHaveLength(21);
+    expect(XLSX_MANIFEST.functions).toHaveLength(21);
 
     const pptxIds = PPTX_FUNCTIONS.map((entry) => entry.identity.functionId);
     const docxIds = DOCX_FUNCTIONS.map((entry) => entry.identity.functionId);
     const xlsxIds = XLSX_FUNCTIONS.map((entry) => entry.identity.functionId);
     const all = [...pptxIds, ...docxIds, ...xlsxIds];
-    expect(all).toHaveLength(103);
+    expect(all).toHaveLength(106);
     expect(new Set(all).size).toBe(all.length);
     expect(pptxIds.every((id) => id.startsWith('pptx.'))).toBe(true);
     expect(docxIds.every((id) => id.startsWith('docx.'))).toBe(true);
@@ -249,23 +257,19 @@ describe('Gate A6 — A601/A602 함수 인벤토리·Capability', () => {
     expect(DOCX_INPUT_SCHEMAS['docx.text.set/input@1']!['required']).toEqual(['kind', 'runIndex', 'text']);
   });
 
-  it('Capability Matrix는 R1.1 후보(103함수) 전수를 담고, R1.0 RC(77함수) 기록은 별도로 보존된다', () => {
+  it('Capability Matrix는 R1.1 후보(103함수) 전수를 담고, R1.2 amending 동안 그 기록을 보존한다', () => {
     const matrix = readFileSync(join(repoRoot, 'docs/release/CAPABILITY_MATRIX.md'), 'utf8');
     for (const code of COMMON_ERROR_CODES) expect(matrix, code.code).toContain(code.code);
-    if (CONTRACT_FREEZE.status === 'rc-frozen') {
+    if (CONTRACT_FREEZE.status === 'rc-frozen' && CONTRACT_VERSION === '1.2.0') {
       for (const manifest of [PPTX_MANIFEST, DOCX_MANIFEST, XLSX_MANIFEST]) {
         for (const id of manifest.functionIds) expect(matrix, id).toContain(id);
       }
+      expect(matrix).toContain('106');
+      expect(matrix).toContain('PPTX 47 · DOCX 38 · XLSX 21');
+    } else {
+      // amending: 생성기 재실행은 후보 게이트 몫 — 문서는 직전 동결(R1.1, 103함수) 기록 그대로다.
       expect(matrix).toContain('103');
       expect(matrix).toContain('PPTX 46 · DOCX 37 · XLSX 20');
-    } else {
-      // amending: 생성기 재실행은 후보 게이트 몫 — 문서는 R1.0 RC 기록 그대로다.
-      expect(matrix).toContain('77');
-      const legacy = [...PPTX_MANIFEST.functionIds, ...DOCX_MANIFEST.functionIds, ...XLSX_FUNCTION_IDS].filter(
-        (id) => !R11_NEW_FUNCTIONS.has(id),
-      );
-      expect(legacy).toHaveLength(77);
-      for (const id of legacy) expect(matrix, id).toContain(id);
     }
   });
 });
@@ -397,11 +401,11 @@ describe('Gate A6 — G04 XLSX 계약 호환', () => {
 
     // 증빙 파일이 같은 판정을 담고 있어야 한다(테스트와 증빙이 갈라지지 않는다).
     const evidence = readEvidence<{ ok: boolean; checks: Array<{ id: string; ok: boolean }>; contractVersion: string }>('xlsx-contract.json');
-    if (CONTRACT_FREEZE.status === 'rc-frozen') {
+    if (CONTRACT_FREEZE.status === 'rc-frozen' && CONTRACT_VERSION === '1.2.0') {
       expect(evidence.contractVersion).toBe(CONTRACT_VERSION);
     } else {
-      // amending: 증빙 파일은 R1.0 RC5 기록을 그대로 보존한다(재생성은 후보 게이트).
-      expect(evidence.contractVersion).toBe('1.0.0');
+      // amending: 증빙 파일은 직전 동결(R1.1) 기록을 그대로 보존한다(재생성은 후보 게이트).
+      expect(evidence.contractVersion).toBe('1.1.0');
     }
     expect(evidence.ok).toBe(true);
     expect(evidence.checks.map((check) => check.id)).toEqual(report.checks.map((check) => check.id));
@@ -833,10 +837,10 @@ describe('Gate A6 — G14/G15 릴리스 문서·매니페스트', () => {
       status: string;
     };
     expect(manifest.releaseReady).toBe(false);
-    if (CONTRACT_FREEZE.status === 'rc-frozen') {
+    if (CONTRACT_FREEZE.status === 'rc-frozen' && CONTRACT_VERSION === '1.2.0') {
       expect(manifest.contract.version).toBe(CONTRACT_VERSION);
       expect(manifest.contract.freeze).toBe('rc-frozen');
-      expect(manifest.functions.counts).toEqual({ pptx: 46, docx: 37, xlsx: 20, total: 103 });
+      expect(manifest.functions.counts).toEqual({ pptx: 47, docx: 38, xlsx: 21, total: 106 });
       expect(manifest.functions.manifests.map((entry) => entry.format)).toEqual(['pptx', 'docx', 'xlsx']);
       for (const entry of manifest.functions.manifests) {
         const live = entry.format === 'pptx' ? PPTX_MANIFEST : entry.format === 'docx' ? DOCX_MANIFEST : XLSX_MANIFEST;
@@ -845,13 +849,14 @@ describe('Gate A6 — G14/G15 릴리스 문서·매니페스트', () => {
         expect(entry.valid, entry.format).toBe(true);
       }
     } else {
-      // amending: RELEASE_MANIFEST.json은 R1.0 RC5 레코드를 그대로 보존한다(생성기 재실행은 후보 게이트).
-      expect(manifest.contract.version).toBe('1.0.0');
+      // amending: RELEASE_MANIFEST.json은 직전 동결(R1.1-RC1) 레코드를 그대로 보존한다(생성기 재실행은 후보 게이트).
+      expect(manifest.contract.version).toBe('1.1.0');
       expect(manifest.contract.freeze).toBe('rc-frozen');
-      expect(manifest.functions.counts).toEqual({ pptx: 40, docx: 34, xlsx: 3, total: 77 });
+      expect(manifest.functions.counts).toEqual({ pptx: 46, docx: 37, xlsx: 20, total: 103 });
       expect(manifest.functions.manifests.map((entry) => [entry.format, entry.functions, entry.valid])).toEqual([
-        ['pptx', 40, true],
-        ['docx', 34, true],
+        ['pptx', 46, true],
+        ['docx', 37, true],
+        ['xlsx', 20, true],
       ]);
     }
   });

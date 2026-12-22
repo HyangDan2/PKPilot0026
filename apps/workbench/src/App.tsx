@@ -91,13 +91,15 @@ import type { EngineView, ExportView, GateView } from './lib/inspector-view';
 import { emptyHistory } from './lib/history';
 import {
   commandResultFromPlan,
+  describeSheetRename,
+  describeStylesCompact,
   duplicateSheetOperations,
   mapXlsxCommand,
   runXlsxPlan,
   xlsxCellTargetRef,
   xlsxCellValueFromInput,
 } from './lib/xlsx-session';
-import type { XlsxCommandPlan } from './lib/xlsx-session';
+import type { SheetRenameValue, StylesCompactValue, XlsxCommandPlan } from './lib/xlsx-session';
 import type { InspectorExtras, ValidationView } from './components/Inspector';
 import { createDocument, createPresentation, openOfficeDocument } from './lib/office';
 import { readSlideSize } from './lib/preview';
@@ -121,7 +123,7 @@ export interface Selection {
 }
 
 export interface Notice {
-  readonly kind: 'ok' | 'error';
+  readonly kind: 'ok' | 'error' | 'warn';
   readonly text: string;
 }
 
@@ -1856,7 +1858,9 @@ export function App(): React.JSX.Element {
       void (async () => {
         try {
           const doc = await ensureXlsxDoc();
-          const result = await doc.execute<{ from: string; sheet: string }>({
+          // R1.2 Contract v1.2.0 — 엔진이 참조(수식·definedName·차트·하이퍼링크 등)를 재작성하고
+          // 선택 출력 `rewritten`·`meta.unsupported`로 결과를 보고한다. 그대로 사용자 피드백에 노출한다.
+          const result = await doc.execute<SheetRenameValue>({
             functionId: 'xlsx.sheet.rename',
             request: { sheet: from, name: to },
             history: takeXlsxHistory('시트 이름 변경', `xlsx:sheet:${from}`),
@@ -1868,7 +1872,8 @@ export function App(): React.JSX.Element {
           syncXlsxFromDoc(doc);
           void refreshXlsxHistory(doc);
           setSelectedNode(null);
-          setNotice({ kind: 'ok', text: `시트 "${from}" → "${result.value.sheet}"` });
+          const feedback = describeSheetRename(from, to, result.value, result.meta.unsupported);
+          setNotice({ kind: feedback.warn ? 'warn' : 'ok', text: feedback.text });
         } catch (cause) {
           setNotice({ kind: 'error', text: cause instanceof Error ? cause.message : String(cause) });
         }
@@ -1876,6 +1881,33 @@ export function App(): React.JSX.Element {
     },
     [ensureXlsxDoc, refreshXlsxHistory, sheet, syncXlsxFromDoc, takeXlsxHistory],
   );
+
+  /**
+   * R1.2 Contract v1.2.0 — `xlsx.styles.compact`: 미사용 cellXfs 정리 + 전 시트 s 재매핑.
+   * 엔진 실행 결과(정리된 xf 수·재매핑 셀)를 상태 메시지로 알리고, 히스토리 힌트를 실어
+   * 기존 Undo/Redo·저장 경로 그대로 한 단계로 되돌릴 수 있게 한다.
+   */
+  const compactXlsxStyles = useCallback(() => {
+    void (async () => {
+      try {
+        const doc = await ensureXlsxDoc();
+        const result = await doc.execute<StylesCompactValue>({
+          functionId: 'xlsx.styles.compact',
+          request: {},
+          history: takeXlsxHistory('스타일 정리', 'xlsx:workbook'),
+        });
+        if (!result.ok) {
+          setNotice({ kind: 'error', text: `스타일 정리 실패: ${result.error.code} — ${result.error.message}` });
+          return;
+        }
+        syncXlsxFromDoc(doc);
+        void refreshXlsxHistory(doc);
+        setNotice({ kind: 'ok', text: describeStylesCompact(result.value) });
+      } catch (cause) {
+        setNotice({ kind: 'error', text: cause instanceof Error ? cause.message : String(cause) });
+      }
+    })();
+  }, [ensureXlsxDoc, refreshXlsxHistory, syncXlsxFromDoc, takeXlsxHistory]);
 
   const applyRangeStylePatch = useCallback(
     (patch: CellStylePatch) => {
@@ -2446,7 +2478,13 @@ export function App(): React.JSX.Element {
   const editingValue = editText ?? cellInputText(selectedCell);
   const sheetActions: SheetActions | undefined =
     officeDoc === null && sheet !== undefined
-      ? { onAdd: addSheetQuick, onDuplicate: duplicateSheetQuick, onDelete: deleteSheetQuick, onRename: renameSheetQuick }
+      ? {
+          onAdd: addSheetQuick,
+          onDuplicate: duplicateSheetQuick,
+          onDelete: deleteSheetQuick,
+          onRename: renameSheetQuick,
+          onCompactStyles: compactXlsxStyles,
+        }
       : undefined;
 
   const xlsxObjects = useMemo<XlsxObjectInventory | null>(() => {

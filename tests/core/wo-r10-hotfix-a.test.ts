@@ -290,7 +290,11 @@ describe('F5 — 후보·설치본 단일 출처', () => {
     const c10 = result.checks.find((check) => check.id === 'C10');
     expect(c10?.status, c10?.detail).toBe('PASS');
     expect(manifest.releaseReady).toBe(false);
-    expect(manifest.releaseBlockers.some((blocker: any) => blocker.gate === 'CANDIDATE')).toBe(true);
+    // 후보 차단 항목은 designation.state에서 파생한다 — AWAITING_PO면 CANDIDATE 차단, DESIGNATED면 차단 없음.
+    const designationState = manifest.candidate?.designation?.state ?? 'AWAITING_PO';
+    expect(manifest.releaseBlockers.some((blocker: any) => blocker.gate === 'CANDIDATE')).toBe(
+      designationState !== 'DESIGNATED',
+    );
   });
 });
 
@@ -776,7 +780,8 @@ describe('인계서·매니페스트 정합', () => {
     expect(text).toContain(HANDOFF_END);
     const block = extractCandidateBlock(text) ?? '';
     expect(block).toContain(manifest.releaseReady ? 'READY' : 'HOLD');
-    expect(block).toContain('AWAITING_PO');
+    const designationState = manifest.candidate?.designation?.state ?? 'AWAITING_PO';
+    expect(block).toContain(designationState === 'DESIGNATED' ? '지정됨' : 'AWAITING_PO');
     expect(block).toContain(String(manifest.candidate.ci.runId));
   });
 
