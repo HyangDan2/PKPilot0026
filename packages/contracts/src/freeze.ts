@@ -211,6 +211,8 @@ export const CONTRACT_AMENDMENTS: readonly ContractAmendment[] = [
     summary:
       'Contract v1.3.0 additive 개정 — 기존 106개 함수 불변, 신규 12개(PPTX +4 · DOCX +4 · XLSX +4, 합계 118 = PPTX 51 · DOCX 42 · XLSX 25): ' +
       'XLSX 행·열 삽입/삭제(수식·참조·병합 정합), PPTX 기본 도형 추가·채우기·선·텍스트 서식, DOCX 문단 서식·페이지 나누기·표 열 삽입/삭제. ' +
+      '같은 1.3.0 amending 범위의 핀셋(Gate 2 #issuecomment-7959738536): xlsx.range.style 입력에 선택 필드 fontFamily·fontSizePt·border를 additive로 추가(기존 7필드·필수 필드 불변), ' +
+      'structure-shift 참조 변환은 함수명·한글/따옴표 시트 참조를 보존하고 미지원 참조는 UNSUPPORTED_FEATURE로 명시 거절. ' +
       'R1.0·R1.1·R1.2 동결 기록 보존, R1.3-RC1 후보 고정 전까지 amending.',
   },
 ];

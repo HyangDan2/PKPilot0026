@@ -161,7 +161,7 @@ export const XLSX_CAPABILITY: Capability = {
   supports: [
     { feature: 'cell.value', status: 'supported', note: '값·수식·불리언·빈 셀' },
     { feature: 'cell.formula', status: 'supported', note: '수식 텍스트와 캐시 결과(계산은 부분집합)' },
-    { feature: 'cell.style', status: 'supported', note: '표시 형식·글꼴·채움·정렬(append-only StylesPatcher)' },
+    { feature: 'cell.style', status: 'supported', note: '표시 형식·글꼴(굵게/기울임/밑줄/색/글꼴명/크기)·채움·정렬·기본 테두리(append-only StylesPatcher)' },
     { feature: 'sheet.structure', status: 'supported', note: '시트 추가·이름 변경·삭제, 병합·틀 고정·열 너비·탭 색' },
     { feature: 'range.edit', status: 'supported', note: '범위 값·지우기·서식·병합(병합 슬레이브 skip)' },
     { feature: 'table.header', status: 'supported', note: '표 머리글 셀 변경 시 tableColumn@name 동기화' },
@@ -1319,7 +1319,7 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
             : error.code === 'limit'
               ? 'LIMIT_EXCEEDED'
               : 'INVALID_REQUEST';
-        throw new PackageError(code, error.message, { details: { reason: error.code } });
+        throw new PackageError(code, error.message, { details: { reason: error.detailReason ?? error.code } });
       }
       throw error;
     }

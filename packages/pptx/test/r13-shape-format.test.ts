@@ -187,6 +187,58 @@ describe('R1.3 PPTX 기본 도형·서식 — save/reopen 정합', () => {
     expect(doc.revision.revision).toBe(before);
   });
 
+  it('혼합 run 미편집 스타일·비대상 파트 보존 — 한 run을 서식해도 같은 문단의 다른 run과 다른 슬라이드가 바이트 동일이다', async () => {
+    const input = fixture('base-deck.pptx');
+    const doc = PptxDocument.open(input, { documentId: 'r13-pptx-preserve-mixed' });
+    const beforeXml = text(unzipMap(input).get('ppt/slides/slide3.xml')!);
+    const paragraphBefore = /<a:p>(?:(?!<\/a:p>)[\s\S])*?Sprint[\s\S]*?<\/a:p>/.exec(beforeXml)?.[0] ?? '';
+    expect(paragraphBefore.length).toBeGreaterThan(0);
+    const runsBefore = paragraphBefore.match(/<a:r>[\s\S]*?<\/a:r>/g) ?? [];
+    expect(runsBefore).toHaveLength(5);
+
+    // runIndex 1('32')만 서식한다.
+    const formatted = await doc.execute<{ changed: boolean; paragraphs: number; runs: number }>({
+      functionId: 'pptx.text.format',
+      request: {
+        slideIndex: 3,
+        shapeId: '3',
+        paragraphIndex: 0,
+        runIndex: 1,
+        bold: false,
+        italic: true,
+        color: '#123456',
+        fontSizePt: 22,
+        fontFamily: 'Georgia',
+      },
+    });
+    expect(formatted.ok).toBe(true);
+    if (formatted.ok) expect(formatted.value).toMatchObject({ changed: true, paragraphs: 1, runs: 1 });
+
+    const out = await doc.export();
+    const reopened = PptxDocument.open(out, { documentId: 'r13-pptx-preserve-mixed-reopen' });
+    expect(reopened.validate().ok).toBe(true);
+    expect(diffParts(input, out)).toEqual(['ppt/slides/slide3.xml']);
+
+    const afterXml = text(unzipMap(out).get('ppt/slides/slide3.xml')!);
+    const paragraphAfter = /<a:p>(?:(?!<\/a:p>)[\s\S])*?Sprint[\s\S]*?<\/a:p>/.exec(afterXml)?.[0] ?? '';
+    const runsAfter = paragraphAfter.match(/<a:r>[\s\S]*?<\/a:r>/g) ?? [];
+    expect(runsAfter).toHaveLength(5);
+    // 편집하지 않은 run 0·2·3·4는 바이트 동일하게 남는다.
+    for (const index of [0, 2, 3, 4]) {
+      expect(runsAfter[index], `run ${index}`).toBe(runsBefore[index]);
+    }
+    // 편집한 run 1만 새 서식이 반영된다.
+    expect(runsAfter[1]).toContain('sz="2200"');
+    expect(runsAfter[1]).toContain('i="1"');
+    expect(runsAfter[1]).toContain('b="0"');
+    expect(runsAfter[1]).toContain('<a:srgbClr val="123456"/>');
+    expect(runsAfter[1]).toContain('typeface="Georgia"');
+    expect(runsAfter[1]).not.toBe(runsBefore[1]);
+    // 다른 문단·도형 텍스트와 차트/노트 파트도 그대로다(diffParts가 slide3만 바뀜을 확인).
+    expect(afterXml).toContain('Target run: ');
+    expect(unzipMap(out).has('ppt/notesSlides/notesSlide1.xml') || unzipMap(out).size === unzipMap(input).size).toBe(true);
+  });
+
   it('undo/redo가 도형 추가·서식 변경을 원래 상태로 되돌린다', async () => {
     const input = fixture('base-deck.pptx');
     const doc = PptxDocument.open(input, { documentId: 'r13-undo' });

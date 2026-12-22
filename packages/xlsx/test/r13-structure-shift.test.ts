@@ -220,6 +220,93 @@ describe('R1.3 XLSX 행·열 삽입/삭제 — 참조·수식·병합 정합 sav
     expect(doc.revision.revision).toBe(before);
   });
 
+  it('행 이동 뒤 미편집 셀 서식·비대상 시트 파트·비대상 참조가 보존된다(save/reopen)', async () => {
+    const workbook = createWorkbook({
+      sheets: [
+        {
+          name: 'Data',
+          rows: [
+            [
+              { value: 'head', style: { bold: true, fontFamily: 'Georgia', fontSizePt: 13, fill: '#FFEEDD', border: { top: 'thin', right: 'thin', bottom: 'thin', left: 'thin', color: '#111111' } } },
+              { value: 10 },
+              { value: { formula: 'SUM(B1:B2)' } },
+            ],
+            [{ value: 'row2', style: { italic: true, numFmt: '#,##0.00' } }, { value: 20 }, { value: { formula: 'B2*2' } }],
+            [{ value: 'row3' }, { value: 30 }, { value: { formula: 'B3+1' } }],
+          ],
+        },
+        {
+          name: 'Summary',
+          rows: [
+            [{ value: 'total' }, { value: { formula: 'SUM(Data!B1:B2)' } }],
+            [{ value: 5 }, { value: { formula: 'A2*2' } }],
+          ],
+        },
+        {
+          name: 'Notes',
+          rows: [
+            [{ value: 'local only', style: { fill: '#ABCDEF' } }, { value: { formula: 'B2*10' } }],
+            [{ value: 7 }, { value: { formula: 'A2+1' } }],
+          ],
+        },
+      ],
+    });
+    const input = writeXlsxBrowser(workbook);
+    const beforeParts = unzipMap(input);
+    const doc = XlsxDocument.open(input, { documentId: 'r13-preserve-parts' });
+    const inserted = await doc.execute({ functionId: 'xlsx.rows.insert', request: { sheet: 'Data', at: 2, count: 1 } });
+    expect(inserted.ok).toBe(true);
+    const out = await doc.export();
+    const afterParts = unzipMap(out);
+    const reopened = XlsxDocument.open(out, { documentId: 'r13-preserve-parts-reopen' });
+    expect(reopened.validate().ok).toBe(true);
+
+    // 대상 시트(Data)와 대상 시트를 참조하는 Summary만 바뀐다 — Notes·styles·theme 등은 바이트 동일.
+    const changed: string[] = [];
+    for (const [name, bytes] of beforeParts) {
+      const other = afterParts.get(name);
+      if (other === undefined || sha256(bytes) !== sha256(other)) changed.push(name);
+    }
+    for (const name of afterParts.keys()) if (!beforeParts.has(name)) changed.push(name);
+    expect(changed.sort()).toEqual(['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml']);
+    expect(afterParts.get('xl/worksheets/sheet3.xml')!.byteLength).toBe(beforeParts.get('xl/worksheets/sheet3.xml')!.byteLength);
+    expect(sha256(afterParts.get('xl/styles.xml')!)).toBe(sha256(beforeParts.get('xl/styles.xml')!));
+
+    // 미편집 서식이 그대로 — 1행 헤드 스타일 및 2행에서 3행으로 밀린 행 스타일.
+    const data = reopened.model().sheets[0]!;
+    expect(data.rows[0]?.[0]?.style).toEqual({
+      bold: true,
+      fill: '#FFEEDD',
+      fontFamily: 'Georgia',
+      fontSizePt: 13,
+      border: { top: 'thin', right: 'thin', bottom: 'thin', left: 'thin', color: '#111111' },
+    });
+    expect(data.rows[1]?.[0]?.value).toBeNull();
+    expect(data.rows[2]?.[0]?.value).toBe('row2');
+    expect(data.rows[2]?.[0]?.style).toEqual({ italic: true, numFmt: '#,##0.00' });
+
+    // 참조: Data!B1:B2 → B1:B3(행 삽입으로 범위 확장), Summary 로컬 A2*2는 그대로, Notes는 통째로 그대로.
+    const read = async (sheet: string): Promise<string[][]> => {
+      const view = await reopened.execute<{ rows: Array<Array<{ kind: string; value?: unknown; formula?: string }>> }>(
+        { functionId: 'xlsx.sheet.read', request: { sheet } },
+      );
+      if (!view.ok) throw new Error('read failed');
+      return view.value.rows.map((row) =>
+        row.map((cell) => (cell.kind === 'formula' ? `=${cell.formula}` : cell.kind === 'empty' ? '' : String(cell.value ?? ''))),
+      );
+    };
+    const dataRows = await read('Data');
+    expect(dataRows[0]![2]).toBe('=SUM(B1:B3)');
+    expect(dataRows[2]![2]).toBe('=B3*2');
+    expect(dataRows[3]![2]).toBe('=B4+1');
+    const summary = await read('Summary');
+    expect(summary[0]![1]).toBe('=SUM(Data!B1:B3)');
+    expect(summary[1]![1]).toBe('=A2*2');
+    const notes = await read('Notes');
+    expect(notes[0]![1]).toBe('=B2*10');
+    expect(notes[1]![1]).toBe('=A2+1');
+  });
+
   it('undo/redo가 삽입 전·후 상태를 바이트 단위로 왕복한다', async () => {
     const input = writeXlsxBrowser(fixtureWorkbook());
     const doc = XlsxDocument.open(input, { documentId: 'r13-undo' });

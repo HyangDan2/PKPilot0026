@@ -19,6 +19,22 @@ export type CellValue = CellScalar | CellFormula;
 
 export type HAlign = 'left' | 'center' | 'right';
 
+/** 기본 테두리 선 스타일(§0 기본 테두리 — OOXML ST_BorderStyle 부분집합). */
+export type BorderLineStyle = 'thin' | 'medium' | 'thick' | 'dashed' | 'dotted' | 'double';
+
+/**
+ * 셀 기본 테두리 — 네 면(위·오른쪽·아래·왼쪽)의 선 스타일과 공통 색.
+ * 면별로 다른 색·대각선·기타 세부 스타일은 모델에 담지 않는다(R1.3 제한).
+ */
+export interface CellBorder {
+  readonly top?: BorderLineStyle;
+  readonly right?: BorderLineStyle;
+  readonly bottom?: BorderLineStyle;
+  readonly left?: BorderLineStyle;
+  /** 테두리 색 `#RRGGBB`(생략하면 OOXML 자동/기본 색). */
+  readonly color?: string;
+}
+
 /** 셀 서식 — OOXML의 styleId를 그대로 노출하지 않는 정규화된 표현. */
 export interface CellStyle {
   readonly bold?: boolean;
@@ -31,6 +47,12 @@ export interface CellStyle {
   /** OOXML 표시 형식 코드(예: `#,##0`, `0.0%`). */
   readonly numFmt?: string;
   readonly align?: HAlign;
+  /** 글꼴명(예: `Calibri`, `맑은 고딕`). 워크북 기본 글꼴과 같으면 생략한다. */
+  readonly fontFamily?: string;
+  /** 글꼴 크기(pt, 1–409). 워크북 기본 크기와 같으면 생략한다. */
+  readonly fontSizePt?: number;
+  /** 기본 테두리(네 면 공통 스타일·색). */
+  readonly border?: CellBorder;
 }
 
 export interface Cell {

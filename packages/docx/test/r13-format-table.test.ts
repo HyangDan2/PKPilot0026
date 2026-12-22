@@ -19,6 +19,30 @@ const sha = (bytes: Uint8Array): string => createHash('sha256').update(bytes).di
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 const documentXmlOf = (bytes: Uint8Array): string => text(unzipMap(bytes).get('word/document.xml')!);
 
+function diffParts(before: Uint8Array, after: Uint8Array): string[] {
+  const a = unzipMap(before);
+  const b = unzipMap(after);
+  const changed: string[] = [];
+  for (const [name, bytes] of a) {
+    const other = b.get(name);
+    if (other === undefined || sha(bytes) !== sha(other)) changed.push(name);
+  }
+  for (const name of b.keys()) if (!a.has(name)) changed.push(name);
+  return changed.sort();
+}
+
+/** `needle`를 품은 문단(`<w:p>…</w:p>`) 원문을 그대로 잘라낸다. */
+function paragraphXmlContaining(xml: string, needle: string): string {
+  const at = xml.indexOf(needle);
+  if (at < 0) throw new Error(`문단을 찾지 못했다: ${needle}`);
+  const start = xml.lastIndexOf('<w:p>', at);
+  const startWithAttrs = xml.lastIndexOf('<w:p ', at);
+  const openAt = Math.max(start, startWithAttrs);
+  const end = xml.indexOf('</w:p>', at);
+  if (openAt < 0 || end < 0) throw new Error(`문단 경계를 찾지 못했다: ${needle}`);
+  return xml.slice(openAt, end + '</w:p>'.length);
+}
+
 describe('R1.3 DOCX 문단 서식·페이지 나누기·표 열 — save/reopen 정합', () => {
   it('docx.paragraph.format: 정렬·스타일·런 글꼴을 적용하고 다른 문단·표·헤더는 보존한다', async () => {
     const input = fixture('base-report.docx');
@@ -233,6 +257,63 @@ describe('R1.3 DOCX 문단 서식·페이지 나누기·표 열 — save/reopen 
     expect(missingParagraph.ok).toBe(false);
     if (!missingParagraph.ok) expect(missingParagraph.error.code).toBe('TARGET_NOT_FOUND');
     expect(doc.revision.revision).toBe(before);
+  });
+
+  it('혼합 run 미편집 스타일·비대상 파트·참조 보존 — 다른 문단·표를 편집해도 혼합 run 문단과 나머지 파트가 바이트 동일이다', async () => {
+    const input = fixture('complex-report.docx');
+    const doc = DocxDocument.open(input, { documentId: 'r13-docx-preserve-mixed' });
+    const originalXml = documentXmlOf(input);
+    const mixedBefore = paragraphXmlContaining(originalXml, 'This paragraph mixes');
+    expect(mixedBefore).toContain('<w:hyperlink');
+    expect(mixedBefore).toContain('<w:color w:val="C00000"/>');
+    expect(mixedBefore).toContain('<w:u w:val="single"/>');
+    expect(mixedBefore).toContain('r:id="rIdnaomisczn-2j9zsqkhhmo"');
+
+    // 다른 문단 서식 + 표 열 삽입 + 페이지 나누기 — 혼합 run 문단은 대상이 아니다.
+    const formatted = await doc.execute({ functionId: 'docx.paragraph.format', request: { index: 2, bold: true, color: '#223344', fontFamily: 'Georgia', fontSizePt: 12 } });
+    expect(formatted.ok).toBe(true);
+    const column = await doc.execute({ functionId: 'docx.table.insertColumn', request: { table: 0, at: 0, templateCol: 0 } });
+    expect(column.ok).toBe(true);
+    const pageBreak = await doc.execute({ functionId: 'docx.pageBreak.insert', request: {} });
+    expect(pageBreak.ok).toBe(true);
+
+    const out = await doc.export();
+    const reopened = DocxDocument.open(out, { documentId: 'r13-docx-preserve-mixed-reopen' });
+    expect(reopened.validate().ok).toBe(true);
+    // 문서 본문 파트만 바뀌고 스타일·번호·머리글·바닥글·각주·미디어·테마·관계·customXml은 바이트 동일.
+    expect(diffParts(input, out)).toEqual(['word/document.xml']);
+    const editedXml = documentXmlOf(out);
+    expect(paragraphXmlContaining(editedXml, 'This paragraph mixes')).toBe(mixedBefore);
+    expect(editedXml).toContain('r:id="rIdnaomisczn-2j9zsqkhhmo"');
+    // 하이퍼링크 관계도 그대로 유효하다(재개방 검증 통과 + 관계 파트 동일).
+    const list = await reopened.execute<{ paragraphs: Array<{ index: number; text: string }> }>({ functionId: 'docx.paragraph.list', request: {} });
+    expect(list.ok).toBe(true);
+    if (list.ok) {
+      expect(list.value.paragraphs[1]?.text).toBe('This paragraph mixes runs with different formats, an external link, and a REPLACE_ME_DOCX target run.');
+    }
+    expect(reopened.inspect().objects.find((entry) => entry.object.kind === 'table')?.attributes).toMatchObject({ cols: 4 });
+  });
+
+  it('혼합 run 문단을 편집해도 다른 run의 기존 서식(b·color·u·하이퍼링크)은 보존된다', async () => {
+    const input = fixture('complex-report.docx');
+    const doc = DocxDocument.open(input, { documentId: 'r13-docx-mixed-edit' });
+    const formatted = await doc.execute<{ runs: number }>({ functionId: 'docx.paragraph.format', request: { index: 1, italic: true } });
+    expect(formatted.ok).toBe(true);
+    if (!formatted.ok) return;
+    // 직접 자식 w:r만 편집 대상 — 하이퍼링크 안 run은 손대지 않는다.
+    expect(formatted.value.runs).toBe(6);
+    const out = await doc.export();
+    const reopened = DocxDocument.open(out, { documentId: 'r13-docx-mixed-edit-reopen' });
+    expect(reopened.validate().ok).toBe(true);
+    expect(diffParts(input, out)).toEqual(['word/document.xml']);
+    const xml = documentXmlOf(out);
+    const mixed = paragraphXmlContaining(xml, 'This paragraph mixes');
+    // 기존 run 서식이 유지된 채 italic만 더해진다.
+    expect(mixed).toContain('<w:rPr><w:b/><w:bCs/><w:i/></w:rPr>');
+    expect(mixed).toContain('<w:rPr><w:i/><w:iCs/><w:color w:val="C00000"/></w:rPr>');
+    expect(mixed).toContain('<w:rPr><w:b/><w:bCs/><w:i/><w:u w:val="single"/></w:rPr>');
+    // 하이퍼링크 run의 서식·관계는 그대로다.
+    expect(mixed).toContain('<w:hyperlink w:history="1" r:id="rIdnaomisczn-2j9zsqkhhmo"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t xml:space="preserve">external link</w:t></w:r></w:hyperlink>');
   });
 
   it('undo/redo가 문단 서식·표 열 변경을 원래 상태로 되돌린다', async () => {

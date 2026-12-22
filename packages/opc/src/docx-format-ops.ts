@@ -137,8 +137,9 @@ function findTopLevel(inner: string, localNames: readonly string[]): { start: nu
     openTag: '<x>',
     attrs: {},
   };
-  for (const child of directChildren(wrapper, range, names)) {
-    return { start: child.start - 3, end: child.end - 3 };
+  // 이름은 로컬명 기준으로 비교한다 — 실제 자식 태그명은 `w:i`, `w:jc`처럼 접두사가 붙는다.
+  for (const child of directChildren(wrapper, range)) {
+    if (names.has(localOf(child.name))) return { start: child.start - 3, end: child.end - 3 };
   }
   return null;
 }

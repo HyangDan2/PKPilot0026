@@ -31,10 +31,13 @@ export type StructureShiftErrorCode =
 
 export class StructureShiftError extends Error {
   readonly code: StructureShiftErrorCode;
-  constructor(code: StructureShiftErrorCode, message: string) {
+  /** 계약 `error.details.reason`으로 노출할 세부 사유(선택). */
+  readonly detailReason: string | undefined;
+  constructor(code: StructureShiftErrorCode, message: string, detailReason?: string) {
     super(message);
     this.name = 'StructureShiftError';
     this.code = code;
+    this.detailReason = detailReason;
   }
 }
 
@@ -99,15 +102,32 @@ function mapPoint(
   return { row: nextRow, column: nextCol };
 }
 
-const SHEET_PREFIX = /^(?:'((?:[^']|'')+)'|([A-Za-z_][\w. ]*))!/;
+// 시트 접두사 — 따옴표 시트명(공백·한글·이스케이프)과 비따옴표 시트명(유니코드 문자 허용).
+const SHEET_PREFIX = /^(?:'((?:[^']|'')+)'|([\p{L}_][\p{L}\p{N}_. ]*))!/u;
+// 3D 시트 참조(Sheet1:Sheet3!A1 등) — 안전하게 다시 쓸 수 없어 명시 거절한다.
+const THREED_PREFIX = /^(?:'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_. ]*):(?:'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_. ]*)!/u;
+// 시트 접두사 뒤의 본문 토큰(셀 범위·이름·구조화 접두사 등).
+const SHEET_BODY = /^(?:'[^']*'|[A-Za-z0-9_.$]+)(?::(?:'[^']*'|[A-Za-z0-9_.$]+))?/;
 const CELL_TOKEN = /^(\$?)([A-Za-z]{1,3})(\$?)([1-9]\d{0,6})(?::(\$?)([A-Za-z]{1,3})(\$?)([1-9]\d{0,6}))?/;
 const COL_RANGE_TOKEN = /^(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})/;
 const ROW_RANGE_TOKEN = /^(\$?)([1-9]\d{0,6}):(\$?)([1-9]\d{0,6})/;
 
+const IDENT_CHAR = /[A-Za-z0-9_.$\p{L}\p{N}]/u;
+const TOKEN_BOUNDARY_BLOCKER = /[A-Za-z0-9_.(\p{L}]/u;
+
 function isTokenBoundary(text: string, index: number): boolean {
   if (index >= text.length) return true;
   const ch = text[index]!;
-  return !/[A-Za-z0-9_.(]/.test(ch);
+  return !TOKEN_BOUNDARY_BLOCKER.test(ch);
+}
+
+function unsupportedReference(kind: string, snippet: string): StructureShiftError {
+  const clipped = snippet.length > 48 ? `${snippet.slice(0, 48)}…` : snippet;
+  return new StructureShiftError(
+    'unsupported-feature',
+    `수식의 ${kind}를 안전하게 해석할 수 없어 행·열 이동으로 참조를 다시 쓸 수 없다: ${clipped}`,
+    'unsupported-formula-reference',
+  );
 }
 
 function parseCol(label: string): number | null {
@@ -241,30 +261,42 @@ export function transformFormulaReferences(formula: string, options: FormulaTran
     }
     // 시트 접두사 '...'! 또는 Name! (앞 문자가 식별자 문자면 함수·이름의 일부일 수 있다)
     const prev = index === 0 ? '' : formula[index - 1]!;
-    const canStartPrefix = !/[A-Za-z0-9_.$]/.test(prev);
-    if (canStartPrefix && (ch === "'" || /[A-Za-z_]/.test(ch))) {
+    const canStartPrefix = !IDENT_CHAR.test(prev);
+    if (canStartPrefix && (ch === "'" || /[\p{L}_]/u.test(ch))) {
       const rest = formula.slice(index);
+      // 3D 시트 참조(Sheet1:Sheet3!)는 안전하게 해석할 수 없다 → 명시 거절.
+      if (THREED_PREFIX.test(rest)) throw unsupportedReference('3D 시트 참조', rest);
       const prefix = SHEET_PREFIX.exec(rest);
-      if (prefix) {
+      if (prefix !== null) {
         const sheetName = prefix[1] !== undefined ? prefix[1].replace(/''/g, "'") : prefix[2]!;
+        // 외부 통합 문서 참조([Book]Sheet!)와 따옴표 안 3D 참조도 안전하지 않다.
+        if (/[\[\]]/.test(sheetName)) throw unsupportedReference('외부 통합 문서 참조', rest);
+        if (sheetName.includes(':')) throw unsupportedReference('3D 시트 참조', rest);
         const after = index + prefix[0].length;
-        // 이름 정의·구조화 참조면 접두사만 복사한다.
-        const bodyMatch = /^(?:'[^']*'|[A-Za-z0-9_.$]+)(?::(?:'[^']*'|[A-Za-z0-9_.$]+))?/.exec(formula.slice(after));
-        if (bodyMatch) {
-          const rawBody = bodyMatch[0];
+        const bodyMatch = SHEET_BODY.exec(formula.slice(after));
+        if (bodyMatch === null) {
+          index = after;
+          continue;
+        }
+        const rawBody = bodyMatch[0];
+        const bodyEnd = after + rawBody.length;
+        // 뒤쪽 토큰 경계를 전체 수식 기준으로 확인한다(본문 조각만 보면 Data!LOG10(의 'LOG10'이 셀 주소가 된다).
+        if (isTokenBoundary(formula, bodyEnd)) {
           const matches = sheetName.toLowerCase() === targetLower;
           const transformed = transformBody(rawBody, matches);
           if (transformed !== rawBody) {
-            flush(index + prefix[0].length);
+            flush(after);
             out += transformed;
-            cursor = after + rawBody.length;
+            cursor = bodyEnd;
             index = cursor;
             continue;
           }
         }
-        index = after + (bodyMatch?.[0].length ?? 0);
+        index = bodyEnd;
         continue;
       }
+      // 닫히지 않은 따옴표 시트명 등 해석할 수 없는 접두사.
+      if (ch === "'") throw unsupportedReference('시트 참조', rest);
     }
     // 일반 참조 — 앞이 식별자 문자면 건너뛴다(함수 이름 등)
     if (canStartPrefix && /[\$A-Za-z0-9]/.test(ch)) {
@@ -273,18 +305,26 @@ export function transformFormulaReferences(formula: string, options: FormulaTran
       const match = CELL_TOKEN.exec(rest) ?? COL_RANGE_TOKEN.exec(rest) ?? ROW_RANGE_TOKEN.exec(rest);
       if (match) {
         const rawBody = match[0];
-        const transformed = transformBody(rawBody, sameSheet);
-        if (transformed !== rawBody) {
-          flush(index);
-          out += transformed;
-          cursor = index + rawBody.length;
-          index = cursor;
-          continue;
+        const bodyEnd = index + rawBody.length;
+        // 뒤쪽 토큰 경계를 전체 수식 기준으로 확인한다 — LOG10(A1)의 'LOG10', DEC2BIN(의 'DEC2', A1_NAME 등을 셀 주소로 오해하지 않는다.
+        if (isTokenBoundary(formula, bodyEnd)) {
+          const transformed = transformBody(rawBody, sameSheet);
+          if (transformed !== rawBody) {
+            flush(index);
+            out += transformed;
+            cursor = bodyEnd;
+            index = cursor;
+            continue;
+          }
         }
-        index += rawBody.length;
+        index = bodyEnd;
         continue;
       }
     }
+    // 구조화 참조(표, Table1[Col])·외부 참조의 대괄호는 안전하게 해석할 수 없다.
+    if (ch === '[' || ch === ']') throw unsupportedReference('구조화·외부 참조(대괄호)', formula.slice(index));
+    // 시트 접두사로 소비되지 않은 '!' — 해석할 수 없는 시트 참조다.
+    if (ch === '!') throw unsupportedReference('시트 참조', formula.slice(Math.max(0, index - 24), index + 24));
     index += 1;
   }
   flush(formula.length);

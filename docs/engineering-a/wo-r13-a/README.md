@@ -17,8 +17,8 @@
 | 그리드 읽기·수식 바 | existing | `xlsx.sheet.read` — `applySheetRead` / `browser/reader.ts` |
 | 셀·범위 선택 | hidden | 엔진 연산 없음(UI 선택 상태) — `xlsx.range.set/clear/style`가 범위 주소 계약 |
 | 값·수식 편집 | existing | `xlsx.cell.set` · `xlsx.range.set` — `applyCellSet`/`applyRangeSet` (`browser/range.ts`) |
-| 기본 서식(폰트/숫자/정렬/채우기) | existing | `xlsx.range.style` — `CellStylePatch`(bold/italic/underline/color/fill/numFmt/align) `packages/contracts/src/xlsx-functions.ts` |
-| 테두리 서식 | missing(미지원 유지) | `CellStylePatch`에 border 없음 — 원본 셀 스타일 보존(외과 패치) |
+| 기본 서식(폰트/숫자/정렬/채우기/테두리) | existing + **R1.3 핀셋 additive** | `xlsx.range.style` — `CellStylePatch` 10필드(bold·italic·underline·color·fill·numFmt·align·**fontFamily·fontSizePt·border**) `packages/contracts/src/xlsx-functions.ts`, `browser/range.ts#mergeCellStyle`(`CellBorderPatch`), `browser/styles.ts`(읽기·`StyleWriter`), `browser/styles-patch.ts`(`StylesPatcher` append-only) |
+| 테두리 서식 | **missing → R1.3 핀셋 구현** | `CellStyle.border`/`CellBorderPatch` — 네 면(위·오른쪽·아래·왼쪽) 공통 선 스타일(`thin`/`medium`/`thick`/`dashed`/`dotted`/`double`)과 공통 색(`#RRGGBB`). `all` 단축·면별 지정·`null` 해제. 면별 다른 색·대각선·기타 ST_BorderStyle 세부 형식은 모델에 담지 않는다(읽기 시 지원 값만 반영, 미지원 셀 XML은 바이트 보존) |
 | 병합 | existing | `xlsx.range.merge/unmerge` — `browser/range.ts` |
 | 행·열 삽입/삭제 | **missing → 구현** | R1.3 `xlsx.rows.insert/delete` · `xlsx.cols.insert/delete` — `browser/structure-shift.ts`, `session.ts#applyStructureShift` |
 | 시트 생성/이름변경/삭제 | existing | `xlsx.sheet.add/rename/remove` — `applySheetAdd/Rename/Remove`, `browser/package.ts` |
@@ -75,7 +75,10 @@
 
 ### 의미론·안전 실패
 
-- **XLSX 참조 변환**: 삽입은 `>= at` 좌표 이동(범위가 경계를 가로지르면 확장), 삭제는 삭제 구간 안 단일 참조 → `#REF!`, 걸친 범위는 축소, 남는 영역 없으면 `#REF!`. `$` 절대 표시는 유지(엑셀과 동일). 시트 한정(`Sheet!A1`, `'시트 이름'!A1:B2`)은 모든 시트 수식에 적용, 비한정 참조는 그 셀의 시트가 대상일 때만 적용. 문자열 리터럴·함수 이름 무시. 병합 범위·`columns`(너비/숨김) 모델도 이동. `calcChain.xml`은 제거 후 `unsupported{feature:'calcChain'}` 보고.
+- **XLSX 참조 변환**: 삽입은 `>= at` 좌표 이동(범위가 경계를 가로지르면 확장), 삭제는 삭제 구간 안 단일 참조 → `#REF!`, 걸친 범위는 축소, 남는 영역 없으면 `#REF!`. `$` 절대 표시는 유지(엑셀과 동일). 시트 한정(`Sheet!A1`, `'시트 이름'!A1:B2`, 비따옴표 한글 시트명 `매출!A1`, 이스케이프 `'O''Brien'!A1`)은 모든 시트 수식에 적용, 비한정 참조는 그 셀의 시트가 대상일 때만 적용. 문자열 리터럴·함수 이름은 건드리지 않는다. 병합 범위·`columns`(너비/숨김) 모델도 이동. `calcChain.xml`은 제거 후 `unsupported{feature:'calcChain'}` 보고.
+  - **Gate 2 핀셋(토큰 경계)**: 참조 후보의 뒤쪽 토큰 경계를 **전체 수식** 기준으로 확인한다 — `LOG10(A1)`·`LOG2(A1)`·`DEC2BIN(A1)`처럼 함수명 뒤에 `(`가 오거나 `A1_NAME`처럼 식별자 문자가 이어지면 셀 주소로 오해하지 않는다(함수명 보존, 괄호 안 참조는 정상 이동). 시트 한정 함수 호출(`Data!LOG10(A1)`)도 같다.
+  - **Gate 2 핀셋(미지원 참조 명시 거절)**: 안전하게 해석할 수 없는 참조 — 외부 통합 문서 참조(`[1]Sheet1!A1`, `'[Book1.xlsx]Data'!A1`), 3D 시트 참조(`Sheet1:Sheet3!A1`, `'Sheet 1:Sheet 3'!A1`), 구조화 참조(`Table1[Amount]`), 해석 불가 시트 접두사(닫히지 않은 따옴표 등) — 가 워크북 수식에 하나라도 있으면 `UNSUPPORTED_FEATURE`(`details.reason: 'unsupported-formula-reference'`)로 거절하고 문서를 바꾸지 않는다(`StructureShiftError.detailReason` → `session.ts`).
+  - **XLSX 기본 서식(10필드)**: `xlsx.range.style`는 기존 7필드(bold·italic·underline·color·fill·numFmt·align)에 선택 필드 `fontFamily`(글꼴명, ≤64자)·`fontSizePt`(1–409pt)·`border`(`{all?, top?, right?, bottom?, left?}` 각 `thin|medium|thick|dashed|dotted|double|null`, `color?` `#RRGGBB|null`)를 additive로 받는다(생략=유지, `null`=해제). `StylesPatcher`는 새 글꼴·테두리·xf만 기존 `styles.xml` 뒤에 덧붙여 기존 `s="N"` 인덱스를 보존하고, 기본 글꼴(워크북 font 0)과 같은 글꼴명/크기는 모델에 남기지 않는다. 지원 범위 밖 세부 형식(면별 다른 색·대각선·테두리 외 pattern fill/그라데이션·세로 정렬·글꼴 밑줄 스타일 종류)은 조용히 다시 쓰지 않고 해당 셀의 원본 XML을 보존한다(모델에 담지 않음).
 - **XLSX 명시 거절(`UNSUPPORTED_FEATURE`, 문서 무변경)**: 대상 시트에 `tableParts|conditionalFormatting|dataValidations|autoFilter|hyperlinks|drawing|legacyDrawing|oleObjects|controls|extLst|sheetProtection|protectedRanges|rowBreaks|colBreaks` 중 하나, 다른 시트의 보존 블록이 대상 시트를 참조, 차트·피벗·표·외부 링크 파트가 대상 시트를 참조, `workbook.xml` definedName이 대상 시트를 참조.
 - **PPTX**: `shape.add`는 `p:sp` 신규(도형 id는 슬라이드 max+1), `prst` 9종(`rect, roundRect, ellipse, triangle, diamond, pentagon, hexagon, rightArrow, line`). `setFill`/`setLine`은 `shape·connector`만, 그림·표·그룹은 `UNSUPPORTED_FEATURE`. `text.format`은 `runIndex`를 주면 `paragraphIndex` 필수, 없는 문단/런은 `TARGET_NOT_FOUND`, 잘못된 색은 `INVALID_REQUEST`.
 - **DOCX**: `paragraph.format`은 `ref`와 `index` 중 하나만(둘 다/없으면 `INVALID_REQUEST`), `styleId`·`color`는 `null`로 제거 가능. `table.insertColumn/deleteColumn`은 `w:tblGrid`와 모든 행의 `w:tc`를 함께 바꾸며 병합(gridSpan/vMerge)·그리드 누락·비정형 행은 `UNSUPPORTED_FEATURE`, 마지막 열 삭제는 `INVALID_REQUEST`, 범위 밖 열은 `TARGET_NOT_FOUND`.
@@ -84,5 +87,6 @@
 ## 3. 픽스처·검증
 
 - 대표 소형 픽스처: `fixtures/xlsx/r13-structure-small.xlsx` (신규) · `fixtures/pptx/base-deck.pptx` · `fixtures/docx/base-report.docx`
-- 테스트: `packages/xlsx/test/r13-structure-shift.test.ts`(7) · `packages/pptx/test/r13-shape-format.test.ts`(4) · `packages/docx/test/r13-format-table.test.ts`(7)
-- 검증 내용: save/reopen 바이트 재열기 + `validate().ok`, `changedParts` 밖 파트 바이트 보존, 비대상 문단·표·헤더 보존, 수식 참조 무결성(`#REF!` 포함), undo/redo 바이트 왕복.
+- 테스트: `packages/xlsx/test/r13-structure-shift.test.ts`(8) · `packages/xlsx/test/r13-structure-shift-reference.test.ts`(16, Gate 2 핀셋) · `packages/xlsx/test/r13-basic-style.test.ts`(7, Gate 2 핀셋) · `packages/pptx/test/r13-shape-format.test.ts`(5) · `packages/docx/test/r13-format-table.test.ts`(9)
+- 검증 내용: save/reopen 바이트 재열기 + `validate().ok`, `changedParts` 밖 파트 바이트 보존, 비대상 문단·표·헤더 보존, 수식 참조 무결성(`#REF!` 포함), undo/redo 바이트 왕복. Gate 2 핀셋 추가: 함수명 보존·한글/따옴표 시트 참조·미지원 참조 명시 거절 + 워크북 무변경, XLSX 기본 서식(글꼴명/크기/테두리) 저장·재개방·append-only, 혼합 run 문단 편집 시 다른 run 서식과 비대상 파트(`word/styles.xml`·헤더/바닥글·각주·미디어·관계) 바이트 동일, 한 run 편집 시 같은 문단 다른 run과 다른 슬라이드 바이트 동일.
+- DOCX `paragraph.format` Gate 2 핀셋 교정: `formatDocxParagraphInXml`의 `upsertOrdered`가 `w:` 접두사가 붙은 기존 자식(`w:i`, `w:jc` 등)을 못 찾아 같은 서식을 중복 삽입하던 결함을 로컬명 비교로 고쳤다(기존 run 서식 보존·반복 적용 정합).

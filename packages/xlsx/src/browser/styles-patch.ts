@@ -10,14 +10,20 @@
  * - 새로 추가한 항목이 없으면 `changed === false`이고 원본 XML을 바이트 그대로 돌려준다.
  * - styles.xml이 없는 패키지면 내부 `StyleWriter`로 새로 만든다(첫 서식 추가 시).
  */
-import type { CellStyle, HAlign } from '../model.js';
+import type { CellBorder, CellStyle, HAlign } from '../model.js';
 
 import {
   BUILTIN_NUM_FORMATS,
   CODE_TO_BUILTIN,
+  DEFAULT_FONT_NAME,
+  DEFAULT_FONT_SIZE,
   StyleWriter,
+  borderKeyOf,
+  buildBorderElement,
+  buildFontElement,
   fillColorOf,
   fontDefinitionOf,
+  readBorderDefinition,
   readFontDefinition,
 } from './styles.js';
 import type { FontDefinition } from './styles.js';
@@ -92,17 +98,6 @@ function readFillElement(xml: string): string | undefined {
   return fillColorOf(fill ?? node);
 }
 
-function buildFontElement(font: FontDefinition): string {
-  const parts: string[] = [];
-  if (font.bold === true) parts.push('<b/>');
-  if (font.italic === true) parts.push('<i/>');
-  if (font.underline === true) parts.push('<u/>');
-  parts.push('<sz val="11"/>');
-  if (font.color !== undefined) parts.push(`<color rgb="${hexToArgb(font.color)}"/>`);
-  parts.push('<name val="Calibri"/><family val="2"/>');
-  return `<font>${parts.join('')}</font>`;
-}
-
 function buildFillElement(color: string): string {
   return `<fill><patternFill patternType="solid"><fgColor rgb="${hexToArgb(color)}"/><bgColor indexed="64"/></patternFill></fill>`;
 }
@@ -152,12 +147,16 @@ export class StylesPatcher {
   readonly #writer: StyleWriter | undefined;
   readonly #fonts: FontDefinition[];
   readonly #fills: Array<string | undefined>;
+  readonly #borders: Array<CellBorder | undefined>;
   readonly #numFmts: Map<number, string>;
   readonly #xfs: XfRecord[];
   readonly #xfByKey = new Map<string, number>();
+  readonly #defaultFontName: string;
+  readonly #defaultFontSize: number;
   #nextNumFmtId: number;
   #addedFonts: FontDefinition[] = [];
   #addedFills: string[] = [];
+  #addedBorders: CellBorder[] = [];
   #addedNumFmts: Array<{ id: number; code: string }> = [];
   #addedXfs: string[] = [];
 
@@ -165,6 +164,7 @@ export class StylesPatcher {
     original: string | undefined,
     fonts: FontDefinition[],
     fills: Array<string | undefined>,
+    borders: Array<CellBorder | undefined>,
     numFmts: Map<number, string>,
     xfs: XfRecord[],
     writer: StyleWriter | undefined,
@@ -173,30 +173,40 @@ export class StylesPatcher {
     this.#writer = writer;
     this.#fonts = fonts;
     this.#fills = fills;
+    this.#borders = borders;
     this.#numFmts = numFmts;
     this.#xfs = xfs;
+    this.#defaultFontName = fonts[0]?.name ?? DEFAULT_FONT_NAME;
+    this.#defaultFontSize = fonts[0]?.size ?? DEFAULT_FONT_SIZE;
     let maxId = 163;
     for (const id of numFmts.keys()) maxId = Math.max(maxId, id);
     this.#nextNumFmtId = maxId + 1;
     // 재사용 후보: 테두리 없는 xf만.
     for (const xf of xfs) {
       if (xf.borderId !== 0) continue;
-      const key = this.#keyOf(xf.fontId, xf.fillId, xf.numFmtId, xf.align);
+      const key = this.#keyOf(xf.fontId, xf.fillId, xf.numFmtId, 0, xf.align);
       if (!this.#xfByKey.has(key)) this.#xfByKey.set(key, xf.index);
     }
   }
 
   static from(xml: string | undefined): StylesPatcher {
     if (xml === undefined || xml.trim() === '') {
-      return new StylesPatcher(undefined, [], [undefined, undefined], new Map(), [], new StyleWriter());
+      return new StylesPatcher(undefined, [], [undefined, undefined], [undefined], new Map(), [], new StyleWriter());
     }
     const fontsBlock = findBlock(xml, 'fonts');
     const fillsBlock = findBlock(xml, 'fills');
+    const bordersBlock = findBlock(xml, 'borders');
     const numFmtsBlock = findBlock(xml, 'numFmts');
     const xfsBlock = findBlock(xml, 'cellXfs');
 
     const fonts = fontsBlock === null ? [] : splitElements(xml.slice(fontsBlock.innerStart, fontsBlock.innerEnd), 'font');
     const fills = fillsBlock === null ? [] : splitElements(xml.slice(fillsBlock.innerStart, fillsBlock.innerEnd), 'fill');
+    const borders =
+      bordersBlock === null
+        ? []
+        : splitElements(xml.slice(bordersBlock.innerStart, bordersBlock.innerEnd), 'border').map((element) =>
+            readBorderDefinition(parseXml(element)),
+          );
     const numFmts = new Map<number, string>();
     if (numFmtsBlock !== null) {
       for (const element of splitElements(xml.slice(numFmtsBlock.innerStart, numFmtsBlock.innerEnd), 'numFmt')) {
@@ -217,14 +227,15 @@ export class StylesPatcher {
       xml,
       fonts.map(readFontElement),
       fills.length === 0 ? [undefined, undefined] : fills.map(readFillElement),
+      borders,
       numFmts,
       xfs,
       undefined,
     );
   }
 
-  #keyOf(fontId: number, fillId: number, numFmtId: number, align: HAlign | undefined): string {
-    return `${fontId}|${fillId}|${numFmtId}|${align ?? ''}`;
+  #keyOf(fontId: number, fillId: number, numFmtId: number, borderId: number, align: HAlign | undefined): string {
+    return `${fontId}|${fillId}|${numFmtId}|${borderId}|${align ?? ''}`;
   }
 
   #fontId(style: CellStyle): number {
@@ -233,7 +244,9 @@ export class StylesPatcher {
       (candidate.bold ?? false) === (target.bold ?? false) &&
       (candidate.italic ?? false) === (target.italic ?? false) &&
       (candidate.underline ?? false) === (target.underline ?? false) &&
-      (candidate.color ?? null) === (target.color ?? null);
+      (candidate.color ?? null) === (target.color ?? null) &&
+      (candidate.name ?? this.#defaultFontName) === (target.name ?? this.#defaultFontName) &&
+      (candidate.size ?? this.#defaultFontSize) === (target.size ?? this.#defaultFontSize);
     for (let index = 0; index < this.#fonts.length; index += 1) {
       const candidate = this.#fonts[index];
       if (candidate !== undefined && matches(candidate)) return index;
@@ -257,6 +270,17 @@ export class StylesPatcher {
     }
     const index = this.#fills.length + this.#addedFills.length;
     this.#addedFills.push(style.fill);
+    return index;
+  }
+
+  #borderId(style: CellStyle): number {
+    const key = borderKeyOf(style.border);
+    if (key === '' || style.border === undefined) return 0;
+    for (let index = 0; index < this.#addedBorders.length; index += 1) {
+      if (borderKeyOf(this.#addedBorders[index]) === key) return this.#borders.length + index;
+    }
+    const index = this.#borders.length + this.#addedBorders.length;
+    this.#addedBorders.push(style.border);
     return index;
   }
 
@@ -284,7 +308,8 @@ export class StylesPatcher {
     const fontId = this.#fontId(style);
     const fillId = this.#fillId(style);
     const numFmtId = this.#numFmtId(style.numFmt);
-    const key = this.#keyOf(fontId, fillId, numFmtId, style.align);
+    const borderId = this.#borderId(style);
+    const key = this.#keyOf(fontId, fillId, numFmtId, borderId, style.align);
     const existing = this.#xfByKey.get(key);
     if (existing !== undefined) return existing;
 
@@ -292,12 +317,13 @@ export class StylesPatcher {
       `numFmtId="${numFmtId}"`,
       `fontId="${fontId}"`,
       `fillId="${fillId}"`,
-      'borderId="0"',
+      `borderId="${borderId}"`,
       'xfId="0"',
     ];
     if (numFmtId !== 0) attrs.push('applyNumberFormat="1"');
     if (fontId !== 0) attrs.push('applyFont="1"');
     if (fillId !== 0) attrs.push('applyFill="1"');
+    if (borderId !== 0) attrs.push('applyBorder="1"');
     let xf: string;
     if (style.align !== undefined) {
       attrs.push('applyAlignment="1"');
@@ -317,6 +343,7 @@ export class StylesPatcher {
       this.#addedXfs.length > 0 ||
       this.#addedFonts.length > 0 ||
       this.#addedFills.length > 0 ||
+      this.#addedBorders.length > 0 ||
       this.#addedNumFmts.length > 0
     );
   }
@@ -353,7 +380,9 @@ export class StylesPatcher {
     if (this.#addedFonts.length > 0) {
       const block = findBlock(xml, 'fonts');
       const previous = block === null ? '' : xml.slice(block.innerStart, block.innerEnd);
-      const inner = previous + this.#addedFonts.map(buildFontElement).join('');
+      const inner =
+        previous +
+        this.#addedFonts.map((font) => buildFontElement(font, this.#defaultFontName, this.#defaultFontSize)).join('');
       const count = (block === null ? 0 : splitElements(previous, 'font').length) + this.#addedFonts.length;
       xml = this.#replaceBlock(xml, 'fonts', inner, count);
     }
@@ -363,6 +392,13 @@ export class StylesPatcher {
       const inner = previous + this.#addedFills.map(buildFillElement).join('');
       const count = (block === null ? 0 : splitElements(previous, 'fill').length) + this.#addedFills.length;
       xml = this.#replaceBlock(xml, 'fills', inner, count);
+    }
+    if (this.#addedBorders.length > 0) {
+      const block = findBlock(xml, 'borders');
+      const previous = block === null ? '' : xml.slice(block.innerStart, block.innerEnd);
+      const inner = previous + this.#addedBorders.map((border) => buildBorderElement(border)).join('');
+      const count = (block === null ? 0 : splitElements(previous, 'border').length) + this.#addedBorders.length;
+      xml = this.#replaceBlock(xml, 'borders', inner, count);
     }
     if (this.#addedXfs.length > 0) {
       const block = findBlock(xml, 'cellXfs');
@@ -382,7 +418,13 @@ export class StylesPatcher {
     }
     const open = /<styleSheet\b[^>]*>/.exec(xml);
     if (open === null) return xml;
-    const insertAt = open.index + open[0].length;
+    // CT_Stylesheet 자식 순서: numFmts · fonts · fills · borders · cellStyleXfs · cellXfs …
+    const order = ['numFmts', 'fonts', 'fills', 'borders', 'cellStyleXfs', 'cellXfs'];
+    let insertAt = open.index + open[0].length;
+    for (const previousTag of order.slice(0, Math.max(0, order.indexOf(tag)))) {
+      const previous = findBlock(xml, previousTag);
+      if (previous !== null) insertAt = Math.max(insertAt, previous.end);
+    }
     return `${xml.slice(0, insertAt)}<${tag} count="${count}">${inner}</${tag}>${xml.slice(insertAt)}`;
   }
 }

@@ -11,7 +11,7 @@
  */
 import { cellAddress, parseCellAddress } from '../address.js';
 import { isFormula } from '../model.js';
-import type { Cell, CellStyle, CellValue, HAlign, Sheet, Workbook } from '../model.js';
+import type { BorderLineStyle, Cell, CellBorder, CellStyle, CellValue, HAlign, Sheet, Workbook } from '../model.js';
 
 import { parseCellInput } from './edit.js';
 
@@ -369,6 +369,18 @@ export function clearRange(
 
 /* ── 서식 ──────────────────────────────────────────────────────────── */
 
+/** 기본 테두리 패치 — `null`은 해당 면/색 해제, `undefined`는 유지. */
+export interface CellBorderPatch {
+  /** 네 면 모두에 같은 선 스타일을 적용하는 단축(예: `thin`). `null`이면 네 면 모두 해제. */
+  readonly all?: BorderLineStyle | null;
+  readonly top?: BorderLineStyle | null;
+  readonly right?: BorderLineStyle | null;
+  readonly bottom?: BorderLineStyle | null;
+  readonly left?: BorderLineStyle | null;
+  /** 테두리 공통 색 `#RRGGBB`. `null`이면 자동/기본 색으로 해제. */
+  readonly color?: string | null;
+}
+
 /** 부분 서식 패치 — `null`은 해당 서식 해제, `undefined`는 유지. */
 export interface CellStylePatch {
   readonly bold?: boolean | null;
@@ -379,6 +391,12 @@ export interface CellStylePatch {
   readonly numFmt?: string | null;
   /** `general`/`null`은 정렬 해제. */
   readonly align?: HAlign | 'general' | null;
+  /** 글꼴명(예: `Arial`, `맑은 고딕`). `null`이면 기본 글꼴로 해제. */
+  readonly fontFamily?: string | null;
+  /** 글꼴 크기(pt, 1–409). `null`이면 기본 크기로 해제. */
+  readonly fontSizePt?: number | null;
+  /** 기본 테두리(네 면 공통 스타일·색). `null`이면 테두리 전체 해제. */
+  readonly border?: CellBorderPatch | null;
 }
 
 export function mergeCellStyle(base: CellStyle | undefined, patch: CellStylePatch): CellStyle | undefined {
@@ -398,7 +416,65 @@ export function mergeCellStyle(base: CellStyle | undefined, patch: CellStylePatc
   apply('fill', normalizeColor(patch.fill));
   apply('numFmt', patch.numFmt);
   apply('align', patch.align);
+  apply('fontFamily', normalizeFontFamily(patch.fontFamily));
+  apply('fontSizePt', normalizeFontSize(patch.fontSizePt));
+  if (patch.border !== undefined) {
+    if (patch.border === null) {
+      delete next['border'];
+    } else {
+      const mergedBorder = mergeCellBorder(next['border'] as CellBorder | undefined, patch.border);
+      if (mergedBorder === undefined) delete next['border'];
+      else next['border'] = mergedBorder;
+    }
+  }
   return Object.keys(next).length === 0 ? undefined : (next as CellStyle);
+}
+
+function mergeCellBorder(base: CellBorder | undefined, patch: CellBorderPatch): CellBorder | undefined {
+  const sides: Record<'top' | 'right' | 'bottom' | 'left', BorderLineStyle | undefined> = {
+    top: base?.top,
+    right: base?.right,
+    bottom: base?.bottom,
+    left: base?.left,
+  };
+  if (patch.all !== undefined) {
+    for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+      sides[side] = patch.all === null ? undefined : patch.all;
+    }
+  }
+  for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+    const value = patch[side];
+    if (value === undefined) continue;
+    sides[side] = value === null ? undefined : value;
+  }
+  const hasSide = sides.top !== undefined || sides.right !== undefined || sides.bottom !== undefined || sides.left !== undefined;
+  if (!hasSide) return undefined;
+  const color = patch.color === undefined ? base?.color : (normalizeColor(patch.color) ?? undefined);
+  const out: { top?: BorderLineStyle; right?: BorderLineStyle; bottom?: BorderLineStyle; left?: BorderLineStyle; color?: string } = {};
+  if (sides.top !== undefined) out.top = sides.top;
+  if (sides.right !== undefined) out.right = sides.right;
+  if (sides.bottom !== undefined) out.bottom = sides.bottom;
+  if (sides.left !== undefined) out.left = sides.left;
+  if (color !== undefined) out.color = color;
+  return out;
+}
+
+function normalizeFontFamily(value: string | null | undefined): string | null | undefined {
+  if (value === null || value === undefined) return value;
+  const trimmed = value.trim();
+  if (trimmed === '') return null;
+  if (trimmed.length > 64) {
+    throw new RangeInputError('bad-font-family', `글꼴명은 64자 이하여야 합니다: ${value}`);
+  }
+  return trimmed;
+}
+
+function normalizeFontSize(value: number | null | undefined): number | null | undefined {
+  if (value === null || value === undefined) return value;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 1 || value > 409) {
+    throw new RangeInputError('bad-font-size', `글꼴 크기는 1–409pt 숫자여야 합니다: ${String(value)}`);
+  }
+  return value;
 }
 
 function normalizeColor(value: string | null | undefined): string | null | undefined {
@@ -601,7 +677,7 @@ export function clearRangeValues(
   };
 }
 
-/** 계약 `xlsx.range.style` — `CellStylePatch` 7필드 패치. 변경 셀만 센다(No-op이면 행 확장 없음). */
+/** 계약 `xlsx.range.style` — `CellStylePatch` 10필드 패치. 변경 셀만 센다(No-op이면 행 확장 없음). */
 export function styleRangeValues(
   workbook: Workbook,
   sheetName: string,
