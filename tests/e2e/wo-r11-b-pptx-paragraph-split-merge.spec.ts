@@ -24,7 +24,8 @@ import { mixedParagraphDeck } from './pptx-mixed-paragraph';
  *     (엔진 pptx.batch.execute는 같은 슬라이드/도형 복수 op를 BATCH_CONFLICT로 거부하므로
  *      `pptx.transaction.begin → apply×2 → commit`으로 원자 실행한다 — 유닛 테스트에서 근거 고정).
  *
- * 중간 실패 주입 시 문서 무변경은 유닛(`r11-b-pptx-split-merge.test.ts`)에서 실제 엔진으로 검증한다.
+ * 중간 실패 주입 시 문서 무변경은 유닛(`r11-b-pptx-split-merge.test.ts`)과 UI 경로 E2E
+ * (`wo-r12-b-m8-ui-e2e.spec.ts` — R1.2 m-8)에서 실제 엔진으로 검증한다.
  * OS 실제 한글 IME·Desktop G10은 이 환경에 없어 NOT RUN이다.
  */
 const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
