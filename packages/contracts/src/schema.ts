@@ -28,6 +28,8 @@ export interface JsonSchema {
   items?: JsonSchema;
   minItems?: number;
   maxItems?: number;
+  /** 배열 항목 유일성 힌트(R1.2 additive — 검증기는 현재 별도 강제하지 않는다). */
+  uniqueItems?: boolean;
   enum?: readonly (string | number | boolean)[];
   const?: string | number | boolean;
   minimum?: number;

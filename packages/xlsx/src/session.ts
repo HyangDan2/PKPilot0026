@@ -103,6 +103,8 @@ import {
 } from './browser/package.js';
 import { syncSheetTableHeaders, type ChangedRange } from './browser/table-patch.js';
 import { scanSheetReferences, sheetReferenceDetail } from './browser/reference-scan.js';
+import { rewriteSheetReferences, SheetReferenceRewriteError, type RewrittenReport } from './browser/reference-rewrite.js';
+import { compactStyles, StylesCompactError, type StylesCompactValue } from './browser/styles-compact.js';
 import {
   XLSX_FUNCTIONS,
   XLSX_FUNCTION_IDS,
@@ -126,6 +128,7 @@ import {
   TRANSACTION_ABORT_INPUT_SCHEMA,
   TRANSACTION_STATUS_INPUT_SCHEMA,
   BATCH_EXECUTE_INPUT_SCHEMA,
+  STYLES_COMPACT_INPUT_SCHEMA,
 } from './schemas.js';
 import {
   XlsxModelCache,
@@ -152,6 +155,8 @@ export const XLSX_CAPABILITY: Capability = {
     { feature: 'sheet.structure', status: 'supported', note: '시트 추가·이름 변경·삭제, 병합·틀 고정·열 너비·탭 색' },
     { feature: 'range.edit', status: 'supported', note: '범위 값·지우기·서식·병합(병합 슬레이브 skip)' },
     { feature: 'table.header', status: 'supported', note: '표 머리글 셀 변경 시 tableColumn@name 동기화' },
+    { feature: 'sheet.referenceRewrite', status: 'supported', note: 'R1.2 — 시트 이름 변경 시 수식·definedName·차트·하이퍼링크 내부 참조 재작성(범위 밖은 preserve-and-report)' },
+    { feature: 'styles.compact', status: 'supported', note: 'R1.2 — 미사용 cellXfs 정리 + 전 시트 s 인덱스 재매핑' },
   ],
   preserves: [
     { feature: 'theme.master', status: 'preserved-untouched' },
@@ -1119,7 +1124,12 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
     return { sheet: added.name, index: added.index, sheets: this.#sheetsList() };
   }
 
-  private applySheetRename(request: SheetRenameRequest): { from: string; sheet: string; sheets: Array<{ sheet: string; index: number }> } {
+  private applySheetRename(request: SheetRenameRequest): {
+    from: string;
+    sheet: string;
+    sheets: Array<{ sheet: string; index: number }>;
+    rewritten?: RewrittenReport;
+  } {
     const { sheet } = this.#requireSheet(request.sheet);
     const from = sheet.name;
     const to = request.name.trim();
@@ -1131,16 +1141,17 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
     if (problem !== null) {
       throw new PackageError('INVALID_REQUEST', `시트 이름을 쓸 수 없다: ${problem}`, { details: { problem } });
     }
-    // 깨진 참조 보고 — 옛 이름 토큰을 가진 수식·정의된 이름·차트를 센다(재작성은 R1.2).
-    const scan = scanSheetReferences(this.#pkg.parts, from, { mainPart: this.#mainPart });
-    if (scan.total > 0) {
-      this.#transientUnsupported.push(
-        unsupportedFeature('sheet.formulaReference', {
-          partName: this.#mainPart,
-          action: 'ignored',
-          detail: sheetReferenceDetail(scan, 'rename'),
-        }),
-      );
+    // R1.2 — in-scope 시트 참조 재작성. 분류 불가 토큰이 있으면 부분 재작성 없이 요청 전체를 거부한다(문서 무변경).
+    try {
+      rewriteSheetReferences(this.#pkg.parts, from, to, { mainPart: this.#mainPart });
+    } catch (error) {
+      if (error instanceof SheetReferenceRewriteError) {
+        throw new PackageError('UNSUPPORTED_FEATURE', `시트 참조를 안전하게 재작성할 수 없다(${error.reason})`, {
+          partName: error.partName,
+          details: { partName: error.partName, reason: error.reason },
+        });
+      }
+      throw error;
     }
     let renamed;
     try {
@@ -1155,8 +1166,54 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       throw new PackageError('INVALID_REQUEST', cause instanceof Error ? cause.message : String(cause));
     }
     this.#externalLinkReports();
+    const unsupportedMark = this.#transientUnsupported.length;
     this.#materialize(wpkg, renamed);
-    return { from, sheet: to, sheets: this.#sheetsList() };
+    // materialize 뒤 파트 기준으로 in-scope 참조를 재작성한다(정의된 이름·수식·차트·하이퍼링크).
+    let applied;
+    try {
+      applied = rewriteSheetReferences(this.#pkg.parts, from, to, { mainPart: this.#mainPart });
+    } catch (error) {
+      this.#transientUnsupported.length = unsupportedMark;
+      if (error instanceof SheetReferenceRewriteError) {
+        throw new PackageError('UNSUPPORTED_FEATURE', `시트 참조를 안전하게 재작성할 수 없다(${error.reason})`, {
+          partName: error.partName,
+          details: { partName: error.partName, reason: error.reason },
+        });
+      }
+      throw error;
+    }
+    for (const [partName, bytes] of applied.patched) this.#pkg.parts.set(partName, bytes);
+    if (applied.patched.size > 0) this.#pkg.reindex();
+    if (applied.rewritten.outOfScope.total > 0) {
+      this.#transientUnsupported.push(
+        unsupportedFeature('sheet.formulaReference', {
+          partName: this.#mainPart,
+          action: 'ignored',
+          detail: `범위 밖 시트 참조 ${applied.rewritten.outOfScope.total}건(${applied.rewritten.outOfScope.kinds.join(', ')})은 재작성하지 않았다 — 파트: ${applied.rewritten.outOfScope.parts.join(', ')}`,
+        }),
+      );
+    }
+    return { from, sheet: to, sheets: this.#sheetsList(), rewritten: applied.rewritten };
+  }
+
+  private applyStylesCompact(request: { dryRun?: boolean }): StylesCompactValue {
+    const dryRun = request?.dryRun === true;
+    let result;
+    try {
+      result = compactStyles(this.#pkg.parts, { dryRun });
+    } catch (error) {
+      if (error instanceof StylesCompactError) {
+        throw new PackageError('UNSUPPORTED_FEATURE', `스타일 시트를 정리할 수 없다(${error.reason})`, {
+          details: { reason: error.reason },
+        });
+      }
+      throw error;
+    }
+    if (!dryRun && result.patched.size > 0) {
+      for (const [partName, bytes] of result.patched) this.#pkg.parts.set(partName, bytes);
+      this.#pkg.reindex();
+    }
+    return result.value;
   }
 
   private applySheetRemove(request: SheetRemoveRequest): { removed: string; sheets: Array<{ sheet: string; index: number }> } {
@@ -1377,6 +1434,12 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       const sheetPart = sheetPartOf();
       if (sheetPart !== null) keys.push(`part:${sheetPart}`);
       if (functionId === 'xlsx.range.style') keys.push('part:xl/styles.xml');
+      if (functionId === 'xlsx.styles.compact') {
+        keys.push('part:xl/styles.xml');
+        for (const partName of this.#pkg.parts.keys()) {
+          if (/^xl\/worksheets\/[^/]+\.xml$/.test(partName)) keys.push(`part:${partName}`);
+        }
+      }
       return keys.length > 0 ? keys : [`op:${entry.operationId}`];
     }
 
@@ -1505,6 +1568,9 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       ),
       operation('xlsx.batch.execute', BATCH_EXECUTE_INPUT_SCHEMA.schema, (request) =>
         this.applyBatchExecute(request as BatchExecuteRequest),
+      ),
+      operation('xlsx.styles.compact', STYLES_COMPACT_INPUT_SCHEMA.schema, (request) =>
+        this.applyStylesCompact((request ?? {}) as { dryRun?: boolean }),
       ),
     ];
     // 카탈로그가 선언한 입력 스키마 id를 등록 연산에 붙인다 — export와 실행이 갈라질 수 없다.

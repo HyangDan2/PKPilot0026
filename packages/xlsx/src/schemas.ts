@@ -77,6 +77,7 @@ export const TRANSACTION_COMMIT_INPUT_SCHEMA: InputSchema = strictInput('xlsx.tr
 export const TRANSACTION_ABORT_INPUT_SCHEMA: InputSchema = strictInput('xlsx.transaction.abort/input@1');
 export const TRANSACTION_STATUS_INPUT_SCHEMA: InputSchema = strictInput('xlsx.transaction.status/input@1');
 export const BATCH_EXECUTE_INPUT_SCHEMA: InputSchema = strictInput('xlsx.batch.execute/input@1');
+export const STYLES_COMPACT_INPUT_SCHEMA: InputSchema = strictInput('xlsx.styles.compact/input@1');
 
 const R10_XLSX_FUNCTION_IDS = ['xlsx.sheet.list', 'xlsx.sheet.read', 'xlsx.cell.set'] as const;
 

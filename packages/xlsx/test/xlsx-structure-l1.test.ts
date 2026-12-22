@@ -206,36 +206,32 @@ describe('xlsx.sheet.rename — 파트 보존·깨진 참조 보고', () => {
     expect(workbookXmlOf(await doc.export())).toContain('name="참고"');
   });
 
-  it('옛 이름 참조를 스캔해 sheet.formulaReference 1건으로 보고한다(definedNames·차트·시트 수식)', async () => {
-    // definedNames 5건이 '보고서'를 참조하고, 둘 시트 수식 1건이 '보고서!A1'을 참조한다.
+  it('R1.2 — 옛 이름 참조를 재작성하고 rewritten으로 보고한다(definedNames·차트·시트 수식)', async () => {
+    // definedNames 5건이 '보고서'를 참조하고, 둘 시트 수식 1건이 '보고서!A1'을 참조한다 → in-scope 재작성.
     const definedDoc = XlsxDocument.open(twoSheetFixture(), { documentId: 'rename-scan-dn' });
-    const dnResult = await definedDoc.execute({
+    const dnResult = await definedDoc.execute<{ rewritten?: { definedNames: number; formulaCells: number; total: number } }>({
       functionId: 'xlsx.sheet.rename',
       request: { sheet: '보고서', name: '리포트' },
     });
     expect(dnResult.ok).toBe(true);
-    const dnReports = dnResult.meta.unsupported.filter((entry) => entry.feature === 'sheet.formulaReference');
-    expect(dnReports).toHaveLength(1);
-    expect(dnReports[0]?.action).toBe('ignored');
-    expect(dnReports[0]?.partName).toBe('xl/workbook.xml');
-    expect(dnReports[0]?.detail).toContain('definedNames 5');
-    expect(dnReports[0]?.detail).toContain('시트 수식 1');
-    expect(dnReports[0]?.detail).toContain('시트 이름 참조 6건');
+    if (!dnResult.ok) return;
+    expect(dnResult.value.rewritten).toMatchObject({ definedNames: 5, formulaCells: 1, total: 6 });
+    expect(dnResult.meta.unsupported.some((entry) => entry.feature === 'sheet.formulaReference')).toBe(false);
+    const dnParts = unzipSync(await definedDoc.export()) as Record<string, Uint8Array>;
+    expect(strFromU8(dnParts['xl/workbook.xml'] as Uint8Array)).toContain("리포트!");
 
-    // 차트 시리즈 수식 `'데이터'!$B$1` 등 3건.
+    // 차트 시리즈 수식 `'데이터'!$B$1` 등 3건 → 차트 파트 재작성.
     const chartDoc = XlsxDocument.open(golden('07-chart-bar.xlsx'), { documentId: 'rename-scan-chart' });
-    const chartResult = await chartDoc.execute({
+    const chartResult = await chartDoc.execute<{ rewritten?: { charts: number } }>({
       functionId: 'xlsx.sheet.rename',
       request: { sheet: '데이터', name: '자료' },
     });
     expect(chartResult.ok).toBe(true);
-    const chartReports = chartResult.meta.unsupported.filter((entry) => entry.feature === 'sheet.formulaReference');
-    expect(chartReports).toHaveLength(1);
-    expect(chartReports[0]?.detail).toContain('차트 3');
-    // 차트 파트는 바이트 그대로(이름 참조 미갱신 — known limitation).
-    const beforeChart = unzipSync(golden('07-chart-bar.xlsx')) as Record<string, Uint8Array>;
+    if (!chartResult.ok) return;
+    expect(chartResult.value.rewritten).toMatchObject({ charts: 3 });
+    expect(chartResult.meta.unsupported.some((entry) => entry.feature === 'sheet.formulaReference')).toBe(false);
     const afterChart = unzipSync(await chartDoc.export()) as Record<string, Uint8Array>;
-    expect(sameBytes(beforeChart['xl/charts/chart1.xml'] as Uint8Array, afterChart['xl/charts/chart1.xml'] as Uint8Array)).toBe(true);
+    expect(strFromU8(afterChart['xl/charts/chart1.xml'] as Uint8Array)).toContain("'자료'!B1");
   });
 
   it('같은 이름은 No-op, 중복·규칙 위반은 INVALID_REQUEST, 없는 시트는 TARGET_NOT_FOUND', async () => {

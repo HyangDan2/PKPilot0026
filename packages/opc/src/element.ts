@@ -5,7 +5,7 @@
  * 구간만 문자열로 치환한다. 그래야 표·도형·문단을 추가/삭제해도 나머지 바이트가 남는다.
  */
 
-import { escapeXmlAttr, iterTagsFrom, type XmlTag } from './xml.js';
+import { escapeXmlAttr, iterTagsFrom, parseAttributes, type XmlTag } from './xml.js';
 
 export interface ElementRange {
   name: string;
@@ -19,6 +19,8 @@ export interface ElementRange {
   innerEnd: number;
   selfClosing: boolean;
   openTag: string;
+  /** 여는 태그 속성(엔티티 디코드됨). */
+  attrs: Record<string, string>;
 }
 
 function escapeRegExp(value: string): string {
@@ -51,6 +53,7 @@ function toRange(xml: string, open: XmlTag): ElementRange {
     innerEnd: open.isSelfClose ? open.end : Math.max(open.end, end - `</${open.name}>`.length),
     selfClosing: open.isSelfClose,
     openTag: open.raw,
+    attrs: parseAttributes(open.raw),
   };
 }
 

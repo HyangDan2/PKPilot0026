@@ -152,7 +152,9 @@ import {
   PARAGRAPH_MERGE_INPUT_SCHEMA,
   SHAPE_SET_ZORDER_INPUT_SCHEMA,
   SHAPE_DUPLICATE_INPUT_SCHEMA,
+  RENDER_INSPECT_INPUT_SCHEMA,
 } from './schemas.js';
+import { pptxRenderInspect, type PptxRenderInspectRequest, type PptxRenderInspectValue } from './render-inspect.js';
 import {
   addSlide,
   appendTextBox,
@@ -1571,17 +1573,32 @@ export class PptxDocument implements DocumentSession {
     };
   }
 
+  private applyRenderInspect(request: PptxRenderInspectRequest): PptxRenderInspectValue {
+    return pptxRenderInspect(this.pkg, this.slides(), request);
+  }
+
   private applySetGeometry(request: SetGeometryRequest): SetGeometryValue {
     const context = this.shapeTarget(request);
     if (context.record.elementKind === 'group') {
-      throw new PackageError('UNSUPPORTED_FEATURE', '그룹 도형의 좌표계는 개별 도형과 달라 위치/크기를 바꿀 수 없다', {
-        partName: context.partName,
-        object: {
-          partName: context.partName,
-          kind: 'shape',
-          locator: { slideIndex: context.slideIndex, shapeId: context.record.shapeId ?? '' },
-        },
-      });
+      // R1.2 — 그룹의 p:grpSpPr/a:xfrm을 수정한다. chExt가 0인 퇴화 그룹은 거부(문서 무변경).
+      const raw = context.xml.slice(context.record.start, context.record.end);
+      const chExtMatch = /<a:chExt\b[^>]*>/.exec(raw);
+      if (chExtMatch) {
+        const cx = /\bcx="(-?\d+)"/.exec(chExtMatch[0])?.[1];
+        const cy = /\bcy="(-?\d+)"/.exec(chExtMatch[0])?.[1];
+        if (cx !== undefined && Number(cx) === 0) {
+          throw new PackageError('UNSUPPORTED_FEATURE', '퇴화한 그룹(chExt.cx=0)의 좌표계는 편집할 수 없다', {
+            partName: context.partName,
+            details: { shapeId: context.record.shapeId ?? '', axis: 'cx' },
+          });
+        }
+        if (cy !== undefined && Number(cy) === 0) {
+          throw new PackageError('UNSUPPORTED_FEATURE', '퇴화한 그룹(chExt.cy=0)의 좌표계는 편집할 수 없다', {
+            partName: context.partName,
+            details: { shapeId: context.record.shapeId ?? '', axis: 'cy' },
+          });
+        }
+      }
     }
     const next = setShapeGeometry(context.xml, context.record, {
       ...(request.x !== undefined ? { x: request.x } : {}),
@@ -1693,7 +1710,7 @@ export class PptxDocument implements DocumentSession {
     };
   }
 
-  /** z-order 대상 검증 — 직접 `p:spTree` 자식(Z)이고 placeholder·그룹이 아니어야 한다. */
+  /** z-order 대상 검증 — 직접 `p:spTree` 자식(Z)이고 placeholder가 아니어야 한다. 그룹 내부·중첩 그룹은 R1.2에서도 거부한다. */
   private assertZOrderTarget(context: ShapeTargetContext): void {
     if (context.record.placeholderType !== null) {
       throw new PackageError('UNSUPPORTED_FEATURE', 'placeholder 도형은 z-order 대상이 아니다', {
@@ -1701,8 +1718,8 @@ export class PptxDocument implements DocumentSession {
         details: { shapeId: context.record.shapeId ?? '' },
       });
     }
-    if (context.record.elementKind === 'group' || context.record.depth > 0 || context.record.parentShapeId !== null) {
-      throw new PackageError('UNSUPPORTED_FEATURE', '그룹·그룹 내부 도형은 z-order 대상이 아니다(그룹은 R1.2)', {
+    if (context.record.depth > 0 || context.record.parentShapeId !== null) {
+      throw new PackageError('UNSUPPORTED_FEATURE', '그룹 내부 도형·중첩 그룹은 z-order 대상이 아니다', {
         partName: context.partName,
         details: { shapeId: context.record.shapeId ?? '' },
       });
@@ -1739,8 +1756,8 @@ export class PptxDocument implements DocumentSession {
         details: { shapeId: record.shapeId ?? '' },
       });
     }
-    if (record.elementKind === 'group' || record.depth > 0 || record.parentShapeId !== null) {
-      throw new PackageError('UNSUPPORTED_FEATURE', '그룹·그룹 내부 도형은 복제할 수 없다(그룹은 R1.2)', {
+    if (record.depth > 0 || record.parentShapeId !== null) {
+      throw new PackageError('UNSUPPORTED_FEATURE', '그룹 내부 도형·중첩 그룹은 복제할 수 없다', {
         partName: context.partName,
         details: { shapeId: record.shapeId ?? '' },
       });
@@ -1758,7 +1775,13 @@ export class PptxDocument implements DocumentSession {
         details: { shapeId: record.shapeId ?? '' },
       });
     }
-    if (record.elementKind !== 'shape' && record.elementKind !== 'picture' && record.elementKind !== 'connector' && record.elementKind !== 'graphicFrame') {
+    if (
+      record.elementKind !== 'shape' &&
+      record.elementKind !== 'picture' &&
+      record.elementKind !== 'connector' &&
+      record.elementKind !== 'graphicFrame' &&
+      record.elementKind !== 'group'
+    ) {
       throw new PackageError('UNSUPPORTED_FEATURE', `${record.elementKind} 도형은 복제할 수 없다`, {
         partName: context.partName,
         details: { shapeId: record.shapeId ?? '' },
@@ -2777,9 +2800,11 @@ export class PptxDocument implements DocumentSession {
       inputSchema: KernelOperation<Req, Res>['inputSchema'],
       run: (request: Req) => Res,
       checkRequest?: KernelOperation<Req, Res>['checkRequest'],
+      options: { readonly mutates?: boolean } = {},
     ): KernelOperation<Req, Res> => ({
       functionId,
       functionVersion: FUNCTION_VERSION,
+      ...(options.mutates === false ? { mutates: false } : {}),
       ...(inputSchema ? { inputSchema } : {}),
       ...(checkRequest ? { checkRequest } : {}),
       unsupported,
@@ -2935,6 +2960,13 @@ export class PptxDocument implements DocumentSession {
       ),
       operation('pptx.shape.duplicate', SHAPE_DUPLICATE_INPUT_SCHEMA, (request) =>
         this.applyDuplicateShape(request as DuplicateShapeRequest),
+      ),
+      operation(
+        'pptx.render.inspect',
+        RENDER_INSPECT_INPUT_SCHEMA,
+        (request) => this.applyRenderInspect(request as PptxRenderInspectRequest),
+        undefined,
+        { mutates: false },
       ),
     ];
     // A504 — 카탈로그가 선언한 입력 스키마 id를 등록된 연산에 붙인다. 스키마 객체는

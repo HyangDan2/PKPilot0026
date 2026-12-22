@@ -127,7 +127,9 @@ import {
   DOCX_TEXT_EDIT_INPUT_SCHEMA,
   DOCX_PARAGRAPH_SPLIT_INPUT_SCHEMA,
   DOCX_PARAGRAPH_MERGE_INPUT_SCHEMA,
+  RENDER_INSPECT_INPUT_SCHEMA as DOCX_RENDER_INSPECT_INPUT_SCHEMA,
 } from './schemas.js';
+import { docxRenderInspect, type DocxRenderInspectRequest } from './render-inspect.js';
 
 import { DOCX_CAPABILITY, DOCX_UNSUPPORTED } from './capability.js';
 import {
@@ -2266,6 +2268,14 @@ export class DocxDocument implements DocumentSession {
         inputSchema: DOCX_CROSS_RUN_REPLACE_INPUT_SCHEMA,
         unsupported: () => this.unsupportedFeatures(),
         run: (request) => this.applyCrossRunReplace(request as DocxCrossRunReplaceRequest),
+      },
+      {
+        functionId: 'docx.render.inspect',
+        functionVersion: FUNCTION_VERSION,
+        mutates: false,
+        inputSchema: DOCX_RENDER_INSPECT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) => docxRenderInspect(this.pkg, this.mainPart, request as DocxRenderInspectRequest),
       },
       {
         functionId: 'docx.batch.execute',

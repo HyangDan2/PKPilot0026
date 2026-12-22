@@ -111,7 +111,7 @@ describe('R1.1 pptx.shape.duplicate', () => {
     expect(neg.meta.revisionBefore).toBe(before);
   });
 
-  it('placeholder·그룹·차트 graphicFrame은 UNSUPPORTED_FEATURE로 거부되고 문서는 그대로다', () => {
+  it('placeholder·차트 graphicFrame은 UNSUPPORTED_FEATURE로 거부되고, 최상위 그룹은 복제된다(R1.2)', () => {
     // placeholder — 12-layouts slide1의 title placeholder
     const layoutDeck = read('fixtures/pptx/golden/12-layouts.pptx');
     const placeholderDoc = PptxDocument.open(layoutDeck);
@@ -127,14 +127,17 @@ describe('R1.1 pptx.shape.duplicate', () => {
     expect(chartResult.ok).toBe(false);
     if (!chartResult.ok) expect(chartResult.error.code).toBe('UNSUPPORTED_FEATURE');
 
-    // 그룹 — 10-shapes slide1
+    // 그룹 — 10-shapes slide1: R1.2부터 최상위 그룹 복제 지원(서브트리 cNvPr@id 재발급)
     const groupDeck = read('fixtures/pptx/golden/10-shapes.pptx');
     const groupDoc = PptxDocument.open(groupDeck);
     const group = groupDoc.shapes(1).find((shape) => shape.elementKind === 'group')!;
     const groupResult = groupDoc.duplicateShape({ slideIndex: 1, shapeId: group.shapeId });
-    expect(groupResult.ok).toBe(false);
-    if (!groupResult.ok) expect(groupResult.error.code).toBe('UNSUPPORTED_FEATURE');
-    // 그룹 내부 도형(depth 1)도 거부
+    expect(groupResult.ok).toBe(true);
+    if (groupResult.ok) {
+      const ids = groupDoc.shapes(1).map((shape) => shape.shapeId);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+    // 그룹 내부 도형(depth 1)은 복제 거부 유지
     const inner = groupDoc.shapes(1).find((shape) => shape.parentShapeId !== null)!;
     expect(inner).toBeDefined();
     const innerResult = groupDoc.duplicateShape({ slideIndex: 1, shapeId: inner.shapeId });
@@ -235,7 +238,7 @@ describe('R1.1 pptx.shape.setZOrder', () => {
     if (already.ok) expect(already.meta.changedParts).toEqual([]);
   });
 
-  it('제외 요소(p:nvGrpSpPr·p:grpSpPr·spTree p:extLst)는 바이트 불변으로 남고, placeholder·그룹 대상은 UNSUPPORTED_FEATURE다', () => {
+  it('제외 요소(p:nvGrpSpPr·p:grpSpPr·spTree p:extLst)는 바이트 불변으로 남고, placeholder는 UNSUPPORTED_FEATURE, 최상위 그룹은 z-order 대상이다(R1.2)', () => {
     const extLst = '<p:extLst><p:ext uri="{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}"><p14:creationId xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" val="7"/></p:ext></p:extLst>';
     const bytes = patched((xml) => {
       // p:spTree 마지막 노드로 p:extLst를 붙인다(spTree는 </p:spTree>로 닫힌다).
@@ -261,9 +264,13 @@ describe('R1.1 pptx.shape.setZOrder', () => {
     const groupDeck = read('fixtures/pptx/golden/10-shapes.pptx');
     const groupDoc = PptxDocument.open(groupDeck);
     const group = groupDoc.shapes(1).find((shape) => shape.elementKind === 'group')!;
-    const groupRejected = groupDoc.setShapeZOrder({ slideIndex: 1, shapeId: group.shapeId, order: 'back' });
-    expect(groupRejected.ok).toBe(false);
-    if (!groupRejected.ok) expect(groupRejected.error.code).toBe('UNSUPPORTED_FEATURE');
+    const groupMoved = groupDoc.setShapeZOrder({ slideIndex: 1, shapeId: group.shapeId, order: 'back' });
+    expect(groupMoved.ok).toBe(true);
+    // 그룹 내부 도형은 z-order 대상이 아니다.
+    const inner = groupDoc.shapes(1).find((shape) => shape.parentShapeId !== null)!;
+    const innerRejected = groupDoc.setShapeZOrder({ slideIndex: 1, shapeId: inner.shapeId, order: 'front' });
+    expect(innerRejected.ok).toBe(false);
+    if (!innerRejected.ok) expect(innerRejected.error.code).toBe('UNSUPPORTED_FEATURE');
   });
 
   it('placeholder는 Z에서 자리를 차지하지만 대상은 아니고, 다른 도형은 그 앞뒤로 옮길 수 있다', () => {

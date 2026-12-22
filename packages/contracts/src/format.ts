@@ -61,8 +61,14 @@ export const FORMAT_DESCRIPTORS: Readonly<Record<DocumentFormat, FormatDescripto
  * `OfficeCommand.history?`·`HistoryOptions`·히스토리 선택 메타데이터, `CONTRACT_FREEZE_HISTORY`
  * (R1.0 동결 보존)·`CONTRACT_AMENDMENTS`를 더한다. 후보 고정 전까지 `CONTRACT_FREEZE.status`는
  * `'amending'`이다.
+ * 1.2.0(R1.2, 승인 `#issuecomment-7933052514`): 전부 **추가**다 — 기존 103개 함수 ID·필수 필드·
+ * 입력 스키마·오류 코드·리비전·ref 형식은 불변. 신규 3개 함수(`pptx.render.inspect` ·
+ * `docx.render.inspect` · `xlsx.styles.compact`, 합계 106 = PPTX 47 · DOCX 38 · XLSX 21),
+ * `xlsx.sheet.rename` 출력의 선택 필드 `rewritten`, PPTX 그룹 3함수(`setGeometry`·`setZOrder`·
+ * `duplicate`)의 지원 대상 확장(스키마 무변경)을 더한다. R1.2-RC1 후보 고정 전까지
+ * `CONTRACT_FREEZE.status`는 `'amending'`이다.
  */
-export const CONTRACT_VERSION = '1.1.0' as const;
+export const CONTRACT_VERSION = '1.2.0' as const;
 
 /** 문자열이 R1.0 지원 포맷인지 좁힌다. */
 export function isDocumentFormat(value: string): value is DocumentFormat {

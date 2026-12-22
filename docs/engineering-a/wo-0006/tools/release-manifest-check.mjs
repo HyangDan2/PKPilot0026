@@ -216,14 +216,16 @@ export function checkReleaseManifest({ repoRoot, manifest: given, ref = null, au
     add('C05', `문서 sha256 = ${reader.kind === 'git-ref' ? `ref(${reader.label})` : '작업 트리'} 파일`, problems.length === 0 ? 'PASS' : 'FAIL', problems.length === 0 ? `${docs.length}건 일치` : problems.join(' · '));
   }
 
-  /* C06 — 함수 수가 계약 버전의 동결 카탈로그와 같다 (R1.0 77함수 · R1.1 103함수) */
+  /* C06 — 함수 수가 계약 버전의 동결 카탈로그와 같다 (R1.0 77 · R1.1 103 · R1.2 106) */
   {
     const counts = manifest.functions?.counts ?? {};
     const contractVersion = String(manifest.contract?.version ?? '1.0.0');
     const expected =
-      contractVersion === '1.1.0'
-        ? { pptx: 46, docx: 37, xlsx: 20, total: 103, title: '함수 46·37·20 = 103' }
-        : { pptx: 40, docx: 34, xlsx: 3, total: 77, title: '함수 40·34·3 = 77' };
+      contractVersion === '1.2.0'
+        ? { pptx: 47, docx: 38, xlsx: 21, total: 106, title: '함수 47·38·21 = 106' }
+        : contractVersion === '1.1.0'
+          ? { pptx: 46, docx: 37, xlsx: 20, total: 103, title: '함수 46·37·20 = 103' }
+          : { pptx: 40, docx: 34, xlsx: 3, total: 77, title: '함수 40·34·3 = 77' };
     const ok = counts.pptx === expected.pptx && counts.docx === expected.docx && counts.xlsx === expected.xlsx && counts.total === expected.total;
     add('C06', expected.title, ok ? 'PASS' : 'FAIL', ok ? JSON.stringify(counts) : `계약 v${contractVersion} 기대 ${expected.pptx}/${expected.docx}/${expected.xlsx}=${expected.total} · 기록 ${JSON.stringify(counts)}`);
   }

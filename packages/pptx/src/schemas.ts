@@ -49,12 +49,14 @@ export const PPTX_PARAGRAPH_SPLIT_SCHEMA_ID = 'pptx.paragraph.split/input@1';
 export const PPTX_PARAGRAPH_MERGE_SCHEMA_ID = 'pptx.paragraph.merge/input@1';
 export const PPTX_SHAPE_SET_ZORDER_SCHEMA_ID = 'pptx.shape.setZOrder/input@1';
 export const PPTX_SHAPE_DUPLICATE_SCHEMA_ID = 'pptx.shape.duplicate/input@1';
+export const PPTX_RENDER_INSPECT_SCHEMA_ID = 'pptx.render.inspect/input@1';
 
 export const PPTX_TEXT_SET_OUTPUT_SCHEMA_ID = 'pptx.text.set/output@1';
 export const PPTX_TEXT_SET_BATCH_OUTPUT_SCHEMA_ID = 'pptx.text.setBatch/output@1';
 export const PPTX_TEXT_FIND_OUTPUT_SCHEMA_ID = 'pptx.text.find/output@1';
 export const PPTX_TEXT_REPLACE_OUTPUT_SCHEMA_ID = 'pptx.text.replace/output@1';
 export const PPTX_SLIDE_INSPECT_OUTPUT_SCHEMA_ID = 'pptx.slide.inspect/output@1';
+export const PPTX_RENDER_INSPECT_OUTPUT_SCHEMA_ID = 'pptx.render.inspect/output@1';
 export const PPTX_CREATE_SCHEMA_ID = 'pptx.presentation.create/input@1';
 export const PPTX_CREATE_OUTPUT_SCHEMA_ID = 'pptx.presentation.create/output@1';
 
@@ -629,6 +631,39 @@ export const SHAPE_DUPLICATE_INPUT_SCHEMA: JsonSchema = {
   },
 };
 
+/** R1.2 Contract v1.2.0 — `pptx.render.inspect` 입력(읽기 전용). */
+export const RENDER_INSPECT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxRenderInspectRequest',
+  additionalProperties: false,
+  properties: {
+    ...SHAPE_TARGET_PROPERTIES,
+    include: {
+      type: 'array',
+      uniqueItems: true,
+      items: {
+        type: 'string',
+        enum: ['theme', 'transform', 'fill', 'line', 'text', 'table', 'picture', 'placeholder'],
+      },
+    },
+    limit: { type: 'integer', minimum: 1, maximum: 5000, description: '반환 shapes 최대 개수(초과 시 문서 순 절단 + truncated:true)' },
+  },
+};
+
+export const RENDER_INSPECT_OUTPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxRenderInspectValue',
+  required: ['format', 'units', 'presentation', 'theme', 'slides', 'truncated'],
+  properties: {
+    format: { type: 'string', enum: ['pptx'] },
+    units: { type: 'string', enum: ['emu'] },
+    presentation: { type: 'object' },
+    theme: { type: 'object' },
+    slides: { type: 'array', items: { type: 'object' } },
+    truncated: { type: 'boolean' },
+  },
+};
+
 export const TEXT_EDIT_OUTPUT_SCHEMA: JsonSchema = {
   type: 'object',
   title: 'PptxTextEditValue',
@@ -1161,6 +1196,14 @@ export const PPTX_FUNCTIONS: FunctionRegistryEntry[] = [
     PPTX_SHAPE_DUPLICATE_SCHEMA_ID.replace('/input@1', '/output@1'),
     ['packages/pptx/test/zorder-duplicate.test.ts'],
   ),
+  entry(
+    'pptx.render.inspect',
+    '슬라이드 렌더 속성 조회',
+    'Inspect slide render properties',
+    PPTX_RENDER_INSPECT_SCHEMA_ID,
+    PPTX_RENDER_INSPECT_OUTPUT_SCHEMA_ID,
+    ['packages/pptx/test/render-inspect.test.ts'],
+  ),
 ];
 
 
@@ -1240,6 +1283,7 @@ export const PPTX_INPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'pptx.paragraph.merge/input@1': PARAGRAPH_MERGE_INPUT_SCHEMA,
   'pptx.shape.setZOrder/input@1': SHAPE_SET_ZORDER_INPUT_SCHEMA,
   'pptx.shape.duplicate/input@1': SHAPE_DUPLICATE_INPUT_SCHEMA,
+  [PPTX_RENDER_INSPECT_SCHEMA_ID]: RENDER_INSPECT_INPUT_SCHEMA,
   [PPTX_CREATE_SCHEMA_ID]: PPTX_CREATE_INPUT_SCHEMA,
 };
 
@@ -1255,6 +1299,7 @@ export const PPTX_OUTPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'pptx.paragraph.merge/output@1': PARAGRAPH_MERGE_OUTPUT_SCHEMA,
   'pptx.shape.setZOrder/output@1': SHAPE_SET_ZORDER_OUTPUT_SCHEMA,
   'pptx.shape.duplicate/output@1': SHAPE_DUPLICATE_OUTPUT_SCHEMA,
+  [PPTX_RENDER_INSPECT_OUTPUT_SCHEMA_ID]: RENDER_INSPECT_OUTPUT_SCHEMA,
 };
 
 /** CLI·Workbench가 함수 목록을 읽는 단일 지점. */
