@@ -17,10 +17,8 @@ export interface ToolbarProps {
   readonly mode: UiMode;
   readonly pane: Pane;
   readonly onPaneChange: (pane: Pane) => void;
-  /** 데스크톱 패널 접기/펼치기 (요구사항 2). 모바일에서는 드로어 열기로 동작한다. */
-  readonly leftPanel: 'open' | 'rail';
+  /** 데스크톱 검사기(개발자 모드) 접기/펼치기. */
   readonly rightPanel: 'open' | 'rail' | 'none';
-  readonly onToggleLeft: () => void;
   readonly onToggleRight: () => void;
   readonly zoom: number;
   readonly fit: boolean;
@@ -49,6 +47,13 @@ export interface ToolbarProps {
   readonly transaction?: TransactionControls;
   /** XLSX 선택 범위 도구 — 컴팩트 컨텍스트 그룹. */
   readonly rangeTools?: React.ReactNode;
+  /** 문서별 도구 그룹(PPTX 슬라이드/도형, DOCX 문단/표/페이지) — 실제 엔진 op만. */
+  readonly docTools?: React.ReactNode;
+  /** 컨텍스트 속성 패널 토글(일반 모드 공통). */
+  readonly contextOpen?: boolean;
+  readonly onToggleContext?: () => void;
+  /** 저장 안 됨 표시 — 저장 버튼에 점을 남긴다. */
+  readonly dirty?: boolean;
 }
 
 export const ZOOM_STEPS = [50, 67, 80, 100, 120, 150, 200] as const;
@@ -79,9 +84,7 @@ export function Toolbar({
   mode,
   pane,
   onPaneChange,
-  leftPanel,
   rightPanel,
-  onToggleLeft,
   onToggleRight,
   zoom,
   fit,
@@ -107,6 +110,10 @@ export function Toolbar({
   historyTitle,
   transaction,
   rangeTools,
+  docTools,
+  contextOpen = false,
+  onToggleContext,
+  dirty = false,
 }: ToolbarProps): React.JSX.Element {
   const developer = mode === 'developer';
   const [newMenuOpen, setNewMenuOpen] = useState(false);
@@ -133,17 +140,6 @@ export function Toolbar({
   return (
     <div className="toolbar" role="toolbar" aria-label="워크벤치 도구" data-testid="toolbar" data-mode={mode}>
       <div className="toolbar__group">
-        <button
-          type="button"
-          className={`icon-btn${leftPanel === 'rail' ? '' : ' icon-btn--on'}`}
-          onClick={onToggleLeft}
-          aria-label={leftPanel === 'open' ? '문서 구조 접기' : '문서 구조 열기'}
-          aria-pressed={leftPanel === 'open'}
-          data-testid="panel-left-toggle"
-          title={leftPanel === 'open' ? '문서 구조 접기' : '문서 구조 열기'}
-        >
-          <Icon name="menu" size={17} />
-        </button>
         {!developer ? null : (
           <button
             type="button"
@@ -256,6 +252,7 @@ export function Toolbar({
         >
           <Icon name="save" size={15} />
           <span className="btn__label">{saveLabel}</span>
+          {dirty ? <span className="btn__dirty" data-testid="save-dirty-dot" aria-hidden="true" /> : null}
         </button>
       </div>
 
@@ -330,6 +327,27 @@ export function Toolbar({
         <div className="toolbar__group toolbar__group--format" data-testid="toolbar-format">
           {rangeTools}
         </div>
+      )}
+
+      {docTools === undefined ? null : (
+        <div className="toolbar__group toolbar__group--doc" data-testid="toolbar-doc">
+          {docTools}
+        </div>
+      )}
+
+      {onToggleContext === undefined ? null : (
+        <button
+          type="button"
+          className={`btn toolbar__context${contextOpen ? ' btn--on' : ''}`}
+          onClick={onToggleContext}
+          aria-pressed={contextOpen}
+          aria-label={contextOpen ? '속성 패널 닫기' : '속성 패널 열기'}
+          title={contextOpen ? '속성 패널 닫기' : '속성 패널 열기'}
+          data-testid="context-inspector-toggle"
+        >
+          <Icon name="sliders" size={15} />
+          <span className="btn__label">속성</span>
+        </button>
       )}
 
       <span className="toolbar__spacer" />

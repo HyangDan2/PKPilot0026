@@ -33,6 +33,8 @@ import { createDemoWorkbook } from '@pkpilot0026/xlsx/demo';
 
 import { BatchPanel } from './components/BatchPanel';
 import { CommandPanel } from './components/CommandPanel';
+import { ContextPanel } from './components/ContextPanel';
+import type { ContextSection } from './components/ContextPanel';
 import { Explorer } from './components/Explorer';
 import type { SheetActions } from './components/Explorer';
 import { GuardDialog } from './components/GuardDialog';
@@ -41,6 +43,7 @@ import { ObjectTools } from './components/ObjectTools';
 import type { ToolRunResult } from './components/ObjectTools';
 import { OfficeDocumentView } from './components/OfficeDocumentView';
 import { Preview } from './components/Preview';
+import type { XlsxGridEditApi } from './components/Preview';
 import { RangeBar } from './components/RangeBar';
 import { SaveAlert } from './components/SaveAlert';
 import { Header } from './components/Header';
@@ -84,6 +87,8 @@ import { inspectorModelForSelection, xlsxEngineCapabilities } from './lib/inspec
 import type { InspectContext, InspectTarget } from './lib/inspect';
 import { applyOfficeEdit as applyOfficeDocumentEdit, runOfficeOpsWithDocument } from './lib/office-edit';
 import type { OfficeOp, RunOfficeOps } from './lib/office-edit';
+import { pageMetricsFromSection } from './lib/docx-pages';
+import type { DocxPageMetrics } from './lib/docx-pages';
 import { isOfficeDirty, markSaved } from './lib/save-state';
 import type { OfficeSaveMark } from './lib/save-state';
 import { CompositionTracker, isComposingKeyEvent } from './lib/composition';
@@ -105,6 +110,7 @@ import { createDocument, createPresentation, openOfficeDocument } from './lib/of
 import { readSlideSize } from './lib/preview';
 import type { OfficeCommandResult, OfficeDocument, OfficeRunView } from './lib/office';
 import { refForTarget, toolsFor } from './lib/object-tools';
+import { deleteOp, duplicateOp, zOrderOp } from './lib/pptx-edit';
 import type { ToolAction, ToolFile } from './lib/object-tools';
 import { buildOfficeTree, buildXlsxTree } from './lib/tree';
 import type { TreeNode } from './lib/tree';
@@ -115,11 +121,22 @@ import { isEditableTarget, shortcutFor } from './lib/shortcuts';
 import { useMediaQuery } from './lib/use-media-query';
 import { useUiMode } from './lib/ui-mode';
 
-export type Pane = 'explorer' | 'preview' | 'inspector';
+export type Pane = 'explorer' | 'preview' | 'inspector' | 'context';
 
 export interface Selection {
   readonly row: number;
   readonly column: number;
+}
+
+export interface DocxBlockSelection {
+  readonly kind: 'paragraph' | 'table';
+  readonly index: number;
+  readonly style?: string | null;
+  readonly text?: string;
+  readonly rows?: number;
+  readonly cols?: number;
+  /** 표에서 클릭한 행(0부터) — 그 행을 기준으로 행 삽입/삭제를 실행한다. */
+  readonly row?: number;
 }
 
 export interface Notice {
@@ -279,6 +296,15 @@ export function App(): React.JSX.Element {
   const [zoomFit, setZoomFit] = useState(false);
   const [panels, setPanels] = useState(loadPanels);
   const [pane, setPane] = useState<Pane>('preview');
+  /** R1.3 — 일반 모드 컨텍스트 속성 패널(기본 닫힘, 필요할 때만 연다). */
+  const [contextOpen, setContextOpen] = useState(false);
+  /** R1.3 — DOCX 실제 페이지 지표(`docx.section.inspect`)와 선택 블록. */
+  const [docxPage, setDocxPage] = useState<DocxPageMetrics>(() => pageMetricsFromSection(null));
+  const [docxBlock, setDocxBlock] = useState<DocxBlockSelection | null>(null);
+  /** XLSX 편집 메뉴가 그리드와 같은 클립보드 핸들러를 부르도록 노출된 API. */
+  const xlsxEditApiRef = useRef<XlsxGridEditApi | null>(null);
+  /** PPTX 도형 인라인 편집 요청(툴바 '텍스트' 버튼) — 비스 상태가 바뀔 때마다 1회 소비. */
+  const [pptxEditRequest, setPptxEditRequest] = useState<{ readonly shapeId: string; readonly nonce: number } | null>(null);
   const [editText, setEditText] = useState<string | null>(null);
   const [history, setHistory] = useState<CommandResult[]>([]);
   const [activeResultId, setActiveResultId] = useState<string | null>(null);
@@ -337,6 +363,28 @@ export function App(): React.JSX.Element {
   dirtyRef.current = dirty;
   const [xlsxHistory, setXlsxHistory] = useState<HistoryState>(emptyHistory());
   const [officeHistory, setOfficeHistory] = useState<HistoryState | null>(null);
+
+  // R1.3 — DOCX 페이지 크기·여백은 엔진 읽기(`docx.section.inspect`)가 정본이다. 편집(리비전)마다 다시 읽는다.
+  useEffect(() => {
+    if (officeDoc === null || officeDoc.kind !== 'docx') {
+      setDocxPage(pageMetricsFromSection(null));
+      return;
+    }
+    let cancelled = false;
+    void officeDoc
+      .execute('docx.section.inspect', {})
+      .then((result) => {
+        if (cancelled) return;
+        const sections = result.ok ? (result.value as { sections?: ReadonlyArray<{ pageSize: { width: number; height: number; orientation?: string | null } | null; margins: Record<string, number> | null }> }).sections : undefined;
+        setDocxPage(pageMetricsFromSection(sections?.[0] ?? null));
+      })
+      .catch(() => {
+        if (!cancelled) setDocxPage(pageMetricsFromSection(null));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [officeDoc, officeGroup, officeTick]);
 
   /** 레거시 경로가 상태를 바꿨을 때 세션을 버린다 — 다음 보장 시 현재 상태에서 다시 연다. */
   const invalidateXlsxDoc = useCallback(() => {
@@ -2563,6 +2611,509 @@ export function App(): React.JSX.Element {
       ? selectedNode.target.shapeId
       : null;
 
+  /** 현재 슬라이드의 엔진 주소(1부터) — PPTX 연산 요청의 slideIndex. */
+  const slidePosition = officeDoc?.kind === 'pptx' ? (officeDoc.slides()[officeGroup]?.position ?? officeGroup + 1) : 1;
+  const slideTotal = officeDoc?.kind === 'pptx' ? officeDoc.slides().length : 0;
+  const selectedPptxShape =
+    officeDoc?.kind === 'pptx' && selectedShapeId !== null
+      ? officeDoc.shapes(officeGroup).find((shape) => shape.shapeId === selectedShapeId) ?? null
+      : null;
+  /** DOCX 편집 대상은 본문 첫 구역(index 0) 직계 문단 — 분할·병합·삭제와 같은 경계. */
+  const selectedDocxParagraph = docxBlock !== null && docxBlock.kind === 'paragraph' && officeGroup === 0 ? docxBlock : null;
+  const selectedDocxTable = docxBlock !== null && docxBlock.kind === 'table' ? docxBlock : null;
+
+  /* ── R1.3 Gate 1 — 컨텍스트 패널·문서별 도구 (모든 동작은 공용 엔진 op 경유) ── */
+
+  const contextVisible = isMobile ? pane === 'context' : contextOpen;
+  const toggleContext = useCallback(() => {
+    if (isMobile) {
+      setPane((current) => (current === 'context' ? 'preview' : 'context'));
+      return;
+    }
+    setContextOpen((open) => !open);
+  }, [isMobile]);
+
+  // 문서가 바뀌거나 구역을 옮기면 DOCX 블록 선택을 버린다.
+  useEffect(() => {
+    setDocxBlock(null);
+  }, [officeDoc, officeGroup]);
+
+  const EMU_PER_INCH = 914_400;
+
+  const pptxAddSlide = useCallback(() => {
+    if (officeDoc === null || officeDoc.kind !== 'pptx') return;
+    const total = officeDoc.slides().length;
+    // 현재 슬라이드 바로 뒤에 넣는다(마지막이면 엔진이 끝에 붙인다).
+    const request = slidePosition < total ? { position: slidePosition + 1 } : {};
+    void (async () => {
+      const outcome = await runOfficeOps([{ functionId: 'pptx.slide.add', request, label: '슬라이드 추가' }]);
+      if (!outcome.ok) return;
+      const value = outcome.results[0]?.ok ? (outcome.results[0].value as { slideIndex?: number }) : undefined;
+      const slides = officeDoc.slides();
+      const nextIndex = slides.findIndex((slide) => slide.position === value?.slideIndex);
+      setOfficeGroup(nextIndex >= 0 ? nextIndex : Math.max(0, slides.length - 1));
+      setSelectedNode(null);
+    })();
+  }, [officeDoc, runOfficeOps, slidePosition]);
+
+  const pptxDuplicateSlide = useCallback(() => {
+    if (officeDoc === null || officeDoc.kind !== 'pptx') return;
+    void (async () => {
+      const outcome = await runOfficeOps([
+        { functionId: 'pptx.slide.duplicate', request: { slideIndex: slidePosition }, label: '슬라이드 복제' },
+      ]);
+      if (!outcome.ok) return;
+      const value = outcome.results[0]?.ok ? (outcome.results[0].value as { slideIndex?: number }) : undefined;
+      const slides = officeDoc.slides();
+      const nextIndex = slides.findIndex((slide) => slide.position === value?.slideIndex);
+      if (nextIndex >= 0) setOfficeGroup(nextIndex);
+      setSelectedNode(null);
+    })();
+  }, [officeDoc, runOfficeOps, slidePosition]);
+
+  const pptxDeleteSlide = useCallback(() => {
+    if (officeDoc === null || officeDoc.kind !== 'pptx' || officeDoc.slides().length <= 1) return;
+    void (async () => {
+      const outcome = await runOfficeOps([
+        { functionId: 'pptx.slide.delete', request: { slideIndex: slidePosition }, label: '슬라이드 삭제' },
+      ]);
+      if (!outcome.ok) return;
+      const remaining = officeDoc.slides().length;
+      setOfficeGroup(Math.max(0, Math.min(officeGroup, remaining - 1)));
+      setSelectedNode(null);
+    })();
+  }, [officeDoc, officeGroup, runOfficeOps, slidePosition]);
+
+  const pptxMoveSlide = useCallback(
+    (delta: -1 | 1) => {
+      if (officeDoc === null || officeDoc.kind !== 'pptx') return;
+      const toIndex = slidePosition + delta;
+      if (toIndex < 1 || toIndex > officeDoc.slides().length) return;
+      void (async () => {
+        const outcome = await runOfficeOps([
+          { functionId: 'pptx.slide.move', request: { slideIndex: slidePosition, toIndex }, label: delta < 0 ? '슬라이드 위로' : '슬라이드 아래로' },
+        ]);
+        if (!outcome.ok) return;
+        setOfficeGroup(toIndex - 1);
+        setSelectedNode(null);
+      })();
+    },
+    [officeDoc, runOfficeOps, slidePosition],
+  );
+
+  const pptxAddTextBox = useCallback(() => {
+    if (officeDoc === null || officeDoc.kind !== 'pptx') return;
+    const request = {
+      slideIndex: slidePosition,
+      x: Math.round(1 * EMU_PER_INCH),
+      y: Math.round(1 * EMU_PER_INCH),
+      cx: Math.round(4 * EMU_PER_INCH),
+      cy: Math.round(1.2 * EMU_PER_INCH),
+      text: '텍스트 상자',
+    };
+    void (async () => {
+      const outcome = await runOfficeOps([{ functionId: 'pptx.shape.addTextBox', request, label: '텍스트 상자 추가' }]);
+      if (!outcome.ok) return;
+      const value = outcome.results[0]?.ok ? (outcome.results[0].value as { shapeId?: string }) : undefined;
+      if (value?.shapeId !== undefined) {
+        setSelectedNode({
+          id: `pptx:slide:${officeGroup}:shape:${value.shapeId}`,
+          target: { format: 'pptx', kind: 'shape', index: officeGroup, shapeId: value.shapeId },
+        });
+      }
+    })();
+  }, [officeDoc, officeGroup, runOfficeOps, slidePosition]);
+
+  const pptxShapeAction = useCallback(
+    (kind: 'duplicate' | 'delete' | 'front' | 'back') => {
+      if (officeDoc === null || officeDoc.kind !== 'pptx' || selectedShapeId === null) return;
+      const op =
+        kind === 'duplicate'
+          ? duplicateOp(slidePosition, selectedShapeId)
+          : kind === 'delete'
+            ? deleteOp(slidePosition, selectedShapeId)
+            : zOrderOp(slidePosition, selectedShapeId, kind);
+      void runOfficeOps([op]);
+    },
+    [officeDoc, runOfficeOps, selectedShapeId, slidePosition],
+  );
+
+  const pptxStartTextEdit = useCallback(() => {
+    if (selectedShapeId === null) return;
+    setPptxEditRequest((current) => ({ shapeId: selectedShapeId, nonce: (current?.nonce ?? 0) + 1 }));
+  }, [selectedShapeId]);
+
+  const docxAddParagraph = useCallback(
+    (afterIndex?: number) => {
+      if (officeDoc === null || officeDoc.kind !== 'docx') return;
+      const request = afterIndex === undefined ? { text: '' } : { index: afterIndex + 1, text: '' };
+      void (async () => {
+        const outcome = await runOfficeOps([
+          { functionId: 'docx.paragraph.insert', request, label: afterIndex === undefined ? '문단 추가' : '뒤에 문단 추가' },
+        ]);
+        if (!outcome.ok) return;
+        const value = outcome.results[0]?.ok ? (outcome.results[0].value as { index?: number }) : undefined;
+        if (typeof value?.index === 'number') setDocxBlock({ kind: 'paragraph', index: value.index, text: '', style: null });
+      })();
+    },
+    [officeDoc, runOfficeOps],
+  );
+
+  const docxDeleteParagraph = useCallback(() => {
+    if (officeDoc === null || officeDoc.kind !== 'docx' || selectedDocxParagraph === null) return;
+    void (async () => {
+      const outcome = await runOfficeOps([
+        { functionId: 'docx.paragraph.delete', request: { index: selectedDocxParagraph.index }, label: '문단 삭제' },
+      ]);
+      if (outcome.ok) setDocxBlock(null);
+    })();
+  }, [officeDoc, runOfficeOps, selectedDocxParagraph]);
+
+  const docxTableAddRow = useCallback(() => {
+    if (officeDoc === null || officeDoc.kind !== 'docx' || selectedDocxTable === null) return;
+    const request = {
+      table: selectedDocxTable.index,
+      ...(selectedDocxTable.row !== undefined ? { at: selectedDocxTable.row } : {}),
+    };
+    void runOfficeOps([{ functionId: 'docx.table.insertRow', request, label: '표 행 추가' }]);
+  }, [officeDoc, runOfficeOps, selectedDocxTable]);
+
+  const docxTableDeleteRow = useCallback(() => {
+    if (officeDoc === null || officeDoc.kind !== 'docx' || selectedDocxTable === null) return;
+    const row = selectedDocxTable.row ?? Math.max(0, (selectedDocxTable.rows ?? 2) - 2);
+    void runOfficeOps([{ functionId: 'docx.table.deleteRow', request: { table: selectedDocxTable.index, row }, label: '표 행 삭제' }]);
+  }, [officeDoc, runOfficeOps, selectedDocxTable]);
+
+  const docxLandscape = docxPage.widthTwips > docxPage.heightTwips;
+  const docxMarginsNarrow = docxPage.margins.left <= 900 && docxPage.margins.right <= 900;
+
+  const docxToggleOrientation = useCallback(() => {
+    if (officeDoc === null || officeDoc.kind !== 'docx') return;
+    const long = Math.max(docxPage.widthTwips, docxPage.heightTwips);
+    const short = Math.min(docxPage.widthTwips, docxPage.heightTwips);
+    const request = docxLandscape
+      ? { orientation: 'portrait', width: short, height: long }
+      : { orientation: 'landscape', width: long, height: short };
+    void runOfficeOps([{ functionId: 'docx.section.setPage', request, label: docxLandscape ? '세로 방향' : '가로 방향' }]);
+  }, [docxLandscape, docxPage.heightTwips, docxPage.widthTwips, officeDoc, runOfficeOps]);
+
+  const docxToggleMargins = useCallback(() => {
+    if (officeDoc === null || officeDoc.kind !== 'docx') return;
+    const value = docxMarginsNarrow ? 1440 : 720;
+    void runOfficeOps([
+      {
+        functionId: 'docx.section.setPage',
+        request: { margins: { top: value, right: value, bottom: value, left: value } },
+        label: docxMarginsNarrow ? '보통 여백' : '좁은 여백',
+      },
+    ]);
+  }, [docxMarginsNarrow, officeDoc, runOfficeOps]);
+
+  const docTools = useMemo(() => {
+    if (officeDoc === null) return undefined;
+    if (officeDoc.kind === 'pptx') {
+      const shapeDisabled = selectedShapeId === null;
+      return (
+        <div className="doctools" role="group" aria-label="슬라이드와 도형 도구" data-testid="pptx-toolbar">
+          <button type="button" className="btn btn--tiny" onClick={pptxAddSlide} data-testid="pptx-slide-add" title="현재 슬라이드 뒤에 슬라이드 추가">
+            + 슬라이드
+          </button>
+          <button type="button" className="btn btn--tiny" onClick={pptxDuplicateSlide} data-testid="pptx-slide-duplicate" title="현재 슬라이드 복제">
+            복제
+          </button>
+          <button
+            type="button"
+            className="btn btn--tiny"
+            onClick={pptxDeleteSlide}
+            disabled={slideTotal <= 1}
+            data-testid="pptx-slide-delete"
+            title="현재 슬라이드 삭제"
+          >
+            삭제
+          </button>
+          <button type="button" className="btn btn--tiny" onClick={() => pptxMoveSlide(-1)} disabled={slidePosition <= 1} data-testid="pptx-slide-up" title="슬라이드를 앞으로">
+            ↑
+          </button>
+          <button type="button" className="btn btn--tiny" onClick={() => pptxMoveSlide(1)} disabled={slidePosition >= slideTotal} data-testid="pptx-slide-down" title="슬라이드를 뒤로">
+            ↓
+          </button>
+          <span className="doctools__sep" aria-hidden="true" />
+          <button type="button" className="btn btn--tiny" onClick={pptxAddTextBox} data-testid="pptx-add-textbox" title="텍스트 상자 추가">
+            + 텍스트 상자
+          </button>
+          <span className="doctools__sep" aria-hidden="true" />
+          <button type="button" className="btn btn--tiny" onClick={pptxStartTextEdit} disabled={shapeDisabled} data-testid="pptx-tb-edit-text" title="선택한 도형의 텍스트 편집">
+            텍스트 편집
+          </button>
+          <button type="button" className="btn btn--tiny" onClick={() => pptxShapeAction('duplicate')} disabled={shapeDisabled} data-testid="pptx-tb-shape-duplicate" title="선택한 도형 복제">
+            도형 복제
+          </button>
+          <button type="button" className="btn btn--tiny" onClick={() => pptxShapeAction('front')} disabled={shapeDisabled} data-testid="pptx-tb-shape-front" title="선택한 도형 맨 앞으로">
+            맨 앞
+          </button>
+          <button type="button" className="btn btn--tiny" onClick={() => pptxShapeAction('back')} disabled={shapeDisabled} data-testid="pptx-tb-shape-back" title="선택한 도형 맨 뒤로">
+            맨 뒤
+          </button>
+          <button type="button" className="btn btn--tiny" onClick={() => pptxShapeAction('delete')} disabled={shapeDisabled} data-testid="pptx-tb-shape-delete" title="선택한 도형 삭제">
+            도형 삭제
+          </button>
+        </div>
+      );
+    }
+    const bodyGroup = officeGroup === 0;
+    const paragraphDisabled = !bodyGroup || selectedDocxParagraph === null;
+    const tableDisabled = !bodyGroup || selectedDocxTable === null;
+    return (
+      <div className="doctools" role="group" aria-label="문단과 표 도구" data-testid="docx-toolbar">
+        <button type="button" className="btn btn--tiny" onClick={() => docxAddParagraph()} disabled={!bodyGroup} data-testid="docx-paragraph-add" title={bodyGroup ? '문서 끝에 빈 문단 추가' : '본문 구역에서만 사용할 수 있습니다'}>
+          + 문단
+        </button>
+        <button type="button" className="btn btn--tiny" onClick={() => docxAddParagraph(selectedDocxParagraph?.index)} disabled={paragraphDisabled} data-testid="docx-paragraph-insert-after" title="선택한 문단 뒤에 빈 문단 추가">
+          뒤에 추가
+        </button>
+        <button type="button" className="btn btn--tiny" onClick={docxDeleteParagraph} disabled={paragraphDisabled} data-testid="docx-paragraph-delete" title="선택한 문단 삭제">
+          문단 삭제
+        </button>
+        <span className="doctools__sep" aria-hidden="true" />
+        <button type="button" className="btn btn--tiny" onClick={docxTableAddRow} disabled={tableDisabled} data-testid="docx-table-add-row" title="선택한 표에 행 추가">
+          + 표 행
+        </button>
+        <button type="button" className="btn btn--tiny" onClick={docxTableDeleteRow} disabled={tableDisabled} data-testid="docx-table-delete-row" title="선택한 표에서 행 삭제">
+          표 행 삭제
+        </button>
+        <span className="doctools__sep" aria-hidden="true" />
+        <button
+          type="button"
+          className="btn btn--tiny"
+          onClick={docxToggleOrientation}
+          data-testid="docx-orientation-toggle"
+          title={`현재 ${docxLandscape ? '가로' : '세로'} — 클릭해 ${docxLandscape ? '세로' : '가로'}로 전환`}
+        >
+          {docxLandscape ? '세로로' : '가로로'}
+        </button>
+        <button type="button" className="btn btn--tiny" onClick={docxToggleMargins} data-testid="docx-margins-toggle" title="페이지 여백 바꾸기">
+          {docxMarginsNarrow ? '여백 보통' : '여백 좁게'}
+        </button>
+      </div>
+    );
+  }, [
+    docxAddParagraph,
+    docxDeleteParagraph,
+    docxLandscape,
+    docxMarginsNarrow,
+    docxTableAddRow,
+    docxTableDeleteRow,
+    docxToggleMargins,
+    docxToggleOrientation,
+    officeDoc,
+    officeGroup,
+    pptxAddSlide,
+    pptxAddTextBox,
+    pptxDeleteSlide,
+    pptxDuplicateSlide,
+    pptxMoveSlide,
+    pptxShapeAction,
+    pptxStartTextEdit,
+    selectedDocxParagraph,
+    selectedDocxTable,
+    selectedShapeId,
+    slidePosition,
+    slideTotal,
+  ]);
+
+  const contextSections: ContextSection[] = useMemo(() => {
+    if (officeDoc === null) {
+      const styleBits: string[] = [];
+      if (selectedCell?.style?.bold === true) styleBits.push('굵게');
+      if (selectedCell?.style?.italic === true) styleBits.push('기울임');
+      if (selectedCell?.style?.underline === true) styleBits.push('밑줄');
+      if (selectedCell?.style?.numFmt !== undefined) styleBits.push(`표시 형식 ${selectedCell.style.numFmt}`);
+      const value = selectedCell?.value;
+      const valueText =
+        value === undefined || value === null
+          ? '(빈 셀)'
+          : typeof value === 'object'
+            ? `=${value.formula}`
+            : String(value);
+      return [
+        {
+          id: 'cell',
+          title: '선택한 셀',
+          rows: [
+            { label: '주소', value: rangeText, mono: true, testId: 'context-address' },
+            { label: value === undefined || value === null ? '값' : typeof value === 'object' ? '수식' : '값', value: valueText, testId: 'context-value' },
+            { label: '서식', value: styleBits.length === 0 ? '기본' : styleBits.join(' · '), testId: 'context-style' },
+          ],
+        },
+        {
+          id: 'sheet',
+          title: '시트',
+          rows: [
+            { label: '이름', value: sheet?.name ?? '—' },
+            { label: '크기', value: sheet === undefined ? '—' : `${Math.max(sheet.rows.length, 0)}행 × ${sheet.rows.reduce((max, row) => Math.max(max, row.length), 0)}열` },
+          ],
+          actions: [
+            { id: 'sheet-add', label: '시트 추가', testId: 'context-sheet-add', onClick: addSheetQuick },
+            { id: 'sheet-dup', label: '복제', testId: 'context-sheet-duplicate', onClick: duplicateSheetQuick },
+            { id: 'sheet-del', label: '시트 삭제', testId: 'context-sheet-delete', disabled: workbook.sheets.length <= 1, onClick: deleteSheetQuick },
+          ],
+        },
+        {
+          id: 'range',
+          title: '선택 범위',
+          rows: [{ label: '범위', value: rangeText, mono: true }],
+          actions: [
+            { id: 'merge', label: '병합', testId: 'context-merge', disabled: rangeFocus === null, onClick: mergeSelection },
+            { id: 'unmerge', label: '병합 해제', testId: 'context-unmerge', onClick: unmergeSelection },
+            {
+              id: 'bold',
+              label: '굵게',
+              testId: 'context-bold',
+              onClick: () => applyRangeStylePatch({ bold: selectedCell?.style?.bold === true ? false : true }),
+            },
+            { id: 'clear', label: '내용 지우기', testId: 'context-clear', onClick: clearSelection },
+          ],
+        },
+      ];
+    }
+    if (officeDoc.kind === 'pptx') {
+      const shapeRows = selectedPptxShape === null
+        ? [{ label: '선택', value: '캔버스에서 도형을 클릭하세요', testId: 'context-shape-none' }]
+        : [
+            { label: '도형', value: `${selectedPptxShape.name ?? selectedPptxShape.shapeId}`, testId: 'context-shape-name' },
+            {
+              label: '위치·크기',
+              value:
+                selectedPptxShape.geometry === null
+                  ? '—'
+                  : `${(selectedPptxShape.geometry.x / EMU_PER_INCH).toFixed(2)}″, ${(selectedPptxShape.geometry.y / EMU_PER_INCH).toFixed(2)}″ · ${(selectedPptxShape.geometry.width / EMU_PER_INCH).toFixed(2)}″ × ${(selectedPptxShape.geometry.height / EMU_PER_INCH).toFixed(2)}″`,
+              testId: 'context-shape-geometry',
+            },
+          ];
+      const shapeDisabled = selectedShapeId === null;
+      return [
+        {
+          id: 'slide',
+          title: '슬라이드',
+          rows: [{ label: '번호', value: `${slidePosition} / ${slideTotal}`, testId: 'context-slide' }],
+          actions: [
+            { id: 'slide-add', label: '+ 슬라이드', testId: 'context-slide-add', onClick: pptxAddSlide },
+            { id: 'slide-dup', label: '복제', testId: 'context-slide-duplicate', onClick: pptxDuplicateSlide },
+            { id: 'slide-up', label: '위로', testId: 'context-slide-up', disabled: slidePosition <= 1, onClick: () => pptxMoveSlide(-1) },
+            { id: 'slide-down', label: '아래로', testId: 'context-slide-down', disabled: slidePosition >= slideTotal, onClick: () => pptxMoveSlide(1) },
+            { id: 'slide-del', label: '삭제', testId: 'context-slide-delete', disabled: slideTotal <= 1, onClick: pptxDeleteSlide },
+          ],
+        },
+        {
+          id: 'shape',
+          title: '선택한 도형',
+          rows: shapeRows,
+          actions: [
+            { id: 'shape-edit', label: '텍스트 편집', testId: 'context-shape-edit', disabled: shapeDisabled, onClick: pptxStartTextEdit },
+            { id: 'shape-dup', label: '복제', testId: 'context-shape-duplicate', disabled: shapeDisabled, onClick: () => pptxShapeAction('duplicate') },
+            { id: 'shape-front', label: '맨 앞으로', testId: 'context-shape-front', disabled: shapeDisabled, onClick: () => pptxShapeAction('front') },
+            { id: 'shape-back', label: '맨 뒤로', testId: 'context-shape-back', disabled: shapeDisabled, onClick: () => pptxShapeAction('back') },
+            { id: 'shape-del', label: '삭제', testId: 'context-shape-delete', disabled: shapeDisabled, onClick: () => pptxShapeAction('delete') },
+          ],
+        },
+        {
+          id: 'insert',
+          title: '개체 추가',
+          actions: [
+            { id: 'add-textbox', label: '+ 텍스트 상자', testId: 'context-add-textbox', onClick: pptxAddTextBox },
+          ],
+          hint: '기본 도형과 서식 편집은 엔진 API 준비 후 제공됩니다.',
+        },
+      ];
+    }
+    // DOCX
+    const bodyGroup = officeGroup === 0;
+    const paragraphRow =
+      selectedDocxParagraph === null
+        ? [{ label: '문단', value: '문단을 클릭해 선택하세요', testId: 'context-paragraph-none' }]
+        : [
+            { label: '문단', value: `${selectedDocxParagraph.index + 1}${selectedDocxParagraph.style ? ` · ${selectedDocxParagraph.style}` : ''}`, testId: 'context-paragraph' },
+            { label: '내용', value: (selectedDocxParagraph.text ?? '').slice(0, 80) || '(빈 문단)', testId: 'context-paragraph-text' },
+          ];
+    const tableRow =
+      selectedDocxTable === null
+        ? []
+        : [
+            { label: '표', value: `${selectedDocxTable.rows ?? '?'}행 × ${selectedDocxTable.cols ?? '?'}열`, testId: 'context-table' },
+            ...(selectedDocxTable.row === undefined ? [] : [{ label: '선택한 행', value: `${selectedDocxTable.row + 1}행`, testId: 'context-table-row' }]),
+          ];
+    return [
+      {
+        id: 'selection',
+        title: '선택',
+        rows: [...paragraphRow, ...tableRow],
+        actions: [
+          { id: 'p-add', label: '+ 문단', testId: 'context-paragraph-add', disabled: !bodyGroup, onClick: () => docxAddParagraph() },
+          { id: 'p-del', label: '문단 삭제', testId: 'context-paragraph-delete', disabled: !bodyGroup || selectedDocxParagraph === null, onClick: docxDeleteParagraph },
+          { id: 't-add-row', label: '+ 표 행', testId: 'context-table-add-row', disabled: !bodyGroup || selectedDocxTable === null, onClick: docxTableAddRow },
+          { id: 't-del-row', label: '표 행 삭제', testId: 'context-table-delete-row', disabled: !bodyGroup || selectedDocxTable === null, onClick: docxTableDeleteRow },
+        ],
+      },
+      {
+        id: 'page',
+        title: '페이지',
+        rows: [
+          { label: '용지', value: `${docxLandscape ? '가로' : '세로'} · ${Math.round(docxPage.widthTwips / 56.7)}×${Math.round(docxPage.heightTwips / 56.7)} mm`, testId: 'context-page-size' },
+          {
+            label: '여백',
+            value: docxMarginsNarrow
+              ? '좁게 (1.27 cm)'
+              : docxPage.margins.left === 1440 && docxPage.margins.right === 1440 && docxPage.margins.top === 1440 && docxPage.margins.bottom === 1440
+                ? '보통 (2.54 cm)'
+                : `${(docxPage.margins.top / 56.7).toFixed(1)} / ${(docxPage.margins.right / 56.7).toFixed(1)} / ${(docxPage.margins.bottom / 56.7).toFixed(1)} / ${(docxPage.margins.left / 56.7).toFixed(1)} cm`,
+            testId: 'context-page-margins',
+          },
+        ],
+        actions: [
+          { id: 'orientation', label: docxLandscape ? '세로로' : '가로로', testId: 'context-orientation', onClick: docxToggleOrientation },
+          { id: 'margins', label: docxMarginsNarrow ? '여백 보통' : '여백 좁게', testId: 'context-margins', onClick: docxToggleMargins },
+        ],
+      },
+    ];
+  }, [
+    addSheetQuick,
+    applyRangeStylePatch,
+    clearSelection,
+    deleteSheetQuick,
+    docxAddParagraph,
+    docxDeleteParagraph,
+    docxLandscape,
+    docxMarginsNarrow,
+    docxPage,
+    docxTableAddRow,
+    docxTableDeleteRow,
+    docxToggleMargins,
+    docxToggleOrientation,
+    duplicateSheetQuick,
+    mergeSelection,
+    officeDoc,
+    officeGroup,
+    pptxAddSlide,
+    pptxAddTextBox,
+    pptxDeleteSlide,
+    pptxDuplicateSlide,
+    pptxMoveSlide,
+    pptxShapeAction,
+    pptxStartTextEdit,
+    rangeFocus,
+    rangeText,
+    selectedCell,
+    selectedDocxParagraph,
+    selectedDocxTable,
+    selectedPptxShape,
+    selectedShapeId,
+    sheet,
+    slidePosition,
+    slideTotal,
+    unmergeSelection,
+    workbook.sheets.length,
+  ]);
+
   const commandContext = {
     sheets: workbook.sheets.map((item) => item.name),
     cell: cellAddress(selection.row, selection.column),
@@ -2593,7 +3144,29 @@ export function App(): React.JSX.Element {
         saveError={saveAlert !== null}
         mode={mode}
         onToggleMode={requestModeToggle}
-        {...(officeDoc === null ? { onExportCsv: exportCsv } : {})}
+        format={officeDoc === null ? 'xlsx' : officeDoc.kind}
+        leftPanel={isMobile ? (pane === 'explorer' ? 'rail' : 'open') : panels.left}
+        onToggleLeft={toggleLeftPanel}
+        canUndo={historyState.canUndo}
+        canRedo={historyState.canRedo}
+        onUndo={() => void undoAction()}
+        onRedo={() => void redoAction()}
+        onNewWorkbook={newWorkbook}
+        onNewPresentation={newPresentation}
+        onNewDocument={newDocument}
+        onOpen={() => void openViaDialog()}
+        onSave={() => void saveActiveDocument()}
+        {...(officeDoc === null
+          ? {
+              onExportCsv: exportCsv,
+              xlsxEdit: {
+                onCut: () => xlsxEditApiRef.current?.cut(),
+                onCopy: () => xlsxEditApiRef.current?.copy(),
+                onPaste: () => xlsxEditApiRef.current?.paste(),
+                onClear: () => xlsxEditApiRef.current?.clear(),
+              },
+            }
+          : {})}
         {...(officeDoc === null
           ? {}
           : { metrics: `${officeDoc.kind.toUpperCase()} · ${officeDoc.groups().length}구역 · ${officeDoc
@@ -2604,10 +3177,11 @@ export function App(): React.JSX.Element {
         mode={mode}
         pane={pane}
         onPaneChange={setPane}
-        leftPanel={isMobile ? (pane === 'explorer' ? 'rail' : 'open') : panels.left}
         rightPanel={developer ? (isMobile ? (pane === 'inspector' ? 'rail' : 'open') : panels.right) : 'none'}
-        onToggleLeft={toggleLeftPanel}
         onToggleRight={toggleRightPanel}
+        dirty={dirtyNow}
+        {...(developer ? {} : { contextOpen: contextVisible, onToggleContext: toggleContext })}
+        {...(docTools === undefined ? {} : { docTools })}
         zoom={zoom}
         fit={zoomFit}
         onZoomChange={(next) => {
@@ -2700,7 +3274,7 @@ export function App(): React.JSX.Element {
         data-format={officeDoc === null ? 'xlsx' : officeDoc.kind}
         data-mode={mode}
         data-left={isMobile ? 'drawer' : panels.left}
-        data-right={developer ? (isMobile ? 'drawer' : panels.right) : 'none'}
+        data-right={developer ? (isMobile ? 'drawer' : panels.right) : contextVisible ? 'context' : 'none'}
         data-busy={busy ? 'true' : 'false'}
         aria-busy={busy}
         style={
@@ -2709,9 +3283,16 @@ export function App(): React.JSX.Element {
             '--inspector-w': `${paneWidths.inspector}px`,
             '--left-w': isMobile || panels.left === 'rail' ? `${RAIL_WIDTH}px` : `${paneWidths.explorer}px`,
             '--left-grip': isMobile || panels.left === 'rail' ? '0px' : '5px',
-            '--right-w':
-              !developer || isMobile ? '0px' : panels.right === 'rail' ? `${RAIL_WIDTH}px` : `${paneWidths.inspector}px`,
-            '--right-grip': !developer || isMobile || panels.right === 'rail' ? '0px' : '5px',
+            '--right-w': developer
+              ? isMobile
+                ? '0px'
+                : panels.right === 'rail'
+                  ? `${RAIL_WIDTH}px`
+                  : `${paneWidths.inspector}px`
+              : contextVisible && !isMobile
+                ? '288px'
+                : '0px',
+            '--right-grip': developer && !isMobile && panels.right !== 'rail' ? '5px' : '0px',
           } as React.CSSProperties
         }
       >
@@ -2760,6 +3341,7 @@ export function App(): React.JSX.Element {
             onCommit={commitCell}
             onPasteMatrix={pasteXlsxMatrix}
             onClearRange={clearSelection}
+            editApiRef={xlsxEditApiRef}
             dragging={dragging}
             onDragOver={(event) => {
               event.preventDefault();
@@ -2797,18 +3379,24 @@ export function App(): React.JSX.Element {
               dragging={dragging}
               onPendingDraftsChange={setOfficeDraftPending}
               flushDraftsRef={officeFlushRef}
+              docxPage={docxPage}
+              selectedBlock={docxBlock}
+              onSelectBlock={setDocxBlock}
+              pptxEditRequest={pptxEditRequest}
               onDragOver={(event) => {
                 event.preventDefault();
                 setDragging(true);
               }}
               onDragLeave={() => setDragging(false)}
             />
-            <ObjectTools
-              target={selectedNode?.target ?? null}
-              tools={objectTools}
-              busy={busy}
-              onRun={runObjectTool}
-            />
+            {developer ? (
+              <ObjectTools
+                target={selectedNode?.target ?? null}
+                tools={objectTools}
+                busy={busy}
+                onRun={runObjectTool}
+              />
+            ) : null}
           </div>
         )}
         <div
@@ -2832,6 +3420,13 @@ export function App(): React.JSX.Element {
             onCollapse={() => setPanels((current) => ({ ...current, right: 'rail' }))}
             onExpand={() => setPanels((current) => ({ ...current, right: 'open' }))}
             drawerOpen={isMobile && pane === 'inspector'}
+            onCloseDrawer={closeDrawer}
+          />
+        ) : contextVisible ? (
+          <ContextPanel
+            sections={contextSections}
+            onClose={() => setContextOpen(false)}
+            drawerOpen={isMobile && pane === 'context'}
             onCloseDrawer={closeDrawer}
           />
         ) : null}

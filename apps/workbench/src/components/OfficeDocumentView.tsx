@@ -5,7 +5,8 @@ import { fitScale } from '../lib/fit';
 import { friendlyGroupLabel } from '../lib/outline';
 import type { OfficeRunView } from '../lib/office';
 import type { RunOfficeOps } from '../lib/office-edit';
-import { buildDocxPreview } from '../lib/preview';
+import { buildDocxPreview, buildSlidePreview } from '../lib/preview';
+import type { DocxPageMetrics } from '../lib/docx-pages';
 import { buildSlidePreviewWithRender } from '../lib/preview-render';
 import type { SlideItem } from '../lib/preview';
 import {
@@ -25,7 +26,7 @@ import type { DocxRenderInspectValue, PptxRenderInspectValue } from '../lib/rend
 import type { UiMode } from '../lib/ui-mode';
 import { useImeGuard } from '../lib/use-ime-guard';
 import { DocxPreview } from './DocxPreview';
-import type { DocxMergeResult, DocxSplitResult } from './DocxPreview';
+import type { DocxBlockClick, DocxMergeResult, DocxSplitResult } from './DocxPreview';
 import { PptxPreview } from './PptxPreview';
 
 interface OfficeDocumentViewProps {
@@ -55,6 +56,13 @@ interface OfficeDocumentViewProps {
   readonly onOfficeOps?: RunOfficeOps;
   /** 편집 세션 경계 — 다음 편집의 Undo 병합 체인을 끊는다(D-7). */
   readonly onOfficeBoundary?: () => void;
+  /** R1.3 — DOCX 실제 페이지 크기·여백(`docx.section.inspect`). */
+  readonly docxPage?: DocxPageMetrics;
+  /** R1.3 — 선택한 DOCX 블록(문단/표) — 문단·표 도구와 속성 패널이 쓴다. */
+  readonly selectedBlock?: DocxBlockClick | null;
+  readonly onSelectBlock?: (block: DocxBlockClick) => void;
+  /** R1.3 — 툴바 '텍스트 편집' 버튼이 선택 도형의 인라인 편집기를 연다(1회 소비). */
+  readonly pptxEditRequest?: { readonly shapeId: string; readonly nonce: number } | null;
 }
 
 /** 슬라이드·페이지의 기준 폭(px, 100%). */
@@ -89,6 +97,10 @@ export function OfficeDocumentView({
   flushDraftsRef,
   onOfficeOps,
   onOfficeBoundary,
+  docxPage,
+  selectedBlock = null,
+  onSelectBlock,
+  pptxEditRequest = null,
 }: OfficeDocumentViewProps): React.JSX.Element {
   // 편집 후 엔진 상태가 바뀌므로 캐시하지 않는다(슬라이드 추가·삭제가 즉시 보여야 한다).
   const groups = doc.groups();
@@ -170,13 +182,28 @@ export function OfficeDocumentView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [doc, groupIndex, revision, slideSize.widthIn, slideSize.heightIn, pptxRender],
   );
+  /** 슬라이드 썸네일 — 기존 미리보기 모델(읽기)만으로 축소 배치한다(엔진 쓰기 없음). */
+  const slideThumbnails = useMemo(
+    () =>
+      doc.kind === 'pptx'
+        ? groups.map((group) => ({ index: group.index, position: group.position, preview: buildSlidePreview(doc, group.index, slideSize) }))
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [doc, groups.length, revision, slideSize.widthIn, slideSize.heightIn],
+  );
   const docxPreview = useMemo(
     () => (doc.kind === 'docx' ? buildDocxPreview(doc, groupIndex) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [doc, groupIndex, revision],
   );
 
-  const baseWidth = doc.kind === 'pptx' ? SLIDE_BASE_WIDTH : PAGE_BASE_WIDTH;
+  // R1.3 — DOCX 맞춤 기준은 실제 페이지 폭(`docx.section.inspect`의 w:pgSz ÷ 15). 가로 문서도 넘침 0.
+  const baseWidth =
+    doc.kind === 'pptx'
+      ? SLIDE_BASE_WIDTH
+      : docxPage !== undefined
+        ? Math.max(1, Math.round(docxPage.widthTwips / 15))
+        : PAGE_BASE_WIDTH;
   const effectiveZoom = fit ? Math.round(fitScale(stageWidth, baseWidth) * 100) : zoom;
 
   const apply = async (run: OfficeRunView): Promise<boolean> => {
@@ -443,58 +470,109 @@ export function OfficeDocumentView({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <div className="sheet__bar" role="tablist" aria-label={doc.kind === 'pptx' ? '슬라이드' : '구역'}>
-        {groups.map((item) => (
-          <button
-            key={item.partName}
-            type="button"
-            role="tab"
-            className="sheet__tab"
-            aria-selected={item.index === groupIndex}
-            onClick={() => onSelectGroup(item.index)}
-            data-testid={`office-group-${item.position}`}
-          >
-            <span className="sheet__tab-dot" aria-hidden="true" />
-            {developer ? item.label : friendlyGroupLabel(item.label)}
-            {developer ? <span className="tree__meta">{item.runCount}런</span> : null}
-          </button>
-        ))}
-      </div>
+      {doc.kind === 'docx' ? (
+        <div className="sheet__bar" role="tablist" aria-label="구역">
+          {groups.map((item) => (
+            <button
+              key={item.partName}
+              type="button"
+              role="tab"
+              className="sheet__tab"
+              aria-selected={item.index === groupIndex}
+              onClick={() => onSelectGroup(item.index)}
+              data-testid={`office-group-${item.position}`}
+            >
+              <span className="sheet__tab-dot" aria-hidden="true" />
+              {developer ? item.label : friendlyGroupLabel(item.label)}
+              {developer ? <span className="tree__meta">{item.runCount}런</span> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
-      <div className="office__preview" data-testid="office-preview" ref={stageRef} data-zoom={effectiveZoom}>
-        {slidePreview === null ? null : (
-          <PptxPreview
-            preview={slidePreview}
-            zoom={effectiveZoom}
-            mode={mode}
-            slidePosition={slidePosition}
-            render={pptxRender}
-            selectedShapeId={selectedShapeId}
-            onSelectShape={onSelectShape}
-            onGeometryCommit={commitPptxGeometry}
-            onDeleteShape={deletePptxShape}
-            onDuplicateShape={duplicatePptxShape}
-            onZOrder={zOrderPptxShape}
-            onTextCommit={commitPptxText}
-            onSplit={splitPptxParagraph}
-            onMerge={mergePptxParagraph}
-            onPasteLines={pastePptxLines}
-            onBoundary={onOfficeBoundary}
-          />
-        )}
-        {docxPreview === null ? null : (
-          <DocxPreview
-            preview={docxPreview}
-            zoom={effectiveZoom}
-            partLabel={group?.label ?? ''}
-            render={docxRender}
-            canSplitMerge={canSplitMerge}
-            onBoundary={onOfficeBoundary}
-            onTextCommit={commitDocxText}
-            onSplit={splitDocxParagraph}
-            onMerge={mergeDocxParagraph}
-          />
-        )}
+      <div className={`office__workspace office__workspace--${doc.kind}`} data-testid="office-workspace">
+        {doc.kind === 'pptx' ? (
+          <div className="pptx-thumbs" role="tablist" aria-label="슬라이드" data-testid="pptx-thumbnails">
+            {slideThumbnails.map((thumb) => (
+              <button
+                key={thumb.index}
+                type="button"
+                role="tab"
+                className={`pptx-thumb${thumb.index === groupIndex ? ' pptx-thumb--active' : ''}`}
+                aria-selected={thumb.index === groupIndex}
+                aria-label={`슬라이드 ${thumb.position}`}
+                onClick={() => onSelectGroup(thumb.index)}
+                data-testid={`office-group-${thumb.position}`}
+              >
+                <span className="pptx-thumb__num">{thumb.position}</span>
+                <span
+                  className="pptx-thumb__canvas"
+                  style={{ aspectRatio: `${thumb.preview.widthIn} / ${thumb.preview.heightIn}` }}
+                  aria-hidden="true"
+                >
+                  {thumb.preview.items.map((item) => (
+                    <span
+                      key={item.shapeId}
+                      className={`pptx-thumb__item pptx-thumb__item--${item.kind}`}
+                      style={{
+                        left: `${(item.x / thumb.preview.widthIn) * 100}%`,
+                        top: `${(item.y / thumb.preview.heightIn) * 100}%`,
+                        width: `${Math.max((item.width / thumb.preview.widthIn) * 100, 2)}%`,
+                        height: `${Math.max((item.height / thumb.preview.heightIn) * 100, 2)}%`,
+                      }}
+                    >
+                      {item.text.trim().slice(0, 24)}
+                    </span>
+                  ))}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div className="office__preview" data-testid="office-preview" ref={stageRef} data-zoom={effectiveZoom}>
+          {doc.kind === 'pptx' && slidePreview !== null ? (
+            <span className="pptx-slide-counter" data-testid="pptx-slide-counter">
+              슬라이드 {slidePosition} / {groups.length}
+            </span>
+          ) : null}
+          {slidePreview === null ? null : (
+            <PptxPreview
+              preview={slidePreview}
+              zoom={effectiveZoom}
+              mode={mode}
+              slidePosition={slidePosition}
+              render={pptxRender}
+              selectedShapeId={selectedShapeId}
+              onSelectShape={onSelectShape}
+              onGeometryCommit={commitPptxGeometry}
+              onDeleteShape={deletePptxShape}
+              onDuplicateShape={duplicatePptxShape}
+              onZOrder={zOrderPptxShape}
+              onTextCommit={commitPptxText}
+              onSplit={splitPptxParagraph}
+              onMerge={mergePptxParagraph}
+              onPasteLines={pastePptxLines}
+              onBoundary={onOfficeBoundary}
+              editRequest={pptxEditRequest}
+            />
+          )}
+          {docxPreview === null ? null : (
+            <DocxPreview
+              preview={docxPreview}
+              zoom={effectiveZoom}
+              partLabel={group?.label ?? ''}
+              render={docxRender}
+              canSplitMerge={canSplitMerge}
+              onBoundary={onOfficeBoundary}
+              onTextCommit={commitDocxText}
+              onSplit={splitDocxParagraph}
+              onMerge={mergeDocxParagraph}
+              {...(docxPage === undefined ? {} : { page: docxPage })}
+              {...(selectedBlock === null ? {} : { selectedBlock })}
+              {...(onSelectBlock === undefined ? {} : { onSelectBlock })}
+            />
+          )}
+        </div>
       </div>
 
       <div className={`office__runs${showRuns ? '' : ' office__runs--closed'}`} data-testid="office-runs">

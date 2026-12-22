@@ -63,6 +63,8 @@ interface PptxPreviewProps {
   ) => Promise<PptxPasteResult>;
   /** 편집 세션 경계 — 다음 편집의 Undo 병합 체인을 끊는다(D-7). */
   readonly onBoundary?: () => void;
+  /** R1.3 — 툴바 '텍스트 편집' 요청. nonce가 바뀔 때마다 해당 도형의 첫 문단 편집을 연다. */
+  readonly editRequest?: { readonly shapeId: string; readonly nonce: number } | null;
 }
 
 interface PptxParagraphEditing {
@@ -135,6 +137,7 @@ export function PptxPreview({
   onMerge,
   onPasteLines,
   onBoundary,
+  editRequest = null,
 }: PptxPreviewProps): React.JSX.Element {
   const scale = zoom / 100;
   const width = Math.round(960 * scale);
@@ -159,6 +162,21 @@ export function PptxPreview({
   useEffect(() => {
     setEditing((current) => (current !== null && current.shapeId === selectedShapeId ? current : null));
   }, [selectedShapeId]);
+
+  // 툴바 '텍스트 편집' 요청 — 해당 도형의 첫 문단 인라인 편집을 연다(요청 nonce 1회 소비).
+  const handledEditNonce = useRef<number | null>(null);
+  useEffect(() => {
+    if (editRequest === null || handledEditNonce.current === editRequest.nonce) return;
+    const item = preview.items.find((candidate) => candidate.shapeId === editRequest.shapeId);
+    if (item === undefined) return;
+    handledEditNonce.current = editRequest.nonce;
+    onSelectShape(item.shapeId);
+    if (!isTextEditable(item)) return;
+    onBoundary?.();
+    const paragraphs = item.paragraphCount > 0 ? paragraphsOf(item.text, item.paragraphCount) : [''];
+    setEditing({ shapeId: item.shapeId, paragraphIndex: 0, value: paragraphs[0] ?? '', original: paragraphs[0] ?? '' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editRequest]);
 
   // 편집 중인 문단으로 포커스를 옮기고, 분할·병합 뒤에는 정해진 캐럿 위치로 되돌린다.
   useEffect(() => {

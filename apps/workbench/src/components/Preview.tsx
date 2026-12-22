@@ -8,6 +8,13 @@ import { alignmentFor, createCellFormatter } from '../lib/format';
 import { useImeGuard } from '../lib/use-ime-guard';
 import { navActionFor, navigateCell, parseTsv, rangeToTsv } from '../lib/xlsx-grid';
 
+export interface XlsxGridEditApi {
+  readonly cut: () => void;
+  readonly copy: () => void;
+  readonly paste: () => void;
+  readonly clear: () => void;
+}
+
 interface PreviewProps {
   readonly sheet: Sheet | undefined;
   readonly sheets: readonly Sheet[];
@@ -25,6 +32,8 @@ interface PreviewProps {
   readonly onPasteMatrix?: (matrix: string[][]) => void;
   /** Ctrl+X 잘라내기 뒤 원본 범위 지우기 — App의 `xlsx.range.clear` 경로. */
   readonly onClearRange?: () => void;
+  /** 편집 메뉴(잘라내기/복사/붙여넣기/지우기)가 같은 그리드 핸들러를 호출하도록 노출한다. */
+  readonly editApiRef?: React.MutableRefObject<XlsxGridEditApi | null>;
   readonly dragging: boolean;
   readonly onDragOver: (event: React.DragEvent<HTMLElement>) => void;
   readonly onDragLeave: () => void;
@@ -89,6 +98,7 @@ export function Preview({
   onCommit,
   onPasteMatrix,
   onClearRange,
+  editApiRef,
   dragging,
   onDragOver,
   onDragLeave,
@@ -100,6 +110,17 @@ export function Preview({
   /** R1.1 B3 — 셀 내(inline) 편집기 열림 여부. 수식줄과 같은 `editingValue`를 공유한다. */
   const [inline, setInline] = useState(false);
   const inlineRef = useRef<HTMLInputElement | null>(null);
+  /** 그리드 키보드 탐색의 단일 포커스 지점 — 클릭·편집 종료 뒤 항상 이 컨테이너로 포커스를 되돌린다(R1.3 X1·X2). */
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const focusGrid = useCallback(() => {
+    const node = gridRef.current;
+    if (node === null) return;
+    node.focus({ preventScroll: true });
+  }, []);
+  const focusGridSoon = useCallback(() => {
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => focusGrid());
+    else focusGrid();
+  }, [focusGrid]);
   /** 한글 IME 조합 중 Enter·Esc·화살표를 엔진 동작으로 가로채지 않는다(R1.1 Q7). */
   const ime = useImeGuard();
   const modelRows = sheet?.rows.length ?? 0;
@@ -210,6 +231,20 @@ export function Preview({
     }
   }, [applyPastedText]);
 
+  // 편집 메뉴(파일/편집)도 그리드와 같은 핸들러를 쓰게 노출한다 — 별도 엔진 경로를 만들지 않는다.
+  useEffect(() => {
+    if (editApiRef === undefined) return;
+    editApiRef.current = {
+      cut: () => void copyRange(true),
+      copy: () => void copyRange(false),
+      paste: () => void pasteFromClipboard(),
+      clear: () => onClearRange?.(),
+    };
+    return () => {
+      editApiRef.current = null;
+    };
+  }, [copyRange, editApiRef, onClearRange, pasteFromClipboard]);
+
   /**
    * 그리드 키보드 탐색·클립보드 — R1.1 B3.
    * 방향키·Tab/Shift+Tab·Enter/Shift+Enter·Home/End·Ctrl+Home/End·Ctrl+화살표,
@@ -268,12 +303,14 @@ export function Preview({
       setInline(false);
       onCommit(value);
       onSelectCell(next);
+      focusGridSoon();
       return;
     }
     if (event.key === 'Escape') {
       event.preventDefault();
       setInline(false);
       onEditingChange(null);
+      focusGridSoon();
       return;
     }
     if (event.key === 'Tab') {
@@ -282,6 +319,7 @@ export function Preview({
       setInline(false);
       onCommit(value);
       onSelectCell(next);
+      focusGridSoon();
     }
   };
 
@@ -349,10 +387,12 @@ export function Preview({
               event.preventDefault();
               setInline(false);
               onCommit(event.currentTarget.value);
+              focusGridSoon();
             } else if (event.key === 'Escape') {
               event.preventDefault();
               setInline(false);
               onEditingChange(null);
+              focusGridSoon();
             }
           }}
         />
@@ -363,6 +403,7 @@ export function Preview({
           onClick={() => {
             setInline(false);
             onCommit(editingValue);
+            focusGridSoon();
           }}
         >
           입력
@@ -381,7 +422,9 @@ export function Preview({
           applyPastedText(text);
         }}
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+        data-testid="grid-scroll"
         ref={(node) => {
+          gridRef.current = node;
           if (node !== null && node.clientHeight > 0 && Math.abs(node.clientHeight - viewportHeight) > 24) {
             setViewportHeight(node.clientHeight);
           }
@@ -405,7 +448,19 @@ export function Preview({
                 <th aria-label="행 머리글" />
                 {Array.from({ length: columnCount }, (_, column) => (
                   <th key={column} scope="col">
-                    {columnLabel(column)}
+                    <button
+                      type="button"
+                      className="grid__head-btn"
+                      data-col-header={column}
+                      aria-label={`${columnLabel(column)} 열 전체 선택`}
+                      onClick={() => {
+                        onSelectCell({ row: 0, column });
+                        onSelectCell({ row: Math.max(0, rowCount - 1), column }, true);
+                        focusGrid();
+                      }}
+                    >
+                      {columnLabel(column)}
+                    </button>
                   </th>
                 ))}
               </tr>
@@ -418,7 +473,21 @@ export function Preview({
               ) : null}
               {visibleRows.map((rowIndex) => (
                 <tr key={rowIndex} data-row={rowIndex + 1}>
-                  <th scope="row">{rowIndex + 1}</th>
+                  <th scope="row">
+                    <button
+                      type="button"
+                      className="grid__head-btn"
+                      data-row-header={rowIndex}
+                      aria-label={`${rowIndex + 1}행 전체 선택`}
+                      onClick={() => {
+                        onSelectCell({ row: rowIndex, column: 0 });
+                        onSelectCell({ row: rowIndex, column: Math.max(0, columnCount - 1) }, true);
+                        focusGrid();
+                      }}
+                    >
+                      {rowIndex + 1}
+                    </button>
+                  </th>
                   {Array.from({ length: columnCount }, (_, column) => {
                     const key = `${rowIndex}:${column}`;
                     if (merges.covered.has(key)) return null;
@@ -438,7 +507,14 @@ export function Preview({
                         data-editing={inline && isSelected ? 'true' : undefined}
                         onMouseDown={(event) => {
                           if ((event.target as HTMLElement).closest('.grid__editor') !== null) return;
-                          if (event.shiftKey) return; // Shift 클릭은 앵커를 유지하고 범위만 넓힌다.
+                          // 포커스를 그리드 컨테이너에 고정한다 — 버튼 기본 포커스(클릭 후 화살표 무반응)를 막는다.
+                          event.preventDefault();
+                          focusGrid();
+                          if (event.shiftKey) {
+                            // Shift 클릭은 앵커를 유지하고 범위만 넓힌다.
+                            onSelectCell({ row: rowIndex, column }, true);
+                            return;
+                          }
                           draggingRef.current = true;
                           setInline(false);
                           onSelectCell({ row: rowIndex, column });
@@ -448,8 +524,12 @@ export function Preview({
                         }}
                         onClick={(event) => {
                           if ((event.target as HTMLElement).closest('.grid__editor') !== null) return;
-                          setInline(false);
-                          onSelectCell({ row: rowIndex, column }, event.shiftKey);
+                          // 키보드(Enter/Space)로 버튼을 누른 경우만 여기로 온다 — 포인터 선택은 mousedown에서 끝난다.
+                          if (event.detail === 0) {
+                            setInline(false);
+                            onSelectCell({ row: rowIndex, column }, event.shiftKey);
+                            focusGrid();
+                          }
                         }}
                         onDoubleClick={(event) => {
                           if ((event.target as HTMLElement).closest('.grid__editor') !== null) return;
