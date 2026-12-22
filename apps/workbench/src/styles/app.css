@@ -1636,7 +1636,7 @@ button {
 .docx-stage {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: safe center;
   gap: 8px;
   min-width: 0;
 }
@@ -3033,5 +3033,539 @@ kbd {
 
   .layout[data-pane='inspector'] .panel--inspector {
     right: 0;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   R1.3 Gate 1 — 공통 셸(파일/편집 메뉴·탐색기 토글) · 문서별 툴바 ·
+   컨텍스트 속성 패널 · XLSX 헤더 선택 · DOCX 페이지 시트 · PPTX 썸네일
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.header__nav {
+  flex: none;
+}
+
+/* ── 메뉴 막대 (파일 / 편집) ───────────────────────────────────────── */
+
+.menubar {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  flex: none;
+}
+
+.menubar__trigger {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-body);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.menubar__trigger:hover,
+.menubar__trigger:focus-visible {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.menubar__trigger--on,
+.menubar__trigger[aria-expanded='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.menu__list--top {
+  left: 0;
+  right: auto;
+  min-width: 228px;
+  padding: 5px;
+}
+
+.menu__list--sub {
+  position: absolute;
+  top: -5px;
+  left: calc(100% + 4px);
+  right: auto;
+  min-width: 208px;
+  z-index: 71;
+}
+
+.menu__list--end {
+  right: 0;
+}
+
+.menu__subwrap {
+  position: relative;
+}
+
+.menu__item--submenu {
+  justify-content: space-between;
+}
+
+.menu__item[aria-disabled='true'],
+.menu__item:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.menu__item--danger {
+  color: var(--danger);
+}
+
+.menu__icon {
+  display: inline-flex;
+  width: 16px;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+
+.menu__sep {
+  height: 1px;
+  margin: 3px 6px;
+  background: var(--border-soft);
+}
+
+.menu__hint {
+  max-width: 260px;
+}
+
+/* ── 툴바: 저장 점 · 문서별 도구 그룹 ─────────────────────────────── */
+
+.btn__dirty {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--on-accent);
+  opacity: 0.9;
+  flex: none;
+}
+
+.toolbar__context {
+  flex: none;
+}
+
+.toolbar .toolbar__context.btn--on,
+.toolbar .toolbar__context[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.toolbar__group--doc {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.toolbar__group--doc::-webkit-scrollbar {
+  display: none;
+}
+
+.doctools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: max-content;
+}
+
+.doctools__sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  flex: none;
+}
+
+.toolbar .btn--tiny {
+  height: 24px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+
+/* ── XLSX: 행/열 머리글 클릭 선택 ──────────────────────────────────── */
+
+.grid__head-btn {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.grid__head-btn:hover,
+.grid__head-btn:focus-visible {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.grid__cell:focus-visible {
+  outline: none;
+}
+
+/* ── 컨텍스트 속성 패널 ─────────────────────────────────────────────── */
+
+.panel--context {
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.context__body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.context__section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+}
+
+.context__title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.context__kv {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.context__row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.context__row dt {
+  color: var(--text-secondary);
+}
+
+.context__row dd {
+  margin: 0;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.context__mono {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.context__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.context__hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+/* ── PPTX: 썸네일 레일 + 캔버스 ─────────────────────────────────────── */
+
+.office__workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.office__workspace--pptx .office__preview {
+  padding-top: 26px;
+}
+
+.pptx-thumbs {
+  flex: none;
+  width: 132px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.pptx-thumb {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.pptx-thumb:hover {
+  background: var(--surface-2);
+}
+
+.pptx-thumb--active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pptx-thumb__num {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.pptx-thumb--active .pptx-thumb__num {
+  color: var(--accent-text);
+}
+
+.pptx-thumb__canvas {
+  position: relative;
+  display: block;
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.pptx-thumb__item {
+  position: absolute;
+  overflow: hidden;
+  padding: 0 1px;
+  border: 0.5px solid rgb(122 90 224 / 35%);
+  background: rgb(122 90 224 / 8%);
+  color: #1f2430;
+  font-size: 5px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.pptx-thumb__item--text {
+  border-color: transparent;
+  background: transparent;
+  font-weight: 600;
+}
+
+.pptx-slide-counter {
+  position: sticky;
+  top: 0;
+  left: 0;
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-body);
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.office__workspace--pptx .office__preview {
+  display: flex;
+  flex-direction: column;
+  align-items: safe center;
+}
+
+.office__workspace--pptx .office__preview > .slide-stage {
+  align-self: center;
+}
+
+.office__workspace--pptx .pptx-slide-counter {
+  align-self: flex-start;
+}
+
+/* ── DOCX: 페이지 시트 ─────────────────────────────────────────────── */
+
+.docx-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: safe center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.docx-page.docx-page-sheet {
+  position: relative;
+  padding: 0;
+  border-radius: 2px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 12%);
+  overflow: visible;
+}
+
+/* 본문 영역(여백 안) 점선 안내 — 페이지 인쇄물이 아니라 편집 경계 표시다. */
+.docx-page-sheet::after {
+  content: '';
+  position: absolute;
+  top: var(--m-top, 44px);
+  right: var(--m-right, 48px);
+  bottom: var(--m-bottom, 44px);
+  left: var(--m-left, 48px);
+  border: 1px dashed color-mix(in srgb, #7a5ae0 26%, transparent);
+  pointer-events: none;
+}
+
+.docx-page-margins {
+  box-sizing: border-box;
+  width: 100%;
+  position: relative;
+  z-index: 1;
+}
+
+.docx-page-badge {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: rgb(29 25 43 / 6%);
+  color: #6f6a82;
+  font-size: 9.5px;
+  font-weight: 650;
+}
+
+.docx-table--selected {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.docx-table td[data-cell] {
+  cursor: pointer;
+}
+
+/* ── 모바일: 헤더·메뉴·썸네일·컨텍스트 드로어 ─────────────────────── */
+
+@media (max-width: 860px) {
+  .brand__title {
+    display: none;
+  }
+
+  .menubar__trigger {
+    padding: 0 6px;
+    font-size: 11.5px;
+  }
+
+  .menu__list--top {
+    position: fixed;
+    top: calc(var(--header-h) + 2px);
+    left: 6px;
+    right: 6px;
+    min-width: 0;
+  }
+
+  .menu__list--sub {
+    position: static;
+    margin: 2px 0 2px 8px;
+    min-width: 0;
+    box-shadow: none;
+  }
+
+  .titlebar__doc {
+    max-width: 24vw;
+  }
+
+  .pptx-thumbs {
+    width: 100%;
+    flex-direction: row;
+    gap: 6px;
+    padding: 6px 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .office__workspace--pptx {
+    flex-direction: column;
+  }
+
+  .pptx-thumb {
+    flex: none;
+    width: 104px;
+  }
+
+  .layout[data-pane='context'] .panel--context {
+    position: fixed;
+    top: var(--header-h);
+    bottom: var(--status-h);
+    right: 0;
+    z-index: 45;
+    width: min(86vw, 320px);
+    box-shadow: 0 12px 40px rgb(0 0 0 / 28%);
+    background: var(--surface);
+  }
+}
+
+@media (max-width: 640px) {
+  .header {
+    gap: 5px;
+    padding: 0 6px;
+  }
+
+  .brand__mark {
+    width: 20px;
+    height: 20px;
+    font-size: 8.5px;
+  }
+
+  .titlebar__doc {
+    max-width: 22vw;
+  }
+
+  .menubar__trigger {
+    padding: 0 5px;
+    font-size: 11px;
+  }
+}
+
+/* ── 넓은 데스크톱(≥1361px)만 왼쪽 썸네일 레일, 그 아래는 상단 필름스트립 ──
+   캔버스 폭을 줄이면 1280px에서 슬라이드 맞춤(100%)이 줄어든다 — 좁은 폭에서는
+   썸네일을 위쪽 가로 띠로 올려 캔버스 폭을 그대로 둔다. */
+@media (max-width: 1360px) {
+  .office__workspace--pptx {
+    flex-direction: column;
+  }
+
+  .pptx-thumbs {
+    width: 100%;
+    flex-direction: row;
+    gap: 6px;
+    padding: 6px 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .pptx-thumb {
+    flex: none;
+    width: 104px;
   }
 }

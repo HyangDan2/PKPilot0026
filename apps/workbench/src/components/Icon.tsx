@@ -4,6 +4,7 @@
  */
 export type IconName =
   | 'menu'
+  | 'sidebar'
   | 'close'
   | 'plus'
   | 'open'
@@ -36,6 +37,7 @@ export type IconName =
 
 const PATHS: Readonly<Record<IconName, React.ReactNode>> = {
   menu: <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />,
+  sidebar: <path d="M4 5h16v14H4ZM9.5 5v14" strokeLinejoin="round" />,
   close: <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />,
   plus: <path d="M12 5v14M5 12h14" strokeLinecap="round" />,
   open: <path d="M4 7.5A1.5 1.5 0 0 1 5.5 6H10l2 2.5h6.5A1.5 1.5 0 0 1 20 10v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17Z" strokeLinejoin="round" />,

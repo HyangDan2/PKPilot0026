@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { mergeParagraphText, splitParagraphText } from '../lib/docx-edit';
+import { TWIPS_PER_PX, pageMetricsFromSection, paginateDocx } from '../lib/docx-pages';
+import type { DocxPageMetrics } from '../lib/docx-pages';
 import type { DocxPreview as DocxPreviewModel } from '../lib/preview';
 import { docxParagraphsByIndex, docxRunVisual, runVisualCss, runVisualDataAttrs } from '../lib/render-inspect';
 import type { DocxRenderInspectValue } from '../lib/render-inspect';
@@ -24,8 +26,8 @@ interface DocxPreviewProps {
   readonly partLabel: string;
   /** R1.2 H-1 — `docx.render.inspect` 응답(문단·런 서식). 없으면 평문 폴백. */
   readonly render?: DocxRenderInspectValue | null;
-  readonly selectedBlock?: { kind: 'paragraph' | 'table'; index: number } | null;
-  readonly onSelectBlock?: (block: { kind: 'paragraph' | 'table'; index: number }) => void;
+  readonly selectedBlock?: DocxBlockClick | null;
+  readonly onSelectBlock?: (block: DocxBlockClick) => void;
   /** 본문 그룹인가 — 문단 분할·병합은 본문 직계 문단만 엔진이 허용한다. */
   readonly canSplitMerge?: boolean;
   /** 편집 세션 경계 — 다음 편집의 Undo 병합 체인을 끊는다(D-7). */
@@ -36,6 +38,19 @@ interface DocxPreviewProps {
   readonly onSplit?: (index: number, offset: number, expectedText: string) => Promise<DocxSplitResult>;
   /** 문단 선두 Backspace 병합 — `docx.paragraph.merge` 경유(왼쪽 문단 index). */
   readonly onMerge?: (leftIndex: number) => Promise<DocxMergeResult>;
+  /** R1.3 — `docx.section.inspect`에서 읽은 실제 페이지 크기·여백(twips). 없으면 A4 기본값. */
+  readonly page?: DocxPageMetrics;
+}
+
+export interface DocxBlockClick {
+  readonly kind: 'paragraph' | 'table';
+  readonly index: number;
+  readonly style?: string | null;
+  readonly text?: string;
+  readonly rows?: number;
+  readonly cols?: number;
+  /** 표에서 클릭한 행(0부터). */
+  readonly row?: number;
 }
 
 interface ParagraphEditing {
@@ -70,17 +85,66 @@ export function DocxPreview({
   onTextCommit,
   onSplit,
   onMerge,
+  page,
 }: DocxPreviewProps): React.JSX.Element {
   const scale = zoom / 100;
-  const width = Math.round(794 * scale);
+  const metrics = page ?? pageMetricsFromSection(null);
+  /** 페이지 시트 — 실제 w:pgSz·w:pgMar(twips ÷ 15 = 96dpi px). */
+  const width = Math.round((metrics.widthTwips / TWIPS_PER_PX) * scale);
+  const pageHeight = Math.round((metrics.heightTwips / TWIPS_PER_PX) * scale);
+  const marginTop = Math.round((metrics.margins.top / TWIPS_PER_PX) * scale);
+  const marginRight = Math.round((metrics.margins.right / TWIPS_PER_PX) * scale);
+  const marginBottom = Math.round((metrics.margins.bottom / TWIPS_PER_PX) * scale);
+  const marginLeft = Math.round((metrics.margins.left / TWIPS_PER_PX) * scale);
+  const contentHeight = Math.max(1, pageHeight - marginTop - marginBottom);
   /** pt → 화면 px — DOCX 페이지는 100%에서 96dpi 기준(1pt = 4/3 px). */
   const pxPerPt = scale * (96 / 72);
   /** R1.2 H-1 — 엔진 inspect 응답에서 문단별 런 서식을 찾는다. */
   const renderedParagraphs = docxParagraphsByIndex(render);
   const [editing, setEditing] = useState<ParagraphEditing | null>(null);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
+  const pagesRef = useRef<HTMLDivElement | null>(null);
   const busyRef = useRef(false);
   const ime = useImeGuard();
+  /** 측정한 블록 높이(px, 현재 배율) — 페이지 나눔의 유일한 근거. */
+  const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
+  const blockKeyOf = (block: DocxPreviewModel['blocks'][number]): string =>
+    `${block.kind === 'paragraph' ? 'p' : 't'}-${block.index}`;
+
+  // 블록 높이 측정 — 페이지 나눔은 근사다(블록을 쪼개지 않는다). 인라인 편집 중에는
+  // 다시 나누지 않는다(편집 중 textarea가 다른 페이지로 옮겨 가면 포커스가 끊긴다).
+  useLayoutEffect(() => {
+    if (editing !== null) return;
+    const root = pagesRef.current;
+    if (root === null) return;
+    const next: Record<string, number> = {};
+    root.querySelectorAll<HTMLElement>('[data-block-key]').forEach((element) => {
+      const key = element.getAttribute('data-block-key');
+      if (key === null) return;
+      const height = Math.round(element.getBoundingClientRect().height);
+      if (height > 0) next[key] = height;
+    });
+    setMeasured((current) => {
+      const keysCurrent = Object.keys(current);
+      const keysNext = Object.keys(next);
+      if (keysCurrent.length === keysNext.length && keysNext.every((key) => current[key] === next[key])) return current;
+      return next;
+    });
+  }, [preview, zoom, pageHeight, width, marginTop, marginBottom, editing]);
+
+  const breakdown = useMemo(
+    () =>
+      paginateDocx(
+        preview.blocks.map((block) => ({
+          key: blockKeyOf(block),
+          heightPx: measured[blockKeyOf(block)] ?? Math.max(24, Math.round(pageHeight * 0.04)),
+          endsPage: block.kind === 'paragraph' && block.hasSectionBreak === true,
+        })),
+        contentHeight,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [preview.blocks, measured, contentHeight, pageHeight],
+  );
 
   // 병합 뒤에는 캐럿을 왼쪽 문단 끝(원래 Backspace가 있던 경계)으로 되돌린다.
   useEffect(() => {
@@ -194,111 +258,175 @@ export function DocxPreview({
     })();
   };
 
+  const renderBlock = (block: DocxPreviewModel['blocks'][number]): React.JSX.Element =>
+    block.kind === 'paragraph' ? (
+      <p
+        key={`p-${block.index}`}
+        className={`docx-paragraph${block.text.trim() === '' && editing?.index !== block.index ? ' docx-paragraph--empty' : ''}${
+          selectedBlock?.kind === 'paragraph' && selectedBlock.index === block.index ? ' docx-paragraph--selected' : ''
+        }`}
+        data-testid={`docx-paragraph-${block.index}`}
+        data-block-key={`p-${block.index}`}
+        data-style={block.style ?? undefined}
+        data-editing={editing?.index === block.index ? 'true' : undefined}
+        onClick={() => onSelectBlock?.({ kind: 'paragraph', index: block.index, style: block.style, text: block.text })}
+        onDoubleClick={(event) => {
+          event.stopPropagation();
+          onSelectBlock?.({ kind: 'paragraph', index: block.index, style: block.style, text: block.text });
+          onBoundary?.();
+          setEditing({ index: block.index, value: block.text, original: block.text });
+        }}
+        title={`문단 ${block.index + 1}`}
+      >
+        {editing?.index === block.index ? (
+          <textarea
+            ref={editorRef}
+            className="docx-inline-editor"
+            data-testid="docx-inline-editor"
+            aria-label={`문단 ${block.index + 1} 편집`}
+            autoFocus
+            rows={Math.max(1, editing.value.split('\n').length)}
+            value={editing.value}
+            onClick={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onChange={(event) => {
+              const value = event.target.value;
+              setEditing((current) => (current === null ? current : { ...current, value }));
+            }}
+            onCompositionStart={ime.onCompositionStart}
+            onCompositionEnd={ime.onCompositionEnd}
+            onKeyDown={handleEditorKey}
+            onBlur={handleEditorBlur}
+          />
+        ) : block.text === '' ? (
+          '\u00a0'
+        ) : (renderedParagraphs.get(block.index)?.runs.length ?? 0) > 0 ? (
+          // R1.2 H-1 — 엔진 `docx.render.inspect`의 문단 런(서식 포함). 런 경계는 B-2 미리보기 모델과 같다.
+          (renderedParagraphs.get(block.index)?.runs ?? []).map((run, runIndex) => {
+            const visual = docxRunVisual(run.format, run);
+            const css = runVisualCss(visual, visual.fontSizePt === null ? null : visual.fontSizePt * pxPerPt);
+            const linkTitle =
+              run.hyperlink === null ? undefined : (run.hyperlink.target ?? `하이퍼링크 (${run.hyperlink.relId})`);
+            return (
+              <span
+                key={`run-${runIndex}`}
+                className={`docx-run${visual.link ? ' docx-run--link' : ''}`}
+                data-testid="docx-run"
+                data-run-index={runIndex}
+                {...runVisualDataAttrs(visual)}
+                style={css as React.CSSProperties}
+                title={linkTitle}
+              >
+                {run.text ?? ''}
+              </span>
+            );
+          })
+        ) : block.runs.length > 0 ? (
+          // R1.2 B-2 — inspect 응답이 없을 때도 엔진 런 경계(평문)를 span으로 보존한다.
+          block.runs.map((run, runIndex) => (
+            <span
+              key={`run-${runIndex}`}
+              className="docx-run"
+              data-testid="docx-run"
+              data-run-index={runIndex}
+            >
+              {run}
+            </span>
+          ))
+        ) : (
+          block.text
+        )}
+      </p>
+    ) : (
+      <table
+        key={`t-${block.index}`}
+        className={`docx-table${
+          selectedBlock?.kind === 'table' && selectedBlock.index === block.index ? ' docx-table--selected' : ''
+        }`}
+        data-testid={`docx-table-${block.index}`}
+        data-block-key={`t-${block.index}`}
+      >
+        <tbody>
+          {block.table.cells.map((row, rowIndex) => (
+            <tr key={rowIndex} data-row={rowIndex + 1}>
+              {row.map((cell, column) => (
+                <td
+                  key={column}
+                  data-cell={`${rowIndex}:${column}`}
+                  onClick={() =>
+                    onSelectBlock?.({
+                      kind: 'table',
+                      index: block.index,
+                      rows: block.table.rows,
+                      cols: block.table.cols,
+                      row: rowIndex,
+                    })
+                  }
+                  title={`표 ${block.index + 1} · ${rowIndex + 1}행 ${column + 1}열`}
+                >
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+
+  const pageCount = breakdown.pages.length;
+
   return (
     <div className="docx-stage" data-testid="docx-preview">
-      <div className="docx-page" style={{ width: `${width}px` }} data-part={partLabel}>
-        {preview.blocks.length === 0 ? <p className="docx-page__empty">이 구역에는 표시할 문단이 없습니다.</p> : null}
-        {preview.blocks.map((block) =>
-          block.kind === 'paragraph' ? (
-            <p
-              key={`p-${block.index}`}
-              className={`docx-paragraph${block.text.trim() === '' && editing?.index !== block.index ? ' docx-paragraph--empty' : ''}${
-                selectedBlock?.kind === 'paragraph' && selectedBlock.index === block.index ? ' docx-paragraph--selected' : ''
-              }`}
-              data-testid={`docx-paragraph-${block.index}`}
-              data-style={block.style ?? undefined}
-              data-editing={editing?.index === block.index ? 'true' : undefined}
-              onClick={() => onSelectBlock?.({ kind: 'paragraph', index: block.index })}
-              onDoubleClick={(event) => {
-                event.stopPropagation();
-                onSelectBlock?.({ kind: 'paragraph', index: block.index });
-                onBoundary?.();
-                setEditing({ index: block.index, value: block.text, original: block.text });
+      <div
+        className="docx-pages"
+        ref={pagesRef}
+        data-page-count={pageCount}
+        data-page-width-twips={metrics.widthTwips}
+        data-page-height-twips={metrics.heightTwips}
+        data-page-defaulted={metrics.defaulted ? 'true' : 'false'}
+      >
+        {breakdown.pages.map((indices, pageIndex) => (
+          <div
+            key={pageIndex}
+            className="docx-page docx-page-sheet"
+            data-testid={`docx-page-${pageIndex}`}
+            data-part={partLabel}
+            style={
+              {
+                width: `${width}px`,
+                minHeight: `${pageHeight}px`,
+                '--m-top': `${marginTop}px`,
+                '--m-right': `${marginRight}px`,
+                '--m-bottom': `${marginBottom}px`,
+                '--m-left': `${marginLeft}px`,
+              } as React.CSSProperties
+            }
+          >
+            <div
+              className="docx-page-margins"
+              data-testid={`docx-margins-${pageIndex}`}
+              style={{
+                padding: `${marginTop}px ${marginRight}px ${marginBottom}px ${marginLeft}px`,
+                minHeight: `${pageHeight}px`,
               }}
-              title={`문단 ${block.index + 1}`}
             >
-              {editing?.index === block.index ? (
-                <textarea
-                  ref={editorRef}
-                  className="docx-inline-editor"
-                  data-testid="docx-inline-editor"
-                  aria-label={`문단 ${block.index + 1} 편집`}
-                  autoFocus
-                  rows={Math.max(1, editing.value.split('\n').length)}
-                  value={editing.value}
-                  onClick={(event) => event.stopPropagation()}
-                  onDoubleClick={(event) => event.stopPropagation()}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setEditing((current) => (current === null ? current : { ...current, value }));
-                  }}
-                  onCompositionStart={ime.onCompositionStart}
-                  onCompositionEnd={ime.onCompositionEnd}
-                  onKeyDown={handleEditorKey}
-                  onBlur={handleEditorBlur}
-                />
-              ) : block.text === '' ? (
-                '\u00a0'
-              ) : (renderedParagraphs.get(block.index)?.runs.length ?? 0) > 0 ? (
-                // R1.2 H-1 — 엔진 `docx.render.inspect`의 문단 런(서식 포함). 런 경계는 B-2 미리보기 모델과 같다.
-                (renderedParagraphs.get(block.index)?.runs ?? []).map((run, runIndex) => {
-                  const visual = docxRunVisual(run.format, run);
-                  const css = runVisualCss(visual, visual.fontSizePt === null ? null : visual.fontSizePt * pxPerPt);
-                  const linkTitle =
-                    run.hyperlink === null ? undefined : (run.hyperlink.target ?? `하이퍼링크 (${run.hyperlink.relId})`);
-                  return (
-                    <span
-                      key={`run-${runIndex}`}
-                      className={`docx-run${visual.link ? ' docx-run--link' : ''}`}
-                      data-testid="docx-run"
-                      data-run-index={runIndex}
-                      {...runVisualDataAttrs(visual)}
-                      style={css as React.CSSProperties}
-                      title={linkTitle}
-                    >
-                      {run.text ?? ''}
-                    </span>
-                  );
-                })
-              ) : block.runs.length > 0 ? (
-                // R1.2 B-2 — inspect 응답이 없을 때도 엔진 런 경계(평문)를 span으로 보존한다.
-                block.runs.map((run, runIndex) => (
-                  <span
-                    key={`run-${runIndex}`}
-                    className="docx-run"
-                    data-testid="docx-run"
-                    data-run-index={runIndex}
-                  >
-                    {run}
-                  </span>
-                ))
-              ) : (
-                block.text
-              )}
-            </p>
-          ) : (
-            <table key={`t-${block.index}`} className="docx-table" data-testid={`docx-table-${block.index}`}>
-              <tbody>
-                {block.table.cells.map((row, rowIndex) => (
-                  <tr key={rowIndex}>
-                    {row.map((cell, column) => (
-                      <td
-                        key={column}
-                        onClick={() => onSelectBlock?.({ kind: 'table', index: block.index })}
-                        title={`표 ${block.index + 1} · ${rowIndex + 1}행 ${column + 1}열`}
-                      >
-                        {cell}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ),
-        )}
+              {pageIndex === 0 && preview.blocks.length === 0 ? (
+                <p className="docx-page__empty">이 구역에는 표시할 문단이 없습니다.</p>
+              ) : null}
+              {indices.map((blockIndex) => {
+                const block = preview.blocks[blockIndex];
+                return block === undefined ? null : renderBlock(block);
+              })}
+            </div>
+            <span className="docx-page-badge" aria-hidden="true">
+              {pageIndex + 1} / {pageCount}
+            </span>
+          </div>
+        ))}
       </div>
       <p className="preview__note" data-testid="docx-preview-note">
-        문단 {preview.paragraphs}개 · 표 {preview.tables}개
+        문단 {preview.paragraphs}개 · 표 {preview.tables}개 · 페이지 {pageCount}장(근사)
+        {metrics.defaulted ? ' · A4 기본' : ` · ${Math.round(metrics.widthTwips / 56.7)}×${Math.round(metrics.heightTwips / 56.7)}mm`}
         {preview.unsupported.length === 0
           ? ''
           : ` · 미지원: ${preview.unsupported.map((entry) => `${entry.label} ${entry.count}`).join(', ')}`}
