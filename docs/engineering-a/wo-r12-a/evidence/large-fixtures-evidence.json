@@ -1,0 +1,201 @@
+{
+  "seed": 20261222,
+  "generatedAt": "2026-12-22T05:19:57.526Z",
+  "grades": {
+    "s1": {
+      "label": "S1",
+      "targetBytes": 10485760,
+      "formats": {
+        "pptx": {
+          "file": "s1-pptx.pptx",
+          "bytes": 10486725,
+          "targetBytes": 10485760,
+          "deviationPct": 0.01,
+          "sha256": "377055649b48a5c99e242510497e9d63465b7e467b13efaa54ad2a97057b9d62",
+          "parts": 220,
+          "largestPart": "ppt/media/image1.png",
+          "largestPartBytes": 417779,
+          "counts": {
+            "slides": 80,
+            "shapesPerSlide": 10,
+            "paragraphsPerShape": 6,
+            "runsPerParagraph": 3,
+            "runsTotal": 14400,
+            "pictures": 24,
+            "mediaBytes": 10026699
+          },
+          "generateMs": 763
+        },
+        "docx": {
+          "file": "s1-docx.docx",
+          "bytes": 10486915,
+          "targetBytes": 10485760,
+          "deviationPct": 0.01,
+          "sha256": "568d4561a3f541ebc59b54ad52b777b55f4c9f999b0c5dd7f4ff024750faa48d",
+          "parts": 26,
+          "largestPart": "word/document.xml",
+          "largestPartBytes": 11005283,
+          "counts": {
+            "paragraphs": 40000,
+            "runsPerParagraph": 2,
+            "tables": 150,
+            "tableRows": 20,
+            "tableCols": 5,
+            "cellsTotal": 15000,
+            "mediaBytes": 8833205
+          },
+          "generateMs": 1064
+        },
+        "xlsx": {
+          "file": "s1-xlsx.xlsx",
+          "bytes": 10496217,
+          "targetBytes": 10485760,
+          "deviationPct": 0.1,
+          "sha256": "b02627d4ce84fe9bb2c80ad2d6474dc95425b90e9f1f67e2f2c08c7b6f5bdc5e",
+          "parts": 19,
+          "largestPart": "xl/worksheets/sheet2.xml",
+          "largestPartBytes": 12459737,
+          "counts": {
+            "sheets": 4,
+            "rowsPerSheet": 19342,
+            "cols": 12,
+            "cellsTotal": 928416,
+            "formulaRatio": 0.3,
+            "styleRatio": 0.6
+          },
+          "generateMs": 2758
+        }
+      }
+    },
+    "s2": {
+      "label": "S2",
+      "targetBytes": 31457280,
+      "formats": {
+        "pptx": {
+          "file": "s2-pptx.pptx",
+          "bytes": 31460157,
+          "targetBytes": 31457280,
+          "deviationPct": 0.01,
+          "sha256": "3b5e851422af4611ba1947f7a6af73a8c2b09b012949449e9fb3983c043a94b6",
+          "parts": 588,
+          "largestPart": "ppt/media/image1.png",
+          "largestPartBytes": 417654,
+          "counts": {
+            "slides": 240,
+            "shapesPerSlide": 10,
+            "paragraphsPerShape": 6,
+            "runsPerParagraph": 3,
+            "runsTotal": 43200,
+            "pictures": 72,
+            "mediaBytes": 30071115
+          },
+          "generateMs": 1909
+        },
+        "docx": {
+          "file": "s2-docx.docx",
+          "bytes": 31460745,
+          "targetBytes": 31457280,
+          "deviationPct": 0.01,
+          "sha256": "1b9a6dbfd8e2debaef17698950250a9575703f391d71519d051afa6a378f619f",
+          "parts": 26,
+          "largestPart": "word/document.xml",
+          "largestPartBytes": 33014183,
+          "counts": {
+            "paragraphs": 120000,
+            "runsPerParagraph": 2,
+            "tables": 450,
+            "tableRows": 20,
+            "tableCols": 5,
+            "cellsTotal": 45000,
+            "mediaBytes": 26525307
+          },
+          "generateMs": 2771
+        },
+        "xlsx": {
+          "file": "s2-xlsx.xlsx",
+          "bytes": 31516903,
+          "targetBytes": 31457280,
+          "deviationPct": 0.19,
+          "sha256": "98790ebe8addaa920e04a2e282706df543e745cf9e61a0b5456adc4d029f99b4",
+          "parts": 27,
+          "largestPart": "xl/worksheets/sheet5.xml",
+          "largestPartBytes": 12479330,
+          "counts": {
+            "sheets": 12,
+            "rowsPerSheet": 19372,
+            "cols": 12,
+            "cellsTotal": 2789568,
+            "formulaRatio": 0.3,
+            "styleRatio": 0.6
+          },
+          "generateMs": 8608
+        }
+      }
+    },
+    "s3": {
+      "label": "S3",
+      "targetBytes": 52428800,
+      "formats": {
+        "pptx": {
+          "file": "s3-pptx.pptx",
+          "bytes": 52433538,
+          "targetBytes": 52428800,
+          "deviationPct": 0.01,
+          "sha256": "371565359801bf28cf134ad796b76ed7038b2d630042448152d3d2d47901145b",
+          "parts": 956,
+          "largestPart": "ppt/media/image1.png",
+          "largestPartBytes": 416901,
+          "counts": {
+            "slides": 400,
+            "shapesPerSlide": 10,
+            "paragraphsPerShape": 6,
+            "runsPerParagraph": 3,
+            "runsTotal": 72000,
+            "pictures": 120,
+            "mediaBytes": 50028222
+          },
+          "generateMs": 3116
+        },
+        "docx": {
+          "file": "s3-docx.docx",
+          "bytes": 52434575,
+          "targetBytes": 52428800,
+          "deviationPct": 0.01,
+          "sha256": "5f9007eb3072a5482b4fb56a0200357942ed3be6b4601f1a70740bdb40c52bae",
+          "parts": 26,
+          "largestPart": "word/document.xml",
+          "largestPartBytes": 55023083,
+          "counts": {
+            "paragraphs": 200000,
+            "runsPerParagraph": 2,
+            "tables": 750,
+            "tableRows": 20,
+            "tableCols": 5,
+            "cellsTotal": 75000,
+            "mediaBytes": 44217358
+          },
+          "generateMs": 4303
+        },
+        "xlsx": {
+          "file": "s3-xlsx.xlsx",
+          "bytes": 52535166,
+          "targetBytes": 52428800,
+          "deviationPct": 0.2,
+          "sha256": "1321f151c685f5de5a536c21d5407aeb371a3880836af56d9eda44e66270096a",
+          "parts": 35,
+          "largestPart": "xl/worksheets/sheet3.xml",
+          "largestPartBytes": 12483875,
+          "counts": {
+            "sheets": 20,
+            "rowsPerSheet": 19379,
+            "cols": 12,
+            "cellsTotal": 4650960,
+            "formulaRatio": 0.3,
+            "styleRatio": 0.6
+          },
+          "generateMs": 13478
+        }
+      }
+    }
+  }
+}
