@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
 import { XlsxDocument } from '@pkpilot0026/xlsx/session';
@@ -297,23 +298,88 @@ describe('R1.2 H-2 — xlsx.sheet.rename rewritten 피드백', () => {
   });
 });
 
+/**
+ * DEMO에서 시트2의 `s="5"` 참조를 떼어 xf 5를 미참조로 만든 문서(엔진 회귀 테스트와 같은 변형).
+ * `s` 없는 셀 56개의 암묵 기본 서식인 xf 0은 여전히 유지돼야 한다(M-1).
+ */
+function demoWithUnreferencedXf(): Uint8Array {
+  const files = unzipSync(XLSX_DEMO);
+  const part = 'xl/worksheets/sheet2.xml';
+  const before = strFromU8(files[part]!);
+  const next = before.replace(/<c\b[^>]*>/g, (tag) => tag.replace(/\s+s="5"/g, ''));
+  expect(next).not.toBe(before);
+  files[part] = strToU8(next);
+  return zipSync(files);
+}
+
 describe('R1.2 H-3 — xlsx.styles.compact 상태 메시지', () => {
-  it('실제 엔진 실행 결과의 cellXfs 전후·제거 수·재매핑 셀·갱신 파트를 그대로 읽는다', async () => {
+  it('demo-workbook.xlsx는 xf 0 유지(M-1)로 No-op — removed 0·kept 11을 표시하고 원문 바이트를 보존한다', async () => {
     const doc = XlsxDocument.open(XLSX_DEMO);
+    const original = await doc.export();
     const result = await doc.execute({ functionId: 'xlsx.styles.compact', request: {} });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const value = result.value as Parameters<typeof describeStylesCompact>[0];
-    expect(value).toMatchObject({ before: 11, after: 10, removed: 1, remappedCells: 68 });
-    expect(describeStylesCompact(value)).toBe(
-      `스타일 정리 — cellXfs 11 → 10 (미사용 1개 제거 · 셀 68개 재매핑 · 파트 ${value.changedParts.length}개 갱신)`,
-    );
-    // 재호출은 No-op — "미사용 스타일 없음".
+    // s 없는 셀 56개가 암묵적으로 쓰는 xf 0은 참조로 세어 항상 유지된다 — 제거 0, 11개 유지.
+    expect(value).toMatchObject({
+      before: 11,
+      after: 11,
+      removed: 0,
+      kept: 11,
+      remappedCells: 0,
+      remappedParts: [],
+      changedParts: [],
+    });
+    expect(describeStylesCompact(value)).toBe('스타일 정리 — 미사용 스타일 없음 (cellXfs 11개 유지)');
+    // No-op: 원문 바이트·리비전이 그대로다.
+    expect(sameBytes(original, await doc.export())).toBe(true);
+    expect(result.meta.revisionBefore).toBe(result.meta.revisionAfter);
+    // 재호출도 같은 No-op 메시지.
     const second = await doc.execute({ functionId: 'xlsx.styles.compact', request: {} });
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(describeStylesCompact(second.value as Parameters<typeof describeStylesCompact>[0])).toBe(
-      '스타일 정리 — 미사용 스타일 없음 (cellXfs 10개 유지)',
+      '스타일 정리 — 미사용 스타일 없음 (cellXfs 11개 유지)',
     );
+  });
+
+  it('미참조 xf가 있는 문서는 제거된 수(removed)와 유지된 수(kept)를 그대로 표시한다', async () => {
+    const doc = XlsxDocument.open(demoWithUnreferencedXf());
+    const result = await doc.execute({ functionId: 'xlsx.styles.compact', request: {} });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const value = result.value as Parameters<typeof describeStylesCompact>[0];
+    // xf 0은 유지되고 미참조 xf 5만 제거 — 11 → 10, kept 10.
+    expect(value).toMatchObject({
+      before: 11,
+      after: 10,
+      removed: 1,
+      kept: 10,
+      remappedCells: 17,
+      changedParts: ['xl/styles.xml', 'xl/worksheets/sheet2.xml', 'xl/worksheets/sheet3.xml', 'xl/worksheets/sheet4.xml'],
+    });
+    expect(describeStylesCompact(value)).toBe(
+      '스타일 정리 — cellXfs 11 → 10 (미사용 1개 제거 · 10개 유지 · 셀 17개 재매핑 · 파트 4개 갱신)',
+    );
+    // 재호출은 No-op — "미사용 스타일 없음 (cellXfs 10개 유지)".
+    const second = await doc.execute({ functionId: 'xlsx.styles.compact', request: {} });
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    const secondValue = second.value as Parameters<typeof describeStylesCompact>[0];
+    expect(secondValue).toMatchObject({ before: 10, after: 10, removed: 0, kept: 10 });
+    expect(describeStylesCompact(secondValue)).toBe('스타일 정리 — 미사용 스타일 없음 (cellXfs 10개 유지)');
+  });
+
+  it('문장은 before/after에서 계산하지 않고 엔진이 준 removed·kept 값 자체를 읽는다', () => {
+    const text = describeStylesCompact({
+      before: 11,
+      after: 4,
+      removed: 7,
+      kept: 3,
+      remappedCells: 0,
+      remappedParts: [],
+      changedParts: ['xl/styles.xml'],
+    });
+    expect(text).toBe('스타일 정리 — cellXfs 11 → 4 (미사용 7개 제거 · 3개 유지 · 셀 0개 재매핑 · 파트 1개 갱신)');
   });
 });

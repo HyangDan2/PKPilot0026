@@ -301,13 +301,19 @@ export interface StylesCompactValue {
   readonly changedParts: readonly string[];
 }
 
-/** `xlsx.styles.compact` 결과 → 상태 표시 문장(정리된 cellXfs 수·재매핑 셀·갱신 파트). */
+/**
+ * `xlsx.styles.compact` 결과 → 상태 표시 문장.
+ *
+ * 엔진 값 그대로 `before`·`after`·`removed`·`kept`를 읽는다. `kept`는 정리 뒤 남은 cellXfs 수
+ * (기본 서식 xf 0은 `s` 없는 셀의 암묵 기본 서식이라 참조 여부와 관계없이 항상 포함된다).
+ * `removed === 0`이면 엔진이 No-op(원문 바이트·리비전 불변)이므로 남은 cellXfs 수만 알린다.
+ */
 export function describeStylesCompact(value: StylesCompactValue): string {
   if (value.removed === 0) {
-    return `스타일 정리 — 미사용 스타일 없음 (cellXfs ${value.before}개 유지)`;
+    return `스타일 정리 — 미사용 스타일 없음 (cellXfs ${value.kept}개 유지)`;
   }
   const changedParts = value.changedParts.length > 0 ? value.changedParts.length : 1 + value.remappedParts.length;
-  return `스타일 정리 — cellXfs ${value.before} → ${value.after} (미사용 ${value.removed}개 제거 · 셀 ${value.remappedCells}개 재매핑 · 파트 ${changedParts}개 갱신)`;
+  return `스타일 정리 — cellXfs ${value.before} → ${value.after} (미사용 ${value.removed}개 제거 · ${value.kept}개 유지 · 셀 ${value.remappedCells}개 재매핑 · 파트 ${changedParts}개 갱신)`;
 }
 
 /* ── 명령 이름 → 계약 함수 매핑 ───────────────────────────────────── */

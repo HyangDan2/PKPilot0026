@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test } from '@playwright/test';
 import type { Download, Page } from '@playwright/test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
-import { zipText } from './ooxml-format';
+import { readZipEntries, zipText } from './ooxml-format';
 
 /**
  * R1.2 H-1/H-2/H-3 — Contract v1.2.0 엔진 읽기/편집 표면의 Workbench UI 연동 E2E.
@@ -220,8 +221,32 @@ test.describe('R1.2 H-2 — xlsx.sheet.rename 참조 재작성(rewritten) 피드
   });
 });
 
+/** styles.xml의 cellXfs count 속성과 xf 원문 목록. */
+function cellXfsOf(stylesXml: string): { count: number; xfs: string[] } {
+  const openTag = /<cellXfs\b[^>]*>/.exec(stylesXml)?.[0] ?? '';
+  const block = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(stylesXml)?.[1] ?? '';
+  return {
+    count: Number(/\bcount="(\d+)"/.exec(openTag)?.[1] ?? NaN),
+    xfs: [...block.matchAll(/<xf\b[^>]*\/>|<xf\b[^>]*>[\s\S]*?<\/xf>/g)].map((match) => match[0]),
+  };
+}
+
+/**
+ * DEMO에서 시트2의 `s="5"` 참조를 떼어 xf 5를 미참조로 만든 문서.
+ * M-1(xf 0 항상 유지) 이후에도 `removed`·`kept`가 0이 아닌 문서를 UI로 검증하기 위한 변형이다.
+ */
+function demoWithUnreferencedXf(): Uint8Array {
+  const files = unzipSync(new Uint8Array(readFileSync(XLSX_DEMO)));
+  const part = 'xl/worksheets/sheet2.xml';
+  const before = strFromU8(files[part]!);
+  const next = before.replace(/<c\b[^>]*>/g, (tag) => tag.replace(/\s+s="5"/g, ''));
+  if (next === before) throw new Error('sheet2.xml에서 s="5" 참조를 찾지 못했다');
+  files[part] = strToU8(next);
+  return zipSync(files);
+}
+
 test.describe('R1.2 H-3 — xlsx.styles.compact 스타일 정리', () => {
-  test('스타일 정리를 실행하면 결과 값이 표시되고 Undo/Redo·저장·재개방 라운드트립이 맞는다', async ({ page }) => {
+  test('demo-workbook.xlsx는 xf 0 유지(M-1)로 removed 0·kept 11 No-op을 표시하고 저장본이 바이트 그대로다', async ({ page }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', (error) => pageErrors.push(error.message));
     await page.goto('/');
@@ -229,10 +254,50 @@ test.describe('R1.2 H-3 — xlsx.styles.compact 스타일 정리', () => {
     await expect(page.getByTestId('status-notice')).toContainText('demo-workbook.xlsx', { timeout: 20_000 });
     await expect(saveState(page)).toHaveAttribute('data-state', 'saved');
 
-    // 진입점: 탐색기 시트 동작의 "스타일 정리" 버튼
+    // 진입점: 탐색기 시트 동작의 "스타일 정리" 버튼 — s 없는 셀 56개의 암묵 기본 서식 xf 0은 유지된다.
     await page.getByTestId('tree-compact-styles').click();
     const notice = page.getByTestId('status-notice');
-    await expect(notice).toHaveText('스타일 정리 — cellXfs 11 → 10 (미사용 1개 제거 · 셀 68개 재매핑 · 파트 5개 갱신)');
+    await expect(notice).toHaveText('스타일 정리 — 미사용 스타일 없음 (cellXfs 11개 유지)');
+    // No-op — 문서가 바뀌지 않았으므로 dirty가 되지 않는다.
+    await expect(saveState(page)).toHaveAttribute('data-state', 'saved');
+
+    // 저장(내보내기) 파트는 원본과 바이트 그대로(No-op)이고 styles.xml cellXfs는 11개(xf 0 포함) 그대로다.
+    const saved = await download(page, () => page.getByTestId('btn-export').click());
+    expect(saved.name).toBe('demo-workbook.xlsx');
+    const originalParts = readZipEntries(new Uint8Array(readFileSync(XLSX_DEMO)));
+    const savedParts = readZipEntries(saved.bytes);
+    const fileEntries = (map: Map<string, Uint8Array>): string[] =>
+      [...map.keys()].filter((name) => !name.endsWith('/')).sort();
+    expect(fileEntries(savedParts)).toEqual(fileEntries(originalParts));
+    for (const name of fileEntries(originalParts)) {
+      expect(Buffer.compare(Buffer.from(savedParts.get(name)!), Buffer.from(originalParts.get(name)!)), name).toBe(0);
+    }
+    const { count, xfs } = cellXfsOf(zipText(saved.bytes, 'xl/styles.xml'));
+    expect(count).toBe(11);
+    expect(xfs).toHaveLength(11);
+    await expect(saveState(page)).toHaveAttribute('data-state', 'saved');
+
+    // 재클릭도 같은 No-op 메시지.
+    await page.getByTestId('tree-compact-styles').click();
+    await expect(notice).toHaveText('스타일 정리 — 미사용 스타일 없음 (cellXfs 11개 유지)');
+    await expect(saveState(page)).toHaveAttribute('data-state', 'saved');
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('미참조 xf가 있는 문서: removed·kept 표시·Undo/Redo·저장·재개방 라운드트립이 맞는다', async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    await page.goto('/');
+    const originalXf0 = cellXfsOf(zipText(new Uint8Array(readFileSync(XLSX_DEMO)), 'xl/styles.xml')).xfs[0];
+    await openBuffer(page, 'unreferenced-xf.xlsx', XLSX_MIME, demoWithUnreferencedXf());
+    await expect(saveState(page)).toHaveAttribute('data-state', 'saved');
+
+    // 진입점: 탐색기 시트 동작의 "스타일 정리" 버튼 — xf 0은 유지, 미참조 xf 5만 제거(11 → 10, kept 10).
+    await page.getByTestId('tree-compact-styles').click();
+    const notice = page.getByTestId('status-notice');
+    await expect(notice).toHaveText(
+      '스타일 정리 — cellXfs 11 → 10 (미사용 1개 제거 · 10개 유지 · 셀 17개 재매핑 · 파트 4개 갱신)',
+    );
     await expect(saveState(page)).toHaveAttribute('data-state', 'dirty');
 
     // Undo — 엔진 히스토리로 한 단계 되돌리고 저장본과 같은 내용이 된다.
@@ -245,14 +310,14 @@ test.describe('R1.2 H-3 — xlsx.styles.compact 스타일 정리', () => {
     await expect(notice).toContainText('다시 실행 — 스타일 정리');
     await expect(saveState(page)).toHaveAttribute('data-state', 'dirty');
 
-    // 저장 → 다운로드 styles.xml의 cellXfs count=10, xf 10개.
+    // 저장 → 다운로드 styles.xml의 cellXfs count=10, xf 10개이고 첫 xf(기본 서식 xf 0)는 원문 그대로다.
     const saved = await download(page, () => page.getByTestId('btn-export').click());
-    expect(saved.name).toBe('demo-workbook.xlsx');
+    expect(saved.name).toBe('unreferenced-xf.xlsx');
     const stylesXml = zipText(saved.bytes, 'xl/styles.xml');
     expect(stylesXml).toMatch(/<cellXfs\b[^>]*\bcount="10"/);
-    const cellXfsBlock = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(stylesXml)?.[1] ?? '';
-    const xfCount = [...cellXfsBlock.matchAll(/<xf\b[^>]*\/>|<xf\b[^>]*>[\s\S]*?<\/xf>/g)].length;
-    expect(xfCount).toBe(10);
+    const { xfs } = cellXfsOf(stylesXml);
+    expect(xfs).toHaveLength(10);
+    expect(xfs[0]).toBe(originalXf0);
     await expect(saveState(page)).toHaveAttribute('data-state', 'saved');
 
     // 재개방 — 정리된 파일은 그대로 열리고, 다시 정리하면 No-op(멱등)이다.
