@@ -1581,8 +1581,15 @@ export class PptxDocument implements DocumentSession {
     const context = this.shapeTarget(request);
     if (context.record.elementKind === 'group') {
       // R1.2 — 그룹의 p:grpSpPr/a:xfrm을 수정한다. chExt가 0인 퇴화 그룹은 거부(문서 무변경).
+      // m-9: chExt 검사는 서브트리 전체가 아니라 대상 그룹 자신의 p:grpSpPr/a:xfrm 안으로 한정한다.
+      // (자신의 chExt가 없고 중첩 그룹의 chExt가 0이어도 정상 그룹을 퇴화로 잘못 거부하지 않는다.)
       const raw = context.xml.slice(context.record.start, context.record.end);
-      const chExtMatch = /<a:chExt\b[^>]*>/.exec(raw);
+      const grpSpPr = findElement(raw, 'p:grpSpPr');
+      const ownXfrm = grpSpPr ? findElement(raw, 'a:xfrm', grpSpPr.start) : null;
+      const ownXfrmScope = grpSpPr && ownXfrm && ownXfrm.end <= grpSpPr.end ? ownXfrm : null;
+      const chExtMatch = ownXfrmScope
+        ? /<a:chExt\b[^>]*>/.exec(raw.slice(ownXfrmScope.start, ownXfrmScope.end))
+        : null;
       if (chExtMatch) {
         const cx = /\bcx="(-?\d+)"/.exec(chExtMatch[0])?.[1];
         const cy = /\bcy="(-?\d+)"/.exec(chExtMatch[0])?.[1];

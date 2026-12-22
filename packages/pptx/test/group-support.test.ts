@@ -85,6 +85,49 @@ describe('R1.2 pptx.shape.setGeometry — 그룹 지원', () => {
     expect(result.meta.revisionBefore).toBe(result.meta.revisionAfter);
     expect(doc.save()).toEqual(before);
   });
+
+  it('m-9: 대상 그룹 자신의 xfrm에 chOff/chExt가 없고 중첩 그룹의 chExt가 0이어도 바깥 그룹 setGeometry는 성공한다', async () => {
+    const nestedDegenerateGroup =
+      '<p:grpSp><p:nvGrpSpPr><p:cNvPr id="90" name="Nested Degenerate 90"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>' +
+      '<p:grpSpPr><a:xfrm><a:off x="914400" y="3657600"/><a:ext cx="100000" cy="100000"/>' +
+      '<a:chOff x="0" y="0"/><a:chExt cx="0" cy="100000"/></a:xfrm></p:grpSpPr>' +
+      '<p:sp><p:nvSpPr><p:cNvPr id="91" name="Nested TextBox 91"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>' +
+      '<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="100000" cy="100000"/></a:xfrm>' +
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>' +
+      '<p:txBody><a:bodyPr wrap="none"/><a:lstStyle/><a:p><a:r><a:t>nested</a:t></a:r></a:p></p:txBody></p:sp></p:grpSp>';
+    const bytes = patched((xml) => {
+      const grpStart = xml.indexOf('<p:grpSp>');
+      const ownPrEnd = xml.indexOf('</p:grpSpPr>', grpStart);
+      expect(grpStart).toBeGreaterThanOrEqual(0);
+      expect(ownPrEnd).toBeGreaterThan(grpStart);
+      // 바깥 그룹 자신의 p:grpSpPr/a:xfrm에서 chOff/chExt를 제거한다(자신의 chExt 없음).
+      const ownPr = xml
+        .slice(grpStart, ownPrEnd)
+        .replace(/<a:chOff\b[^>]*\/>/g, '')
+        .replace(/<a:chExt\b[^>]*\/>/g, '');
+      let next = xml.slice(0, grpStart) + ownPr + xml.slice(ownPrEnd);
+      // 바깥 그룹 안에 chExt cx="0"인 중첩 그룹을 넣는다.
+      const outerClose = next.lastIndexOf('</p:grpSp>');
+      next = next.slice(0, outerClose) + nestedDegenerateGroup + next.slice(outerClose);
+      return next;
+    });
+    const doc = PptxDocument.open(bytes);
+    const outer = doc.shapes(1).find((shape) => shape.elementKind === 'group' && shape.depth === 0)!;
+    expect(outer).toBeDefined();
+    const beforeXml = textOf(bytes, 'ppt/slides/slide1.xml');
+    expect(beforeXml).toContain('<a:chExt cx="0"');
+
+    const result = await doc.execute({
+      functionId: 'pptx.shape.setGeometry',
+      request: { slideIndex: 1, shapeId: outer.shapeId, cx: 4000000, x: 1200000 },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.meta.changedParts).toEqual(['ppt/slides/slide1.xml']);
+    expect((result.value as any).after).toMatchObject({ x: 1200000, cx: 4000000 });
+    // 중첩 그룹의 chExt cx="0" 원문은 바뀌지 않는다.
+    expect(textOf(doc.save(), 'ppt/slides/slide1.xml')).toContain('<a:chExt cx="0"');
+  });
 });
 
 describe('R1.2 pptx.shape.setZOrder — 최상위 그룹 지원', () => {

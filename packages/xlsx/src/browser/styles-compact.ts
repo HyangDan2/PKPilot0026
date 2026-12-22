@@ -5,6 +5,11 @@
  *    수집, ② `xl/styles.xml`의 `cellXfs` 중 미참조 `xf`만 제거(인덱스 오름차순 안정 유지, count 갱신),
  * ③ 참조된 `s` 값을 old→new로 재매핑한다.
  *
+ * `s` 속성이 없는 `<c>`는 암묵적으로 `cellXfs[0]`을 쓰므로 **xf 0(기본 서식)은 참조 여부와
+ * 관계없이 항상 유지**한다(새 인덱스 0). 그래서 `s="0"`이 없어도 xf 0은 지워지지 않는다.
+ * `<row s>`는 OOXML CT_Row 규칙상 `customFormat="1"`일 때만 적용되므로 그때만 참조로 세고
+ * 재매핑한다(`customFormat` 없는 `<row s="N">`은 소비자가 무시하는 잔존 속성이라 그대로 둔다).
+ *
  * `fonts`·`fills`·`borders`·`numFmts`·`dxfs`·`cellStyleXfs`는 삭제하지 않는다(참조 체인 안전 범위).
  * 미참조 xf 0건이면 No-op(원문 바이트 그대로·changedParts []). dryRun이면 계산만 하고 파트를 쓰지 않는다.
  * 구조 파싱 불가·범위 밖 s 인덱스면 UNSUPPORTED_FEATURE 대상 오류를 던진다(문서 무변경).
@@ -161,6 +166,8 @@ export function compactStyles(
   const { refs } = collectReferences(parts, before);
   const used = new Set<number>();
   for (const ref of refs) for (const index of ref.indexes) used.add(index);
+  // M-1: `s` 없는 `<c>`는 암묵적으로 cellXfs[0]을 쓴다 — 인덱스 0은 늘 "참조됨"으로 보고 항상 유지한다.
+  if (before > 0) used.add(0);
   const keptOld = [...used].sort((a, b) => a - b);
   const removed = before - keptOld.length;
   if (removed === 0) {
