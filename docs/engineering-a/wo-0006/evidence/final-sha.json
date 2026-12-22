@@ -1,14 +1,14 @@
 {
   "generatedBy": "docs/engineering-a/wo-0006/tools/build-release-docs.ts (evidence/release-candidate.json에서 파생)",
   "branch": "feat/r12-a-contract-v120",
-  "commit": "0b3bc3cbf4281600097b13c257b30ade3256fa05",
-  "betaHead": "0b3bc3cbf4281600097b13c257b30ade3256fa05",
-  "recordedAt": "2026-12-22T11:22:32Z",
+  "commit": "ea9816c7652b14d976f583e61df5df18418cd75a",
+  "betaHead": "ea9816c7652b14d976f583e61df5df18418cd75a",
+  "recordedAt": "2026-12-22T13:32:00Z",
   "designation": {
     "state": "DESIGNATED",
     "designatedBy": "Acting PO Muse (PO Kujo 승인) · #issuecomment-7910407425",
     "designatedAt": "2026-12-21T11:22:39Z",
-    "note": "R1.2-RC1 후보(제품 커밋 0b3bc3c)는 Acting PO Futaba의 R1.2 후보 고정·beta 병합 승인(#issuecomment-7948472660)과 [ACTING PO ORDER] WO-PK0026-R12-UAT-01(#issuecomment-7948547522)에 따라 고정했다. designation.state DESIGNATED는 Acting PO 결정 6-①(#issuecomment-7920907701)에 따라 R1.1-RC1 지정 판정(#issuecomment-7910407425, PO Kujo 승인·Acting PO Muse)을 기록으로 맞춘 값이다 — 이 지정은 main 병합·정식 태그·Release·Desktop 배포 승인이 아니다. releaseReady=false, G10 PENDING_B 유지, B4 PASS 미승격, OS 한글 IME·G10 Desktop 실기 NOT RUN, R1.2 성능 예산 미고정 유지."
+    "note": "R1.2-RC1 후보는 Acting PO Futaba의 R1.2 후보 고정·beta 병합 승인(#issuecomment-7948472660)과 [ACTING PO ORDER] WO-PK0026-R12-UAT-01(#issuecomment-7948547522)에 따라 고정했고, WO-PK0026-R12-EXEC-01(#issuecomment-7949550097)의 §1 계약 동결 승격(8136a76)·§1-B 공개 빌드 소스맵 제거(ea9816c) 제품 커밋으로 후보 제품 SHA를 ea9816c로 갱신했다 — R1.2-RC1 후보 라벨과 지정 상태는 그대로다. designation.state DESIGNATED는 Acting PO 결정 6-①(#issuecomment-7920907701)에 따라 R1.1-RC1 지정 판정(#issuecomment-7910407425, PO Kujo 승인·Acting PO Muse)을 기록으로 맞춘 값이다 — 이 지정은 main 병합·정식 태그·Release·Desktop 배포 승인이 아니다. releaseReady=false, G10 PENDING_B 유지, B4 PASS 미승격, OS 한글 IME·G10 Desktop 실기 NOT RUN, R1.2 성능 예산 미고정 유지."
   },
   "auditedRef": "origin/beta",
   "auditedSha": "20a87724c59e85e514498d69ea4757793ae6d818",
@@ -82,6 +82,12 @@
       "commit": "47a508a4b8974b9418b000587a516277397eb3ab",
       "supersededAt": "2026-12-22T11:22:32Z",
       "reason": "R1.2 Contract v1.2.0 additive 106함수 후보 — PR #71·#73·#75 통합 커밋 0b3bc3c로 대체. 47a508a는 PR #67 beta 병합 커밋 20a8772의 제품 트리이며 설치본·증빙 스냅샷은 candidate/47a508a/에 보존한다."
+    },
+    {
+      "label": "R1.2-RC1 (R1.2 Contract v1.2.0 additive 106함수 · 0b3bc3c)",
+      "commit": "0b3bc3cbf4281600097b13c257b30ade3256fa05",
+      "supersededAt": "2026-12-22T13:32:00Z",
+      "reason": "WO-PK0026-R12-EXEC-01(Acting PO Final Execution Order, #issuecomment-7949550097): R1.2 계약 동결 승격(8136a76: freeze.ts rc-frozen·frozenAt 2026-12-22)과 공개 빌드 소스맵 제거(ea9816c: vite.config.ts) 제품 커밋으로 대체 — 새 제품 후보 ea9816c. 0b3bc3c 설치본·증빙 스냅샷은 candidate/0b3bc3c/에 보존한다."
     }
   ],
   "note": "이 파일은 후보 단일 출처에서 생성된다. 과거 후보는 history[]에만 남긴다. PO가 후보 SHA를 지정하면 designation.state가 DESIGNATED가 된다."

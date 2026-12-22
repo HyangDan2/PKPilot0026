@@ -18,9 +18,11 @@
  *
  * 실행: `node docs/engineering-a/wo-0006/tools/oss-license-report.mjs`
  */
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -198,24 +200,74 @@ const hashOf = (path) => createHash('sha256').update(readFileSync(join(repoRoot,
 
 /* ── 정적 번들 점검 — 실제로 배포물에 들어간 OSS ───────────────────── */
 
-const distDir = join(repoRoot, 'apps/workbench/dist/assets');
-const staticBundle = { present: false, assetFiles: 0, sourceMaps: 0, packages: [] };
-if (existsSync(distDir)) {
-  const { readdirSync } = await import('node:fs');
-  const maps = readdirSync(distDir).filter((name) => name.endsWith('.js.map'));
-  const assets = readdirSync(distDir).filter((name) => name.endsWith('.js'));
+/**
+ * 공개 빌드는 소스맵을 내보내지 않는다(WO-PK0026-R12-EXEC-01 §1-B — 공개 dist에는 `*.map` 0).
+ * 그래서 정적 번들에 들어간 OSS 목록은 **비공개 소스맵 빌드**에서 읽는다: workbench의
+ * `VITE_PRIVATE_SOURCEMAP=1`(출력은 `VITE_PRIVATE_SOURCEMAP_OUTDIR` 임시 디렉터리)로 공개 `dist`가
+ * 아닌 곳에 빌드해 소스맵의 `sources`를 읽고, 임시 디렉터리는 바로 지운다. 공개 `dist`는 건드리지 않는다.
+ */
+
+function packagesFromSourceMaps(assetsDir) {
   const names = new Set();
-  for (const file of maps) {
-    const map = JSON.parse(readFileSync(join(distDir, file), 'utf8'));
+  for (const file of readdirSync(assetsDir).filter((name) => name.endsWith('.js.map'))) {
+    const map = JSON.parse(readFileSync(join(assetsDir, file), 'utf8'));
     for (const source of map.sources ?? []) {
       const match = /node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(source);
       if (match) names.add(match[1]);
     }
   }
+  return [...names].sort();
+}
+
+function buildPrivateSourcemap() {
+  const workbenchDir = join(repoRoot, 'apps/workbench');
+  const viteBin = join(repoRoot, 'node_modules/vite/bin/vite.js');
+  if (!existsSync(viteBin)) return null;
+  const outDir = mkdtempSync(join(tmpdir(), 'pkp26-private-sourcemap-'));
+  const env = { ...process.env, VITE_PRIVATE_SOURCEMAP: '1', VITE_PRIVATE_SOURCEMAP_OUTDIR: outDir };
+  // 데스크톱(Tauri) 분기를 타지 않게 지운다 — 비공개 웹 빌드의 소스맵이 필요하다.
+  delete env.TAURI_ENV_PLATFORM;
+  try {
+    execFileSync(process.execPath, [viteBin, 'build'], {
+      cwd: workbenchDir,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 5 * 60 * 1000,
+    });
+    return { assetsDir: join(outDir, 'assets'), cleanup: () => rmSync(outDir, { recursive: true, force: true }) };
+  } catch (error) {
+    rmSync(outDir, { recursive: true, force: true });
+    process.stderr.write(`비공개 소스맵 빌드 실패: ${String(error?.message ?? error).slice(0, 300)}\n`);
+    return null;
+  }
+}
+
+const distDir = join(repoRoot, 'apps/workbench/dist/assets');
+const staticBundle = { present: false, assetFiles: 0, sourceMaps: 0, sourcemapInspection: 'none', privateSourceMaps: 0, packages: [] };
+if (existsSync(distDir)) {
+  const assets = readdirSync(distDir).filter((name) => name.endsWith('.js'));
+  const publicMaps = readdirSync(distDir).filter((name) => name.endsWith('.js.map'));
   staticBundle.present = true;
   staticBundle.assetFiles = assets.length;
-  staticBundle.sourceMaps = maps.length;
-  staticBundle.packages = [...names].sort();
+  staticBundle.sourceMaps = publicMaps.length;
+  if (publicMaps.length > 0) {
+    // 예전 공개 빌드 산출물이 남아 있는 경우(호환) — 있으면 그 소스맵에서 읽는다.
+    staticBundle.packages = packagesFromSourceMaps(distDir);
+    staticBundle.sourcemapInspection = 'public-dist-sourcemap';
+  } else {
+    const privateBuild = buildPrivateSourcemap();
+    if (privateBuild) {
+      try {
+        if (existsSync(privateBuild.assetsDir)) {
+          staticBundle.privateSourceMaps = readdirSync(privateBuild.assetsDir).filter((name) => name.endsWith('.js.map')).length;
+          staticBundle.packages = packagesFromSourceMaps(privateBuild.assetsDir);
+          staticBundle.sourcemapInspection = 'private-sourcemap-build';
+        }
+      } finally {
+        privateBuild.cleanup();
+      }
+    }
+  }
 }
 
 /* ── Evidence JSON ─────────────────────────────────────────────────── */
@@ -304,7 +356,7 @@ if (blockingNodeOnly.length > 0) {
   }
   lines.push('');
   lines.push(
-    `이 패키지는 \`exceljs → unzipper → binary → buffers\` 경로로만 들어온다. 정적 Workbench 번들의 소스맵 ${staticBundle.sourceMaps}개가 가리키는 OSS는 ${staticBundle.packages.map((name) => `\`${name}\``).join(' · ') || '없음'}뿐이며, \`exceljs\`·\`unzipper\`는 없다.`,
+    `이 패키지는 \`exceljs → unzipper → binary → buffers\` 경로로만 들어온다. 정적 Workbench 번들의 비공개 소스맵 빌드(소스맵 ${staticBundle.privateSourceMaps}개 · 공개 dist 소스맵 ${staticBundle.sourceMaps}개)가 가리키는 OSS는 ${staticBundle.packages.map((name) => `\`${name}\``).join(' · ') || '없음'}뿐이며, \`exceljs\`·\`unzipper\`는 없다.`,
   );
   lines.push('');
 }

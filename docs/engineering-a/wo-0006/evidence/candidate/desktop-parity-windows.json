@@ -1,12 +1,12 @@
 {
   "workOrder": "WO-0005B",
   "gate": "B5",
-  "generatedAt": "2026-12-22T09:01:48.084Z",
+  "generatedAt": "2026-12-22T13:10:53.916Z",
   "environment": {
     "platform": "win32",
     "arch": "x64",
     "node": "v20.20.2",
-    "temp": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\pkpilot0026-b5-parity-ctT2yj",
+    "temp": "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\pkpilot0026-b5-parity-KUbUre",
     "webRuntime": "skipped (--node-only)"
   },
   "fixtures": {

@@ -1,7 +1,7 @@
 # CAPABILITY MATRIX — R1.2 RC
 
 **PKPilot0026 — Office Standalone** · 생성기 `docs/engineering-a/wo-0006/tools/build-release-docs.ts`
-계약 **v1.2.0** (amending, null) · 함수 **106개** (PPTX 47 · DOCX 38 · XLSX 21)
+계약 **v1.2.0** (rc-frozen, 2026-12-22) · 함수 **106개** (PPTX 47 · DOCX 38 · XLSX 21)
 
 > 이 문서는 엔진 manifest·capability에서 **생성**된다. 손으로 고치지 말고 생성기를 다시 돌린다.
 > `tests/core/gate-a6.test.ts`가 표의 수치·digest를 실제 manifest와 대조한다.

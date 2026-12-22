@@ -3,9 +3,9 @@
   "phase": "R1.2 RC (R1.2 Rendering & Compatibility · WO-0006A Engine Closure)",
   "contractVersion": "1.2.0",
   "contractFreeze": {
-    "status": "amending",
+    "status": "rc-frozen",
     "releaseCandidate": "R1.2-RC1",
-    "frozenAt": null,
+    "frozenAt": "2026-12-22",
     "areas": [
       "function-identity",
       "input-schema",
