@@ -466,21 +466,22 @@ test.describe('R1.1 M-1/B3 — XLSX 셀 내 편집기 · 키보드 탐색 · TSV
     await page.keyboard.press('Control+Home');
     await expect(selected).toHaveAttribute('aria-label', 'A1');
 
-    // Ctrl+화살표 — 연속 데이터 구간 끝(A6) → 더 없으면 시트 경계(A16)
+    // Ctrl+화살표 — 연속 데이터 구간 끝(A6) → 더 없으면 시트 경계(확장 격자 마지막 행)
     await page.locator('td[aria-label="A3"]').click();
     await scroll.focus();
     await page.keyboard.press('Control+ArrowDown');
     await expect(selected).toHaveAttribute('aria-label', 'A6');
     await page.keyboard.press('Control+ArrowDown');
-    await expect(selected).toHaveAttribute('aria-label', 'A16');
+    // R1.3 FINAL B — 격자 기본 60행·12열(16행/8열 한계 제거 · 경계에서 자동 확장). 경계까지 점프한다.
+    await expect(selected).toHaveAttribute('aria-label', 'A60');
 
-    // Ctrl+화살표 오른쪽 — 연속 구간 끝(D3) → 시트 오른쪽 경계(H3)
+    // Ctrl+화살표 오른쪽 — 연속 구간 끝(D3) → 시트 오른쪽 경계(L3)
     await page.locator('td[aria-label="A3"]').click();
     await scroll.focus();
     await page.keyboard.press('Control+ArrowRight');
     await expect(selected).toHaveAttribute('aria-label', 'D3');
     await page.keyboard.press('Control+ArrowRight');
-    await expect(selected).toHaveAttribute('aria-label', 'H3');
+    await expect(selected).toHaveAttribute('aria-label', 'L3');
 
     expect(pageErrors).toEqual([]);
   });

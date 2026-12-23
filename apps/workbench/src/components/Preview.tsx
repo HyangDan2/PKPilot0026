@@ -80,9 +80,9 @@ interface PreviewProps {
   readonly onDrop: (event: React.DragEvent<HTMLElement>) => void;
 }
 
-/** 빈 시트에서도 넉넉히 편집할 수 있도록 기본 격자를 Excel처럼 넓게 그린다(가상화). */
+/** 빈 시트에서도 넉넉히 편집할 수 있도록 기본 격자를 Excel처럼 넓게 그린다(가상화 · 경계에서 확장). */
 const MIN_ROWS = 60;
-const MIN_COLUMNS = 26;
+const MIN_COLUMNS = 12;
 /** 선택·스크롤이 경계에 닿을 때 늘리는 행/열 단위. */
 const GROW_ROWS = 40;
 const GROW_COLUMNS = 8;
@@ -91,8 +91,8 @@ const MAX_EXTRA_ROWS = 5000;
 const MAX_EXTRA_COLUMNS = 500;
 
 /** 이 행 수를 넘으면 보이는 구간만 그린다(고밀도 프리뷰 — B306). */
-const VIRTUAL_ROW_THRESHOLD = 80;
-const OVERSCAN_ROWS = 10;
+const VIRTUAL_ROW_THRESHOLD = 140;
+const OVERSCAN_ROWS = 6;
 
 type GridContextKind = 'row' | 'col' | 'cell';
 
@@ -319,7 +319,7 @@ export function Preview({
     return () => window.removeEventListener('mouseup', stop);
   }, []);
 
-  // 선택이 가장자리에 닿으면 격자를 늘린다 — 화살표·Tab·연속 편집이 60행/26열에서 멈추지 않는다.
+  // 선택이 가장자리에 닿으면 격자를 늘린다 — 화살표·Tab·연속 편집이 기본 60행/12열에서 멈추지 않는다.
   useEffect(() => {
     if (selection.row >= rowCount - 3) {
       setExtraRows((current) => Math.min(MAX_EXTRA_ROWS, current + GROW_ROWS));
@@ -693,10 +693,13 @@ export function Preview({
   const handleScroll = (event: React.UIEvent<HTMLDivElement>): void => {
     const element = event.currentTarget;
     setScrollTop(element.scrollTop);
-    if (element.scrollTop + element.clientHeight >= element.scrollHeight - rowHeight * 4) {
+    const verticalOverflow = element.scrollHeight > element.clientHeight + 4;
+    if (verticalOverflow && element.scrollTop + element.clientHeight >= element.scrollHeight - rowHeight * 4) {
       setExtraRows((current) => (current >= MAX_EXTRA_ROWS ? current : Math.min(MAX_EXTRA_ROWS, current + GROW_ROWS)));
     }
-    if (element.scrollLeft + element.clientWidth >= element.scrollWidth - columnWidth(columnCount - 1) * 2) {
+    // 가로 스크롤이 실제로 있을 때만 확장한다 — 모든 열이 화면에 들어오면 세로 스크롤만으로 늘리지 않는다.
+    const horizontalOverflow = element.scrollWidth > element.clientWidth + 4;
+    if (horizontalOverflow && element.scrollLeft + element.clientWidth >= element.scrollWidth - columnWidth(columnCount - 1) * 2) {
       setExtraColumns((current) =>
         current >= MAX_EXTRA_COLUMNS ? current : Math.min(MAX_EXTRA_COLUMNS, current + GROW_COLUMNS),
       );

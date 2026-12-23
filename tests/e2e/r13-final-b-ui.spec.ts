@@ -204,7 +204,7 @@ test.describe('R1.3 FINAL B — XLSX Excel식 행/열 UX', () => {
     expect(errors).toEqual([]);
   });
 
-  test('16행/8열 편집 한계 제거 — 26열·60행 확장 격자, 방향키 연속 이동, 스크롤 확장', async ({ page }) => {
+  test('16행/8열 편집 한계 제거 — 기본 60행·12열(+경계 확장) 격자, 방향키 연속 이동, 스크롤 확장·가상화', async ({ page }) => {
     await page.goto('/');
     await openFixture(page, 'structure');
     const cap = await page.getByTestId('grid-scroll').evaluate((el) => ({
@@ -212,7 +212,7 @@ test.describe('R1.3 FINAL B — XLSX Excel식 행/열 UX', () => {
       cols: Number(el.getAttribute('data-col-cap')),
     }));
     expect(cap.rows).toBeGreaterThanOrEqual(60);
-    expect(cap.cols).toBeGreaterThanOrEqual(26);
+    expect(cap.cols).toBeGreaterThanOrEqual(12);
 
     // 8열 너머(J열)·16행 너머(22행)로 방향키 이동.
     await page.locator('td[aria-label="A1"]').click();
@@ -226,17 +226,22 @@ test.describe('R1.3 FINAL B — XLSX Excel식 행/열 UX', () => {
     await expect(page.locator('td[aria-label="J22"]')).toContainText('확장셀');
 
     // 스크롤 끝 도달 시 격자가 더 늘어난다(전체 시트 DOM 렌더링 없음).
-    await page.getByTestId('grid-scroll').evaluate((el) => {
-      el.scrollTop = el.scrollHeight;
-    });
-    await expect
-      .poll(async () => page.getByTestId('grid-scroll').evaluate((el) => Number(el.getAttribute('data-row-cap'))))
-      .toBeGreaterThan(cap.rows);
+    let previousCap = cap.rows;
+    for (let index = 0; index < 3; index += 1) {
+      await page.getByTestId('grid-scroll').evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+      await expect
+        .poll(async () => page.getByTestId('grid-scroll').evaluate((el) => Number(el.getAttribute('data-row-cap'))))
+        .toBeGreaterThan(previousCap);
+      previousCap = await page.getByTestId('grid-scroll').evaluate((el) => Number(el.getAttribute('data-row-cap')));
+    }
 
-    // 가상화: 80행을 넘으면 보이는 구간만 그린다(DOM 행 수가 캡보다 훨씬 작다).
+    // 가상화: 140행을 넘으면 보이는 구간만 그린다(DOM 행 수가 캡보다 훨씬 작다).
     const domRows = await page.locator('[data-testid="sheet-grid"] tbody tr').count();
     const rowCap = await page.getByTestId('grid-scroll').evaluate((el) => Number(el.getAttribute('data-row-cap')));
-    if (rowCap > 80) expect(domRows).toBeLessThan(rowCap);
+    expect(rowCap).toBeGreaterThan(140);
+    expect(domRows).toBeLessThan(rowCap);
   });
 });
 
