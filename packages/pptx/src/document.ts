@@ -36,6 +36,7 @@ import {
   type ObjectSummary,
   type OfficeCommand,
   type OperationError,
+  type RasterMediaPartView,
   type ResolvedObjectReference,
   type TransactionCommitResult,
   type TransactionStatus,
@@ -53,6 +54,7 @@ import {
   failResult,
   identityFor,
   metaFor,
+  okResult,
   operationError,
   revisionOf,
   unsupportedFeature,
@@ -87,6 +89,7 @@ import {
   readChart,
   readLayout,
   readSlideIdList,
+  readRasterMediaPart,
   replaceAcrossRuns,
   resolveTarget,
   scanPptxRuns,
@@ -898,6 +901,30 @@ export class PptxDocument implements DocumentSession {
 
   context(): ExecutionContext {
     return this.kernel.context(this.store);
+  }
+
+  /** R1.3 FINAL additive 읽기 계약 — 렌더용 래스터 이미지 파트 읽기(읽기 전용). */
+  async readMediaPart(partName: string): Promise<ExecutionResult<RasterMediaPartView>> {
+    const outcome = readRasterMediaPart({ parts: this.pkg.parts, contentTypeOf: (name) => this.pkg.contentTypeOf(name) }, partName);
+    const rev = this.kernel.revision;
+    const meta = metaFor({
+      functionId: 'media.read',
+      functionVersion: FUNCTION_VERSION,
+      documentType: 'pptx',
+      revisionBefore: rev.revision,
+      revisionAfter: rev.revision,
+      bytesBefore: rev.byteLength,
+      bytesAfter: rev.byteLength,
+      durationMs: 0,
+      changedParts: [],
+    });
+    if (!outcome.ok) {
+      return failResult<RasterMediaPartView>(operationError(outcome.code, outcome.message, { partName, details: { reason: outcome.reason } }), meta);
+    }
+    return okResult<RasterMediaPartView>(
+      { partName: outcome.partName, contentType: outcome.contentType, mimeType: outcome.mimeType, byteLength: outcome.byteLength, dataBase64: outcome.dataBase64 },
+      meta,
+    );
   }
 
   /* ---------------------------------------------------------------- */

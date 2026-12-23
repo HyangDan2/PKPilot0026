@@ -351,6 +351,13 @@ describe('R1.3 스타일 보존 — StylesPatcher 비대상 원본 서식 유지
     const reopened = XlsxDocument.open(exported, { documentId: 'r13-preserve-rows-insert-reopen' });
     expect(reopened.validate().ok).toBe(true);
     expect(reopened.model().sheets[0]?.rows[1]?.[0]?.style).toEqual(EXPECTED_REOPEN_A1);
+    // R1.3 FINAL 핀셋 — 이동한 셀이 원본 `s`(xf)를 그대로 들고 간다(모델 밖 wrapText·세로 정렬·
+    // 회전·축소·보호·theme/tint 글꼴색·면별 테두리·gradientFill 정의 존재만 보던 허점 보완).
+    const movedSheet = sheetOf(exported);
+    expect(movedSheet).toContain('<c r="A2" s="1"');
+    expect(movedSheet).toContain('<c r="A3" s="2"');
+    expect(movedSheet).toContain('<c r="B2" s="3"');
+    expect(stylesOf(exported)).toBe(STYLES_XML);
     // 옮겨간 gradient 셀(A3)은 gradientFill을 유지한다(fillId=3).
     expect(stylesOf(exported)).toContain(
       '<fill><gradientFill degree="90"><stop position="0"><color rgb="FFFF0000"/></stop><stop position="1"><color rgb="FF0000FF"/></stop></gradientFill></fill>',

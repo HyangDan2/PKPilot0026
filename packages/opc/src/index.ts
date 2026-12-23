@@ -31,6 +31,7 @@ export * from './relationships.js';
 export * from './shapes.js';
 export * from './package.js';
 export * from './part-store.js';
+export * from './media.js';
 
 /** OPC 파트 이름 규약. */
 export const OPC_CONTENT_TYPES_PART = '[Content_Types].xml' as const;

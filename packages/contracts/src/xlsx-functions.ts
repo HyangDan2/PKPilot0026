@@ -368,6 +368,8 @@ const RANGE_VIEW_OUTPUT: JsonSchema = {
     sheet: { type: 'string' },
     address: { type: 'string' },
     rows: { type: 'array', items: { type: 'array', items: CELL_VALUE } },
+    // R1.3 FINAL additive — 읽기 전용 그리기 앵커(세부 모양은 contracts SheetDrawingAnchorView).
+    drawings: { type: 'array', items: { type: 'object' } },
   },
 };
 

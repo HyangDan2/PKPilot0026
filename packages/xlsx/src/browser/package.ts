@@ -26,6 +26,7 @@ import { recalculateWorkbook } from './formula.js';
 import { readXlsxBrowser } from './reader.js';
 import { patchWorksheetXml } from './sheet-patch.js';
 import type { SheetFeatureCount } from './sheet-patch.js';
+import type { StructureShiftSpec } from './structure-shift-xml.js';
 import { StylesPatcher } from './styles-patch.js';
 import { applyWorkbookStructureFixes } from './workbook-structure.js';
 import { emptyWorksheetXml, WORKSHEET_CONTENT_TYPE, renderSheetsBlock, renderWorksheet } from './writer.js';
@@ -665,9 +666,22 @@ export interface WorkbookPackagePartsResult {
   readonly patchedParts: readonly string[];
 }
 
+export interface WorkbookPackageBuildOptions {
+  /** 행·열 삽입/삭제가 일어난 시트 파트 → 이동 정보와 보존 블록 변환기. */
+  readonly sheetShifts?: ReadonlyMap<
+    string,
+    {
+      readonly shift: StructureShiftSpec;
+      readonly transformBlock?: (blockIndex: number, localName: string, xml: string) => string | null;
+      readonly transformedLocalNames?: ReadonlySet<string>;
+    }
+  >;
+}
+
 export function buildWorkbookPackageParts(
   pkg: WorkbookPackage,
   workbook: Workbook,
+  options: WorkbookPackageBuildOptions = {},
 ): WorkbookPackagePartsResult {
   assertSheetAlignment(pkg, workbook);
   const warnings: string[] = [...pkg.warnings];
@@ -712,9 +726,15 @@ export function buildWorkbookPackageParts(
       xml = renderWorksheet(effective, renderDeps);
     } else {
       const baseStyles = baseStyleMap(base);
+      const shift = options.sheetShifts?.get(ref.partName);
       const patchedXml = patchWorksheetXml(originalXml, effective, renderDeps, {
-        keepOriginalStyle: unchangedStyleCells(baseStyles, effective),
-        baseStyleJsons: baseStyles,
+        ...(shift !== undefined
+          ? {
+              shift: shift.shift,
+              ...(shift.transformBlock === undefined ? {} : { transformBlock: shift.transformBlock }),
+              ...(shift.transformedLocalNames === undefined ? {} : { transformedLocalNames: shift.transformedLocalNames }),
+            }
+          : { keepOriginalStyle: unchangedStyleCells(baseStyles, effective), baseStyleJsons: baseStyles }),
       });
       if (patchedXml === null) {
         warnings.push(`${ref.partName}: 원본 시트 XML을 해석하지 못해 통째로 다시 썼습니다 — 조건부 서식·개체가 사라질 수 있습니다.`);

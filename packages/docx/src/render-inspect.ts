@@ -17,7 +17,9 @@ import {
   iterTagsFrom,
   listParagraphs,
   listSections,
+  MAX_RASTER_MEDIA_PART_BYTES,
   PackageError,
+  rasterMimeTypeOf,
   resolveTarget,
   type ElementRange,
   type OoxmlPackage,
@@ -701,6 +703,7 @@ function parseParagraphRuns(
   docDefaultsRPr: RunFormatDelta,
   partName: string,
   pkg: OoxmlPackage,
+  drawingStarts: readonly number[] = [],
 ): Array<Record<string, unknown>> {
   const runs: Array<Record<string, unknown>> = [];
   const paraStyleRPr = paragraphStyleChain
@@ -717,10 +720,20 @@ function parseParagraphRuns(
     const format = mergeRunFormat([...baseLayers, ...charLayers, directRPr]);
     const detected = runKindOf(xml, runRange);
     const kind = kindOverride ?? detected.kind;
+    // R1.3 FINAL additive — drawing 런을 images[]와 잇는 0-기반 순번(`images[i].ordinal`과 같은 값).
+    let imageOrdinal: number | undefined;
+    if (detected.kind === 'drawing') {
+      const drawingChild = directChildren(xml, runRange).find((child) => child.name === 'w:drawing');
+      if (drawingChild !== undefined) {
+        const ordinal = drawingStarts.indexOf(drawingChild.start);
+        if (ordinal >= 0) imageOrdinal = ordinal;
+      }
+    }
     runs.push({
       index: runs.length,
       kind,
       ...(detected.text !== null ? { text: detected.text } : {}),
+      ...(imageOrdinal === undefined ? {} : { imageOrdinal }),
       rStyle,
       styleChain: [...paragraphStyleChain, ...charChain],
       format,
@@ -809,12 +822,28 @@ function parseImagesInPart(xml: string, partName: string, pkg: OoxmlPackage): Ar
       const behind = /<wp:anchor\b[^>]*\bbehindDoc="(1|true|0|false)"/.exec(slice)?.[1];
       if (behind !== undefined) anchorView['behindDoc'] = behind === '1' || behind === 'true';
     }
+    const byteLength = target !== null && pkg.has(target) ? pkg.parts.get(target)!.length : 0;
+    const contentType = target !== null ? pkg.contentTypeOf(target) : null;
+    const rasterMimeType = rasterMimeTypeOf(contentType);
+    const renderable = target !== null && pkg.has(target) && rasterMimeType !== null && byteLength <= MAX_RASTER_MEDIA_PART_BYTES;
+    const unsupportedReason = target === null || !pkg.has(target)
+      ? 'missingPart'
+      : rasterMimeType === null
+        ? 'nonRaster'
+        : byteLength > MAX_RASTER_MEDIA_PART_BYTES
+          ? 'tooLarge'
+          : undefined;
     images.push({
+      ordinal: images.length,
       partName,
       relId,
       targetPartName: target,
-      contentType: target !== null ? pkg.contentTypeOf(target) : null,
-      bytes: target !== null && pkg.has(target) ? pkg.parts.get(target)!.length : 0,
+      contentType,
+      bytes: byteLength,
+      byteLength,
+      rasterMimeType,
+      renderable,
+      ...(unsupportedReason === undefined ? {} : { unsupportedReason }),
       widthEmu: Number.isFinite(cx) ? cx : null,
       heightEmu: Number.isFinite(cy) ? cy : null,
       docPr,
@@ -877,6 +906,8 @@ export function docxRenderInspect(
     }
   }
   const paragraphRecords = isBody ? listParagraphs(xml) : [];
+  // drawing 런 ↔ images[] 연결용 — 파트 안 `w:drawing` 요소의 시작 오프셋(문서 순).
+  const drawingStarts = [...xml.matchAll(/<(?:[A-Za-z_][\w.-]*:)?drawing\b/g)].map((match) => match.index ?? -1).filter((index) => index >= 0);
 
   /* 문단 */
   const paragraphViews: Array<Record<string, unknown>> = [];
@@ -933,7 +964,7 @@ export function docxRenderInspect(
       const styleLayers = chain.map((id) => styles[id]?.pPr ?? null).filter((value): value is ParagraphFormatDelta => value !== null);
       const directPPr = parsePPrDelta(xml, pPr);
       const resolved = mergeParagraphFormat([parsedStyles.docDefaultsPPr, ...styleLayers, directPPr]);
-      const runs = parseParagraphRuns(xml, paragraph, chain, styles, theme, parsedStyles.docDefaultsRPr, partName, pkg);
+      const runs = parseParagraphRuns(xml, paragraph, chain, styles, theme, parsedStyles.docDefaultsRPr, partName, pkg, drawingStarts);
       const text = runs
         .map((run) => (typeof run['text'] === 'string' ? (run['text'] as string) : ''))
         .join('');
