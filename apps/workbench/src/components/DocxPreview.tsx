@@ -440,6 +440,21 @@ export function DocxPreview({
   };
 
   const pageCount = breakdown.pages.length;
+  /** 실제로 그린 inline 그림은 미지원 집계에서 뺀다 — 남은 항목만 명시한다. */
+  const renderedInlineImages = Array.from(drawingImages.values()).filter(
+    (match) =>
+      match.image.anchor?.type !== 'anchor' &&
+      match.image.renderable !== false &&
+      match.image.targetPartName !== null &&
+      imageMedia.has(match.image.targetPartName),
+  ).length;
+  const unsupportedSummary = preview.unsupported
+    .map((entry) =>
+      entry.label.startsWith('그림')
+        ? { label: entry.label, count: Math.max(0, entry.count - renderedInlineImages) }
+        : entry,
+    )
+    .filter((entry) => entry.count > 0);
 
   return (
     <div className="docx-stage" data-testid="docx-preview">
@@ -492,9 +507,9 @@ export function DocxPreview({
       <p className="preview__note" data-testid="docx-preview-note">
         문단 {preview.paragraphs}개 · 표 {preview.tables}개 · 페이지 {pageCount}장(근사)
         {metrics.defaulted ? ' · A4 기본' : ` · ${Math.round(metrics.widthTwips / 56.7)}×${Math.round(metrics.heightTwips / 56.7)}mm`}
-        {preview.unsupported.length === 0
+        {unsupportedSummary.length === 0
           ? ''
-          : ` · 미지원: ${preview.unsupported.map((entry) => `${entry.label} ${entry.count}`).join(', ')}`}
+          : ` · 미지원: ${unsupportedSummary.map((entry) => `${entry.label} ${entry.count}`).join(', ')}`}
       </p>
     </div>
   );

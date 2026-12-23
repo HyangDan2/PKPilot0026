@@ -105,14 +105,18 @@ test.describe('P1 — 390px 일반 모드 접근성·툴바', () => {
     await page.goto('/');
     await openFixture(page, 'xlsx');
 
+    // R1.3 FINAL B — 툴바는 항상 단일 행(중심 y 기준). flex 세로 중앙 정렬이라 자식 높이가 달라도 한 줄이다.
     const rows = await page.getByTestId('toolbar').evaluate((toolbar) =>
       new Set(
         Array.from(toolbar.children)
           .filter((child) => (child as HTMLElement).offsetHeight > 0)
-          .map((child) => Math.round((child as HTMLElement).offsetTop)),
+          .map((child) => {
+            const rect = child.getBoundingClientRect();
+            return Math.round((rect.top + rect.height / 2) / 8);
+          }),
       ).size,
     );
-    expect(rows).toBeLessThanOrEqual(2);
+    expect(rows).toBe(1);
 
     for (const id of ['btn-new', 'btn-open', 'btn-export', 'panel-left-toggle']) {
       const box = await page.getByTestId(id).boundingBox();

@@ -10,6 +10,7 @@ import type {
   ExecutionResult,
   HistoryOptions,
   ObjectSummary,
+  RasterMediaPartView,
   ResolvedObjectReference,
 } from '@pkpilot0026/contracts';
 
@@ -126,6 +127,11 @@ export interface OfficeDocument {
   replaceText(find: string, replace: string): Promise<{ readonly replacements: number; readonly skipped: number; readonly partsChanged: readonly string[] }>;
   /** 변경이 없으면 원본 바이트를 그대로 돌려준다. */
   export(): Promise<Uint8Array>;
+  /**
+   * R1.3 FINAL additive — 렌더 전용 래스터 미디어 파트 읽기(`DocumentSession.readMediaPart`).
+   * 읽기 전용: 패키지·리비전·저장 결과를 바꾸지 않는다.
+   */
+  readMediaPart?(partName: string): Promise<ExecutionResult<RasterMediaPartView>>;
 }
 
 export interface OfficeCellRef {
@@ -334,6 +340,10 @@ class PptxAdapter implements OfficeDocument {
   async export(): Promise<Uint8Array> {
     return this.#doc.export();
   }
+
+  async readMediaPart(partName: string): Promise<ExecutionResult<RasterMediaPartView>> {
+    return this.#doc.readMediaPart(partName);
+  }
 }
 
 class DocxAdapter implements OfficeDocument {
@@ -535,6 +545,10 @@ class DocxAdapter implements OfficeDocument {
 
   async export(): Promise<Uint8Array> {
     return this.#doc.export();
+  }
+
+  async readMediaPart(partName: string): Promise<ExecutionResult<RasterMediaPartView>> {
+    return this.#doc.readMediaPart(partName);
   }
 }
 

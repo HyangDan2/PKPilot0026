@@ -7,7 +7,7 @@
  * - 미지원(벡터·용량 초과·대상 없음·떠 있는 개체)은 숨기지 않고 명시 배지로 보여 준다.
  * 이미지 바이트는 `loadMediaParts`가 만든 blob URL만 쓰며 외부 fetch·업로드·HTML 렌더링은 없다.
  */
-import { mediaFailureLabel } from '../lib/media-slot';
+import { inspectUnsupportedLabel, mediaFailureLabel } from '../lib/media-slot';
 import type { LoadedMedia, MediaFailureReason } from '../lib/media-slot';
 import type { DocxImageInfo } from '../lib/render-inspect';
 import { Icon } from './Icon';
@@ -103,6 +103,18 @@ export function DocxInlineImage({
     );
   }
   const alt = image.docPr?.descr !== undefined && image.docPr.descr !== '' ? image.docPr.descr : image.docPr?.name ?? '문서 그림';
+  // A 엔진 additive — 렌더 불가 사유(누락·비스터·용량 초과)를 그대로 명시한다.
+  if (image.renderable === false) {
+    return (
+      <span
+        className="docx-inline-image--unsupported"
+        data-testid="docx-image-unsupported"
+        title={image.contentType ?? undefined}
+      >
+        <Icon name="image" size={12} />그림 · {inspectUnsupportedLabel(image.unsupportedReason)}
+      </span>
+    );
+  }
   if (image.anchor?.type === 'anchor') {
     return (
       <span

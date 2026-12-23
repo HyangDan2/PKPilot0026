@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import type { HistoryOptions, HistoryState, UndoRedoResult } from '@pkpilot0026/contracts';
+import type { HistoryOptions, HistoryState, SheetDrawingAnchorView, UndoRedoResult } from '@pkpilot0026/contracts';
 import {
   BROWSER_XLSX_CAPABILITIES,
   cellAddress,
@@ -49,7 +49,7 @@ import type { BorderLineStyle } from './components/RangeBar';
 import { Icon } from './components/Icon';
 import type { IconName } from './components/Icon';
 import { StructureMenu } from './components/StructureMenu';
-import type { XlsxGridSelectionKind } from './components/Preview';
+import type { XlsxGridSelectionKind, XlsxImageAnchor } from './components/Preview';
 import { SaveAlert } from './components/SaveAlert';
 import { Header } from './components/Header';
 import { StatusBar } from './components/StatusBar';
@@ -2835,12 +2835,123 @@ export function App(): React.JSX.Element {
     }
   }, [officeDoc, pkg]);
 
-  /** 현재 시트에 미리보기 미지원 그림 앵커(도형 파트)가 있는가 — 명시 표시용. */
-  const xlsxUnsupportedImages = useMemo(() => {
-    if (xlsxObjects === null || pkg === null) return 0;
+  /** 현재 시트의 그림 그리기 앵커 — A 엔진 `xlsx.sheet.read` drawings[] + `readMediaPart`로 만든 슬롯. */
+  const xlsxSheetHasDrawings = useMemo(() => {
+    if (xlsxObjects === null || pkg === null) return false;
     const part = pkg.sheetParts[sheetIndex]?.partName;
-    return xlsxObjects.objects.filter((entry) => entry.kind === 'drawing' && (part === undefined || entry.sheetPart === part)).length;
+    return xlsxObjects.objects.some((entry) => entry.kind === 'drawing' && entry.sheetPart === part);
   }, [pkg, sheetIndex, xlsxObjects]);
+  const [xlsxDrawings, setXlsxDrawings] = useState<{
+    readonly sheetName: string;
+    readonly anchors: readonly XlsxImageAnchor[];
+    readonly unsupported: number;
+  } | null>(null);
+
+  /**
+   * R1.3 FINAL B — XLSX 시트 그림 실렌더링.
+   * `xlsx.sheet.read`의 additive `drawings[]`(앵커·도형·renderable)를 읽고, renderable 그림마다
+   * `readMediaPart(targetPartName)`로 data URL을 받아 Preview의 셀 앵커 그림 슬롯에 넘긴다.
+   * 읽기 전용 — 문서·리비전·저장 결과에 영향 0. 미지원 도형은 개수로 집계해 명시 표시한다.
+   */
+  useEffect(() => {
+    if (officeDoc !== null || pkg === null || sheet === undefined) {
+      setXlsxDrawings(null);
+      return;
+    }
+    const sheetName = sheet.name;
+    if (!xlsxSheetHasDrawings) {
+      setXlsxDrawings({ sheetName, anchors: [], unsupported: 0 });
+      return;
+    }
+    let cancelled = false;
+    const EMU_PER_PX = 9525;
+    void (async () => {
+      try {
+        const doc = await ensureXlsxDoc();
+        const result = await doc.execute<{ drawings?: readonly SheetDrawingAnchorView[] }>({
+          functionId: 'xlsx.sheet.read',
+          request: { sheet: sheetName },
+        });
+        if (cancelled) return;
+        const drawings = result.ok ? result.value.drawings ?? [] : [];
+        const anchors: XlsxImageAnchor[] = [];
+        const mediaCache = new Map<string, { readonly src: string } | null>();
+        let unsupported = 0;
+        for (const drawing of drawings) {
+          for (const shape of drawing.shapes) {
+            let placed = false;
+            if (shape.kind === 'picture' && shape.renderable && shape.targetPartName !== null) {
+              let loaded = mediaCache.get(shape.targetPartName);
+              if (loaded === undefined) {
+                if (typeof doc.readMediaPart === 'function') {
+                  const media = await doc.readMediaPart(shape.targetPartName);
+                  loaded = media.ok ? { src: `data:${media.value.mimeType};base64,${media.value.dataBase64}` } : null;
+                } else {
+                  loaded = null;
+                }
+                mediaCache.set(shape.targetPartName, loaded);
+              }
+              if (loaded !== null) {
+                const alt = shape.description ?? shape.name ?? '시트 그림';
+                const contentType = shape.rasterMimeType ?? shape.contentType ?? '';
+                const id = `${drawing.partName}:${anchors.length}`;
+                if (drawing.kind === 'twoCellAnchor' && drawing.from !== undefined && drawing.to !== undefined) {
+                  anchors.push({
+                    id,
+                    alt,
+                    src: loaded.src,
+                    contentType,
+                    fromColumn: drawing.from.col,
+                    fromRow: drawing.from.row,
+                    fromColumnOffsetPx: drawing.from.colOff / EMU_PER_PX,
+                    fromRowOffsetPx: drawing.from.rowOff / EMU_PER_PX,
+                    toColumn: drawing.to.col,
+                    toRow: drawing.to.row,
+                    toColumnOffsetPx: drawing.to.colOff / EMU_PER_PX,
+                    toRowOffsetPx: drawing.to.rowOff / EMU_PER_PX,
+                  });
+                  placed = true;
+                } else if (drawing.kind === 'oneCellAnchor' && drawing.from !== undefined && drawing.ext !== undefined) {
+                  anchors.push({
+                    id,
+                    alt,
+                    src: loaded.src,
+                    contentType,
+                    fromColumn: drawing.from.col,
+                    fromRow: drawing.from.row,
+                    fromColumnOffsetPx: drawing.from.colOff / EMU_PER_PX,
+                    fromRowOffsetPx: drawing.from.rowOff / EMU_PER_PX,
+                    widthPx: drawing.ext.cx / EMU_PER_PX,
+                    heightPx: drawing.ext.cy / EMU_PER_PX,
+                  });
+                  placed = true;
+                } else if (drawing.kind === 'absoluteAnchor' && drawing.pos !== undefined && drawing.ext !== undefined) {
+                  anchors.push({
+                    id,
+                    alt,
+                    src: loaded.src,
+                    contentType,
+                    absoluteX: drawing.pos.x / EMU_PER_PX,
+                    absoluteY: drawing.pos.y / EMU_PER_PX,
+                    widthPx: drawing.ext.cx / EMU_PER_PX,
+                    heightPx: drawing.ext.cy / EMU_PER_PX,
+                  });
+                  placed = true;
+                }
+              }
+            }
+            if (!placed) unsupported += 1;
+          }
+        }
+        if (!cancelled) setXlsxDrawings({ sheetName, anchors, unsupported });
+      } catch {
+        if (!cancelled) setXlsxDrawings({ sheetName, anchors: [], unsupported: 0 });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [ensureXlsxDoc, officeDoc, pkg, sheet, xlsxSheetHasDrawings]);
 
   const historyState: HistoryState = officeDoc === null ? xlsxHistory : (officeHistory ?? emptyHistory());
   const historyLabel =
@@ -4231,7 +4342,8 @@ export function App(): React.JSX.Element {
             onRowDelete={() => xlsxStructureShift('rows', 'delete')}
             onColInsert={() => xlsxStructureShift('cols', 'insert')}
             onColDelete={() => xlsxStructureShift('cols', 'delete')}
-            unsupportedImages={xlsxUnsupportedImages}
+            unsupportedImages={xlsxDrawings?.unsupported ?? 0}
+            {...(xlsxDrawings === null ? {} : { imageAnchors: xlsxDrawings.anchors })}
             dragging={dragging}
             onDragOver={(event) => {
               event.preventDefault();

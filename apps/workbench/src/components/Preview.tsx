@@ -20,24 +20,30 @@ export interface XlsxGridEditApi {
 export type XlsxGridSelectionKind = 'cell' | 'row' | 'col';
 
 /**
- * XLSX 셀 앵커 그림 슬롯(미래 계약 대비) — A 엔진의 그림 읽기 계약이 합류하면
- * `App`이 이 배열을 채워 넘긴다. 여기서는 위치·크기(%)만 계산해 `<img>`를 절대 배치한다.
+ * XLSX 셀 앵커 그림 — A 엔진 `xlsx.sheet.read`의 `drawings[]`(R1.3 FINAL additive)에서 만든다.
+ * `App`이 `readMediaPart`로 읽은 data URL을 `src`로 넘기며, 여기서는 위치·크기(px, 100% 기준)만 계산한다.
  */
 export interface XlsxImageAnchor {
   readonly id: string;
   readonly alt?: string;
-  /** 0부터 시작하는 시트 셀 좌표(두 셀 앵커/한 셀 앵커 공통). */
-  readonly fromColumn: number;
-  readonly fromRow: number;
-  readonly fromColumnOffsetPx?: number;
-  readonly fromRowOffsetPx?: number;
-  readonly toColumn: number;
-  readonly toRow: number;
-  readonly toColumnOffsetPx?: number;
-  readonly toRowOffsetPx?: number;
-  /** `blob:` 또는 안전한 데이터 URL(래스터만). */
   readonly src: string;
   readonly contentType: string;
+  /** twoCellAnchor·oneCellAnchor 공통 시작 셀(absoluteAnchor면 undefined). */
+  readonly fromColumn?: number;
+  readonly fromRow?: number;
+  readonly fromColumnOffsetPx?: number;
+  readonly fromRowOffsetPx?: number;
+  /** twoCellAnchor 끝 셀. */
+  readonly toColumn?: number;
+  readonly toRow?: number;
+  readonly toColumnOffsetPx?: number;
+  readonly toRowOffsetPx?: number;
+  /** oneCellAnchor의 `ext`(px, 100% 기준) 또는 끝 셀 대신 크기. */
+  readonly widthPx?: number;
+  readonly heightPx?: number;
+  /** absoluteAnchor의 `pos`(px, 100% 기준 — 시트 기준). */
+  readonly absoluteX?: number;
+  readonly absoluteY?: number;
 }
 
 interface PreviewProps {
@@ -752,10 +758,10 @@ export function Preview({
           <span
             className="sheet__image-note"
             data-testid="xlsx-image-unsupported"
-            title="이 시트의 그림 앵커는 아직 미리보기로 배치하지 않습니다 — 원본 그림은 그대로 보존됩니다."
+            title="이 시트의 그림·개체 중 미리보기로 배치할 수 없는 항목입니다 — 원본은 그대로 보존됩니다."
           >
             <Icon name="image" size={13} />
-            그림 {unsupportedImages} · 미리보기 미지원
+            개체 {unsupportedImages} · 미리보기 미지원
           </span>
         ) : null}
       </div>
@@ -1012,15 +1018,39 @@ export function Preview({
             {imageAnchors !== undefined && imageAnchors.length > 0 ? (
               <div className="grid__image-layer" data-testid="xlsx-image-layer" aria-label="시트 그림">
                 {imageAnchors.map((anchor) => {
-                  const left = mapColumnOffsetPx(anchor.fromColumn) + (anchor.fromColumnOffsetPx ?? 0);
-                  const top = headerHeight + anchor.fromRow * rowHeight + (anchor.fromRowOffsetPx ?? 0);
-                  const right = mapColumnOffsetPx(anchor.toColumn) + (anchor.toColumnOffsetPx ?? 0);
-                  const bottom = headerHeight + anchor.toRow * rowHeight + (anchor.toRowOffsetPx ?? 0);
+                  const zoomScale = zoom / 100;
+                  const fromColumn = anchor.fromColumn ?? 0;
+                  const fromRow = anchor.fromRow ?? 0;
+                  const left =
+                    anchor.absoluteX !== undefined
+                      ? rowHeaderWidth + anchor.absoluteX * zoomScale
+                      : mapColumnOffsetPx(fromColumn) + (anchor.fromColumnOffsetPx ?? 0) * zoomScale;
+                  const top =
+                    anchor.absoluteY !== undefined
+                      ? headerHeight + anchor.absoluteY * zoomScale
+                      : headerHeight + fromRow * rowHeight + (anchor.fromRowOffsetPx ?? 0) * zoomScale;
+                  let width: number;
+                  let height: number;
+                  if (anchor.widthPx !== undefined && anchor.heightPx !== undefined) {
+                    width = anchor.widthPx * zoomScale;
+                    height = anchor.heightPx * zoomScale;
+                  } else if (anchor.toColumn !== undefined && anchor.toRow !== undefined) {
+                    const right = mapColumnOffsetPx(anchor.toColumn) + (anchor.toColumnOffsetPx ?? 0) * zoomScale;
+                    const bottom = headerHeight + anchor.toRow * rowHeight + (anchor.toRowOffsetPx ?? 0) * zoomScale;
+                    width = right - left;
+                    height = bottom - top;
+                  } else {
+                    width = 0;
+                    height = 0;
+                  }
+                  if (width <= 0 || height <= 0) return null;
                   return (
                     <div
                       key={anchor.id}
                       className="grid__image-anchor"
-                      style={{ left: `${left}px`, top: `${top}px`, width: `${Math.max(1, right - left)}px`, height: `${Math.max(1, bottom - top)}px` }}
+                      data-testid="xlsx-image-anchor"
+                      data-content-type={anchor.contentType}
+                      style={{ left: `${left}px`, top: `${top}px`, width: `${Math.max(1, width)}px`, height: `${Math.max(1, height)}px` }}
                     >
                       <img src={anchor.src} alt={anchor.alt ?? '시트 그림'} draggable={false} />
                     </div>

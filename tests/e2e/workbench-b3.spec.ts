@@ -228,7 +228,10 @@ test.describe('B307 — DOCX 문서 프리뷰', () => {
     await expect(page.getByTestId('docx-paragraph-0')).toBeVisible();
     await expect(page.getByTestId('docx-table-0')).toBeVisible();
     await expect(page.getByTestId('docx-preview-note')).toContainText('문단');
-    await expect(page.getByTestId('docx-preview-note')).toContainText('미지원: 그림');
+    // R1.3 FINAL B — inline 그림은 실제 <img>로 렌더링되고, 남은 미지원(각주·미주)만 명시된다.
+    await expect(page.getByTestId('docx-image')).toHaveCount(1);
+    await expect(page.getByTestId('docx-preview-note')).toContainText('미지원: 각주·미주');
+    await expect(page.getByTestId('docx-preview-note')).not.toContainText('미지원: 그림');
   });
 });
 

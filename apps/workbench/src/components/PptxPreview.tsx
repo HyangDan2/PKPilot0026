@@ -513,6 +513,13 @@ export function PptxPreview({
   }, [editing, onDeleteShape, onDuplicateShape, onZOrder, selectedShapeId]);
 
   const selectedItem = selectedShapeId === null ? null : preview.items.find((item) => item.shapeId === selectedShapeId) ?? null;
+  /** 실렌더된 그림은 미지원 집계에서 뺀다 — 남은 항목만 명시한다. */
+  const readyPictureCount = preview.items.filter((item) => item.kind === 'picture' && pictures?.get(item.shapeId)?.status === 'ready').length;
+  const unsupportedSummary = preview.unsupported
+    .map((entry) =>
+      entry.label === '그림 이미지' ? { label: entry.label, count: Math.max(0, entry.count - readyPictureCount) } : entry,
+    )
+    .filter((entry) => entry.count > 0);
 
   return (
     <div className="slide-stage" data-testid="pptx-preview">
@@ -808,9 +815,9 @@ export function PptxPreview({
       <p className="preview__note" data-testid="pptx-preview-note">
         {preview.items.length}개 요소 배치 · {preview.widthIn.toFixed(2)}″ × {preview.heightIn.toFixed(2)}″
         {preview.withoutGeometry === 0 ? '' : ` · 위치 미지정 ${preview.withoutGeometry}개(보존)`}
-        {preview.unsupported.length === 0
+        {unsupportedSummary.length === 0
           ? ''
-          : ` · 미지원: ${preview.unsupported.map((entry) => `${entry.label} ${entry.count}`).join(', ')}`}
+          : ` · 미지원: ${unsupportedSummary.map((entry) => `${entry.label} ${entry.count}`).join(', ')}`}
       </p>
     </div>
   );

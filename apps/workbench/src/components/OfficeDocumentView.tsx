@@ -23,8 +23,8 @@ import {
 import type { PptxGeometry, PptxMergeResult, PptxOp, PptxPasteResult, PptxSplitResult } from '../lib/pptx-edit';
 import { inspectDocxRender, inspectPptxRender, pptxShapesById } from '../lib/render-inspect';
 import type { DocxRenderInspectValue, PptxRenderInspectValue } from '../lib/render-inspect';
-import { loadMediaParts, mediaFailureLabel, revokeMediaUrls } from '../lib/media-slot';
-import type { LoadedMedia, MediaFailureReason, MediaSlotResult } from '../lib/media-slot';
+import { inspectUnsupportedLabel, loadMediaParts, mediaFailureLabel } from '../lib/media-slot';
+import type { LoadedMedia, MediaFailureReason } from '../lib/media-slot';
 import type { PptxPictureSlot } from './ImageSlot';
 import type { UiMode } from '../lib/ui-mode';
 import { useImeGuard } from '../lib/use-ime-guard';
@@ -260,10 +260,8 @@ export function OfficeDocumentView({
   const group = groups.find((candidate) => candidate.index === groupIndex);
   const slidePosition = group?.position ?? groupIndex + 1;
 
-  /* ── R1.3 Final B — 그림 실렌더링 슬롯의 미디어 로딩(읽기 전용 · blob URL) ─────── */
+  /* ── R1.3 FINAL B — 그림 실렌더링 미디어 로딩(A 엔진 readMediaPart · 읽기 전용) ─── */
 
-  const pptxPicturesRef = useRef<MediaSlotResult | null>(null);
-  const docxMediaRef = useRef<MediaSlotResult | null>(null);
   const [pptxPictures, setPptxPictures] = useState<ReadonlyMap<string, PptxPictureSlot>>(() => new Map());
   const [docxMedia, setDocxMedia] = useState<{ readonly media: ReadonlyMap<string, LoadedMedia>; readonly failures: ReadonlyMap<string, MediaFailureReason> }>(
     () => ({ media: new Map(), failures: new Map() }),
@@ -283,17 +281,15 @@ export function OfficeDocumentView({
       }));
   }, [doc.kind, pptxRender, slidePosition]);
 
-  // PPTX — 그림 도형의 targetPartName을 현재 문서 바이트에서 읽어 blob URL 슬롯으로 만든다.
+  // PPTX — picture.renderable이면 targetPartName을 `readMediaPart`로 읽어 data URL 슬롯으로 만든다.
   useEffect(() => {
     if (doc.kind !== 'pptx' || pptxRender === null || pptxPictureShapes.length === 0) {
-      revokeMediaUrls(pptxPicturesRef.current);
-      pptxPicturesRef.current = null;
       setPptxPictures(new Map());
       return;
     }
     let cancelled = false;
     const requests = pptxPictureShapes
-      .filter((shape) => shape.picture.targetPartName !== null)
+      .filter((shape) => shape.picture.renderable === true && shape.picture.targetPartName !== null)
       .map((shape) => ({
         partName: shape.picture.targetPartName as string,
         contentType: shape.picture.contentType,
@@ -301,15 +297,16 @@ export function OfficeDocumentView({
       }));
     void loadMediaParts(doc, requests)
       .then((result) => {
-        if (cancelled) {
-          revokeMediaUrls(result);
-          return;
-        }
+        if (cancelled) return;
         const next = new Map<string, PptxPictureSlot>();
         for (const shape of pptxPictureShapes) {
           const target = shape.picture.targetPartName;
+          if (shape.picture.renderable !== true) {
+            next.set(shape.shapeId, { status: 'unsupported', reason: inspectUnsupportedLabel(shape.picture.unsupportedReason) });
+            continue;
+          }
           if (target === null) {
-            next.set(shape.shapeId, { status: 'unsupported', reason: '이미지 대상 없음' });
+            next.set(shape.shapeId, { status: 'unsupported', reason: '미디어 파트 없음' });
             continue;
           }
           const loaded = result.media.get(target);
@@ -327,8 +324,6 @@ export function OfficeDocumentView({
             });
           }
         }
-        revokeMediaUrls(pptxPicturesRef.current);
-        pptxPicturesRef.current = result;
         setPptxPictures(next);
       })
       .catch(() => {
@@ -339,27 +334,20 @@ export function OfficeDocumentView({
     };
   }, [doc, pptxRender, pptxPictureShapes]);
 
-  // DOCX — drawing 런과 연결될 수 있는 inline 그림 미디어를 로드한다.
+  // DOCX — drawing 런과 연결될 수 있는 inline 그림 미디어를 로드한다(A 엔진 additive fields).
   useEffect(() => {
     const images = doc.kind === 'docx' ? docxRender?.images ?? [] : [];
     const requests = images
-      .filter((image) => image.targetPartName !== null && image.anchor?.type !== 'anchor')
+      .filter((image) => image.renderable !== false && image.targetPartName !== null && image.anchor?.type !== 'anchor')
       .map((image) => ({ partName: image.targetPartName as string, contentType: image.contentType }));
     if (doc.kind !== 'docx' || docxRender === null || requests.length === 0) {
-      revokeMediaUrls(docxMediaRef.current);
-      docxMediaRef.current = null;
       setDocxMedia({ media: new Map(), failures: new Map() });
       return;
     }
     let cancelled = false;
     void loadMediaParts(doc, requests)
       .then((result) => {
-        if (cancelled) {
-          revokeMediaUrls(result);
-          return;
-        }
-        revokeMediaUrls(docxMediaRef.current);
-        docxMediaRef.current = result;
+        if (cancelled) return;
         setDocxMedia({ media: result.media, failures: result.failures });
       })
       .catch(() => {
@@ -369,17 +357,6 @@ export function OfficeDocumentView({
       cancelled = true;
     };
   }, [doc, docxRender]);
-
-  // 문서를 닫거나 언마운트할 때 blob URL을 해제한다.
-  useEffect(
-    () => () => {
-      revokeMediaUrls(pptxPicturesRef.current);
-      revokeMediaUrls(docxMediaRef.current);
-      pptxPicturesRef.current = null;
-      docxMediaRef.current = null;
-    },
-    [],
-  );
 
   // DOCX 그룹 0이 본문(word/document.xml)이다 — 분할·병합은 본문 직계 문단만 엔진이 허용한다.
   const canSplitMerge = groupIndex === 0;

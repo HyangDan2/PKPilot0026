@@ -3762,13 +3762,17 @@ kbd {
 .doctools {
   flex-wrap: nowrap;
   row-gap: 0;
-  gap: 3px;
+  gap: 2px;
   flex: 0 0 auto;
   max-width: none;
 }
 
 .doctools__sep {
   margin: 0 1px;
+}
+
+.range-tools {
+  gap: 3px;
 }
 
 .range-tools .range-bar__group {
@@ -3780,13 +3784,13 @@ kbd {
 .doctools__select {
   height: 24px;
   min-width: 0;
-  max-width: 76px;
+  max-width: 72px;
   padding: 0 3px;
   font-size: 11px;
 }
 
 .doctools__num {
-  width: 42px;
+  width: 40px;
   height: 24px;
   padding: 0 3px;
   font-size: 11px;

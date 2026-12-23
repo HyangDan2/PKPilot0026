@@ -89,12 +89,16 @@ export interface PptxRenderShape {
   } | null;
   readonly text: { readonly paragraphs: readonly PptxTextParagraph[] } | null;
   readonly table: unknown | null;
-  /** R1.3 Final B — 그림 도형의 배치·크롭 메타(byte 없음). */
+  /** R1.3 Final B + A additive — 그림 도형의 배치·크롭·렌더 가능 여부 메타(byte 없음). */
   readonly picture?: {
     readonly relId: string;
     readonly targetPartName: string | null;
     readonly contentType: string | null;
     readonly srcRect?: { readonly l: number; readonly t: number; readonly r: number; readonly b: number };
+    readonly renderable?: boolean;
+    readonly rasterMimeType?: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/bmp' | 'image/webp' | null;
+    readonly byteLength?: number | null;
+    readonly unsupportedReason?: 'missingPart' | 'nonRaster' | 'tooLarge';
   } | null;
   readonly unsupported: readonly { readonly feature: string; readonly detail?: string }[];
 }
@@ -145,18 +149,25 @@ export interface DocxTextRun {
   readonly text?: string;
   readonly format: DocxRunFormat;
   readonly hyperlink: { readonly relId: string; readonly target: string | null } | null;
-  /** A 엔진 additive(도착하면 사용) — 이 drawing 런이 가리키는 images[] 항목. */
+  /** A 엔진 additive — 이 drawing런이 가리키는 images[] 항목의 0-기반 순번(`images[].ordinal`). */
+  readonly imageOrdinal?: number;
   readonly imageIndex?: number;
   readonly ordinal?: number;
 }
 
 /** `docx.render.inspect` images[] 항목 — 그림 메타데이터(바이트 아님). */
 export interface DocxImageInfo {
+  /** A 엔진 additive — `images[]` 안 0-기반 순번(drawing 런 `imageOrdinal`과 같은 값). */
+  readonly ordinal?: number;
   readonly partName: string;
   readonly relId: string;
   readonly targetPartName: string | null;
   readonly contentType: string | null;
   readonly bytes: number;
+  readonly byteLength?: number;
+  readonly rasterMimeType?: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/bmp' | 'image/webp' | null;
+  readonly renderable?: boolean;
+  readonly unsupportedReason?: 'missingPart' | 'nonRaster' | 'tooLarge';
   readonly widthEmu: number | null;
   readonly heightEmu: number | null;
   readonly docPr?: { readonly id?: number; readonly name?: string; readonly descr?: string };
@@ -165,10 +176,9 @@ export interface DocxImageInfo {
     readonly behindDoc?: boolean;
     readonly wrap?: string;
   } | null;
-  /** A 엔진 additive(도착하면 사용) — 문단·런 연결. */
+  /** A 엔진 additive — 문단·런 연결(런.imageOrdinal 우선). */
   readonly paragraphIndex?: number;
   readonly runIndex?: number;
-  readonly ordinal?: number;
 }
 
 export interface DocxParagraph {
@@ -298,18 +308,23 @@ export function docxDrawingImageMatches(
   const hasExplicitParagraph = images.some((image) => image.paragraphIndex !== undefined);
   drawingRuns.forEach((drawing, ordinal) => {
     let imageIndex = -1;
-    if (typeof drawing.run.imageIndex === 'number' && images[drawing.run.imageIndex] !== undefined) {
+    if (typeof drawing.run.imageOrdinal === 'number') {
+      // A 엔진 additive 정본 — `images[].ordinal`과 1:1이다(순번이 배열 위치와 다를 수 있어 ordinal로 찾는다).
+      const byOrdinal = images.findIndex((image) => image.ordinal === drawing.run.imageOrdinal);
+      if (byOrdinal >= 0) imageIndex = byOrdinal;
+    }
+    if (imageIndex < 0 && typeof drawing.run.imageIndex === 'number' && images[drawing.run.imageIndex] !== undefined) {
       imageIndex = drawing.run.imageIndex;
-    } else if (hasExplicitParagraph) {
+    } else if (imageIndex < 0 && hasExplicitParagraph) {
       const match = images.findIndex(
         (image) =>
           image.paragraphIndex === drawing.paragraphIndex &&
           (image.runIndex === undefined || image.runIndex === drawing.runIndex),
       );
       if (match >= 0) imageIndex = match;
-    } else if (drawingRuns.length === images.length) {
+    } else if (imageIndex < 0 && drawingRuns.length === images.length) {
       imageIndex = ordinal;
-    } else if (typeof drawing.run.ordinal === 'number' && images[drawing.run.ordinal] !== undefined) {
+    } else if (imageIndex < 0 && typeof drawing.run.ordinal === 'number' && images[drawing.run.ordinal] !== undefined) {
       imageIndex = drawing.run.ordinal;
     }
     if (imageIndex >= 0) {
