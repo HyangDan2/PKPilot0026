@@ -30,6 +30,7 @@ const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 const SHOTS = process.env['R13_G2_SHOTS'];
+const XLSX_GRADIENT = resolve(root, 'fixtures/xlsx/r13-gradient-small.xlsx');
 
 async function captureErrors(page: Page): Promise<string[]> {
   const errors: string[] = [];
@@ -482,6 +483,57 @@ test.describe('R1.3 Gate 2 — 공통 파일 메뉴: 다른 이름으로 저장 
     // 7) 저장된 바이트를 다시 열면 저장한 편집이 있다
     await reopenBytes(page, 'saved-on-close.xlsx', XLSX_MIME, savedOnClose.bytes);
     await expect(page.locator('td[aria-label="A1"]')).toContainText('저장후닫기');
+    expect(errors).toEqual([]);
+  });
+});
+
+/* ── XLSX gradientFill 채움 패치 거절 안내 (A `75dab9c6` StylesPatcher 보존 거절) ─── */
+
+test.describe('R1.3 Gate 2 — XLSX gradientFill 서식 패치 거절 안내', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('gradientFill 셀 채움 패치 → gradient-fill-patch 거절 안내 · 문서 무변경 · 다른 서식은 성공', async ({ page }) => {
+    const errors = await captureErrors(page);
+    await page.goto('/');
+    await page.getByTestId('file-input').setInputFiles(XLSX_GRADIENT);
+    await expect(page.getByTestId('sheet-grid')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('workbench-layout')).toHaveAttribute('data-busy', 'false');
+
+    // A2 는 gradientFill(빨강→파랑) 셀 — 채움 패치를 시도하면 엔진이 UNSUPPORTED_FEATURE(gradient-fill-patch)로 거절한다.
+    await page.locator('td[aria-label="A2"]').click();
+    await expect(page.locator('td[aria-label="A2"]')).toContainText('Apple');
+    const before = await page.getByTestId('cell-input').inputValue();
+
+    await page.getByTestId('range-fill').click();
+    const notice = page.getByTestId('status-notice');
+    await expect(notice).toHaveAttribute('data-kind', 'error');
+    await expect(notice).toContainText('서식 적용을 거절했습니다');
+    await expect(notice).toContainText('기울기 채움(gradientFill)');
+    await expect(notice).toContainText('[reason: gradient-fill-patch]');
+    await expect(notice).toContainText('문서는 바뀌지 않았습니다');
+    // 문서 무변경 — 셀 값·편집 입력·그리드가 그대로다.
+    await expect(page.locator('td[aria-label="A2"]')).toContainText('Apple');
+    await expect(page.getByTestId('cell-input')).toHaveValue(before);
+
+    // 같은 셀에 채움을 건드리지 않는 패치(굵게)는 성공하고 원본 gradientFill 을 보존한다.
+    await page.getByTestId('range-bold').click();
+    await expect(page.getByTestId('status-notice')).toHaveAttribute('data-kind', 'ok');
+    await expect(page.getByTestId('status-notice')).toContainText('서식 1셀');
+
+    const saved = await download(page, async () => {
+      await page.getByTestId('file-menu-button').click();
+      await page.getByTestId('menu-save').click();
+    });
+    const stylesXml = zipText(new Uint8Array(saved.bytes), 'xl/styles.xml');
+    expect(stylesXml).toContain('<gradientFill degree="90">');
+    // 원본 gradient xf(fillId="2")와 파생 새 xf가 함께 남는다(append-only).
+    expect((stylesXml.match(/fillId="2"/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect(stylesXml).toContain('<b/>');
+    const savedParts = readZipEntries(new Uint8Array(saved.bytes));
+    const originalParts = readZipEntries(new Uint8Array(readFileSync(XLSX_GRADIENT)));
+    for (const part of ['xl/workbook.xml', 'xl/sharedStrings.xml', 'xl/worksheets/sheet2.xml']) {
+      expect(bytesEqual(savedParts.get(part)!, originalParts.get(part)!), `${part} 보존`).toBe(true);
+    }
     expect(errors).toEqual([]);
   });
 });

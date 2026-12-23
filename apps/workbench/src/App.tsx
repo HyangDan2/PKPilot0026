@@ -90,7 +90,7 @@ import { applyOfficeEdit as applyOfficeDocumentEdit, runOfficeOpsWithDocument } 
 import type { OfficeOp, RunOfficeOps } from './lib/office-edit';
 import { pageMetricsFromSection } from './lib/docx-pages';
 import type { DocxPageMetrics } from './lib/docx-pages';
-import { describeStructureShiftFailure, suggestSaveAsName } from './lib/r13-g2';
+import { describeRangeStyleFailure, describeStructureShiftFailure, suggestSaveAsName } from './lib/r13-g2';
 import {
   docxParagraphsByIndex,
   inspectDocxRender,
@@ -2114,7 +2114,14 @@ export function App(): React.JSX.Element {
             history: takeXlsxHistory('범위 서식', `xlsx:${targetSheet}!${rangeText}`),
           });
           if (!result.ok) {
-            setNotice({ kind: 'error', text: result.error.message });
+            const details = (result.error as { details?: Readonly<Record<string, unknown>> | null }).details ?? null;
+            setNotice({
+              kind: 'error',
+              text: describeRangeStyleFailure(
+                { code: result.error.code, message: result.error.message, details },
+                `${targetSheet}!${rangeText}`,
+              ),
+            });
             return;
           }
           syncXlsxFromDoc(doc);

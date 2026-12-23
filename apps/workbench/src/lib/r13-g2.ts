@@ -41,3 +41,22 @@ export function describeStructureShiftFailure(error: EngineFailureLike, label: s
   }
   return `${label} 실패: ${error.code} — ${error.message}`;
 }
+
+/**
+ * `xlsx.range.style` 거절 안내.
+ *
+ * 엔진은 원본 서식을 안전하게 보존할 수 없는 경우(기울기 채움 위 채움 패치 등) 문서를 바꾸지 않고
+ * `UNSUPPORTED_FEATURE`로 거절하며 `details.reason`(gradient-fill-patch 등)으로 사유를 구분한다.
+ * UI는 그 사유를 그대로 드러내고 "문서는 바뀌지 않았습니다"를 함께 알린다(성공처럼 보이게 하지 않는다).
+ */
+export function describeRangeStyleFailure(error: EngineFailureLike, label: string): string {
+  const rawReason = error.details?.['reason'];
+  const reason = typeof rawReason === 'string' && rawReason !== '' ? rawReason : null;
+  if (error.code === 'UNSUPPORTED_FEATURE') {
+    if (reason === 'gradient-fill-patch') {
+      return `서식 적용을 거절했습니다(${label}) — 기울기 채움(gradientFill) 등 모델이 지원하지 않는 채움 위에 채움색 패치를 적용하면 원본 채움이 사라집니다. [reason: gradient-fill-patch] 문서는 바뀌지 않았습니다.`;
+    }
+    return `서식 적용을 거절했습니다(${label}) — ${error.message}${reason === null ? '' : ` [reason: ${reason}]`} 문서는 바뀌지 않았습니다.`;
+  }
+  return `서식 적용 실패(${label}): ${error.code} — ${error.message}`;
+}

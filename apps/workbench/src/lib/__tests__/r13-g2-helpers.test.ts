@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { describeStructureShiftFailure, suggestSaveAsName } from '../r13-g2';
+import { describeRangeStyleFailure, describeStructureShiftFailure, suggestSaveAsName } from '../r13-g2';
 
 describe('R1.3 Gate 2 — 헬퍼(r13-g2)', () => {
   it('다른 이름으로 저장 제안 이름은 확장자 앞에 " (사본)"을 끼운다', () => {
@@ -41,5 +41,37 @@ describe('R1.3 Gate 2 — 헬퍼(r13-g2)', () => {
     expect(
       describeStructureShiftFailure({ code: 'UNSUPPORTED_FEATURE', message: '일반 거절', details: {} }, '행 삽입'),
     ).toContain('일반 거절');
+  });
+
+  it('서식 적용 거절(gradient-fill-patch)을 사유·문서 무변경과 함께 드러낸다', () => {
+    const notice = describeRangeStyleFailure(
+      {
+        code: 'UNSUPPORTED_FEATURE',
+        message: '기울기 채움(gradientFill) 등 모델이 지원하지 않는 채움 위에 채움색 패치를 적용하면 원본 채움이 사라져 거절합니다.',
+        details: { reason: 'gradient-fill-patch' },
+      },
+      'Data!A2',
+    );
+    expect(notice).toContain('gradient-fill-patch');
+    expect(notice).toContain('기울기 채움(gradientFill)');
+    expect(notice).toContain('문서는 바뀌지 않았습니다');
+    expect(notice).toContain('Data!A2');
+    expect(notice).toContain('서식 적용을 거절했습니다');
+  });
+
+  it('그 밖의 서식 적용 거절 사유(details.reason)도 reason 코드와 함께 알린다', () => {
+    const notice = describeRangeStyleFailure(
+      { code: 'UNSUPPORTED_FEATURE', message: '원본 셀 서식(xf) XML을 해석할 수 없습니다.', details: { reason: 'malformed-xf' } },
+      'S!B2',
+    );
+    expect(notice).toContain('malformed-xf');
+    expect(notice).toContain('문서는 바뀌지 않았습니다');
+    expect(notice).toContain('원본 셀 서식(xf) XML을 해석할 수 없습니다.');
+  });
+
+  it('일반 서식 적용 오류는 코드·메시지를 그대로 보여 준다', () => {
+    expect(
+      describeRangeStyleFailure({ code: 'INVALID_REQUEST', message: '범위 표기가 잘못되었습니다: x' }, 'S!x'),
+    ).toBe('서식 적용 실패(S!x): INVALID_REQUEST — 범위 표기가 잘못되었습니다: x');
   });
 });
