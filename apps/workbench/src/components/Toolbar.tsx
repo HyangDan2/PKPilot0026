@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import type { Pane } from '../App';
 import type { UiMode } from '../lib/ui-mode';
@@ -47,6 +48,8 @@ export interface ToolbarProps {
   readonly transaction?: TransactionControls;
   /** XLSX 선택 범위 도구 — 컴팩트 컨텍스트 그룹. */
   readonly rangeTools?: React.ReactNode;
+  /** XLSX 행·열 삽입·삭제 아이콘 메뉴(1개) — 포털 팝업. */
+  readonly structureMenu?: React.ReactNode;
   /** 문서별 도구 그룹(PPTX 슬라이드/도형, DOCX 문단/표/페이지) — 실제 엔진 op만. */
   readonly docTools?: React.ReactNode;
   /** 컨텍스트 속성 패널 토글(일반 모드 공통). */
@@ -75,10 +78,12 @@ export function stepZoom(current: number, direction: 1 | -1): number {
 }
 
 /**
- * 아이콘 기반 컴팩트 툴바 (WO-UI-0001 Phase 2 요구사항 1·4·7).
+ * 단일 행 아이콘 툴바 (R1.3 Final B).
  *
- * 일반 모드는 [문서 구조] [새로 만들기 ▾] [열기] [저장] [↶][↷] [줌] + 선택 범위 도구이며,
- * 개발자 모드에서만 CSV·명령 패널·트랜잭션·패널 스위치가 더해진다.
+ * 모든 action 버튼은 통일된 아이콘만 표시하고 `aria-label`·`title`(tooltip)을 제공한다.
+ * 상태 값이 필요한 컨트롤(서식 선택기·확대 비율)만 압축 선택기로 둔다. 툴바는 항상
+ * 한 줄이며, 좁은 화면에서는 가로 스크롤로 나머지 도구에 닿는다(줄바꿈 없음).
+ * 팝업 메뉴는 `document.body` 포털(fixed)로 띄워 가로 스크롤에 잘리지 않는다.
  */
 export function Toolbar({
   mode,
@@ -110,6 +115,7 @@ export function Toolbar({
   historyTitle,
   transaction,
   rangeTools,
+  structureMenu,
   docTools,
   contextOpen = false,
   onToggleContext,
@@ -117,29 +123,86 @@ export function Toolbar({
 }: ToolbarProps): React.JSX.Element {
   const developer = mode === 'developer';
   const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const [newMenuPos, setNewMenuPos] = useState<{ readonly left: number; readonly top: number } | null>(null);
+  const newButtonRef = useRef<HTMLButtonElement>(null);
   const newMenuRef = useRef<HTMLDivElement>(null);
+
+  const closeNewMenu = useCallback((restoreFocus: boolean) => {
+    setNewMenuOpen(false);
+    setNewMenuPos(null);
+    if (restoreFocus) newButtonRef.current?.focus();
+  }, []);
+
+  const openNewMenu = useCallback(() => {
+    const rect = newButtonRef.current?.getBoundingClientRect();
+    if (rect === undefined) return;
+    setNewMenuPos({ left: Math.max(6, rect.left), top: rect.bottom + 6 });
+    setNewMenuOpen(true);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!newMenuOpen || newMenuPos === null) return;
+    const menu = newMenuRef.current;
+    if (menu === null) return;
+    const rect = menu.getBoundingClientRect();
+    const left = Math.min(newMenuPos.left, Math.max(6, window.innerWidth - rect.width - 6));
+    const top = Math.min(newMenuPos.top, Math.max(6, window.innerHeight - rect.height - 6));
+    if (left !== newMenuPos.left || top !== newMenuPos.top) setNewMenuPos({ left, top });
+  }, [newMenuOpen, newMenuPos]);
 
   useEffect(() => {
     if (!newMenuOpen) return;
+    const first = newMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]');
+    first?.focus();
     const onPointerDown = (event: PointerEvent): void => {
-      if (newMenuRef.current !== null && !newMenuRef.current.contains(event.target as Node)) setNewMenuOpen(false);
+      const target = event.target as Node;
+      if (newMenuRef.current?.contains(target) === true) return;
+      if (newButtonRef.current?.contains(target) === true) return;
+      closeNewMenu(false);
     };
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setNewMenuOpen(false);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeNewMenu(true);
+      }
     };
-    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [newMenuOpen]);
+  }, [closeNewMenu, newMenuOpen]);
+
+  const onNewMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const buttons = Array.from(newMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+    if (buttons.length === 0) return;
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next = ((current + (event.key === 'ArrowDown' ? 1 : -1)) % buttons.length + buttons.length) % buttons.length;
+    buttons[next]?.focus();
+  };
 
   const zoomLabel = fit ? '맞춤' : `${zoom}%`;
 
+  const menuItems: ReadonlyArray<{
+    readonly id: string;
+    readonly testId: string;
+    readonly icon: 'grid' | 'slide' | 'page';
+    readonly label: string;
+    readonly ext: string;
+    readonly kbd?: string;
+    readonly onSelect: () => void;
+  }> = [
+    { id: 'xlsx', testId: 'btn-new-workbook', icon: 'grid', label: '스프레드시트', ext: '.xlsx', kbd: 'Ctrl+N', onSelect: onNewWorkbook },
+    { id: 'pptx', testId: 'btn-new-pptx', icon: 'slide', label: '프레젠테이션', ext: '.pptx', onSelect: onNewPresentation },
+    { id: 'docx', testId: 'btn-new-docx', icon: 'page', label: '문서', ext: '.docx', onSelect: onNewDocument },
+  ];
+
   return (
     <div className="toolbar" role="toolbar" aria-label="워크벤치 도구" data-testid="toolbar" data-mode={mode}>
-      <div className="toolbar__group">
+      <div className="toolbar__group" role="group" aria-label="파일">
         {!developer ? null : (
           <button
             type="button"
@@ -156,109 +219,123 @@ export function Toolbar({
 
         {developer ? (
           <>
-            <button type="button" className="btn btn--primary" onClick={onNewWorkbook} data-testid="btn-new">
-              <Icon name="plus" size={15} />
-              새 워크북
+            <button
+              type="button"
+              className="icon-btn icon-btn--primary"
+              onClick={onNewWorkbook}
+              data-testid="btn-new"
+              aria-label="새 워크북"
+              title="새 워크북 (Ctrl+N)"
+            >
+              <Icon name="plus" size={17} />
             </button>
-            <button type="button" className="btn desktop-only" onClick={onNewPresentation} data-testid="btn-new-pptx">
-              새 PPTX
+            <button
+              type="button"
+              className="icon-btn desktop-only"
+              onClick={onNewPresentation}
+              data-testid="btn-new-pptx"
+              aria-label="새 PPTX"
+              title="새 PPTX"
+            >
+              <Icon name="slide" size={16} />
             </button>
-            <button type="button" className="btn desktop-only" onClick={onNewDocument} data-testid="btn-new-docx">
-              새 DOCX
+            <button
+              type="button"
+              className="icon-btn desktop-only"
+              onClick={onNewDocument}
+              data-testid="btn-new-docx"
+              aria-label="새 DOCX"
+              title="새 DOCX"
+            >
+              <Icon name="page" size={16} />
             </button>
           </>
         ) : (
-          <div className="menu" ref={newMenuRef}>
+          <>
             <button
+              ref={newButtonRef}
               type="button"
-              className="btn btn--primary"
-              onClick={() => setNewMenuOpen((open) => !open)}
+              className={`icon-btn icon-btn--primary${newMenuOpen ? ' icon-btn--on' : ''}`}
+              onClick={() => (newMenuOpen ? closeNewMenu(false) : openNewMenu())}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  if (!newMenuOpen) openNewMenu();
+                }
+              }}
               aria-haspopup="menu"
               aria-expanded={newMenuOpen}
+              aria-label="새로 만들기"
               data-testid="btn-new"
-              title="새 문서 만들기"
+              title="새로 만들기"
             >
-              <Icon name="plus" size={15} />
-              <span className="btn__label">새로 만들기</span>
-              <Icon name="chevron-down" size={13} />
+              <Icon name="plus" size={17} />
             </button>
-            {newMenuOpen ? (
-              <div className="menu__list menu__list--start" role="menu" data-testid="new-menu">
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="menu__item"
-                  data-testid="btn-new-workbook"
-                  onClick={() => {
-                    setNewMenuOpen(false);
-                    onNewWorkbook();
-                  }}
-                >
-                  <Icon name="grid" size={16} />
-                  <span className="menu__item-main">
-                    스프레드시트
-                    <small>.xlsx</small>
-                  </span>
-                  <kbd className="menu__kbd">Ctrl+N</kbd>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="menu__item"
-                  data-testid="btn-new-pptx"
-                  onClick={() => {
-                    setNewMenuOpen(false);
-                    onNewPresentation();
-                  }}
-                >
-                  <Icon name="slide" size={16} />
-                  <span className="menu__item-main">
-                    프레젠테이션
-                    <small>.pptx</small>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="menu__item"
-                  data-testid="btn-new-docx"
-                  onClick={() => {
-                    setNewMenuOpen(false);
-                    onNewDocument();
-                  }}
-                >
-                  <Icon name="page" size={16} />
-                  <span className="menu__item-main">
-                    문서
-                    <small>.docx</small>
-                  </span>
-                </button>
-              </div>
-            ) : null}
-          </div>
+            {newMenuOpen && newMenuPos !== null
+              ? createPortal(
+                  <div
+                    ref={newMenuRef}
+                    className="menu__list menu__list--fixed menu__list--start"
+                    role="menu"
+                    aria-label="새로 만들기"
+                    data-testid="new-menu"
+                    style={{ position: 'fixed', left: `${newMenuPos.left}px`, top: `${newMenuPos.top}px`, right: 'auto' }}
+                    onKeyDown={onNewMenuKeyDown}
+                  >
+                    {menuItems.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="menuitem"
+                        className="menu__item"
+                        data-testid={item.testId}
+                        onClick={() => {
+                          closeNewMenu(false);
+                          item.onSelect();
+                        }}
+                      >
+                        <Icon name={item.icon} size={16} />
+                        <span className="menu__item-main">
+                          {item.label}
+                          <small>{item.ext}</small>
+                        </span>
+                        {item.kbd === undefined ? null : <kbd className="menu__kbd">{item.kbd}</kbd>}
+                      </button>
+                    ))}
+                  </div>,
+                  document.body,
+                )
+              : null}
+          </>
         )}
 
-        <button type="button" className="btn" onClick={onOpen} data-testid="btn-open" title="문서 열기 (Ctrl+O)">
-          <Icon name="open" size={15} />
-          <span className="btn__label">열기</span>
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onOpen}
+          data-testid="btn-open"
+          aria-label="열기"
+          title="문서 열기 (Ctrl+O)"
+        >
+          <Icon name="open" size={17} />
         </button>
         <button
           type="button"
-          className="btn btn--primary"
+          className="icon-btn icon-btn--primary toolbar__save"
           onClick={onExportXlsx}
           disabled={busy}
           data-testid="btn-export"
+          aria-label={saveLabel}
           title={`${saveLabel} (Ctrl+S)`}
         >
-          <Icon name="save" size={15} />
-          <span className="btn__label">{saveLabel}</span>
+          <Icon name="save" size={17} />
           {dirty ? <span className="btn__dirty" data-testid="save-dirty-dot" aria-hidden="true" /> : null}
         </button>
       </div>
 
       <span className="divider" aria-hidden="true" />
 
-      <div className="toolbar__group" aria-label="실행 취소">
+      <div className="toolbar__group" role="group" aria-label="실행 취소">
         <button
           type="button"
           className="icon-btn"
@@ -300,23 +377,24 @@ export function Toolbar({
             {transaction.active ? (
               <>
                 <span className="chip chip--accent" data-testid="transaction-state">트랜잭션 열림</span>
-                <button type="button" className="btn btn--tiny" disabled={transaction.busy} onClick={transaction.onCommit} data-testid="transaction-commit">
-                  커밋
+                <button type="button" className="icon-btn" disabled={transaction.busy} onClick={transaction.onCommit} data-testid="transaction-commit" aria-label="트랜잭션 커밋" title="트랜잭션 커밋">
+                  <Icon name="check" size={16} />
                 </button>
-                <button type="button" className="btn btn--tiny" disabled={transaction.busy} onClick={transaction.onAbort} data-testid="transaction-abort">
-                  취소
+                <button type="button" className="icon-btn" disabled={transaction.busy} onClick={transaction.onAbort} data-testid="transaction-abort" aria-label="트랜잭션 취소" title="트랜잭션 취소">
+                  <Icon name="close" size={16} />
                 </button>
               </>
             ) : (
               <button
                 type="button"
-                className="btn btn--tiny"
+                className="icon-btn"
                 disabled={transaction.busy || !transaction.canBegin}
                 onClick={transaction.onBegin}
                 data-testid="transaction-begin"
-                title="여러 편집을 한 번의 되돌리기 단위로 묶습니다."
+                aria-label="트랜잭션 시작"
+                title="트랜잭션 시작 — 여러 편집을 한 번의 되돌리기 단위로 묶습니다."
               >
-                트랜잭션 시작
+                <Icon name="sliders" size={16} />
               </button>
             )}
           </span>
@@ -329,6 +407,12 @@ export function Toolbar({
         </div>
       )}
 
+      {structureMenu === undefined || format !== 'xlsx' ? null : (
+        <div className="toolbar__group toolbar__group--structure" data-testid="toolbar-structure">
+          {structureMenu}
+        </div>
+      )}
+
       {docTools === undefined ? null : (
         <div className="toolbar__group toolbar__group--doc" data-testid="toolbar-doc">
           {docTools}
@@ -338,15 +422,14 @@ export function Toolbar({
       {onToggleContext === undefined ? null : (
         <button
           type="button"
-          className={`btn toolbar__context${contextOpen ? ' btn--on' : ''}`}
+          className={`icon-btn toolbar__context${contextOpen ? ' icon-btn--on' : ''}`}
           onClick={onToggleContext}
           aria-pressed={contextOpen}
           aria-label={contextOpen ? '속성 패널 닫기' : '속성 패널 열기'}
           title={contextOpen ? '속성 패널 닫기' : '속성 패널 열기'}
           data-testid="context-inspector-toggle"
         >
-          <Icon name="sliders" size={15} />
-          <span className="btn__label">속성</span>
+          <Icon name="sliders" size={16} />
         </button>
       )}
 

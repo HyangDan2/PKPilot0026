@@ -89,6 +89,13 @@ export interface PptxRenderShape {
   } | null;
   readonly text: { readonly paragraphs: readonly PptxTextParagraph[] } | null;
   readonly table: unknown | null;
+  /** R1.3 Final B — 그림 도형의 배치·크롭 메타(byte 없음). */
+  readonly picture?: {
+    readonly relId: string;
+    readonly targetPartName: string | null;
+    readonly contentType: string | null;
+    readonly srcRect?: { readonly l: number; readonly t: number; readonly r: number; readonly b: number };
+  } | null;
   readonly unsupported: readonly { readonly feature: string; readonly detail?: string }[];
 }
 
@@ -138,6 +145,30 @@ export interface DocxTextRun {
   readonly text?: string;
   readonly format: DocxRunFormat;
   readonly hyperlink: { readonly relId: string; readonly target: string | null } | null;
+  /** A 엔진 additive(도착하면 사용) — 이 drawing 런이 가리키는 images[] 항목. */
+  readonly imageIndex?: number;
+  readonly ordinal?: number;
+}
+
+/** `docx.render.inspect` images[] 항목 — 그림 메타데이터(바이트 아님). */
+export interface DocxImageInfo {
+  readonly partName: string;
+  readonly relId: string;
+  readonly targetPartName: string | null;
+  readonly contentType: string | null;
+  readonly bytes: number;
+  readonly widthEmu: number | null;
+  readonly heightEmu: number | null;
+  readonly docPr?: { readonly id?: number; readonly name?: string; readonly descr?: string };
+  readonly anchor?: {
+    readonly type?: string;
+    readonly behindDoc?: boolean;
+    readonly wrap?: string;
+  } | null;
+  /** A 엔진 additive(도착하면 사용) — 문단·런 연결. */
+  readonly paragraphIndex?: number;
+  readonly runIndex?: number;
+  readonly ordinal?: number;
 }
 
 export interface DocxParagraph {
@@ -157,6 +188,8 @@ export interface DocxRenderInspectValue {
   readonly partName: string;
   readonly isBody: boolean;
   readonly paragraphs: readonly DocxParagraph[];
+  /** `include: ['images']`일 때 문서 순서의 그림 메타 목록. */
+  readonly images?: readonly DocxImageInfo[];
   readonly warnings: readonly { readonly code: string; readonly detail: string }[];
   readonly truncated: boolean;
 }
@@ -175,7 +208,7 @@ export async function inspectPptxRender(
   try {
     const result = await doc.execute('pptx.render.inspect', {
       slideIndex: slidePosition,
-      include: ['transform', 'text'],
+      include: ['transform', 'text', 'picture'],
     });
     if (!result.ok) return null;
     return result.value as PptxRenderInspectValue;
@@ -195,7 +228,7 @@ export async function inspectDocxRender(
   if (doc.kind !== 'docx') return null;
   try {
     const result = await doc.execute('docx.render.inspect', {
-      include: ['paragraphs'],
+      include: ['paragraphs', 'images'],
       ...(partName === undefined ? {} : { partName }),
     });
     if (!result.ok) return null;
@@ -229,6 +262,68 @@ export function docxParagraphsByIndex(
   const map = new Map<number, DocxParagraph>();
   if (value === null || value === undefined) return map;
   for (const paragraph of value.paragraphs) map.set(paragraph.index, paragraph);
+  return map;
+}
+
+/* ── DOCX drawing 런 ↔ images[] 연결 ──────────────────────────────────── */
+
+/**
+ * `docx.render.inspect`의 drawing 런과 images[] 항목을 잇는다.
+ *
+ * 우선순위: ① A 엔진 additive 필드(런.imageIndex · images.paragraphIndex/runIndex) →
+ * ② 문서 순서 그대로 1:1(drawing 런 수 === images 수) → ③ 런.ordinal.
+ * 개수가 어긋나고 명시 대응도 없으면 **억지로 붙이지 않는다**(엉뚱한 위치에 그림을 그리지 않는다).
+ */
+export interface DocxDrawingImageMatch {
+  readonly paragraphIndex: number;
+  readonly runIndex: number;
+  readonly imageIndex: number;
+  readonly image: DocxImageInfo;
+}
+
+export function docxDrawingImageMatches(
+  value: DocxRenderInspectValue | null | undefined,
+): ReadonlyMap<string, DocxDrawingImageMatch> {
+  const map = new Map<string, DocxDrawingImageMatch>();
+  if (value === null || value === undefined) return map;
+  const images = value.images ?? [];
+  if (images.length === 0) return map;
+  const drawingRuns: Array<{ readonly paragraphIndex: number; readonly runIndex: number; readonly run: DocxTextRun }> = [];
+  for (const paragraph of value.paragraphs) {
+    paragraph.runs.forEach((run, runIndex) => {
+      if (run.kind === 'drawing') drawingRuns.push({ paragraphIndex: paragraph.index, runIndex, run });
+    });
+  }
+  if (drawingRuns.length === 0) return map;
+  const hasExplicitParagraph = images.some((image) => image.paragraphIndex !== undefined);
+  drawingRuns.forEach((drawing, ordinal) => {
+    let imageIndex = -1;
+    if (typeof drawing.run.imageIndex === 'number' && images[drawing.run.imageIndex] !== undefined) {
+      imageIndex = drawing.run.imageIndex;
+    } else if (hasExplicitParagraph) {
+      const match = images.findIndex(
+        (image) =>
+          image.paragraphIndex === drawing.paragraphIndex &&
+          (image.runIndex === undefined || image.runIndex === drawing.runIndex),
+      );
+      if (match >= 0) imageIndex = match;
+    } else if (drawingRuns.length === images.length) {
+      imageIndex = ordinal;
+    } else if (typeof drawing.run.ordinal === 'number' && images[drawing.run.ordinal] !== undefined) {
+      imageIndex = drawing.run.ordinal;
+    }
+    if (imageIndex >= 0) {
+      const image = images[imageIndex];
+      if (image !== undefined) {
+        map.set(`${drawing.paragraphIndex}:${drawing.runIndex}`, {
+          paragraphIndex: drawing.paragraphIndex,
+          runIndex: drawing.runIndex,
+          imageIndex,
+          image,
+        });
+      }
+    }
+  });
   return map;
 }
 

@@ -22,6 +22,8 @@ import type { PptxRenderInspectValue, PptxTextRun } from '../lib/render-inspect'
 import { isEditableTarget } from '../lib/shortcuts';
 import type { UiMode } from '../lib/ui-mode';
 import { useImeGuard } from '../lib/use-ime-guard';
+import { PptxPictureContent } from './ImageSlot';
+import type { PptxPictureSlot } from './ImageSlot';
 
 interface PptxPreviewProps {
   readonly preview: SlidePreview;
@@ -65,6 +67,8 @@ interface PptxPreviewProps {
   readonly onBoundary?: () => void;
   /** R1.3 — 툴바 '텍스트 편집' 요청. nonce가 바뀔 때마다 해당 도형의 첫 문단 편집을 연다. */
   readonly editRequest?: { readonly shapeId: string; readonly nonce: number } | null;
+  /** R1.3 Final B — 그림 도형의 실제 미디어 슬롯(shapeId → blob URL/미지원 사유). */
+  readonly pictures?: ReadonlyMap<string, PptxPictureSlot>;
 }
 
 interface PptxParagraphEditing {
@@ -138,6 +142,7 @@ export function PptxPreview({
   onPasteLines,
   onBoundary,
   editRequest = null,
+  pictures,
 }: PptxPreviewProps): React.JSX.Element {
   const scale = zoom / 100;
   const width = Math.round(960 * scale);
@@ -589,7 +594,14 @@ export function PptxPreview({
                   </tbody>
                 </table>
               ) : null}
-              {item.kind === 'picture' ? <span className="slide__badge">그림 · 미리보기 미지원</span> : null}
+              {item.kind === 'picture' ? (
+                <PptxPictureContent
+                  slot={pictures?.get(item.shapeId)}
+                  flipH={renderedShape?.transform?.resolved?.flipH === true}
+                  flipV={renderedShape?.transform?.resolved?.flipV === true}
+                  shapeId={item.shapeId}
+                />
+              ) : null}
               {item.kind === 'chart' ? <span className="slide__badge">차트 · 미리보기 미지원</span> : null}
               {item.kind === 'group' ? (
                 <span className="slide__badge" data-testid={`pptx-group-badge-${item.shapeId}`}>

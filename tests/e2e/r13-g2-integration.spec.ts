@@ -90,6 +90,7 @@ test.describe('R1.3 Gate 2 — XLSX 행·열·서식 · 저장/재개방', () =>
 
     // 1) 행 삽입 — A2 선택 → 선택한 행 위에 1행 삽입
     await page.locator('td[aria-label="A2"]').click();
+    await page.getByTestId('xlsx-structure-menu').click();
     await page.getByTestId('xlsx-row-insert').click();
     await expect(page.getByTestId('status-notice')).toContainText('행 삽입 1행');
     await expect(page.locator('td[aria-label="A3"]')).toContainText('Apple');
@@ -111,6 +112,7 @@ test.describe('R1.3 Gate 2 — XLSX 행·열·서식 · 저장/재개방', () =>
 
     // 2) 열 삽입 → Qty 가 C 로, 수식 참조가 C 로 이동
     await page.locator('td[aria-label="B1"]').click();
+    await page.getByTestId('xlsx-structure-menu').click();
     await page.getByTestId('xlsx-col-insert').click();
     await expect(page.getByTestId('status-notice')).toContainText('열 삽입 1열');
     await expect(page.locator('td[aria-label="C1"]')).toContainText('Qty');
@@ -120,6 +122,7 @@ test.describe('R1.3 Gate 2 — XLSX 행·열·서식 · 저장/재개방', () =>
 
     // 3) 열 삭제 — 방금 넣은 빈 열(B) 삭제 → 원래 열 배치 복귀
     await page.locator('td[aria-label="B1"]').click();
+    await page.getByTestId('xlsx-structure-menu').click();
     await page.getByTestId('xlsx-col-delete').click();
     await expect(page.getByTestId('status-notice')).toContainText('열 삭제 1열');
     await expect(page.locator('td[aria-label="C1"]')).toContainText('Total');
@@ -128,6 +131,7 @@ test.describe('R1.3 Gate 2 — XLSX 행·열·서식 · 저장/재개방', () =>
 
     // 4) 행 삭제 — 넣은 빈 행(2행) 삭제 → 원래 행 배치·병합·참조 복귀
     await page.locator('td[aria-label="A2"]').click();
+    await page.getByTestId('xlsx-structure-menu').click();
     await page.getByTestId('xlsx-row-delete').click();
     await expect(page.getByTestId('status-notice')).toContainText('행 삭제 1행');
     await expect(page.locator('td[aria-label="A2"]')).toContainText('Apple');

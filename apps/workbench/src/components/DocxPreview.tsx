@@ -4,9 +4,14 @@ import { mergeParagraphText, splitParagraphText } from '../lib/docx-edit';
 import { TWIPS_PER_PX, isExplicitPageBreakParagraph, pageMetricsFromSection, paginateDocx } from '../lib/docx-pages';
 import type { DocxPageMetrics } from '../lib/docx-pages';
 import type { DocxPreview as DocxPreviewModel } from '../lib/preview';
-import { docxParagraphsByIndex, docxRunVisual, runVisualCss, runVisualDataAttrs } from '../lib/render-inspect';
+import { docxDrawingImageMatches, docxParagraphsByIndex, docxRunVisual, runVisualCss, runVisualDataAttrs } from '../lib/render-inspect';
 import type { DocxRenderInspectValue } from '../lib/render-inspect';
+import type { LoadedMedia, MediaFailureReason } from '../lib/media-slot';
 import { useImeGuard } from '../lib/use-ime-guard';
+import { DocxInlineImage } from './ImageSlot';
+
+const EMPTY_MEDIA: ReadonlyMap<string, LoadedMedia> = new Map();
+const EMPTY_FAILURES: ReadonlyMap<string, MediaFailureReason> = new Map();
 
 export interface DocxSplitResult {
   readonly ok: boolean;
@@ -40,6 +45,9 @@ interface DocxPreviewProps {
   readonly onMerge?: (leftIndex: number) => Promise<DocxMergeResult>;
   /** R1.3 — `docx.section.inspect`에서 읽은 실제 페이지 크기·여백(twips). 없으면 A4 기본값. */
   readonly page?: DocxPageMetrics;
+  /** R1.3 Final B — inline 그림 미디어 슬롯(파트 이름 → blob URL/실패 사유). */
+  readonly imageMedia?: ReadonlyMap<string, LoadedMedia>;
+  readonly imageFailures?: ReadonlyMap<string, MediaFailureReason>;
 }
 
 export interface DocxBlockClick {
@@ -88,6 +96,8 @@ export function DocxPreview({
   onSplit,
   onMerge,
   page,
+  imageMedia = EMPTY_MEDIA,
+  imageFailures = EMPTY_FAILURES,
 }: DocxPreviewProps): React.JSX.Element {
   const scale = zoom / 100;
   const metrics = page ?? pageMetricsFromSection(null);
@@ -103,6 +113,8 @@ export function DocxPreview({
   const pxPerPt = scale * (96 / 72);
   /** R1.2 H-1 — 엔진 inspect 응답에서 문단별 런 서식을 찾는다. */
   const renderedParagraphs = useMemo(() => docxParagraphsByIndex(render), [render]);
+  /** R1.3 Final B — drawing 런 ↔ images[] 연결(명시 필드 우선, 순서 1:1 확인 시만). */
+  const drawingImages = useMemo(() => docxDrawingImageMatches(render), [render]);
   const [editing, setEditing] = useState<ParagraphEditing | null>(null);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
   const pagesRef = useRef<HTMLDivElement | null>(null);
@@ -273,6 +285,8 @@ export function DocxPreview({
     if (block.kind === 'paragraph') {
       const renderedParagraph = renderedParagraphs.get(block.index);
       const renderedRuns = renderedParagraph?.runs ?? block.runs.map((text) => ({ kind: 'text', text }));
+      const renderedRunList = renderedParagraphs.get(block.index)?.runs ?? [];
+      const hasDrawingRun = renderedRunList.some((run) => run.kind === 'drawing');
       const explicitBreak = isExplicitPageBreakParagraph({ text: block.text, runs: renderedRuns });
       // R1.3 — 문단 정렬(`w:jc`)을 미리보기에 반영한다(엔진 `docx.paragraph.format` 결과 포함).
       const resolvedAlign = renderedParagraph?.resolved?.alignment ?? null;
@@ -328,7 +342,7 @@ export function DocxPreview({
               onKeyDown={handleEditorKey}
               onBlur={handleEditorBlur}
             />
-          ) : block.text === '' ? (
+          ) : block.text === '' && !hasDrawingRun ? (
             explicitBreak ? (
               <span className="docx-page-break-marker" data-testid="docx-page-break-marker">
                 페이지 나누기
@@ -336,9 +350,21 @@ export function DocxPreview({
             ) : (
               '\u00a0'
             )
-          ) : (renderedParagraphs.get(block.index)?.runs.length ?? 0) > 0 ? (
+          ) : renderedRunList.length > 0 ? (
             // R1.2 H-1 — 엔진 `docx.render.inspect`의 문단 런(서식 포함). 런 경계는 B-2 미리보기 모델과 같다.
-            (renderedParagraphs.get(block.index)?.runs ?? []).map((run, runIndex) => {
+            renderedRunList.map((run, runIndex) => {
+              if (run.kind === 'drawing') {
+                const match = drawingImages.get(`${block.index}:${runIndex}`);
+                return (
+                  <DocxInlineImage
+                    key={`run-${runIndex}`}
+                    image={match?.image}
+                    media={imageMedia}
+                    failures={imageFailures}
+                    scale={scale}
+                  />
+                );
+              }
               const visual = docxRunVisual(run.format, run);
               const css = runVisualCss(visual, visual.fontSizePt === null ? null : visual.fontSizePt * pxPerPt);
               const linkTitle =
@@ -447,7 +473,6 @@ export function DocxPreview({
               data-testid={`docx-margins-${pageIndex}`}
               style={{
                 padding: `${marginTop}px ${marginRight}px ${marginBottom}px ${marginLeft}px`,
-                minHeight: `${pageHeight}px`,
               }}
             >
               {pageIndex === 0 && preview.blocks.length === 0 ? (

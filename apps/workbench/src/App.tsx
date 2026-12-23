@@ -46,6 +46,10 @@ import { Preview } from './components/Preview';
 import type { XlsxGridEditApi } from './components/Preview';
 import { RangeBar } from './components/RangeBar';
 import type { BorderLineStyle } from './components/RangeBar';
+import { Icon } from './components/Icon';
+import type { IconName } from './components/Icon';
+import { StructureMenu } from './components/StructureMenu';
+import type { XlsxGridSelectionKind } from './components/Preview';
 import { SaveAlert } from './components/SaveAlert';
 import { Header } from './components/Header';
 import { StatusBar } from './components/StatusBar';
@@ -174,6 +178,42 @@ export const RAIL_WIDTH = 46;
 
 type PanelState = 'open' | 'rail';
 
+/** 툴바 아이콘 버튼 — 모든 action 버튼은 아이콘 + aria-label + title(tooltip)만 표시한다(R1.3 Final B). */
+function DocToolButton({
+  testId,
+  icon,
+  label,
+  title,
+  onClick,
+  disabled = false,
+  pressed,
+  size = 16,
+}: {
+  readonly testId: string;
+  readonly icon: IconName;
+  readonly label: string;
+  readonly title: string;
+  readonly onClick: () => void;
+  readonly disabled?: boolean;
+  readonly pressed?: boolean;
+  readonly size?: number;
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      className={`icon-btn${pressed === true ? ' icon-btn--on' : ''}`}
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      aria-pressed={pressed}
+      data-testid={testId}
+      title={title}
+    >
+      <Icon name={icon} size={size} />
+    </button>
+  );
+}
+
 function loadPanels(): { left: PanelState; right: PanelState } {
   try {
     const raw = localStorage.getItem(PANELS_KEY);
@@ -225,10 +265,10 @@ const LINE_SWATCHES = [
 ] as const;
 const TEXT_SIZES = [10, 12, 14, 18, 24, 28, 32, 40] as const;
 const DOCX_ALIGN_LABELS = [
-  ['left', '왼', '왼쪽 정렬'],
-  ['center', '가', '가운데 정렬'],
-  ['right', '오', '오른쪽 정렬'],
-  ['both', '양', '양쪽 정렬'],
+  ['left', 'align-left', '왼쪽 정렬'],
+  ['center', 'align-center', '가운데 정렬'],
+  ['right', 'align-right', '오른쪽 정렬'],
+  ['both', 'align-justify', '양쪽 정렬'],
 ] as const;
 
 /** 첫 화면 문서 — fixture와 같은 모델(수식·서식·병합·틀 고정 포함). */
@@ -326,6 +366,8 @@ export function App(): React.JSX.Element {
   const [sheetIndex, setSheetIndex] = useState(INITIAL_SHEET_INDEX);
   const [selection, setSelection] = useState<Selection>({ row: 1, column: 5 });
   const [rangeFocus, setRangeFocus] = useState<Selection | null>(null);
+  /** 선택 종류 — 행/열 머리글 클릭으로 전체 행·열을 고른 상태인지(정확한 삽입·삭제 기준). */
+  const [selectionKind, setSelectionKind] = useState<XlsxGridSelectionKind>('cell');
   const [zoom, setZoom] = useState(100);
   /** 화면 맞춤 — PPTX/DOCX를 스테이지 폭에 맞춰 줄인다(요구사항 5). */
   const [zoomFit, setZoomFit] = useState(false);
@@ -1187,13 +1229,15 @@ export function App(): React.JSX.Element {
   );
 
   const selectCell = useCallback(
-    (next: Selection, extend = false) => {
+    (next: Selection, extend = false, kind?: XlsxGridSelectionKind) => {
       if (extend) {
         setRangeFocus(next);
+        if (kind !== undefined) setSelectionKind(kind);
         return;
       }
       setSelection(next);
       setRangeFocus(null);
+      setSelectionKind(kind ?? 'cell');
       setEditText(null);
       setSelectedNode(null);
       markXlsxBoundary();
@@ -2224,8 +2268,20 @@ export function App(): React.JSX.Element {
     (kind: 'rows' | 'cols', op: 'insert' | 'delete') => {
       if (sheet === undefined) return;
       const targetSheet = sheet.name;
-      const at = kind === 'rows' ? range.from.row + 1 : range.from.column + 1;
-      const count = kind === 'rows' ? range.to.row - range.from.row + 1 : range.to.column - range.from.column + 1;
+      /**
+       * 선택 종류에 따른 정확한 기준:
+       *  - 셀 범위: 선택한 행(열) 수만큼 그 첫 행(열) 앞에서 삽입·삭제
+       *  - 전체 행 선택 + 행 연산 / 전체 열 선택 + 열 연산: 선택한 행(열) 수
+       *  - 전체 열을 고른 채 행 삽입/삭제: Excel처럼 1행(맨 위) 기준
+       *  - 전체 행을 고른 채 열 삽입/삭제: Excel처럼 1열(맨 왼쪽) 기준
+       */
+      const crossAxis = (kind === 'rows' && selectionKind === 'col') || (kind === 'cols' && selectionKind === 'row');
+      const at = crossAxis ? 1 : kind === 'rows' ? range.from.row + 1 : range.from.column + 1;
+      const count = crossAxis
+        ? 1
+        : kind === 'rows'
+          ? range.to.row - range.from.row + 1
+          : range.to.column - range.from.column + 1;
       const functionId =
         kind === 'rows'
           ? op === 'insert'
@@ -2267,12 +2323,13 @@ export function App(): React.JSX.Element {
           }
           syncXlsxFromDoc(doc);
           void refreshXlsxHistory(doc);
-          // 선택을 작업 위치(삽입·삭제한 자리)로 맞춘다.
+          // 선택을 작업 위치(삽입·삭제한 자리)로 맞춘다 — 선택·스크롤은 그대로 이어진다.
           setSelection({
             row: kind === 'rows' ? Math.max(0, at - 1) : selection.row,
             column: kind === 'cols' ? Math.max(0, at - 1) : selection.column,
           });
           setRangeFocus(null);
+          setSelectionKind('cell');
           const value = result.value;
           const bits = [`${targetSheet}!${label} ${value.count}${kind === 'rows' ? '행' : '열'}`];
           if (value.movedCells > 0) bits.push(`이동 셀 ${value.movedCells}`);
@@ -2285,7 +2342,7 @@ export function App(): React.JSX.Element {
         }
       })();
     },
-    [ensureXlsxDoc, range, refreshXlsxHistory, selection.column, selection.row, sheet, syncXlsxFromDoc, takeXlsxHistory],
+    [ensureXlsxDoc, range, refreshXlsxHistory, selection.column, selection.row, selectionKind, sheet, syncXlsxFromDoc, takeXlsxHistory],
   );
 
   /* ── 패널 전환·단축키 (Phase 2 요구사항 2·7) ───────────────────── */
@@ -2360,6 +2417,8 @@ export function App(): React.JSX.Element {
       }
       const action = shortcutFor(event);
       if (action === null) return;
+      // 그리드가 먼저 처리한 키(행 삽입/삭제 단축키 등)는 전역 단축키로 다시 해석하지 않는다.
+      if (event.defaultPrevented) return;
       // 문서가 닫혀 있으면 새 문서·열기만 허용한다.
       if (closed && action !== 'new' && action !== 'open') return;
       if (action !== 'save' && action !== 'save-as' && isEditableTarget(event.target)) return;
@@ -2775,6 +2834,13 @@ export function App(): React.JSX.Element {
       return null;
     }
   }, [officeDoc, pkg]);
+
+  /** 현재 시트에 미리보기 미지원 그림 앵커(도형 파트)가 있는가 — 명시 표시용. */
+  const xlsxUnsupportedImages = useMemo(() => {
+    if (xlsxObjects === null || pkg === null) return 0;
+    const part = pkg.sheetParts[sheetIndex]?.partName;
+    return xlsxObjects.objects.filter((entry) => entry.kind === 'drawing' && (part === undefined || entry.sheetPart === part)).length;
+  }, [pkg, sheetIndex, xlsxObjects]);
 
   const historyState: HistoryState = officeDoc === null ? xlsxHistory : (officeHistory ?? emptyHistory());
   const historyLabel =
@@ -3217,32 +3283,13 @@ export function App(): React.JSX.Element {
       const shapeDisabled = selectedShapeId === null;
       return (
         <div className="doctools" role="group" aria-label="슬라이드와 도형 도구" data-testid="pptx-toolbar">
-          <button type="button" className="btn btn--tiny" onClick={pptxAddSlide} data-testid="pptx-slide-add" title="현재 슬라이드 뒤에 슬라이드 추가">
-            + 슬라이드
-          </button>
-          <button type="button" className="btn btn--tiny" onClick={pptxDuplicateSlide} data-testid="pptx-slide-duplicate" title="현재 슬라이드 복제">
-            복제
-          </button>
-          <button
-            type="button"
-            className="btn btn--tiny"
-            onClick={pptxDeleteSlide}
-            disabled={slideTotal <= 1}
-            data-testid="pptx-slide-delete"
-            title="현재 슬라이드 삭제"
-          >
-            삭제
-          </button>
-          <button type="button" className="btn btn--tiny" onClick={() => pptxMoveSlide(-1)} disabled={slidePosition <= 1} data-testid="pptx-slide-up" title="슬라이드를 앞으로">
-            ↑
-          </button>
-          <button type="button" className="btn btn--tiny" onClick={() => pptxMoveSlide(1)} disabled={slidePosition >= slideTotal} data-testid="pptx-slide-down" title="슬라이드를 뒤로">
-            ↓
-          </button>
+          <DocToolButton testId="pptx-slide-add" icon="slide-plus" label="슬라이드 추가" title="현재 슬라이드 뒤에 슬라이드 추가" onClick={pptxAddSlide} />
+          <DocToolButton testId="pptx-slide-duplicate" icon="copy" label="슬라이드 복제" title="현재 슬라이드 복제" onClick={pptxDuplicateSlide} />
+          <DocToolButton testId="pptx-slide-delete" icon="trash" label="슬라이드 삭제" title="현재 슬라이드 삭제" onClick={pptxDeleteSlide} disabled={slideTotal <= 1} />
+          <DocToolButton testId="pptx-slide-up" icon="arrow-up" label="슬라이드를 앞으로" title="슬라이드를 앞으로" onClick={() => pptxMoveSlide(-1)} disabled={slidePosition <= 1} />
+          <DocToolButton testId="pptx-slide-down" icon="arrow-down" label="슬라이드를 뒤로" title="슬라이드를 뒤로" onClick={() => pptxMoveSlide(1)} disabled={slidePosition >= slideTotal} />
           <span className="doctools__sep" aria-hidden="true" />
-          <button type="button" className="btn btn--tiny" onClick={pptxAddTextBox} data-testid="pptx-add-textbox" title="텍스트 상자 추가">
-            + 텍스트 상자
-          </button>
+          <DocToolButton testId="pptx-add-textbox" icon="text-plus" label="텍스트 상자 추가" title="텍스트 상자 추가" onClick={pptxAddTextBox} />
           <select
             className="field__input field__input--tiny doctools__select"
             value={pptxPrst}
@@ -3261,25 +3308,13 @@ export function App(): React.JSX.Element {
             <option value="rightArrow">화살표</option>
             <option value="line">선</option>
           </select>
-          <button type="button" className="btn btn--tiny" onClick={() => pptxAddShape(pptxPrst)} data-testid="pptx-shape-add" title="선택한 도형을 현재 슬라이드에 추가">
-            도형 추가
-          </button>
+          <DocToolButton testId="pptx-shape-add" icon="shapes" label="도형 추가" title="선택한 도형을 현재 슬라이드에 추가" onClick={() => pptxAddShape(pptxPrst)} />
           <span className="doctools__sep" aria-hidden="true" />
-          <button type="button" className="btn btn--tiny" onClick={pptxStartTextEdit} disabled={shapeDisabled} data-testid="pptx-tb-edit-text" title="선택한 도형의 텍스트 편집">
-            텍스트 편집
-          </button>
-          <button type="button" className="btn btn--tiny" onClick={() => pptxShapeAction('duplicate')} disabled={shapeDisabled} data-testid="pptx-tb-shape-duplicate" title="선택한 도형 복제">
-            도형 복제
-          </button>
-          <button type="button" className="btn btn--tiny" onClick={() => pptxShapeAction('front')} disabled={shapeDisabled} data-testid="pptx-tb-shape-front" title="선택한 도형 맨 앞으로">
-            맨 앞
-          </button>
-          <button type="button" className="btn btn--tiny" onClick={() => pptxShapeAction('back')} disabled={shapeDisabled} data-testid="pptx-tb-shape-back" title="선택한 도형 맨 뒤로">
-            맨 뒤
-          </button>
-          <button type="button" className="btn btn--tiny" onClick={() => pptxShapeAction('delete')} disabled={shapeDisabled} data-testid="pptx-tb-shape-delete" title="선택한 도형 삭제">
-            도형 삭제
-          </button>
+          <DocToolButton testId="pptx-tb-edit-text" icon="text-edit" label="텍스트 편집" title="선택한 도형의 텍스트 편집" onClick={pptxStartTextEdit} disabled={shapeDisabled} />
+          <DocToolButton testId="pptx-tb-shape-duplicate" icon="copy" label="도형 복제" title="선택한 도형 복제" onClick={() => pptxShapeAction('duplicate')} disabled={shapeDisabled} />
+          <DocToolButton testId="pptx-tb-shape-front" icon="bring-front" label="맨 앞으로" title="선택한 도형 맨 앞으로" onClick={() => pptxShapeAction('front')} disabled={shapeDisabled} />
+          <DocToolButton testId="pptx-tb-shape-back" icon="send-back" label="맨 뒤로" title="선택한 도형 맨 뒤로" onClick={() => pptxShapeAction('back')} disabled={shapeDisabled} />
+          <DocToolButton testId="pptx-tb-shape-delete" icon="trash" label="도형 삭제" title="선택한 도형 삭제" onClick={() => pptxShapeAction('delete')} disabled={shapeDisabled} />
           <span className="doctools__sep" aria-hidden="true" />
           <select
             className="field__input field__input--tiny doctools__select"
@@ -3296,12 +3331,8 @@ export function App(): React.JSX.Element {
               </option>
             ))}
           </select>
-          <button type="button" className="btn btn--tiny" onClick={() => pptxShapeFill(pptxFillColor)} disabled={shapeDisabled} data-testid="pptx-fill-apply" title="선택한 도형에 채우기 적용">
-            채움
-          </button>
-          <button type="button" className="btn btn--tiny" onClick={() => pptxShapeFill(null)} disabled={shapeDisabled} data-testid="pptx-fill-none" title="선택한 도형 채우기 없음">
-            채움 없음
-          </button>
+          <DocToolButton testId="pptx-fill-apply" icon="fill" label="채우기 적용" title="선택한 도형에 채우기 적용" onClick={() => pptxShapeFill(pptxFillColor)} disabled={shapeDisabled} />
+          <DocToolButton testId="pptx-fill-none" icon="fill-off" label="채우기 없음" title="선택한 도형 채우기 없음" onClick={() => pptxShapeFill(null)} disabled={shapeDisabled} />
           <select
             className="field__input field__input--tiny doctools__select"
             value={pptxLineColor}
@@ -3330,53 +3361,43 @@ export function App(): React.JSX.Element {
             title="선 굵기(pt)"
             disabled={shapeDisabled}
           />
-          <button
-            type="button"
-            className="btn btn--tiny"
+          <DocToolButton
+            testId="pptx-line-apply"
+            icon="line"
+            label="선 적용"
+            title="선 색·굵기 적용"
             onClick={() => pptxShapeLine({ color: pptxLineColor, widthPt: Math.max(0.25, Number(pptxLineWidth) || 1) })}
             disabled={shapeDisabled}
-            data-testid="pptx-line-apply"
-            title="선 색·굵기 적용"
-          >
-            선
-          </button>
-          <button type="button" className="btn btn--tiny" onClick={() => pptxShapeLine({ none: true })} disabled={shapeDisabled} data-testid="pptx-line-none" title="선 없음">
-            선 없음
-          </button>
+          />
+          <DocToolButton testId="pptx-line-none" icon="line-off" label="선 없음" title="선 없음" onClick={() => pptxShapeLine({ none: true })} disabled={shapeDisabled} />
           <span className="doctools__sep" aria-hidden="true" />
-          <button
-            type="button"
-            className={`btn btn--tiny btn--glyph${pptxTextState?.bold === true ? ' btn--on' : ''}`}
+          <DocToolButton
+            testId="pptx-text-bold"
+            icon="bold"
+            label="굵게"
+            title="굵게"
             onClick={() => pptxTextFormat({ bold: pptxTextState?.bold !== true })}
             disabled={shapeDisabled}
-            aria-pressed={pptxTextState?.bold === true}
-            data-testid="pptx-text-bold"
-            title="굵게"
-          >
-            B
-          </button>
-          <button
-            type="button"
-            className={`btn btn--tiny btn--glyph${pptxTextState?.italic === true ? ' btn--on' : ''}`}
+            pressed={pptxTextState?.bold === true}
+          />
+          <DocToolButton
+            testId="pptx-text-italic"
+            icon="italic"
+            label="기울임"
+            title="기울임"
             onClick={() => pptxTextFormat({ italic: pptxTextState?.italic !== true })}
             disabled={shapeDisabled}
-            aria-pressed={pptxTextState?.italic === true}
-            data-testid="pptx-text-italic"
-            title="기울임"
-          >
-            <span className="range-bar__glyph-i">I</span>
-          </button>
-          <button
-            type="button"
-            className={`btn btn--tiny btn--glyph${pptxTextState?.underline === true ? ' btn--on' : ''}`}
+            pressed={pptxTextState?.italic === true}
+          />
+          <DocToolButton
+            testId="pptx-text-underline"
+            icon="underline"
+            label="밑줄"
+            title="밑줄"
             onClick={() => pptxTextFormat({ underline: pptxTextState?.underline !== true })}
             disabled={shapeDisabled}
-            aria-pressed={pptxTextState?.underline === true}
-            data-testid="pptx-text-underline"
-            title="밑줄"
-          >
-            <span className="range-bar__glyph-u">U</span>
-          </button>
+            pressed={pptxTextState?.underline === true}
+          />
           <select
             className="field__input field__input--tiny doctools__select"
             value={pptxTextSize}
@@ -3399,23 +3420,21 @@ export function App(): React.JSX.Element {
           </select>
           {(
             [
-              ['left', '왼', '왼쪽 정렬'],
-              ['center', '가', '가운데 정렬'],
-              ['right', '오', '오른쪽 정렬'],
+              ['left', 'align-left', '왼쪽 정렬'],
+              ['center', 'align-center', '가운데 정렬'],
+              ['right', 'align-right', '오른쪽 정렬'],
             ] as const
-          ).map(([value, glyph, label]) => (
-            <button
+          ).map(([value, icon, label]) => (
+            <DocToolButton
               key={value}
-              type="button"
-              className={`btn btn--tiny btn--glyph${pptxTextState?.align === value ? ' btn--on' : ''}`}
+              testId={`pptx-text-align-${value}`}
+              icon={icon}
+              label={label}
+              title={label}
               onClick={() => pptxTextFormat({ align: value })}
               disabled={shapeDisabled}
-              aria-pressed={pptxTextState?.align === value}
-              data-testid={`pptx-text-align-${value}`}
-              title={label}
-            >
-              {glyph}
-            </button>
+              pressed={pptxTextState?.align === value}
+            />
           ))}
           <select
             className="field__input field__input--tiny doctools__select"
@@ -3444,49 +3463,51 @@ export function App(): React.JSX.Element {
     const tableDisabled = !bodyGroup || selectedDocxTable === null;
     return (
       <div className="doctools" role="group" aria-label="문단과 표 도구" data-testid="docx-toolbar">
-        <button type="button" className="btn btn--tiny" onClick={() => docxAddParagraph()} disabled={!bodyGroup} data-testid="docx-paragraph-add" title={bodyGroup ? '문서 끝에 빈 문단 추가' : '본문 구역에서만 사용할 수 있습니다'}>
-          + 문단
-        </button>
-        <button type="button" className="btn btn--tiny" onClick={() => docxAddParagraph(selectedDocxParagraph?.index)} disabled={paragraphDisabled} data-testid="docx-paragraph-insert-after" title="선택한 문단 뒤에 빈 문단 추가">
-          뒤에 추가
-        </button>
-        <button type="button" className="btn btn--tiny" onClick={docxDeleteParagraph} disabled={paragraphDisabled} data-testid="docx-paragraph-delete" title="선택한 문단 삭제">
-          문단 삭제
-        </button>
+        <DocToolButton
+          testId="docx-paragraph-add"
+          icon="paragraph-plus"
+          label="문단 추가"
+          title={bodyGroup ? '문서 끝에 빈 문단 추가' : '본문 구역에서만 사용할 수 있습니다'}
+          onClick={() => docxAddParagraph()}
+          disabled={!bodyGroup}
+        />
+        <DocToolButton
+          testId="docx-paragraph-insert-after"
+          icon="paragraph-insert"
+          label="문단 뒤에 추가"
+          title="선택한 문단 뒤에 빈 문단 추가"
+          onClick={() => docxAddParagraph(selectedDocxParagraph?.index)}
+          disabled={paragraphDisabled}
+        />
+        <DocToolButton testId="docx-paragraph-delete" icon="paragraph-minus" label="문단 삭제" title="선택한 문단 삭제" onClick={docxDeleteParagraph} disabled={paragraphDisabled} />
         <span className="doctools__sep" aria-hidden="true" />
-        <button
-          type="button"
-          className={`btn btn--tiny btn--glyph${docxParaState?.bold === true ? ' btn--on' : ''}`}
+        <DocToolButton
+          testId="docx-bold"
+          icon="bold"
+          label="굵게"
+          title="선택한 문단 굵게"
           onClick={() => docxParagraphFormat({ bold: docxParaState?.bold !== true })}
           disabled={paragraphDisabled}
-          aria-pressed={docxParaState?.bold === true}
-          data-testid="docx-bold"
-          title="선택한 문단 굵게"
-        >
-          B
-        </button>
-        <button
-          type="button"
-          className={`btn btn--tiny btn--glyph${docxParaState?.italic === true ? ' btn--on' : ''}`}
+          pressed={docxParaState?.bold === true}
+        />
+        <DocToolButton
+          testId="docx-italic"
+          icon="italic"
+          label="기울임"
+          title="선택한 문단 기울임"
           onClick={() => docxParagraphFormat({ italic: docxParaState?.italic !== true })}
           disabled={paragraphDisabled}
-          aria-pressed={docxParaState?.italic === true}
-          data-testid="docx-italic"
-          title="선택한 문단 기울임"
-        >
-          <span className="range-bar__glyph-i">I</span>
-        </button>
-        <button
-          type="button"
-          className={`btn btn--tiny btn--glyph${docxParaState?.underline === true ? ' btn--on' : ''}`}
+          pressed={docxParaState?.italic === true}
+        />
+        <DocToolButton
+          testId="docx-underline"
+          icon="underline"
+          label="밑줄"
+          title="선택한 문단 밑줄"
           onClick={() => docxParagraphFormat({ underline: docxParaState?.underline !== true })}
           disabled={paragraphDisabled}
-          aria-pressed={docxParaState?.underline === true}
-          data-testid="docx-underline"
-          title="선택한 문단 밑줄"
-        >
-          <span className="range-bar__glyph-u">U</span>
-        </button>
+          pressed={docxParaState?.underline === true}
+        />
         <select
           className="field__input field__input--tiny doctools__select"
           value={docxFontSize}
@@ -3507,19 +3528,17 @@ export function App(): React.JSX.Element {
             </option>
           ))}
         </select>
-        {DOCX_ALIGN_LABELS.map(([value, glyph, label]) => (
-          <button
+        {DOCX_ALIGN_LABELS.map(([value, icon, label]) => (
+          <DocToolButton
             key={value}
-            type="button"
-            className={`btn btn--tiny btn--glyph${docxParaState?.align === value ? ' btn--on' : ''}`}
+            testId={`docx-align-${value}`}
+            icon={icon}
+            label={label}
+            title={label}
             onClick={() => docxParagraphFormat({ align: value })}
             disabled={paragraphDisabled}
-            aria-pressed={docxParaState?.align === value}
-            data-testid={`docx-align-${value}`}
-            title={label}
-          >
-            {glyph}
-          </button>
+            pressed={docxParaState?.align === value}
+          />
         ))}
         <select
           className="field__input field__input--tiny doctools__select"
@@ -3541,34 +3560,33 @@ export function App(): React.JSX.Element {
           ))}
         </select>
         <span className="doctools__sep" aria-hidden="true" />
-        <button type="button" className="btn btn--tiny" onClick={docxTableAddRow} disabled={tableDisabled} data-testid="docx-table-add-row" title="선택한 표에 행 추가">
-          + 표 행
-        </button>
-        <button type="button" className="btn btn--tiny" onClick={docxTableDeleteRow} disabled={tableDisabled} data-testid="docx-table-delete-row" title="선택한 표에서 행 삭제">
-          표 행 삭제
-        </button>
-        <button type="button" className="btn btn--tiny" onClick={docxTableInsertColumn} disabled={tableDisabled} data-testid="docx-table-add-col" title="클릭한 열 뒤에 열 추가">
-          + 표 열
-        </button>
-        <button type="button" className="btn btn--tiny" onClick={docxTableDeleteColumn} disabled={tableDisabled} data-testid="docx-table-delete-col" title="클릭한 열 삭제">
-          표 열 삭제
-        </button>
+        <DocToolButton testId="docx-table-add-row" icon="table-row-plus" label="표 행 추가" title="선택한 표에 행 추가" onClick={docxTableAddRow} disabled={tableDisabled} />
+        <DocToolButton testId="docx-table-delete-row" icon="table-row-minus" label="표 행 삭제" title="선택한 표에서 행 삭제" onClick={docxTableDeleteRow} disabled={tableDisabled} />
+        <DocToolButton testId="docx-table-add-col" icon="table-col-plus" label="표 열 추가" title="클릭한 열 뒤에 열 추가" onClick={docxTableInsertColumn} disabled={tableDisabled} />
+        <DocToolButton testId="docx-table-delete-col" icon="table-col-minus" label="표 열 삭제" title="클릭한 열 삭제" onClick={docxTableDeleteColumn} disabled={tableDisabled} />
         <span className="doctools__sep" aria-hidden="true" />
-        <button type="button" className="btn btn--tiny" onClick={docxInsertPageBreak} disabled={!bodyGroup} data-testid="docx-page-break" title={selectedDocxParagraph === null ? '문서 끝에 페이지 나누기 삽입' : '선택한 문단 앞에 페이지 나누기 삽입'}>
-          페이지 나누기
-        </button>
-        <button
-          type="button"
-          className="btn btn--tiny"
-          onClick={docxToggleOrientation}
-          data-testid="docx-orientation-toggle"
+        <DocToolButton
+          testId="docx-page-break"
+          icon="page-break"
+          label="페이지 나누기"
+          title={selectedDocxParagraph === null ? '문서 끝에 페이지 나누기 삽입' : '선택한 문단 앞에 페이지 나누기 삽입'}
+          onClick={docxInsertPageBreak}
+          disabled={!bodyGroup}
+        />
+        <DocToolButton
+          testId="docx-orientation-toggle"
+          icon="orientation"
+          label={docxLandscape ? '세로로 전환' : '가로로 전환'}
           title={`현재 ${docxLandscape ? '가로' : '세로'} — 클릭해 ${docxLandscape ? '세로' : '가로'}로 전환`}
-        >
-          {docxLandscape ? '세로로' : '가로로'}
-        </button>
-        <button type="button" className="btn btn--tiny" onClick={docxToggleMargins} data-testid="docx-margins-toggle" title="페이지 여백 바꾸기">
-          {docxMarginsNarrow ? '여백 보통' : '여백 좁게'}
-        </button>
+          onClick={docxToggleOrientation}
+        />
+        <DocToolButton
+          testId="docx-margins-toggle"
+          icon="margins"
+          label={docxMarginsNarrow ? '여백 보통' : '여백 좁게'}
+          title="페이지 여백 바꾸기"
+          onClick={docxToggleMargins}
+        />
       </div>
     );
   }, [
@@ -3963,6 +3981,19 @@ export function App(): React.JSX.Element {
         dirty={dirtyNow}
         {...(developer ? {} : { contextOpen: contextVisible, onToggleContext: toggleContext })}
         {...(docTools === undefined || closed ? {} : { docTools })}
+        {...(officeDoc === null && !closed
+          ? {
+              structureMenu: (
+                <StructureMenu
+                  disabled={busy || sheet === undefined}
+                  onRowInsert={() => xlsxStructureShift('rows', 'insert')}
+                  onRowDelete={() => xlsxStructureShift('rows', 'delete')}
+                  onColInsert={() => xlsxStructureShift('cols', 'insert')}
+                  onColDelete={() => xlsxStructureShift('cols', 'delete')}
+                />
+              ),
+            }
+          : {})}
         zoom={zoom}
         fit={zoomFit}
         onZoomChange={(next) => {
@@ -4033,10 +4064,6 @@ export function App(): React.JSX.Element {
                   onFontFamily={(family) => applyRangeStylePatch({ fontFamily: family })}
                   onFontSize={(size) => applyRangeStylePatch({ fontSizePt: size })}
                   onBorder={(border) => applyRangeStylePatch({ border })}
-                  onRowInsert={() => xlsxStructureShift('rows', 'insert')}
-                  onRowDelete={() => xlsxStructureShift('rows', 'delete')}
-                  onColInsert={() => xlsxStructureShift('cols', 'insert')}
-                  onColDelete={() => xlsxStructureShift('cols', 'delete')}
                   onColor={() => applyRangeStylePatch({ color: '#8B6CE8' })}
                   onFill={(color) => applyRangeStylePatch({ fill: color })}
                   onNumFmt={(code) => applyRangeStylePatch({ numFmt: code })}
@@ -4091,10 +4118,6 @@ export function App(): React.JSX.Element {
           onFontFamily={(family) => applyRangeStylePatch({ fontFamily: family })}
           onFontSize={(size) => applyRangeStylePatch({ fontSizePt: size })}
           onBorder={(border) => applyRangeStylePatch({ border })}
-          onRowInsert={() => xlsxStructureShift('rows', 'insert')}
-          onRowDelete={() => xlsxStructureShift('rows', 'delete')}
-          onColInsert={() => xlsxStructureShift('cols', 'insert')}
-          onColDelete={() => xlsxStructureShift('cols', 'delete')}
           onColor={() => applyRangeStylePatch({ color: '#8B6CE8' })}
           onFill={(color) => applyRangeStylePatch({ fill: color })}
           onNumFmt={(code) => applyRangeStylePatch({ numFmt: code })}
@@ -4204,6 +4227,11 @@ export function App(): React.JSX.Element {
             onPasteMatrix={pasteXlsxMatrix}
             onClearRange={clearSelection}
             editApiRef={xlsxEditApiRef}
+            onRowInsert={() => xlsxStructureShift('rows', 'insert')}
+            onRowDelete={() => xlsxStructureShift('rows', 'delete')}
+            onColInsert={() => xlsxStructureShift('cols', 'insert')}
+            onColDelete={() => xlsxStructureShift('cols', 'delete')}
+            unsupportedImages={xlsxUnsupportedImages}
             dragging={dragging}
             onDragOver={(event) => {
               event.preventDefault();
