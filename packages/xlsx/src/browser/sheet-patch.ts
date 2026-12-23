@@ -268,6 +268,20 @@ function preservedStyleAttributes(sheetDataXml: string): Map<string, string> {
   return out;
 }
 
+/** 셀 주소 → 원본 `s` 서식 인덱스(정수만). 서식이 바뀐 셀의 비대상 원본 서식 보존 파생에 쓴다. */
+function preservedStyleIndexes(sheetDataXml: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const match of sheetDataXml.matchAll(/<c\b([^>]*?)\/?>/g)) {
+    const attributes = match[1] ?? '';
+    const r = /\br\s*=\s*"([A-Z]+[0-9]+)"/.exec(attributes);
+    const style = /\bs\s*=\s*"([^"]*)"/.exec(attributes);
+    if (r === null || style === null) continue;
+    const index = Number(style[1]);
+    if (Number.isInteger(index) && index >= 0) out.set(r[1] as string, index);
+  }
+  return out;
+}
+
 function dimensionOf(sheet: Sheet): string {
   const columnCount = sheet.rows.reduce((max, row) => Math.max(max, row.length), 0);
   const rowCount = sheet.rows.length;
@@ -493,7 +507,11 @@ export function patchWorksheetXml(
   original: string,
   sheet: Sheet,
   deps: WorksheetRenderDeps,
-  options: { readonly keepOriginalStyle?: ReadonlySet<string> } = {},
+  options: {
+    readonly keepOriginalStyle?: ReadonlySet<string>;
+    /** `A1` → 패치 전 모델 서식 JSON(원본 xf 파생의 일치 확인용). */
+    readonly baseStyleJsons?: ReadonlyMap<string, string>;
+  } = {},
 ): SheetPatchResult | null {
   const split = splitWorksheet(original);
   if (split === null) return null;
@@ -508,6 +526,7 @@ export function patchWorksheetXml(
 
   const sheetDataBlock = firstOf('sheetData');
   const originalStyles = preservedStyleAttributes(sheetDataBlock?.xml ?? '');
+  const sourceStyleIndexes = preservedStyleIndexes(sheetDataBlock?.xml ?? '');
   const keptStyles = new Map<string, string>();
   for (const address of options.keepOriginalStyle ?? []) {
     const style = originalStyles.get(address);
@@ -517,6 +536,8 @@ export function patchWorksheetXml(
     rowAttributes: preservedRowAttributes(sheetDataBlock?.xml ?? ''),
     cellAttributes: preservedCellAttributes(sheetDataBlock?.xml ?? ''),
     ...(keptStyles.size === 0 ? {} : { cellStyleAttributes: keptStyles }),
+    ...(sourceStyleIndexes.size === 0 ? {} : { cellSourceStyleIndexes: sourceStyleIndexes }),
+    ...(options.baseStyleJsons === undefined ? {} : { cellBaseStyleJsons: options.baseStyleJsons }),
   };
 
   const replacements = new Map<string, string>();

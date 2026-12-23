@@ -702,14 +702,19 @@ export function buildWorkbookPackageParts(
       continue;
     }
     const effective = recalculated.sheets[index] ?? sheet;
-    const renderDeps = { styleIndex: (style: Parameters<StylesPatcher['styleIndex']>[0]) => patcher.styleIndex(style) };
+    const renderDeps = {
+      styleIndex: (style: Parameters<StylesPatcher['styleIndex']>[0], sourceXfIndex?: number, baseStyleJson?: string) =>
+        patcher.styleIndex(style, sourceXfIndex, baseStyleJson),
+    };
     const originalXml = existing === undefined ? undefined : strFromU8(existing);
     let xml: string;
     if (originalXml === undefined) {
       xml = renderWorksheet(effective, renderDeps);
     } else {
+      const baseStyles = baseStyleMap(base);
       const patchedXml = patchWorksheetXml(originalXml, effective, renderDeps, {
-        keepOriginalStyle: unchangedStyleCells(baseStyleMap(base), effective),
+        keepOriginalStyle: unchangedStyleCells(baseStyles, effective),
+        baseStyleJsons: baseStyles,
       });
       if (patchedXml === null) {
         warnings.push(`${ref.partName}: 원본 시트 XML을 해석하지 못해 통째로 다시 썼습니다 — 조건부 서식·개체가 사라질 수 있습니다.`);

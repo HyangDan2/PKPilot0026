@@ -14,6 +14,7 @@ import { isFormula } from '../model.js';
 import type { BorderLineStyle, Cell, CellBorder, CellStyle, CellValue, HAlign, Sheet, Workbook } from '../model.js';
 
 import { parseCellInput } from './edit.js';
+import { markStylePatchOrigin } from './style-provenance.js';
 
 export interface CellPosition {
   readonly row: number;
@@ -712,6 +713,8 @@ export function styleRangeValues(
         ...(nextStyle === undefined ? {} : { style: nextStyle }),
         ...(current?.note === undefined ? {} : { note: current.note }),
       };
+      // 이 셀 주소에서 서식 패치만 맞았다는 표식 — 저장 시 원본 xf 파생에 쓴다.
+      markStylePatchOrigin(nextStyle, sheet.name, cellAddress(row, column));
       changed += 1;
     }
   }

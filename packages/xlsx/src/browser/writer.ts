@@ -9,6 +9,7 @@ import { isFormula } from '../model.js';
 import type { Cell, Sheet, Workbook } from '../model.js';
 
 import { StyleWriter } from './styles.js';
+import { stylePatchOriginOf } from './style-provenance.js';
 import {
   XML_DECLARATION,
   escapeOoxmlString,
@@ -95,7 +96,11 @@ export interface StringTableSink {
 
 /** 시트 파트 렌더링에 필요한 최소 의존성 — 전체 재작성(StyleWriter)과 증분(StylesPatcher)이 같은 코드를 쓴다. */
 export interface WorksheetRenderDeps {
-  readonly styleIndex: (style: Cell['style']) => number | undefined;
+  /**
+   * `sourceXfIndex`·`baseStyleJson`은 원본 셀의 `s` 인덱스와 패치 전 모델 서식 — 주면
+   * 원본 서식의 비대상 속성을 보존한 파생 xf를 만든다.
+   */
+  readonly styleIndex: (style: Cell['style'], sourceXfIndex?: number, baseStyleJson?: string) => number | undefined;
   /** 없으면 인라인 문자열(`inlineStr`)로 쓴다 — 다른 시트의 공유 문자열 인덱스를 건드리지 않는다. */
   readonly strings?: StringTableSink | undefined;
 }
@@ -108,9 +113,14 @@ function cellXml(
   extraAttributes = '',
   /** 원본 `s="N"` 속성 — 모델 서식이 원본과 같을 때 그대로 다시 쓴다(테두리 등 모델 밖 서식 보존). */
   styleOverride?: string,
+  /** 원본 셀의 `s` 인덱스(서식 패치로 바뀐 같은 셀의 원문 보존 파생용). */
+  sourceStyleIndex?: number,
+  /** 패치 전 모델 서식 JSON(원본 xf 모델 서식과의 일치 확인용). */
+  baseStyleJson?: string,
 ): string {
   const reference = cellAddress(row, column);
-  const styleIndex = styleOverride === undefined ? deps.styleIndex(cell.style) : undefined;
+  const styleIndex =
+    styleOverride === undefined ? deps.styleIndex(cell.style, sourceStyleIndex, baseStyleJson) : undefined;
   const styleAttr = `${styleOverride !== undefined ? ` ${styleOverride}` : styleIndex === undefined ? '' : ` s="${styleIndex}"`}${extraAttributes}`;
   const value = cell.value;
   const strings = deps.strings;
@@ -159,6 +169,10 @@ export interface PreservedSheetData {
    * (테두리·보호처럼 모델이 표현하지 않는 서식이 사라지지 않는다).
    */
   readonly cellStyleAttributes?: ReadonlyMap<string, string>;
+  /** `A1` 셀 주소 → 원본 `s` 인덱스(서식이 바뀐 셀의 비대상 원본 서식 보존 파생용). */
+  readonly cellSourceStyleIndexes?: ReadonlyMap<string, number>;
+  /** `A1` 셀 주소 → 패치 전 모델 서식 JSON(서식 패치 전 원본 셀 확인용). */
+  readonly cellBaseStyleJsons?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -183,7 +197,20 @@ export function renderSheetData(
       if (cell === undefined) continue;
       const reference = cellAddress(rowIndex, column);
       const extra = preserved.cellAttributes?.get(reference) ?? '';
-      const xml = cellXml(cell, rowIndex, column, deps, extra, preserved.cellStyleAttributes?.get(reference));
+      // 원본 xf 파생은 이 주소에서 서식 패치만 맞은 셀(출처 표식 일치)에만 적용한다 —
+      // 행·열 이동으로 다른 셀이 들어온 주소의 원본 `s`를 잘못 복제하지 않기 위함이다.
+      const origin = stylePatchOriginOf(cell.style);
+      const patchHere = origin !== undefined && origin.sheet === sheet.name && origin.address === reference;
+      const xml = cellXml(
+        cell,
+        rowIndex,
+        column,
+        deps,
+        extra,
+        preserved.cellStyleAttributes?.get(reference),
+        patchHere ? preserved.cellSourceStyleIndexes?.get(reference) : undefined,
+        patchHere ? preserved.cellBaseStyleJsons?.get(reference) : undefined,
+      );
       if (xml !== '') cells.push(xml);
     }
     if (cells.length === 0) continue;
