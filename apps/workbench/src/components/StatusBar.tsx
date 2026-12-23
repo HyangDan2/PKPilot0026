@@ -71,6 +71,7 @@ export function StatusBar({
           data-testid="status-notice"
           data-kind={notice.kind}
           role="status"
+          title={notice.text}
         >
           {notice.text}
         </span>

@@ -167,7 +167,8 @@ export interface DocxImageInfo {
   readonly byteLength?: number;
   readonly rasterMimeType?: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/bmp' | 'image/webp' | null;
   readonly renderable?: boolean;
-  readonly unsupportedReason?: 'missingPart' | 'nonRaster' | 'tooLarge';
+  /** R1.3 FINAL delta A — 텍스트 상자·그룹 등 그림 프레임이 아닌 도형은 `unsupportedShape`로 명시된다. */
+  readonly unsupportedReason?: 'missingPart' | 'nonRaster' | 'tooLarge' | 'unsupportedShape';
   readonly widthEmu: number | null;
   readonly heightEmu: number | null;
   readonly docPr?: { readonly id?: number; readonly name?: string; readonly descr?: string };

@@ -16,28 +16,54 @@ export interface EngineFailureLike {
   readonly details?: Readonly<Record<string, unknown>> | null;
 }
 
+/** 거절 `details.feature` → 사용자 문어(삭제 구간에 걸친 보존 개체를 분명히 말한다). */
+const STRUCTURE_FEATURE_LABEL: Readonly<Record<string, string>> = {
+  hyperlinks: '하이퍼링크',
+  drawing: '그림·개체',
+  autoFilter: '자동 필터',
+  tableParts: '표',
+  conditionalFormatting: '조건부 서식',
+  dataValidation: '데이터 유효성',
+  oleObjects: 'OLE 개체',
+};
+
 /**
  * `xlsx.rows.*` · `xlsx.cols.*` 거절 안내.
  *
  * 엔진은 안전하게 왕복할 수 없는 경우 문서를 바꾸지 않고 `UNSUPPORTED_FEATURE`로 거절하며,
  * `details.reason`(unsupported-sheet-feature · unsupported-cross-sheet-reference ·
- * unsupported-formula-reference)으로 사유를 구분한다. UI는 그 사유를 그대로 드러내고
+ * unsupported-formula-reference · delete-overlap · oneCell-anchor-interior-insert ·
+ * unsupported-drawing-anchor)으로 사유를 구분한다. UI는 그 사유를 그대로 드러내고
  * "문서는 바뀌지 않았습니다"를 함께 알린다(성공처럼 보이게 하지 않는다).
  */
 export function describeStructureShiftFailure(error: EngineFailureLike, label: string): string {
   const rawReason = error.details?.['reason'];
   const reason = typeof rawReason === 'string' && rawReason !== '' ? rawReason : null;
+  const rawFeature = error.details?.['feature'];
+  const feature = typeof rawFeature === 'string' && rawFeature !== '' ? rawFeature : null;
   if (error.code === 'UNSUPPORTED_FEATURE') {
     if (reason === 'unsupported-formula-reference') {
-      return `행·열 이동을 거절했습니다(${label}) — 수식 참조를 안전하게 해석할 수 없습니다. [reason: unsupported-formula-reference] 문서는 바뀌지 않았습니다.`;
+      return `행·열 작업을 거절했습니다(${label}) — 수식 참조를 안전하게 해석할 수 없습니다. [reason: unsupported-formula-reference] 문서는 바뀌지 않았습니다.`;
     }
     if (reason === 'unsupported-cross-sheet-reference') {
-      return `행·열 이동을 거절했습니다(${label}) — 다른 시트·개체가 이 시트를 참조합니다. [reason: unsupported-cross-sheet-reference] 문서는 바뀌지 않았습니다.`;
+      return `행·열 작업을 거절했습니다(${label}) — 다른 시트·개체가 이 시트를 참조합니다. [reason: unsupported-cross-sheet-reference] 문서는 바뀌지 않았습니다.`;
     }
     if (reason === 'unsupported-sheet-feature') {
-      return `행·열 이동을 거절했습니다(${label}) — 이 시트에는 표·조건부 서식 등 보존 객체가 있습니다. [reason: unsupported-sheet-feature] 문서는 바뀌지 않았습니다.`;
+      return `행·열 작업을 거절했습니다(${label}) — 이 시트에는 표·조건부 서식 등 보존 객체가 있습니다. [reason: unsupported-sheet-feature] 문서는 바뀌지 않았습니다.`;
     }
-    return `행·열 이동을 거절했습니다(${label}) — ${error.message}${reason === null ? '' : ` [reason: ${reason}]`} 문서는 바뀌지 않았습니다.`;
+    // R1.3 FINAL delta — m-3: 삭제 구간에 걸친 하이퍼링크·그림·표 등은 사유를 분명히 말한다.
+    // 상태 알림은 46vw에서 말줄임될 수 있어 이유와 reason 코드를 앞에, 엔진 상세는 뒤에 둔다.
+    if (reason === 'delete-overlap') {
+      const what = feature === null ? '보존 개체' : STRUCTURE_FEATURE_LABEL[feature] ?? feature;
+      return `${label} 거절 — ${what}이(가) 삭제 구간에 걸쳐 있습니다. [reason: delete-overlap${feature === null ? '' : ` · ${feature}`}] 문서는 바뀌지 않았습니다. ${error.message}`;
+    }
+    if (reason === 'oneCell-anchor-interior-insert') {
+      return `${label} 거절 — 그림(oneCell 앵커) 내부 삽입은 크기를 보존할 수 없습니다. [reason: oneCell-anchor-interior-insert] 문서는 바뀌지 않았습니다. ${error.message}`;
+    }
+    if (reason === 'unsupported-drawing-anchor') {
+      return `${label} 거절 — 그림·개체 앵커를 안전하게 해석할 수 없습니다. [reason: unsupported-drawing-anchor] 문서는 바뀌지 않았습니다. ${error.message}`;
+    }
+    return `행·열 작업을 거절했습니다(${label}) — ${error.message}${reason === null ? '' : ` [reason: ${reason}]`} 문서는 바뀌지 않았습니다.`;
   }
   return `${label} 실패: ${error.code} — ${error.message}`;
 }

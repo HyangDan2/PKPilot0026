@@ -130,6 +130,9 @@ export function inspectUnsupportedLabel(reason: string | null | undefined): stri
       return '지원하지 않는 형식';
     case 'tooLarge':
       return '이미지 용량 초과';
+    // R1.3 FINAL delta A — 텍스트 상자·그룹 등 그림 프레임이 아닌 도형(중첩 그림의 blip을 대신 쓰지 않는다).
+    case 'unsupportedShape':
+      return '지원하지 않는 도형(텍스트 상자 등)';
     default:
       return '미리보기 미지원';
   }

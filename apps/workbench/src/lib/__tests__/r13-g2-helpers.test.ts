@@ -34,6 +34,61 @@ describe('R1.3 Gate 2 — 헬퍼(r13-g2)', () => {
     expect(sheet).toContain('보존 객체');
   });
 
+  it('R1.3 FINAL delta — 삭제 겹침(delete-overlap)·oneCell 내부 삽입·그리기 앵커 거절 사유를 분명히 알린다(m-3)', () => {
+    const hyperlink = describeStructureShiftFailure(
+      {
+        code: 'UNSUPPORTED_FEATURE',
+        message: '하이퍼링크(A2)가 삭제 구간에 걸쳐 안전하게 다시 쓸 수 없다 — 문서는 바뀌지 않았다',
+        details: { reason: 'delete-overlap', feature: 'hyperlinks' },
+      },
+      '행 삭제',
+    );
+    expect(hyperlink).toContain('하이퍼링크');
+    expect(hyperlink).toContain('delete-overlap');
+    expect(hyperlink).toContain('hyperlinks');
+    expect(hyperlink).toContain('하이퍼링크(A2)');
+    expect(hyperlink).toContain('문서는 바뀌지 않았습니다');
+    expect(hyperlink).toContain('행 삭제');
+    // 말줄임 전에 이유와 reason 코드가 먼저 보인다.
+    expect(hyperlink.indexOf('delete-overlap')).toBeLessThan(hyperlink.indexOf('하이퍼링크(A2)'));
+
+    const drawing = describeStructureShiftFailure(
+      {
+        code: 'UNSUPPORTED_FEATURE',
+        message: '그림/개체 앵커(행·열 1..8)가 삭제 구간에 걸쳐 안전하게 다시 쓸 수 없다 — 문서는 바뀌지 않았다',
+        details: { reason: 'delete-overlap', feature: 'drawing' },
+      },
+      '행 삭제',
+    );
+    expect(drawing).toContain('그림·개체');
+    expect(drawing).toContain('delete-overlap');
+
+    const oneCell = describeStructureShiftFailure(
+      {
+        code: 'UNSUPPORTED_FEATURE',
+        message: 'oneCell 앵커 내부 삽입은 크기를 보존할 수 없어 다시 쓰지 않는다',
+        details: { reason: 'oneCell-anchor-interior-insert', feature: 'drawing' },
+      },
+      '행 삽입',
+    );
+    expect(oneCell).toContain('oneCell');
+    expect(oneCell).toContain('oneCell-anchor-interior-insert');
+    expect(oneCell).toContain('문서는 바뀌지 않았습니다');
+    expect(oneCell).toContain('행 삽입');
+
+    const anchor = describeStructureShiftFailure(
+      {
+        code: 'UNSUPPORTED_FEATURE',
+        message: '앵커 editAs=unknown을 해석할 수 없다',
+        details: { reason: 'unsupported-drawing-anchor', feature: 'drawing' },
+      },
+      '열 삽입',
+    );
+    expect(anchor).toContain('unsupported-drawing-anchor');
+    expect(anchor).toContain('앵커');
+    expect(anchor).toContain('열 삽입');
+  });
+
   it('그 밖의 오류는 코드·메시지를 그대로 보여 준다', () => {
     expect(
       describeStructureShiftFailure({ code: 'INVALID_REQUEST', message: 'at은 1 이상의 정수여야 한다' }, '행 삽입'),

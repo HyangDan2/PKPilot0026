@@ -103,13 +103,16 @@ export function DocxInlineImage({
     );
   }
   const alt = image.docPr?.descr !== undefined && image.docPr.descr !== '' ? image.docPr.descr : image.docPr?.name ?? '문서 그림';
-  // A 엔진 additive — 렌더 불가 사유(누락·비스터·용량 초과)를 그대로 명시한다.
+  // A 엔진 additive — 렌더 불가 사유(누락·비스터·용량 초과·지원하지 않는 도형)를 그대로 명시한다.
+  // 중첩 그림(텍스트 상자 등)은 다른 그림으로 대체하지 않고 이 배지로만 표시한다.
   if (image.renderable === false) {
     return (
       <span
         className="docx-inline-image--unsupported"
         data-testid="docx-image-unsupported"
-        title={image.contentType ?? undefined}
+        data-reason={image.unsupportedReason ?? undefined}
+        data-doc-name={image.docPr?.name ?? undefined}
+        title={image.contentType ?? image.unsupportedReason ?? undefined}
       >
         <Icon name="image" size={12} />그림 · {inspectUnsupportedLabel(image.unsupportedReason)}
       </span>
@@ -136,6 +139,7 @@ export function DocxInlineImage({
         data-testid="docx-image"
         data-part={image.targetPartName ?? undefined}
         data-content-type={image.contentType ?? undefined}
+        data-doc-name={image.docPr?.name ?? undefined}
       >
         <img
           src={loaded.url}
