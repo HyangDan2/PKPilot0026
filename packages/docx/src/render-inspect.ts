@@ -13,6 +13,7 @@ import { objectRef } from '@pkpilot0026/contracts';
 import {
   decodeEntities,
   directChildren,
+  elementEndFrom,
   findElement,
   iterTagsFrom,
   listParagraphs,
@@ -703,7 +704,7 @@ function parseParagraphRuns(
   docDefaultsRPr: RunFormatDelta,
   partName: string,
   pkg: OoxmlPackage,
-  drawingStarts: readonly number[] = [],
+  drawingOrdinals: ReadonlyMap<number, number> = new Map(),
 ): Array<Record<string, unknown>> {
   const runs: Array<Record<string, unknown>> = [];
   const paraStyleRPr = paragraphStyleChain
@@ -725,8 +726,8 @@ function parseParagraphRuns(
     if (detected.kind === 'drawing') {
       const drawingChild = directChildren(xml, runRange).find((child) => child.name === 'w:drawing');
       if (drawingChild !== undefined) {
-        const ordinal = drawingStarts.indexOf(drawingChild.start);
-        if (ordinal >= 0) imageOrdinal = ordinal;
+        const ordinal = drawingOrdinals.get(drawingChild.start);
+        if (ordinal !== undefined) imageOrdinal = ordinal;
       }
     }
     runs.push({
@@ -774,10 +775,64 @@ function parseParagraphRuns(
 
 /* ── 그림·머리글 ───────────────────────────────────────────────────── */
 
+function localNameOf(name: string): string {
+  const colon = name.lastIndexOf(':');
+  return colon < 0 ? name : name.slice(colon + 1);
+}
+
+/**
+ * `w:drawing` 하나가 **직접 소유한** `pic:pic`(그림)만 찾는다.
+ * 텍스트 상자(`wps:txbx`) 안의 중첩 `w:drawing`은 자기 `w:drawing` 안에 다시 들어 있으므로
+ * 여기서 만나지 않는다 — 중첩 그림의 blip을 바깥 텍스트 상자/도형의 그림으로 잘못 짝짓지 않는다.
+ */
+function ownPictureRange(xml: string, drawing: ElementRange): ElementRange | null {
+  let nestedDepth = 0;
+  for (const tag of iterTagsFrom(xml, drawing.innerStart)) {
+    if (tag.start >= drawing.innerEnd) break;
+    if (localNameOf(tag.name) === 'drawing') {
+      if (tag.isClose) {
+        if (nestedDepth > 0) nestedDepth -= 1;
+      } else if (!tag.isSelfClose) {
+        nestedDepth += 1;
+      }
+      continue;
+    }
+    if (nestedDepth > 0) continue;
+    if (localNameOf(tag.name) === 'pic' && !tag.isClose) {
+      const end = elementEndFrom(xml, tag);
+      if (end > drawing.end) continue;
+      return {
+        name: tag.name,
+        start: tag.start,
+        end,
+        innerStart: tag.end,
+        innerEnd: tag.isSelfClose ? tag.end : Math.max(tag.end, end - `</${tag.name}>`.length),
+        selfClosing: tag.isSelfClose,
+        openTag: tag.raw,
+        attrs: tag.attrs,
+      };
+    }
+  }
+  return null;
+}
+
+/** `drawing` 안 `pic:pic` 앞의 `graphicData@uri` — 그림(`/picture`)인지 도형·그룹인지 판별. */
+function graphicDataUriBefore(xml: string, drawing: ElementRange, before: number): string | null {
+  let uri: string | null = null;
+  for (const tag of iterTagsFrom(xml, drawing.innerStart)) {
+    if (tag.start >= before) break;
+    if (tag.isClose) continue;
+    if (localNameOf(tag.name) === 'graphicData' && tag.attrs['uri'] !== undefined) uri = tag.attrs['uri'];
+  }
+  return uri;
+}
+
 function parseImagesInPart(xml: string, partName: string, pkg: OoxmlPackage): Array<Record<string, unknown>> {
   const images: Array<Record<string, unknown>> = [];
   let from = 0;
   for (;;) {
+    // 최상위 `w:drawing`만 — findElement는 같은 이름 중첩을 깊이 맞춰 바깥 범위를 돌려준다.
+    // 중첩 `w:drawing`(텍스트 상자 안 그림)은 바깥 `w:drawing` 범위 안에 포함되어 따로 세지 않는다.
     const drawing = findElement(xml, 'w:drawing', from);
     if (!drawing) break;
     from = drawing.end;
@@ -794,10 +849,6 @@ function parseImagesInPart(xml: string, partName: string, pkg: OoxmlPackage): Ar
       name: decodeEntities(/name="([^"]*)"/.exec(docPrAttrs)?.[1] ?? ''),
       descr: decodeEntities(/descr="([^"]*)"/.exec(docPrAttrs)?.[1] ?? ''),
     };
-    const blipMatch = /<a:blip\b[^>]*>/.exec(slice);
-    const relId = blipMatch ? /\br:embed="([^"]+)"/.exec(blipMatch[0])?.[1] ?? '' : '';
-    const rel = relId !== '' ? pkg.relationshipsOf(partName).find((entry) => entry.id === relId) : undefined;
-    const target = rel ? resolveTarget(partName, rel) : null;
     const anchorView: Record<string, unknown> = { type: anchor ? 'anchor' : 'inline' };
     if (anchor) {
       const posH = /<wp:positionH\b[^>]*>([\s\S]*?)<\/wp:positionH>/.exec(slice);
@@ -822,6 +873,35 @@ function parseImagesInPart(xml: string, partName: string, pkg: OoxmlPackage): Ar
       const behind = /<wp:anchor\b[^>]*\bbehindDoc="(1|true|0|false)"/.exec(slice)?.[1];
       if (behind !== undefined) anchorView['behindDoc'] = behind === '1' || behind === 'true';
     }
+    const ownPic = ownPictureRange(xml, drawing);
+    const graphicUri = ownPic !== null ? graphicDataUriBefore(xml, drawing, ownPic.start) : null;
+    const isPicture = ownPic !== null && (graphicUri === null || graphicUri.endsWith('/picture'));
+    if (!isPicture) {
+      // 텍스트 상자·그룹·차트 등 그림 프레임이 아닌 도형은 명시적 미지원 fallback — 중첩 그림의 blip을 대신 읽지 않는다.
+      images.push({
+        ordinal: images.length,
+        partName,
+        relId: '',
+        targetPartName: null,
+        contentType: null,
+        bytes: 0,
+        byteLength: 0,
+        rasterMimeType: null,
+        renderable: false,
+        unsupportedReason: 'unsupportedShape',
+        widthEmu: Number.isFinite(cx) ? cx : null,
+        heightEmu: Number.isFinite(cy) ? cy : null,
+        docPr,
+        anchor: anchorView,
+      });
+      continue;
+    }
+    // blip은 자기 `pic:pic` 안에서만 읽는다.
+    const ownSlice = xml.slice(ownPic.start, ownPic.end);
+    const blipMatch = /<a:blip\b[^>]*>/.exec(ownSlice);
+    const relId = blipMatch ? /\br:embed="([^"]+)"/.exec(blipMatch[0])?.[1] ?? '' : '';
+    const rel = relId !== '' ? pkg.relationshipsOf(partName).find((entry) => entry.id === relId) : undefined;
+    const target = rel ? resolveTarget(partName, rel) : null;
     const byteLength = target !== null && pkg.has(target) ? pkg.parts.get(target)!.length : 0;
     const contentType = target !== null ? pkg.contentTypeOf(target) : null;
     const rasterMimeType = rasterMimeTypeOf(contentType);
@@ -906,8 +986,17 @@ export function docxRenderInspect(
     }
   }
   const paragraphRecords = isBody ? listParagraphs(xml) : [];
-  // drawing 런 ↔ images[] 연결용 — 파트 안 `w:drawing` 요소의 시작 오프셋(문서 순).
-  const drawingStarts = [...xml.matchAll(/<(?:[A-Za-z_][\w.-]*:)?drawing\b/g)].map((match) => match.index ?? -1).filter((index) => index >= 0);
+  // drawing 런 ↔ images[] 연결용 — `images[]`와 **같은 순회**(최상위 `w:drawing`만, 중첩 제외)의 시작 오프셋 → 0-기반 ordinal.
+  const drawingOrdinals = new Map<number, number>();
+  {
+    let scanFrom = 0;
+    for (;;) {
+      const drawing = findElement(xml, 'w:drawing', scanFrom);
+      if (!drawing) break;
+      drawingOrdinals.set(drawing.start, drawingOrdinals.size);
+      scanFrom = drawing.end;
+    }
+  }
 
   /* 문단 */
   const paragraphViews: Array<Record<string, unknown>> = [];
@@ -964,7 +1053,7 @@ export function docxRenderInspect(
       const styleLayers = chain.map((id) => styles[id]?.pPr ?? null).filter((value): value is ParagraphFormatDelta => value !== null);
       const directPPr = parsePPrDelta(xml, pPr);
       const resolved = mergeParagraphFormat([parsedStyles.docDefaultsPPr, ...styleLayers, directPPr]);
-      const runs = parseParagraphRuns(xml, paragraph, chain, styles, theme, parsedStyles.docDefaultsRPr, partName, pkg, drawingStarts);
+      const runs = parseParagraphRuns(xml, paragraph, chain, styles, theme, parsedStyles.docDefaultsRPr, partName, pkg, drawingOrdinals);
       const text = runs
         .map((run) => (typeof run['text'] === 'string' ? (run['text'] as string) : ''))
         .join('');

@@ -519,25 +519,64 @@ function writeChildIndex(segmentXml: string, localName: 'col' | 'row', value: nu
   return spliceInner(segmentXml, element, String(value));
 }
 
-function mapAnchorAxis(startValue: number, endValue: number | null, spec: StructureShiftSpec, partName: string): { start: number; end: number | null } {
+function readChildOffset(segmentXml: string, localName: 'colOff' | 'rowOff', partName: string): number {
+  const element = findElement(segmentXml, localName);
+  if (element === null) return 0;
+  const value = Number(segmentXml.slice(element.innerStart, element.innerEnd).trim());
+  if (!Number.isInteger(value) || value < 0) {
+    throw reject('drawing', 'unsupported-drawing-anchor', `${partName}: 앵커 ${localName} 오프셋(${value})을 해석할 수 없다`);
+  }
+  return value;
+}
+
+/**
+ * `twoCellAnchor editAs` 의미(ISO/IEC 29500 §20.5.2.33):
+ *  - `twoCell`(기본): 셀과 함께 이동·크기 변경 — from·to를 함께 재매핑
+ *  - `oneCell`: 셀과 함께 이동하되 크기 고정 — 내부(스팬 안) 삽입은 행 높이 없이 크기를 보존할 수 없어 명시 거절,
+ *    앵커 전부 이전/이후 이동만 재매핑
+ *  - `absolute`: 셀 이동·크기 변경에 반응하지 않음 — 앵커를 그대로 둔다
+ */
+function mapAnchorAxis(
+  startValue: number,
+  startOffset: number,
+  endValue: number | null,
+  endOffset: number,
+  spec: StructureShiftSpec,
+  partName: string,
+  editAs: string,
+): { start: number; end: number | null } {
   const { op, at0, count } = spec;
+  if (editAs === 'absolute') {
+    return { start: startValue, end: endValue };
+  }
   if (op === 'insert') {
+    if (editAs === 'oneCell' && endValue !== null && startValue < at0 && endValue >= at0) {
+      throw reject('drawing', 'oneCell-anchor-interior-insert', `${partName}: oneCell 앵커 내부 삽입은 크기를 보존할 수 없어 다시 쓰지 않는다 — 문서는 바뀌지 않았다`);
+    }
     return {
       start: startValue >= at0 ? startValue + count : startValue,
       end: endValue === null ? null : endValue >= at0 ? endValue + count : endValue,
     };
   }
   const del = deleteRange(spec);
-  const upper = endValue === null ? startValue : endValue;
-  if (startValue <= del.end && upper >= del.start) {
-    throw reject('drawing', 'delete-overlap', `${partName}: 그림/개체 앵커(행·열 ${startValue}..${upper})가 삭제 구간에 걸쳐 안전하게 다시 쓸 수 없다 — 문서는 바뀌지 않았다`);
+  if (endValue === null) {
+    // oneCellAnchor: from만 좌표를 갖는다(크기는 ext). 삭제 구간이 from 이후면 그대로, from 이전이면 이동.
+    if (startValue > del.end) return { start: startValue - count, end: null };
+    if (startValue >= del.start) {
+      throw reject('drawing', 'delete-overlap', `${partName}: 그림/개체 앵커(행·열 ${startValue})가 삭제 구간에 걸쳐 안전하게 다시 쓸 수 없다 — 문서는 바뀌지 않았다`);
+    }
+    return { start: startValue, end: null };
+  }
+  // 경계 정밀도: to(row|col, offset)는 앵커의 끝 **모서리**다. to.row=3,rowOff=0은 3행 윗변에서 끝나
+  // 3행을 차지하지 않는다 → 3행 삭제와 겹치는 것은 toOff>0일 때뿐이다(m-2).
+  const overlaps = startValue <= del.end && (endValue > del.start || (endValue === del.start && endOffset > 0));
+  if (overlaps) {
+    throw reject('drawing', 'delete-overlap', `${partName}: 그림/개체 앵커(행·열 ${startValue}..${endValue})가 삭제 구간에 걸쳐 안전하게 다시 쓸 수 없다 — 문서는 바뀌지 않았다`);
   }
   if (startValue > del.end) {
-    return {
-      start: startValue - count,
-      end: endValue === null ? null : endValue - count,
-    };
+    return { start: startValue - count, end: endValue - count };
   }
+  void startOffset;
   return { start: startValue, end: endValue };
 }
 
@@ -571,20 +610,30 @@ function rewriteAnchorBlock(block: TopBlock, partName: string, spec: StructureSh
     throw reject('drawing', 'unsupported-drawing-anchor', `${partName}: 해석할 수 없는 그리기 앵커 ${block.localName}`);
   }
   const axisTag = spec.axis === 'rows' ? 'row' : 'col';
+  const offsetTag = spec.axis === 'rows' ? 'rowOff' : 'colOff';
+  const open = openTagOf(block.xml);
+  const editAs = open === null ? undefined : readAttr(open.openTag, 'editAs');
+  if (editAs !== undefined && editAs !== 'twoCell' && editAs !== 'oneCell' && editAs !== 'absolute') {
+    throw reject('drawing', 'unsupported-drawing-anchor', `${partName}: 해석할 수 없는 twoCellAnchor editAs=${editAs}`);
+  }
   const fromElement = findElement(block.xml, 'from');
   if (fromElement === null) throw reject('drawing', 'unsupported-drawing-anchor', `${partName}: ${block.localName}에 from 앵커가 없다`);
   const fromXml = block.xml.slice(fromElement.start, fromElement.end);
   const fromValue = readChildIndex(fromXml, axisTag, partName);
+  const fromOffset = readChildOffset(fromXml, offsetTag, partName);
   let toElement: ElementSlice | null = null;
   let toValue: number | null = null;
+  let toOffset = 0;
   if (block.localName === 'twoCellAnchor') {
     toElement = findElement(block.xml, 'to');
     if (toElement === null) throw reject('drawing', 'unsupported-drawing-anchor', `${partName}: twoCellAnchor에 to 앵커가 없다`);
-    toValue = readChildIndex(block.xml.slice(toElement.start, toElement.end), axisTag, partName);
+    const toXml = block.xml.slice(toElement.start, toElement.end);
+    toValue = readChildIndex(toXml, axisTag, partName);
+    toOffset = readChildOffset(toXml, offsetTag, partName);
   }
   let mapped: { start: number; end: number | null };
   try {
-    mapped = mapAnchorAxis(fromValue, toValue, spec, partName);
+    mapped = mapAnchorAxis(fromValue, fromOffset, toValue, toOffset, spec, partName, editAs ?? 'twoCell');
   } catch (error) {
     withFeature(error, 'drawing');
   }
