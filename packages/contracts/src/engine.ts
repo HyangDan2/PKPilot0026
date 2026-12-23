@@ -108,6 +108,27 @@ export interface DocumentSession {
   inspect(): DocumentInventory;
   execute<Res = unknown>(command: OfficeCommand): Promise<ExecutionResult<Res>>;
   export(): Promise<Uint8Array>;
+  /**
+   * R1.3 FINAL additive 읽기 계약 — 렌더 전용 래스터 이미지 파트 바이트 읽기.
+   *
+   * `pptx.render.inspect`(picture.targetPartName), `docx.render.inspect`(images[].targetPartName),
+   * `xlsx.sheet.read`(drawings[].shapes[].targetPartName)가 가리키는 미디어 파트를 읽는다.
+   * 허용 MIME은 png/jpeg/gif/bmp/webp뿐이고(그 외 `UNSUPPORTED_FEATURE` reason `non-raster-media`),
+   * 파트당 8 MiB 상한을 넘으면 `LIMIT_EXCEEDED`(reason `media-part-too-large`)로 실패한다.
+   * 읽기 전용 — 패키지·리비전·저장 결과를 바꾸지 않는다(no-op export 바이트 동일).
+   */
+  readMediaPart?(partName: string): Promise<ExecutionResult<RasterMediaPartView>>;
+}
+
+/** `readMediaPart` 결과 — 화면은 `data:${mimeType};base64,${dataBase64}`로 바로 이미지를 그린다. */
+export interface RasterMediaPartView {
+  readonly partName: string;
+  /** 패키지 `[Content_Types].xml`의 콘텐츠 타입(원문). */
+  readonly contentType: string;
+  /** 정규화된 래스터 MIME(예: `image/png`). */
+  readonly mimeType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/bmp' | 'image/webp';
+  readonly byteLength: number;
+  readonly dataBase64: string;
 }
 
 export interface DocumentCreateSpec {

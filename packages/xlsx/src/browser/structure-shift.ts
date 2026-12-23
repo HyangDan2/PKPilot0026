@@ -33,11 +33,14 @@ export class StructureShiftError extends Error {
   readonly code: StructureShiftErrorCode;
   /** 계약 `error.details.reason`으로 노출할 세부 사유(선택). */
   readonly detailReason: string | undefined;
-  constructor(code: StructureShiftErrorCode, message: string, detailReason?: string) {
+  /** 계약 `error.details.feature`로 노출할 기능 식별자(선택). */
+  readonly feature: string | undefined;
+  constructor(code: StructureShiftErrorCode, message: string, detailReason?: string, feature?: string) {
     super(message);
     this.name = 'StructureShiftError';
     this.code = code;
     this.detailReason = detailReason;
+    this.feature = feature;
   }
 }
 

@@ -141,7 +141,8 @@ function cellXml(
   }
 
   if (value === null) {
-    return styleIndex === undefined ? '' : `<c r="${reference}"${styleAttr}/>`;
+    // 서식만 있는 빈 셀 — 원본 `s` 보존(styleOverride)이나 모델 서식이 있으면 셀 자체를 남긴다.
+    return styleOverride === undefined && styleIndex === undefined ? '' : `<c r="${reference}"${styleAttr}/>`;
   }
   if (typeof value === 'number') {
     return `<c r="${reference}"${styleAttr}><v>${numericText(value)}</v></c>`;
@@ -187,10 +188,19 @@ export function renderSheetData(
   preserved: PreservedSheetData = {},
 ): string {
   const rowCount = sheet.rows.length;
+  // 모델 행 밖에 속성만 있는 행(높이·숨김·개행 속성만 있고 셀이 없는 원본 `<row>`)도 남긴다.
+  let maxAttrRow = rowCount - 1;
+  if (preserved.rowAttributes !== undefined) {
+    for (const key of preserved.rowAttributes.keys()) maxAttrRow = Math.max(maxAttrRow, key);
+  }
   const rows: string[] = [];
-  for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+  for (let rowIndex = 0; rowIndex <= maxAttrRow; rowIndex += 1) {
     const row = sheet.rows[rowIndex];
-    if (row === undefined) continue;
+    const attributes = preserved.rowAttributes?.get(rowIndex) ?? '';
+    if (row === undefined) {
+      if (attributes !== '') rows.push(`<row r="${rowIndex + 1}"${attributes}/>`);
+      continue;
+    }
     const cells: string[] = [];
     for (let column = 0; column < row.length; column += 1) {
       const cell = row[column];
@@ -213,8 +223,10 @@ export function renderSheetData(
       );
       if (xml !== '') cells.push(xml);
     }
-    if (cells.length === 0) continue;
-    const attributes = preserved.rowAttributes?.get(rowIndex) ?? '';
+    if (cells.length === 0) {
+      if (attributes !== '') rows.push(`<row r="${rowIndex + 1}"${attributes}/>`);
+      continue;
+    }
     rows.push(`<row r="${rowIndex + 1}"${attributes}>${cells.join('')}</row>`);
   }
   return `<sheetData>${rows.join('')}</sheetData>`;

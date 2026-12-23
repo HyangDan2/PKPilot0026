@@ -21,6 +21,8 @@ import type { Cell, Sheet } from '../model.js';
 import { renderSheetData } from './writer.js';
 import type { PreservedSheetData, WorksheetRenderDeps } from './writer.js';
 import { escapeXmlAttr } from './xml.js';
+import { findTagEnd, localNameOf, splitWorksheet, type TopBlock } from './worksheet-blocks.js';
+import { mapShiftAddress, shiftColumnSpecIndex, shiftRowAttributeIndex, type StructureShiftSpec } from './structure-shift-xml.js';
 
 /** `CT_Worksheet` 자식 요소 순서(스키마 시퀀스). */
 const WORKSHEET_ORDER = [
@@ -107,105 +109,6 @@ export interface SheetPatchResult {
   /** 원본에 있던 보존 대상 요소. */
   readonly preserved: readonly SheetFeatureCount[];
   readonly warnings: readonly string[];
-}
-
-interface TopBlock {
-  readonly name: string;
-  readonly localName: string;
-  readonly xml: string;
-}
-
-function localNameOf(name: string): string {
-  const index = name.indexOf(':');
-  return index < 0 ? name : name.slice(index + 1);
-}
-
-/** 태그 시작 위치에서 인용부호를 건너뛰며 `>` 위치를 찾는다. */
-function findTagEnd(xml: string, start: number): number {
-  let quote: string | null = null;
-  for (let index = start; index < xml.length; index += 1) {
-    const ch = xml[index];
-    if (quote !== null) {
-      if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      continue;
-    }
-    if (ch === '>') return index;
-  }
-  return -1;
-}
-
-interface SplitWorksheet {
-  readonly prolog: string;
-  readonly openTag: string;
-  readonly closeTag: string;
-  readonly blocks: readonly TopBlock[];
-}
-
-/** 루트 `<worksheet>` 안쪽을 최상위 요소 블록으로 나눈다. */
-function splitWorksheet(xml: string): SplitWorksheet | null {
-  const openMatch = /<([A-Za-z_][\w.-]*:)?worksheet\b/.exec(xml);
-  if (openMatch === null) return null;
-  const openStart = openMatch.index;
-  const openEnd = findTagEnd(xml, openStart);
-  if (openEnd < 0) return null;
-  const openTag = xml.slice(openStart, openEnd + 1);
-  const closeStart = xml.lastIndexOf('</');
-  if (closeStart < 0 || closeStart <= openEnd) return null;
-  const closeEnd = findTagEnd(xml, closeStart);
-  if (closeEnd < 0) return null;
-  const closeTag = xml.slice(closeStart, closeEnd + 1);
-  if (!/^<\/[^>]*worksheet\s*>$/.test(closeTag)) return null;
-  const inner = xml.slice(openEnd + 1, closeStart);
-  const blocks: TopBlock[] = [];
-  let index = 0;
-  while (index < inner.length) {
-    const lt = inner.indexOf('<', index);
-    if (lt < 0) break;
-    if (inner.startsWith('<!--', lt)) {
-      const end = inner.indexOf('-->', lt);
-      index = end < 0 ? inner.length : end + 3;
-      continue;
-    }
-    if (inner.startsWith('<?', lt) || inner.startsWith('<!', lt)) {
-      const end = findTagEnd(inner, lt);
-      index = end < 0 ? inner.length : end + 1;
-      continue;
-    }
-    const nameMatch = /^<([A-Za-z_][\w.:-]*)/.exec(inner.slice(lt, lt + 96));
-    if (nameMatch === null) {
-      index = lt + 1;
-      continue;
-    }
-    const name = nameMatch[1] as string;
-    const tagEnd = findTagEnd(inner, lt);
-    if (tagEnd < 0) break;
-    const openText = inner.slice(lt, tagEnd + 1);
-    if (openText.endsWith('/>')) {
-      blocks.push({ name, localName: localNameOf(name), xml: openText });
-      index = tagEnd + 1;
-      continue;
-    }
-    const close = inner.indexOf(`</${name}>`, tagEnd);
-    if (close < 0) {
-      // 짝이 없는 태그는 그대로 두고 넘어간다(원본 손상 — 통째 재작성은 하지 않는다).
-      blocks.push({ name, localName: localNameOf(name), xml: openText });
-      index = tagEnd + 1;
-      continue;
-    }
-    const end = close + name.length + 3;
-    blocks.push({ name, localName: localNameOf(name), xml: inner.slice(lt, end) });
-    index = end;
-  }
-  return {
-    prolog: xml.slice(0, openStart),
-    openTag,
-    closeTag,
-    blocks,
-  };
 }
 
 function attributesOf(tag: string): string {
@@ -420,11 +323,20 @@ function renderColumns(specs: ReadonlyMap<number, ColumnSpec>): string | null {
   return `<cols>${groups.join('')}</cols>`;
 }
 
-function mergeColumns(originalColsXml: string | undefined, sheet: Sheet): string | null {
+function mergeColumns(originalColsXml: string | undefined, sheet: Sheet, shift?: StructureShiftSpec): string | null {
   if (sheet.columns === undefined) return null; // 모델에 열 정보가 없으면 원본 유지
   const parsed = originalColsXml === undefined ? { specs: new Map<number, ColumnSpec>(), max: 0, hasAttrs: false } : parseColumns(originalColsXml);
   const specs = new Map<number, ColumnSpec>();
-  for (const [index, spec] of parsed.specs) specs.set(index, { attributes: [...spec.attributes] });
+  if (shift !== undefined && shift.axis === 'cols') {
+    // 열 이동이면 원본 열 속성(너비·숨김 외 style·outlineLevel 등)을 새 열 인덱스로 옮긴다.
+    for (const [oneBased, spec] of parsed.specs) {
+      const mapped = shiftColumnSpecIndex(oneBased, shift);
+      if (mapped === null) continue;
+      specs.set(mapped, { attributes: [...spec.attributes] });
+    }
+  } else {
+    for (const [index, spec] of parsed.specs) specs.set(index, { attributes: [...spec.attributes] });
+  }
   sheet.columns.forEach((column, zeroBased) => {
     const index = zeroBased + 1;
     const existing = specs.get(index);
@@ -511,6 +423,12 @@ export function patchWorksheetXml(
     readonly keepOriginalStyle?: ReadonlySet<string>;
     /** `A1` → 패치 전 모델 서식 JSON(원본 xf 파생의 일치 확인용). */
     readonly baseStyleJsons?: ReadonlyMap<string, string>;
+    /** 행·열 삽입/삭제 — 원본 행·셀 속성·원본 `s`·열 속성을 새 주소로 옮긴다. */
+    readonly shift?: StructureShiftSpec;
+    /** 비소유(보존) 블록 변환 — `null`이면 블록을 뺀다(삭제 구간이 통째로 삼킨 경우). */
+    readonly transformBlock?: (blockIndex: number, localName: string, xml: string) => string | null;
+    /** 변환을 의도적으로 수행한 기능 이름 — 블록 수 감소 경고를 면제한다. */
+    readonly transformedLocalNames?: ReadonlySet<string>;
   } = {},
 ): SheetPatchResult | null {
   const split = splitWorksheet(original);
@@ -524,20 +442,39 @@ export function patchWorksheetXml(
 
   const firstOf = (name: string): TopBlock | undefined => split.blocks.find((block) => block.localName === name);
 
+  const shift = options.shift;
   const sheetDataBlock = firstOf('sheetData');
   const originalStyles = preservedStyleAttributes(sheetDataBlock?.xml ?? '');
   const sourceStyleIndexes = preservedStyleIndexes(sheetDataBlock?.xml ?? '');
+
+  // 행 속성·셀 속성(높이·숨김·개요·cm/vm/ph 등)을 새 주소로 옮긴다.
+  const rowAttributes = shift === undefined
+    ? preservedRowAttributes(sheetDataBlock?.xml ?? '')
+    : remapRowAttributeMap(preservedRowAttributes(sheetDataBlock?.xml ?? ''), shift);
+  const cellAttributes = shift === undefined
+    ? preservedCellAttributes(sheetDataBlock?.xml ?? '')
+    : remapCellAttributeMap(preservedCellAttributes(sheetDataBlock?.xml ?? ''), shift);
+
   const keptStyles = new Map<string, string>();
-  for (const address of options.keepOriginalStyle ?? []) {
-    const style = originalStyles.get(address);
-    if (style !== undefined) keptStyles.set(address, style);
+  if (shift !== undefined) {
+    // 이동한 셀은 자기 원본 `s`(xf 인덱스)를 새 주소로 그대로 들고 간다 — 모델 밖 서식
+    // (wrapText·세로 정렬·회전·축소·gradientFill·개별 테두리·theme/tint 글꼴색·보호)을 잃지 않는다.
+    for (const [address, style] of originalStyles) {
+      const moved = mapShiftAddress(address, shift);
+      if (moved !== null) keptStyles.set(moved, style);
+    }
+  } else {
+    for (const address of options.keepOriginalStyle ?? []) {
+      const style = originalStyles.get(address);
+      if (style !== undefined) keptStyles.set(address, style);
+    }
   }
   const preservedData: PreservedSheetData = {
-    rowAttributes: preservedRowAttributes(sheetDataBlock?.xml ?? ''),
-    cellAttributes: preservedCellAttributes(sheetDataBlock?.xml ?? ''),
+    rowAttributes,
+    cellAttributes,
     ...(keptStyles.size === 0 ? {} : { cellStyleAttributes: keptStyles }),
-    ...(sourceStyleIndexes.size === 0 ? {} : { cellSourceStyleIndexes: sourceStyleIndexes }),
-    ...(options.baseStyleJsons === undefined ? {} : { cellBaseStyleJsons: options.baseStyleJsons }),
+    ...(shift !== undefined || sourceStyleIndexes.size === 0 ? {} : { cellSourceStyleIndexes: sourceStyleIndexes }),
+    ...(shift !== undefined || options.baseStyleJsons === undefined ? {} : { cellBaseStyleJsons: options.baseStyleJsons }),
   };
 
   const replacements = new Map<string, string>();
@@ -547,7 +484,7 @@ export function patchWorksheetXml(
   const sheetViews = patchSheetViews(firstOf('sheetViews')?.xml, sheet);
   if (sheetViews !== null) replacements.set('sheetViews', sheetViews);
 
-  const cols = mergeColumns(firstOf('cols')?.xml, sheet);
+  const cols = mergeColumns(firstOf('cols')?.xml, sheet, shift);
   if (cols !== null) replacements.set('cols', cols);
 
   const sheetPr = renderSheetPr(firstOf('sheetPr')?.xml, sheet);
@@ -558,9 +495,16 @@ export function patchWorksheetXml(
 
   const emitted = new Set<string>();
   const output: string[] = [];
-  for (const block of split.blocks) {
+  for (let blockIndex = 0; blockIndex < split.blocks.length; blockIndex += 1) {
+    const block = split.blocks[blockIndex]!;
     if (!OWNED.has(block.localName)) {
-      output.push(block.xml);
+      let blockXml = block.xml;
+      if (options.transformBlock !== undefined) {
+        const transformed = options.transformBlock(blockIndex, block.localName, block.xml);
+        if (transformed === null) continue; // 삭제 구간이 블록을 통째로 삼켰다
+        blockXml = transformed;
+      }
+      output.push(blockXml);
       continue;
     }
     if (emitted.has(block.localName)) continue; // 중복 소유 블록은 하나만 남긴다
@@ -585,15 +529,37 @@ export function patchWorksheetXml(
 
   const xml = `${split.prolog}${split.openTag}${output.join('')}${split.closeTag}`;
 
-  // 보존 확인 — 원본에 있던 기능이 결과에서 줄었으면 경고한다.
+  // 보존 확인 — 원본에 있던 기능이 결과에서 줄었으면 경고한다(의도적으로 변환한 블록은 제외).
   const after = new Map(collectSheetFeatures(xml).map((entry) => [entry.feature, entry.count]));
+  const exempt = options.transformedLocalNames ?? new Set<string>();
   for (const entry of preserved) {
+    if (exempt.has(entry.feature)) continue;
     if ((after.get(entry.feature) ?? 0) < entry.count) {
       warnings.push(`시트 갱신 중 ${entry.feature} ${entry.count}개 중 ${after.get(entry.feature) ?? 0}개만 남았습니다.`);
     }
   }
 
   return { xml, preserved, warnings };
+}
+
+function remapRowAttributeMap(original: ReadonlyMap<number, string>, shift: StructureShiftSpec): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const [rowIndex, attributes] of original) {
+    const mapped = shiftRowAttributeIndex(rowIndex, shift);
+    if (mapped === null) continue;
+    out.set(mapped, attributes);
+  }
+  return out;
+}
+
+function remapCellAttributeMap(original: ReadonlyMap<string, string>, shift: StructureShiftSpec): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [address, attributes] of original) {
+    const moved = mapShiftAddress(address, shift);
+    if (moved === null) continue;
+    out.set(moved, attributes);
+  }
+  return out;
 }
 
 function orderIndex(name: string): number {

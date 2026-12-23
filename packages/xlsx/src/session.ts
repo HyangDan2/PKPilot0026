@@ -43,6 +43,7 @@ import {
   type OfficeEngine,
   type PartInventoryEntry,
   type RangeView,
+  type RasterMediaPartView,
   type TransactionCommitResult,
   type TransactionStatus,
   type UndoRedoResult,
@@ -58,12 +59,13 @@ import {
   failResult,
   identityFor,
   metaFor,
+  okResult,
   operationError,
   unsupportedFeature,
   type KernelBatchEntry,
   type KernelOperation,
 } from '@pkpilot0026/core';
-import { OoxmlPackage, PackageError, PackagePartStore } from '@pkpilot0026/opc';
+import { OoxmlPackage, PackageError, PackagePartStore, readRasterMediaPart } from '@pkpilot0026/opc';
 
 import { normalizeFormula, isFormula } from './model.js';
 import type { CellScalar, CellValue as ModelCellValue, Sheet, Workbook } from './model.js';
@@ -100,6 +102,7 @@ import {
   workbookPackageFromParts,
   withBaseFingerprints,
   type WorkbookPackage,
+  type WorkbookPackageBuildOptions,
 } from './browser/package.js';
 import { syncSheetTableHeaders, type ChangedRange } from './browser/table-patch.js';
 import { scanSheetReferences, sheetReferenceDetail } from './browser/reference-scan.js';
@@ -111,6 +114,9 @@ import {
   type ShiftAxis,
   type ShiftOp,
 } from './browser/structure-shift.js';
+import { planStructureShiftXml, type StructureShiftSpec } from './browser/structure-shift-xml.js';
+import { readSheetDrawings } from './browser/sheet-drawings.js';
+import type { SheetDrawingAnchorView } from '@pkpilot0026/contracts';
 import {
   XLSX_FUNCTIONS,
   XLSX_FUNCTION_IDS,
@@ -860,8 +866,8 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
    * 바뀐 파트만 `OoxmlPackage.parts`에 쓴다. 실패하면 예외를 던져 커널이 스냅샷을 복원하고
    * `afterRestore`가 파트에서 모델을 다시 만든다.
    */
-  #materialize(wpkg: WorkbookPackage, nextWorkbook: Workbook): void {
-    const built = buildWorkbookPackageParts(wpkg, nextWorkbook);
+  #materialize(wpkg: WorkbookPackage, nextWorkbook: Workbook, options: WorkbookPackageBuildOptions = {}): void {
+    const built = buildWorkbookPackageParts(wpkg, nextWorkbook, options);
     let wrote = false;
     for (const [name, data] of built.entries) {
       const previous = this.#pkg.parts.get(name);
@@ -941,8 +947,38 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
   }
 
   private applySheetRead(request: { sheet: string }): RangeView {
-    const { sheet } = this.#requireSheet(request.sheet);
-    return readRangeView(sheet);
+    const { sheet, index } = this.#requireSheet(request.sheet);
+    const sheetPart = this.#sheetPartsNow()[index]?.partName ?? `xl/worksheets/sheet${index + 1}.xml`;
+    const drawings = readSheetDrawings({
+      parts: this.#pkg.parts,
+      contentTypeOf: (partName) => this.#pkg.contentTypeOf(partName),
+      sheetPartName: sheetPart,
+    });
+    return readRangeView(sheet, drawings);
+  }
+
+  /** R1.3 FINAL additive 읽기 계약 — 렌더용 래스터 이미지 파트 읽기(읽기 전용). */
+  async readMediaPart(partName: string): Promise<ExecutionResult<RasterMediaPartView>> {
+    const outcome = readRasterMediaPart({ parts: this.#pkg.parts, contentTypeOf: (name) => this.#pkg.contentTypeOf(name) }, partName);
+    const rev = this.#kernel.revision;
+    const meta = metaFor({
+      functionId: 'media.read',
+      functionVersion: FUNCTION_VERSION,
+      documentType: 'xlsx',
+      revisionBefore: rev.revision,
+      revisionAfter: rev.revision,
+      bytesBefore: rev.byteLength,
+      bytesAfter: rev.byteLength,
+      durationMs: 0,
+      changedParts: [],
+    });
+    if (!outcome.ok) {
+      return failResult<RasterMediaPartView>(operationError(outcome.code, outcome.message, { partName, details: { reason: outcome.reason } }), meta);
+    }
+    return okResult<RasterMediaPartView>(
+      { partName: outcome.partName, contentType: outcome.contentType, mimeType: outcome.mimeType, byteLength: outcome.byteLength, dataBase64: outcome.dataBase64 },
+      meta,
+    );
   }
 
   private applyCellSet(request: CellSetRequest): CellRef {
@@ -1208,79 +1244,10 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
   }
 
   /**
-   * R1.3 — 행·열 삽입/삭제. 대상 시트에 보존 블록(표·조건부 서식·데이터 유효성·자동 필터·
-   * 하이퍼링크·그림·보호·확장)이 있거나, 다른 파트가 대상 시트를 참조하면 안전 왕복이 불가하므로
-   * `UNSUPPORTED_FEATURE`로 명시 거부한다(문서 무변경).
+   * R1.3 — 행·열 삽입/삭제. 대상 시트의 보존 블록과 다른 파트 참조를 **결정적으로 다시 쓸 수 있는
+   * 범위만** `planStructureShiftXml`이 계획하고, 안전하지 않은 구조는 `UNSUPPORTED_FEATURE`로
+   * 전체 무변경 거절한다.
    */
-  private assertStructureShiftSafe(sheetName: string, targetPart: string): void {
-    const parts = this.#pkg.parts;
-    const targetBytes = parts.get(targetPart);
-    const targetXml = targetBytes === undefined ? '' : strFromU8(targetBytes);
-    const blockedOnTarget: Array<[string, RegExp]> = [
-      ['tableParts', /<tableParts\b/],
-      ['conditionalFormatting', /<conditionalFormatting\b/],
-      ['dataValidation', /<dataValidations\b/],
-      ['autoFilter', /<autoFilter\b/],
-      ['hyperlinks', /<hyperlinks\b/],
-      ['drawing', /<drawing\b|<legacyDrawing\b|<legacyDrawingHF\b/],
-      ['oleObjects', /<oleObjects\b|<controls\b/],
-      ['extLst', /<extLst\b/],
-      ['sheetProtection', /<sheetProtection\b|<protectedRanges\b/],
-      ['pageBreaks', /<rowBreaks\b|<colBreaks\b/],
-    ];
-    for (const [feature, pattern] of blockedOnTarget) {
-      if (pattern.test(targetXml)) {
-        throw new PackageError('UNSUPPORTED_FEATURE', `대상 시트에 ${feature}가 있어 행·열을 안전하게 이동할 수 없다`, {
-          partName: targetPart,
-          details: { feature, reason: 'unsupported-sheet-feature' },
-        });
-      }
-    }
-    const needleRaw = sheetName.toLowerCase();
-    const needleEscaped = sheetName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;').toLowerCase();
-    const mentions = (xml: string): boolean => {
-      const lower = xml.toLowerCase();
-      return lower.includes(needleRaw) || lower.includes(needleEscaped);
-    };
-    const otherSheetRefFeature = /<(conditionalFormatting|dataValidations|autoFilter|hyperlinks|tableParts|extLst)\b/;
-    for (const ref of this.#sheetPartsNow()) {
-      if (ref.partName === targetPart) continue;
-      const bytes = parts.get(ref.partName);
-      if (bytes === undefined) continue;
-      const xml = strFromU8(bytes);
-      if (otherSheetRefFeature.test(xml) && mentions(xml)) {
-        throw new PackageError('UNSUPPORTED_FEATURE', `다른 시트(${ref.name})의 보존 블록이 대상 시트(${sheetName})를 참조해 안전하게 다시 쓸 수 없다`, {
-          partName: ref.partName,
-          details: { feature: 'cross-sheet-preserved-block', reason: 'unsupported-cross-sheet-reference' },
-        });
-      }
-    }
-    for (const [partName, bytes] of parts) {
-      if (/^xl\/(charts|pivotTables|pivotCache|tables|externalLinks)\//.test(partName)) {
-        const xml = strFromU8(bytes);
-        if (mentions(xml)) {
-          throw new PackageError('UNSUPPORTED_FEATURE', `${partName}가 대상 시트(${sheetName})를 참조해 행·열 이동으로 참조가 어긋난다`, {
-            partName,
-            details: { feature: partName.split('/')[1] ?? 'related-part', reason: 'unsupported-cross-sheet-reference' },
-          });
-        }
-        continue;
-      }
-      if (partName === this.#mainPart) {
-        const xml = strFromU8(bytes);
-        const definedNames = [...xml.matchAll(/<definedName\b[^>]*>([\s\S]*?)<\/definedName>/g)]
-          .map((match) => match[1] ?? '')
-          .join('\n');
-        if (definedNames.length > 0 && mentions(definedNames)) {
-          throw new PackageError('UNSUPPORTED_FEATURE', `정의된 이름이 대상 시트(${sheetName})를 참조해 행·열 이동으로 참조가 어긋난다`, {
-            partName: this.#mainPart,
-            details: { feature: 'definedName.formula', reason: 'unsupported-cross-sheet-reference' },
-          });
-        }
-      }
-    }
-  }
-
   private applyStructureShift(
     axis: ShiftAxis,
     op: ShiftOp,
@@ -1307,7 +1274,27 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       throw new PackageError('INVALID_REQUEST', `count는 1..1000 정수여야 한다: ${count}`);
     }
     const sheetPart = this.#sheetPartsNow()[index]?.partName ?? `xl/worksheets/sheet${index + 1}.xml`;
-    this.assertStructureShiftSafe(sheet.name, sheetPart);
+    const spec: StructureShiftSpec = { axis, op, at0: at - 1, count };
+    let plan;
+    try {
+      plan = planStructureShiftXml({
+        sheetName: sheet.name,
+        sheetPartName: sheetPart,
+        sheetOrder: this.#model.current.sheets.map((candidate) => candidate.name),
+        mainPart: this.#mainPart,
+        parts: this.#pkg.parts,
+        spec,
+      });
+    } catch (error) {
+      if (error instanceof StructureShiftError) {
+        const code = error.code === 'unsupported-feature' ? 'UNSUPPORTED_FEATURE' : error.code === 'limit' ? 'LIMIT_EXCEEDED' : 'INVALID_REQUEST';
+        throw new PackageError(code, error.message, {
+          partName: sheetPart,
+          details: { reason: error.detailReason ?? error.code, ...(error.feature === undefined ? {} : { feature: error.feature }) },
+        });
+      }
+      throw error;
+    }
     let outcome;
     try {
       outcome = shiftWorkbookStructure(this.#model.current, sheet.name, axis, op, at, count);
@@ -1319,13 +1306,31 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
             : error.code === 'limit'
               ? 'LIMIT_EXCEEDED'
               : 'INVALID_REQUEST';
-        throw new PackageError(code, error.message, { details: { reason: error.detailReason ?? error.code } });
+        throw new PackageError(code, error.message, {
+          details: {
+            reason: error.detailReason ?? error.code,
+            ...(error.feature === undefined ? {} : { feature: error.feature }),
+          },
+        });
       }
       throw error;
     }
     const before = new Map<string, Uint8Array>();
     for (const [name, bytes] of this.#pkg.parts) before.set(name, bytes);
-    this.#materialize(this.#basePackage(), outcome.workbook);
+    let wpkg = this.#basePackage();
+    for (const [partName, bytes] of plan.patchedParts) wpkg = replacePartInPackage(wpkg, partName, bytes);
+    this.#materialize(wpkg, outcome.workbook, {
+      sheetShifts: new Map([
+        [
+          sheetPart,
+          {
+            shift: spec,
+            transformBlock: plan.transformBlock,
+            transformedLocalNames: plan.transformedLocalNames,
+          },
+        ],
+      ]),
+    });
     // calcChain은 어느 시트든 수식 참조가 바뀌면 무효다 — 남아 있으면 제거(Excel이 재생성).
     if (this.#pkg.parts.has('xl/calcChain.xml')) {
       this.#pkg.parts.delete('xl/calcChain.xml');
@@ -1815,7 +1820,7 @@ function resolveRelative(baseDir: string, target: string): string {
   return stack.join('/');
 }
 
-function readRangeView(sheet: Sheet): RangeView {
+function readRangeView(sheet: Sheet, drawings: SheetDrawingAnchorView[] = []): RangeView {
   let lastRow = 0;
   let lastColumn = 0;
   sheet.rows.forEach((row, rowIndex) => {
@@ -1836,7 +1841,7 @@ function readRangeView(sheet: Sheet): RangeView {
     rows.push(cells);
   }
   const address = `A1:${columnLetter(lastColumn)}${lastRow + 1}`;
-  return { sheet: sheet.name, address, rows };
+  return { sheet: sheet.name, address, rows, ...(drawings.length === 0 ? {} : { drawings }) };
 }
 
 /** `OfficeEngine` 바인딩 — 워크벤치 엔진 레지스트리가 포맷으로 찾는다. */

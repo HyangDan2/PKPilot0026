@@ -17,7 +17,9 @@ import {
   findElement,
   iterTags,
   iterTagsFrom,
+  MAX_RASTER_MEDIA_PART_BYTES,
   PackageError,
+  rasterMimeTypeOf,
   resolveTarget,
   scanPptxShapes,
   type ElementRange,
@@ -215,6 +217,11 @@ export interface PptxRenderShapeView {
     contentType: string | null;
     srcRect?: { l: number; t: number; r: number; b: number };
     placement: 'placed';
+    /** R1.3 FINAL additive — 렌더 가능 여부와 래스터 MIME(png/jpeg/gif/bmp/webp). 바이트는 세션 `readMediaPart(targetPartName)`. */
+    renderable?: boolean;
+    rasterMimeType?: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/bmp' | 'image/webp' | null;
+    byteLength?: number | null;
+    unsupportedReason?: 'missingPart' | 'nonRaster' | 'tooLarge';
   } | null;
   unsupported: Array<{ feature: string; detail?: string }>;
 }
@@ -1509,6 +1516,20 @@ export function pptxRenderInspect(
           contentType: target !== null ? pkg.contentTypeOf(target) : null,
           ...(srcRect ? { srcRect } : {}),
           placement: 'placed',
+          ...(() => {
+            if (target === null || !pkg.has(target)) {
+              return { renderable: false, rasterMimeType: null, byteLength: null, unsupportedReason: 'missingPart' as const };
+            }
+            const byteLength = pkg.parts.get(target)!.length;
+            const mime = rasterMimeTypeOf(pkg.contentTypeOf(target));
+            if (mime === null) {
+              return { renderable: false, rasterMimeType: null, byteLength, unsupportedReason: 'nonRaster' as const };
+            }
+            if (byteLength > MAX_RASTER_MEDIA_PART_BYTES) {
+              return { renderable: false, rasterMimeType: mime, byteLength, unsupportedReason: 'tooLarge' as const };
+            }
+            return { renderable: true, rasterMimeType: mime, byteLength };
+          })(),
         };
       }
       // 보존 보고(preserve-and-report) 노드.
