@@ -175,7 +175,6 @@ export function Explorer({
         >
           <Icon name="menu" size={18} />
         </button>
-        <span className="rail__label" aria-hidden="true">구조</span>
         <span className={`rail__dot${dirty ? ' rail__dot--dirty' : ''}`} aria-hidden="true" />
       </aside>
     );

@@ -68,6 +68,14 @@ test.describe('R1.3 Gate 1 — 공통 헤더·메뉴', () => {
 
     await page.getByTestId('panel-left-toggle').click();
     await expect(page.getByTestId('pane-explorer-rail')).toBeVisible();
+    // 접힌 레일에는 글자 라벨(구조) 없이 펼치기 아이콘만 둔다 — 접근성 이름·툴팁은 유지한다.
+    await expect(page.getByTestId('pane-explorer-rail')).toHaveText('');
+    await expect(page.getByTestId('panel-expand-explorer')).toHaveAttribute('aria-label', '문서 구조 열기');
+    await expect(page.getByTestId('panel-expand-explorer')).toHaveAttribute('title', '문서 구조 열기');
+    await page.getByTestId('panel-expand-explorer').click();
+    await expect(page.getByTestId('pane-explorer')).toBeVisible();
+    await page.getByTestId('panel-left-toggle').click();
+    await expect(page.getByTestId('pane-explorer-rail')).toBeVisible();
     await page.getByTestId('panel-left-toggle').click();
     await expect(page.getByTestId('pane-explorer')).toBeVisible();
   });
