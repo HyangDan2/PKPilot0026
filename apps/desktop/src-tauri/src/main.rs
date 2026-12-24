@@ -1,18 +1,23 @@
-// Tauri v2 엔트리포인트 — WO-0005B 데스크톱 셸.
+// Tauri v2 엔트리포인트 — WO-0005B 데스크톱 셸 (+ R2.0 P1-1 선택 모듈 네이티브 호스트 브리지).
 //
 // Office 처리 로직은 여기에 없다. 문서 생성·편집·내보내기는 웹과 같은 TypeScript
 // 엔진(`apps/workbench` 번들)이 WebView에서 그대로 실행하고, 이 프로세스는
 //   - 웹 자산을 WebView에 올리고(오프라인, 외부 요청 없음)
 //   - 파일 선택/저장 대화상자와 FS 플러그인을 붙이고
 //   - OS 드롭으로 들어온 경로만 FS 스코프에 허용한다.
+//   - R2.0 P1-1: `mcp_host_call` 명령으로 네이티브 MCP 호스트 sidecar(별도 프로세스)와
+//     JSON-line RPC를 중계하고, 호스트 이벤트(승인 요청 등)를 WebView로 emit한다(mcp_host.rs).
 // 만 한다.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::path::Path;
+use std::sync::Arc;
 
 use tauri::{Manager, WindowEvent};
 use tauri_plugin_fs::FsExt;
+
+mod mcp_host;
 
 /// 앱이 여는 문서 확장자 — 드롭 경로도 이 목록만 스코프에 넣는다.
 const OFFICE_EXTENSIONS: [&str; 3] = ["xlsx", "pptx", "docx"];
@@ -25,9 +30,12 @@ fn is_office_document(path: &Path) -> bool {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        // R2.0 P1-1 — 네이티브 MCP 호스트 sidecar 상태(호스트 프로세스·대기 요청).
+        .manage(Arc::new(mcp_host::McpHostState::default()))
+        .invoke_handler(tauri::generate_handler![mcp_host::mcp_host_call])
         .setup(|app| {
             let handle = app.handle().clone();
             if let Some(window) = app.get_webview_window("main") {
@@ -48,6 +56,12 @@ fn main() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("failed to launch HD2Lab Office");
+        .build(tauri::generate_context!())
+        .expect("failed to build HD2Lab Office");
+
+    app.run(|app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            mcp_host::shutdown(app_handle);
+        }
+    });
 }

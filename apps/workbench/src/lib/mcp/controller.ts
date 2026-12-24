@@ -1,26 +1,32 @@
 /**
- * MCP 연동 컨트롤러 — 선택 모듈의 켜기/끄기, 등록/해제, 연결/재연결/취소, 파일 등록을
- * **호스트 브리지 하나**에 위임하고 UI가 그릴 스냅샷만 관리한다(React 비의존, Vitest에서
- * 가짜 브리지로 전 상태 전이를 검증한다).
+ * MCP 연동 컨트롤러 — 선택 모듈의 켜기/끄기, 등록/해제, 기동/정지, 연결/재연결/해제/취소,
+ * 허용 파일 등록/해제, 도구 호출(승인 UI 포함)을 **호스트 브리지 하나**에 위임하고
+ * UI가 그릴 스냅샷만 관리한다(React 비의존, Vitest에서 가짜 브리지로 전 상태 전이를 검증한다).
  *
  * 브라우저 단독 빌드(bridge === null):
  *  - 켜면 "네이티브 호스트 없음" 경고만 남기고 아무 실행도 시도하지 않는다.
- *  - 등록·연결·파일 등록은 모두 `NATIVE_HOST_REQUIRED`로 거절된다(가짜 성공 없음).
+ *  - 등록·연결·파일 등록·도구 호출은 모두 `NATIVE_HOST_REQUIRED`로 거절된다(가짜 성공 없음).
  */
 
 import {
   MCP_OFFICE_MODULE_ID,
   MCP_OFFICE_MODULE_NAME,
   MCP_OFFICE_MODULE_VERSION,
+  describeMcpError,
+  type McpApprovalDecision,
+  type McpApprovalRequest,
   type McpConnectionPhase,
   type McpConnectionView,
   type McpFeedback,
   type McpHostError,
+  type McpHostEvent,
+  type McpHostServerView,
   type McpHostStatus,
   type McpModuleState,
   type McpModuleView,
   type McpRegisteredFileView,
   type McpRegisterFileRequest,
+  type McpToolCallResult,
   type OfficeMcpHostBridge,
 } from './contract';
 
@@ -33,9 +39,15 @@ export type McpBusy =
   | 'refreshing'
   | 'registering'
   | 'unregistering'
+  | 'starting'
+  | 'stopping'
+  | 'disconnecting'
+  | 'removing-file'
   | 'connecting'
   | 'reconnecting'
-  | 'registering-file';
+  | 'registering-file'
+  | 'calling-tool'
+  | 'approving';
 
 export interface McpPreferenceStore {
   read(): boolean;
@@ -50,6 +62,12 @@ export interface McpIntegrationState {
   readonly connection: McpConnectionView;
   readonly files: readonly McpRegisteredFileView[];
   readonly feedback: McpFeedback | null;
+  /** 네이티브 호스트의 MCP 서버 프로세스 상태. */
+  readonly server: McpHostServerView;
+  /** UI 승인을 기다리는 요청(앞의 것이 현재 표시 대상). */
+  readonly pendingApprovals: readonly McpApprovalRequest[];
+  /** 마지막 도구 호출 결과 — UI가 코드·메시지를 그대로 보여 준다. */
+  readonly lastToolResult: McpToolCallResult | null;
 }
 
 export interface McpIntegrationDeps {
@@ -126,6 +144,10 @@ function pendingConnection(): McpConnectionView {
   return { serverId: MCP_SERVER_ID, state: 'disconnected', generation: null, lastError: null };
 }
 
+function pendingServer(): McpHostServerView {
+  return { state: 'stopped', pid: null, transport: 'stdio' };
+}
+
 function hostErrorOf(cause: unknown): McpHostError {
   if (typeof cause === 'object' && cause !== null) {
     const record = cause as {
@@ -133,6 +155,7 @@ function hostErrorOf(cause: unknown): McpHostError {
       message?: unknown;
       recoverable?: unknown;
       documentUnchanged?: unknown;
+      details?: unknown;
     };
     const code = typeof record.code === 'string' && record.code !== '' ? record.code : 'HOST_ERROR';
     const message =
@@ -144,6 +167,7 @@ function hostErrorOf(cause: unknown): McpHostError {
       ...(typeof record.documentUnchanged === 'boolean'
         ? { documentUnchanged: record.documentUnchanged }
         : {}),
+      ...(record.details === undefined ? {} : { details: record.details }),
     };
   }
   return { code: 'HOST_ERROR', message: String(cause) };
@@ -163,11 +187,28 @@ function connectionFeedback(connection: McpConnectionView, label: string): McpFe
       return {
         kind: 'error',
         code: connection.lastError?.code ?? 'HOST_ERROR',
-        text: `연결 오류 — ${connection.lastError?.code ?? 'HOST_ERROR'}: ${connection.lastError?.message ?? '알 수 없는 오류'}`,
+        text: `연결 오류 — ${describeMcpError(connection.lastError ?? { code: 'HOST_ERROR', message: '알 수 없는 오류' })}`,
       };
     default:
       return { kind: 'info', code: null, text: `${label} 뒤 연결 상태 — ${connection.state}.` };
   }
+}
+
+function toolResultFeedback(result: McpToolCallResult): McpFeedback {
+  if (result.ok) {
+    const meta = (result.structuredContent?.['meta'] ?? {}) as Record<string, unknown>;
+    const revisionAfter = typeof meta['revisionAfter'] === 'string' ? meta['revisionAfter'] : null;
+    const saved = (result.structuredContent?.['saved'] ?? {}) as Record<string, unknown>;
+    const savedRevision = typeof saved['revision'] === 'string' ? saved['revision'] : null;
+    const revision = revisionAfter ?? savedRevision;
+    return {
+      kind: 'ok',
+      code: null,
+      text: `도구 ${result.tool} 실행 성공${revision === null ? '' : ` — revision ${revision}`}.`,
+    };
+  }
+  const error = result.error ?? { code: 'HOST_ERROR', message: '알 수 없는 오류' };
+  return { kind: 'error', code: error.code, text: `도구 ${result.tool} 실패 — ${describeMcpError(error)}` };
 }
 
 const NATIVE_HOST_ONLY_TEXT =
@@ -177,7 +218,10 @@ export class McpIntegrationController {
   readonly #bridge: OfficeMcpHostBridge | null;
   readonly #store: McpPreferenceStore;
   readonly #listeners = new Set<(state: McpIntegrationState) => void>();
+  readonly #unsubscribeHost: (() => void) | null = null;
   #state: McpIntegrationState;
+  /** 문서 열기마다 새 documentId를 만든다(닫고 재개방 시 세션 상 문서 id 충돌 방지). */
+  #openSequence = 0;
 
   constructor(deps: McpIntegrationDeps) {
     this.#bridge = deps.bridge;
@@ -193,7 +237,19 @@ export class McpIntegrationController {
       connection: pendingConnection(),
       files: [],
       feedback: null,
+      server: pendingServer(),
+      pendingApprovals: [],
+      lastToolResult: null,
     };
+    if (deps.bridge !== null) {
+      this.#unsubscribeHost = deps.bridge.subscribe((event) => this.#onHostEvent(event));
+    }
+  }
+
+  /** 구독 포함 정리(패널 언마운트 시). */
+  dispose(): void {
+    this.#unsubscribeHost?.();
+    this.#listeners.clear();
   }
 
   getState(): McpIntegrationState {
@@ -223,6 +279,7 @@ export class McpIntegrationController {
       module: status.module,
       connection: status.connection,
       files: status.files,
+      ...(status.server === undefined ? {} : { server: status.server }),
     });
   }
 
@@ -233,9 +290,34 @@ export class McpIntegrationController {
       feedback: {
         kind: 'error',
         code: error.code,
-        text: `${label} 실패 — ${error.code}: ${error.message}`,
+        text: `${label} 실패 — ${describeMcpError(error)}`,
       },
     });
+  }
+
+  #onHostEvent(event: McpHostEvent): void {
+    if (event.type === 'approval-request') {
+      const existing = this.#state.pendingApprovals.some(
+        (request) => request.requestId === event.request.requestId,
+      );
+      if (existing) return;
+      this.#update({
+        pendingApprovals: [...this.#state.pendingApprovals, event.request],
+        feedback: {
+          kind: 'info',
+          code: null,
+          text: `호스트 승인 요청 — ${event.request.tool} (${event.request.effect}/${event.request.permission}). 허용 또는 거절을 고르세요.`,
+        },
+      });
+      return;
+    }
+    if (event.type === 'approval-resolved') {
+      this.#update({
+        pendingApprovals: this.#state.pendingApprovals.filter(
+          (request) => request.requestId !== event.requestId,
+        ),
+      });
+    }
   }
 
   #requireEnabled(): boolean {
@@ -252,6 +334,17 @@ export class McpIntegrationController {
     if (this.#bridge !== null) return this.#bridge;
     this.#feedback({ kind: 'warn', code: 'NATIVE_HOST_REQUIRED', text: NATIVE_HOST_ONLY_TEXT });
     return null;
+  }
+
+  /** 상태를 조용히 다시 읽어 파일의 MCP 문서 상태(revision) 등을 맞춘다. */
+  async #refreshStatusSilently(): Promise<void> {
+    if (this.#bridge === null) return;
+    try {
+      const status = await this.#bridge.status();
+      this.#applyStatus(status);
+    } catch {
+      /* 조용히 무시 — 다음 명시적 새로고침에서 표시된다 */
+    }
   }
 
   /** 켜기/끄기 — 끄기는 호스트를 건드리지 않는다(호스트 상태는 명시적 등록 해제로만 바뀐다). */
@@ -334,6 +427,7 @@ export class McpIntegrationController {
       });
     } catch (cause) {
       this.#fail('모듈 등록', cause, { busy: 'idle' });
+      await this.#refreshStatusSilently();
     }
   }
 
@@ -346,6 +440,7 @@ export class McpIntegrationController {
       const status = await bridge.unregisterModule();
       this.#applyStatus(status, {
         busy: 'idle',
+        pendingApprovals: [],
         feedback: {
           kind: 'ok',
           code: null,
@@ -354,6 +449,50 @@ export class McpIntegrationController {
       });
     } catch (cause) {
       this.#fail('모듈 등록 해제', cause, { busy: 'idle' });
+    }
+  }
+
+  /** 등록된 모듈의 MCP 서버 프로세스를 기동한다(정지 뒤 재기동). */
+  async startModule(): Promise<void> {
+    if (!this.#requireEnabled()) return;
+    const bridge = this.#requireHost();
+    if (bridge === null) return;
+    this.#update({ busy: 'starting' });
+    try {
+      const status = await bridge.start();
+      this.#applyStatus(status, {
+        busy: 'idle',
+        feedback: {
+          kind: 'ok',
+          code: null,
+          text: `Office 모듈 서버를 기동했습니다 — ${status.module.state} · 도구 ${status.module.toolCount}개.`,
+        },
+      });
+    } catch (cause) {
+      this.#fail('모듈 기동', cause, { busy: 'idle' });
+      await this.#refreshStatusSilently();
+    }
+  }
+
+  /** 등록은 유지한 채 MCP 서버 프로세스만 정지한다. */
+  async stopModule(): Promise<void> {
+    if (!this.#requireEnabled()) return;
+    const bridge = this.#requireHost();
+    if (bridge === null) return;
+    this.#update({ busy: 'stopping' });
+    try {
+      const status = await bridge.stop();
+      this.#applyStatus(status, {
+        busy: 'idle',
+        pendingApprovals: [],
+        feedback: {
+          kind: 'ok',
+          code: null,
+          text: `Office 모듈 서버를 정지했습니다 — ${status.module.state}.`,
+        },
+      });
+    } catch (cause) {
+      this.#fail('모듈 정지', cause, { busy: 'idle' });
     }
   }
 
@@ -380,12 +519,30 @@ export class McpIntegrationController {
     }
   }
 
+  async disconnect(): Promise<void> {
+    if (!this.#requireEnabled()) return;
+    const bridge = this.#requireHost();
+    if (bridge === null) return;
+    this.#update({ busy: 'disconnecting' });
+    try {
+      const status = await bridge.disconnect();
+      this.#applyStatus(status, {
+        busy: 'idle',
+        pendingApprovals: [],
+        feedback: { kind: 'info', code: null, text: 'MCP 세션 연결을 해제했습니다.' },
+      });
+    } catch (cause) {
+      this.#fail('연결 해제', cause, { busy: 'idle' });
+    }
+  }
+
   async reconnect(): Promise<void> {
     if (!this.#requireEnabled()) return;
     const bridge = this.#requireHost();
     if (bridge === null) return;
     this.#update({
       busy: 'reconnecting',
+      pendingApprovals: [],
       connection: { ...this.#state.connection, state: 'reconnecting', lastError: null },
     });
     try {
@@ -408,20 +565,27 @@ export class McpIntegrationController {
     if (!this.#requireEnabled()) return;
     const bridge = this.#requireHost();
     if (bridge === null) return;
+    const hadPendingApproval = this.#state.pendingApprovals.length > 0;
+    const priorBusy = this.#state.busy;
     try {
       const status = await bridge.cancel();
+      const text =
+        status.connection.state === 'cancelled'
+          ? '진행 중 연결을 취소했습니다.'
+          : hadPendingApproval || priorBusy === 'calling-tool'
+            ? '진행 중 도구 호출을 취소했습니다 — 문서는 변경되지 않았습니다.'
+            : `취소 요청 뒤 연결 상태 — ${status.connection.state}.`;
       this.#applyStatus(status, {
-        feedback:
-          status.connection.state === 'cancelled'
-            ? { kind: 'info', code: null, text: '진행 중 연결/호출을 취소했습니다.' }
-            : { kind: 'warn', code: null, text: `취소 요청 뒤 연결 상태 — ${status.connection.state}.` },
+        pendingApprovals: [],
+        feedback: { kind: 'info', code: null, text },
       });
     } catch (cause) {
       this.#fail('취소', cause);
     }
   }
 
-  async registerFile(file: McpRegisterFileRequest): Promise<void> {
+  /** 허용 파일 등록 — 호스트가 사용자가 연 파일로 확인한 경우에만 workspace 에 넣는다. */
+  async addDocument(file: McpRegisterFileRequest): Promise<void> {
     if (!this.#requireEnabled()) return;
     const bridge = this.#requireHost();
     if (bridge === null) return;
@@ -431,17 +595,178 @@ export class McpIntegrationController {
     }
     this.#update({ busy: 'registering-file' });
     try {
-      const status = await bridge.registerFile(file);
+      const status = await bridge.addDocument(file);
       this.#applyStatus(status, {
         busy: 'idle',
         feedback: {
           kind: 'ok',
           code: null,
-          text: `현재 문서를 세션 파일로 등록했습니다 — ${file.fileName} (등록 ${status.files.length}건).`,
+          text: `현재 문서를 MCP 허용 파일로 등록했습니다 — ${file.fileName} (허용 ${status.files.length}건).`,
         },
       });
     } catch (cause) {
       this.#fail('파일 등록', cause, { busy: 'idle' });
+      await this.#refreshStatusSilently();
     }
+  }
+
+  /** 호환 별칭 — 기존 호출부(테스트·문서)가 쓴 이름. */
+  async registerFile(file: McpRegisterFileRequest): Promise<void> {
+    await this.addDocument(file);
+  }
+
+  async removeDocument(fileId: string): Promise<void> {
+    if (!this.#requireEnabled()) return;
+    const bridge = this.#requireHost();
+    if (bridge === null) return;
+    this.#update({ busy: 'removing-file' });
+    try {
+      const status = await bridge.removeDocument(fileId);
+      this.#applyStatus(status, {
+        busy: 'idle',
+        feedback: {
+          kind: 'ok',
+          code: null,
+          text: `허용 파일을 해제했습니다 — ${fileId} (허용 ${status.files.length}건).`,
+        },
+      });
+    } catch (cause) {
+      this.#fail('허용 파일 해제', cause, { busy: 'idle' });
+    }
+  }
+
+  /** UI 승인/거절 결정을 호스트로 보낸다 — 실제 MCP 모듈의 approval 훅이 이 결정을 기다린다. */
+  async decideApproval(decision: McpApprovalDecision): Promise<void> {
+    if (!this.#requireEnabled()) return;
+    const bridge = this.#requireHost();
+    if (bridge === null) return;
+    const request = this.#state.pendingApprovals[0];
+    if (request === undefined) {
+      this.#feedback({ kind: 'warn', code: 'NO_APPROVAL', text: '대기 중인 승인 요청이 없습니다.' });
+      return;
+    }
+    this.#update({ busy: this.#state.busy });
+    try {
+      await bridge.respondApproval(request.requestId, decision);
+      this.#update({
+        pendingApprovals: this.#state.pendingApprovals.filter((item) => item.requestId !== request.requestId),
+        feedback: {
+          kind: decision === 'allow' ? 'ok' : 'info',
+          code: null,
+          text:
+            decision === 'allow'
+              ? `도구 ${request.tool} 실행을 허용했습니다.`
+              : `도구 ${request.tool} 실행을 거절했습니다.`,
+        },
+      });
+    } catch (cause) {
+      this.#fail('승인 전달', cause);
+    }
+  }
+
+  /** MCP 세션으로 도구 하나를 실제 호출한다(ask 도구는 승인 이벤트 → UI 승인 → 결과). */
+  async callTool(name: string, args: unknown): Promise<McpToolCallResult | null> {
+    if (!this.#requireEnabled()) return null;
+    const bridge = this.#requireHost();
+    if (bridge === null) return null;
+    if (name.trim() === '') {
+      this.#feedback({ kind: 'warn', code: 'NO_TOOL', text: '호출할 도구 이름이 비어 있습니다.' });
+      return null;
+    }
+    if (this.#state.connection.state !== 'connected') {
+      this.#feedback({
+        kind: 'warn',
+        code: 'NOT_CONNECTED',
+        text: 'MCP 세션이 연결되어 있지 않습니다 — 먼저 연결하세요.',
+      });
+      return null;
+    }
+    if (this.#state.busy !== 'idle') {
+      this.#feedback({ kind: 'warn', code: 'BUSY', text: '다른 작업이 진행 중입니다 — 끝난 뒤 다시 시도하세요.' });
+      return null;
+    }
+    this.#update({ busy: 'calling-tool', lastToolResult: null, feedback: null });
+    try {
+      const result = await bridge.callTool(name, args);
+      this.#update({
+        busy: 'idle',
+        lastToolResult: result,
+        pendingApprovals: [],
+        feedback: toolResultFeedback(result),
+      });
+      await this.#refreshStatusSilently();
+      return result;
+    } catch (cause) {
+      this.#fail('도구 호출', cause, { busy: 'idle', pendingApprovals: [] });
+      await this.#refreshStatusSilently();
+      return null;
+    }
+  }
+
+  #fileOf(fileId: string): McpRegisteredFileView | null {
+    return this.#state.files.find((file) => file.fileId === fileId) ?? null;
+  }
+
+  #requireOpenDocument(fileId: string): McpRegisteredFileView | null {
+    const file = this.#fileOf(fileId);
+    if (file === null) {
+      this.#feedback({ kind: 'warn', code: 'DOCUMENT_NOT_FOUND', text: `허용 파일 ${fileId}을(를) 찾지 못했습니다.` });
+      return null;
+    }
+    if (file.mcpDocument === undefined || file.mcpDocument === null) {
+      this.#feedback({
+        kind: 'warn',
+        code: 'DOCUMENT_NOT_FOUND',
+        text: `${file.fileName}은(는) 아직 MCP 세션에 열려 있지 않습니다 — 먼저 "열기"를 하세요.`,
+      });
+      return null;
+    }
+    return file;
+  }
+
+  /** 허용 파일을 MCP 세션 문서로 연다(`office_document_open`). */
+  async openDocument(fileId: string): Promise<McpToolCallResult | null> {
+    const file = this.#fileOf(fileId);
+    if (file === null || file.workspaceId == null || file.path == null) {
+      this.#feedback({ kind: 'warn', code: 'DOCUMENT_NOT_FOUND', text: `허용 파일 ${fileId}을(를) 찾지 못했습니다.` });
+      return null;
+    }
+    this.#openSequence += 1;
+    const documentId = `mcp:${file.fileId}:${this.#openSequence}`;
+    return await this.callTool('office_document_open', {
+      workspaceId: file.workspaceId,
+      path: file.path,
+      documentId,
+    });
+  }
+
+  async validateDocument(fileId: string): Promise<McpToolCallResult | null> {
+    const file = this.#requireOpenDocument(fileId);
+    if (file === null) return null;
+    return await this.callTool('office_document_validate', { documentId: file.mcpDocument!.documentId });
+  }
+
+  async saveDocument(fileId: string): Promise<McpToolCallResult | null> {
+    const file = this.#requireOpenDocument(fileId);
+    if (file === null) return null;
+    return await this.callTool('office_document_save', {
+      documentId: file.mcpDocument!.documentId,
+      expectedRevision: file.mcpDocument!.revision,
+    });
+  }
+
+  async closeDocument(fileId: string): Promise<McpToolCallResult | null> {
+    const file = this.#requireOpenDocument(fileId);
+    if (file === null) return null;
+    return await this.callTool('office_document_close', { documentId: file.mcpDocument!.documentId });
+  }
+
+  /** 닫고 다시 연다 — 저장된 디스크 바이트로 재개방되어 편집 반영을 확인할 수 있다. */
+  async reopenDocument(fileId: string): Promise<McpToolCallResult | null> {
+    const file = this.#requireOpenDocument(fileId);
+    if (file === null) return null;
+    const closed = await this.callTool('office_document_close', { documentId: file.mcpDocument!.documentId });
+    if (closed === null || !closed.ok) return closed;
+    return await this.openDocument(fileId);
   }
 }

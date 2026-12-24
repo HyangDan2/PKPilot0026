@@ -39,6 +39,11 @@
 
 ## 3. 네이티브 호스트 브리지 계약 (B)
 
+> **R2.0 P1-1 후속(별도 브랜치 `feat/r20-fix-b-native-host`)** — 이 계약은 이제 실제 Desktop 호스트가 제공한다:
+> Tauri `mcp_host_call`/`pkpilot-mcp-host-event` → 호스트 sidecar(`apps/desktop/host/office-mcp-host.ts`) →
+> 실제 MCP child process(stdin/stdout MCP transport 또는 loopback+Bearer HTTP). 승인은 실제 UI 승인 상자로 묻는다.
+> 자세한 구조·프로토콜·검증은 `docs/engineering-b/r20-p1-1-native-host/README.md`. 아래 계약 설명은 R2.0 B 통합 시점 기준이다.
+
 호스트(Desktop 셸/서버 프로세스)가 WebView 전역에 `OfficeMcpHostBridge` 모양의 객체를 주입한다:
 
 ```js

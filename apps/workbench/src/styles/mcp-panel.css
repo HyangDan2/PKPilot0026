@@ -204,3 +204,104 @@
   font-size: 11px;
   color: var(--text-body);
 }
+
+/* ── R2.0 P1-1: 허용 파일 카드 · 도구 호출 · 실제 승인 UI ─────────────── */
+
+.mcp-files--cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.mcp-files--cards li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xs, 6px);
+  background: var(--surface);
+}
+
+.mcp-file__head {
+  color: var(--text-body);
+  font-weight: 600;
+}
+
+.mcp-input,
+.mcp-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs, 6px);
+  background: var(--surface);
+  color: var(--text-body);
+  font-size: 11.5px;
+  font-family: inherit;
+}
+
+.mcp-textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  resize: vertical;
+}
+
+.mcp-tool-result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: var(--radius-xs, 6px);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.mcp-tool-result--ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.mcp-tool-result--error {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.mcp-tool-result__body {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 10.5px;
+  color: var(--text-body);
+}
+
+.mcp-approval {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 2px solid var(--warn);
+  border-radius: var(--radius-md, 10px);
+  background: var(--surface);
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.18);
+  z-index: 5;
+}
+
+.mcp-approval__input {
+  margin: 0;
+  max-height: 140px;
+  overflow: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xs, 6px);
+  background: var(--surface-sunken, var(--surface));
+  font-size: 10.5px;
+  color: var(--text-body);
+  white-space: pre-wrap;
+  word-break: break-all;
+}

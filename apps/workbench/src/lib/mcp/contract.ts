@@ -104,6 +104,8 @@ export interface McpHostError {
   readonly message: string;
   readonly recoverable?: boolean;
   readonly documentUnchanged?: boolean;
+  /** A 모듈 `details` 그대로(예: EXTERNAL_MODIFICATION `{documentId,expectedDigest,actualDigest}`). */
+  readonly details?: unknown;
 }
 
 /** 표준 MCP client 연결 상태. */
@@ -114,6 +116,13 @@ export interface McpConnectionView {
   readonly lastError: McpHostError | null;
 }
 
+/** MCP 세션에서 열린 문서 상태 — 호스트가 마지막 도구 결과로 추적한다(base revision 추적용). */
+export interface McpDocumentState {
+  readonly documentId: string;
+  readonly revision: string;
+  readonly dirty: boolean;
+}
+
 /** 세션에 등록되어 MCP client가 참조할 수 있는 파일 한 건 — A `OfficeDocumentInfo` 참조 필드와 같은 이름. */
 export interface McpRegisteredFileView {
   readonly fileId: string;
@@ -121,6 +130,12 @@ export interface McpRegisteredFileView {
   readonly byteLength: number;
   readonly revision: string | null;
   readonly originalDigest: string | null;
+  /** 호스트가 배정한 workspace id — `office_document_open`/`create` 인자에 쓴다. */
+  readonly workspaceId?: string | null;
+  /** workspace 루트 기준 상대 경로(파일 이름). */
+  readonly path?: string | null;
+  /** MCP 세션에 열려 있는 문서 상태(없으면 null). */
+  readonly mcpDocument?: McpDocumentState | null;
 }
 
 /** 호스트가 돌려주는 스냅샷. */
@@ -129,6 +144,47 @@ export interface McpHostStatus {
   readonly module: McpModuleView;
   readonly connection: McpConnectionView;
   readonly files: readonly McpRegisteredFileView[];
+  /** 네이티브 호스트의 MCP 서버 프로세스 상태(선택 — 구형 호스트는 없을 수 있다). */
+  readonly server?: McpHostServerView;
+}
+
+/** 네이티브 호스트가 실행하는 MCP 서버 프로세스(실제 child process) 상태. */
+export interface McpHostServerView {
+  readonly state: 'stopped' | 'starting' | 'running' | 'error';
+  readonly pid: number | null;
+  readonly transport: 'stdio' | 'http';
+  readonly lastError?: McpHostError | null;
+}
+
+/** host 승인 훅으로 올라온 실제 승인 요청 — A `OfficeApprovalRequest` + 요청 id/시각. */
+export interface McpApprovalRequest {
+  readonly requestId: string;
+  readonly tool: string;
+  readonly functionId: string | null;
+  readonly effect: McpEffect;
+  readonly permission: McpPermission;
+  readonly documentId: string | null;
+  readonly workspaceId: string | null;
+  readonly path: string | null;
+  readonly input: unknown;
+  readonly requestedAt: string;
+}
+
+/** UI가 호스트로 돌려보내는 승인 결정. */
+export type McpApprovalDecision = 'allow' | 'deny';
+
+/** 호스트가 UI로 밀어 주는 이벤트. */
+export type McpHostEvent =
+  | { readonly type: 'approval-request'; readonly request: McpApprovalRequest }
+  | { readonly type: 'approval-resolved'; readonly requestId: string; readonly decision: McpApprovalDecision }
+  | { readonly type: 'status'; readonly status: McpHostStatus };
+
+/** 호스트를 거친 MCP 도구 호출 1건의 결과 — 성공 structuredContent 또는 A 오류 봉투. */
+export interface McpToolCallResult {
+  readonly tool: string;
+  readonly ok: boolean;
+  readonly structuredContent: Record<string, unknown> | null;
+  readonly error: McpHostError | null;
 }
 
 /**
@@ -161,17 +217,31 @@ export interface OfficeMcpHostBridge {
   readonly name: string;
   readonly version: string;
   status(): Promise<McpHostStatus>;
-  /** Office 모듈 등록 — 호스트 Registry에 도구 124개를 올린다. */
+  /** Office 모듈 등록(+기동) — 호스트가 실제 MCP 서버 프로세스를 띄우고 도구 124개를 올린다. */
   registerModule(): Promise<McpHostStatus>;
-  /** Office 모듈 등록 해제 — 소유 도구만 제거된다. */
+  /** Office 모듈 등록 해제 — 서버 프로세스를 정지하고 소유 도구만 제거된다. */
   unregisterModule(): Promise<McpHostStatus>;
+  /** 등록된 모듈의 MCP 서버 프로세스를 기동한다. */
+  start(): Promise<McpHostStatus>;
+  /** 등록은 유지한 채 MCP 서버 프로세스만 정지한다. */
+  stop(): Promise<McpHostStatus>;
   connect(): Promise<McpHostStatus>;
+  /** MCP 세션 연결 해제 — 서버 프로세스도 정지한다(stdio 는 1프로세스=1세션). */
+  disconnect(): Promise<McpHostStatus>;
   /** 세대를 바꿔 다시 연결한다(진행 중 호출은 자동 재전송하지 않는다). */
   reconnect(): Promise<McpHostStatus>;
   /** 진행 중 연결·호출 취소. 즉시 성공을 가장하지 않고 호스트가 돌려준 상태를 그대로 반영한다. */
   cancel(): Promise<McpHostStatus>;
-  /** 현재 문서를 세션 파일로 등록 — 호스트 승인 정책을 따른다. */
-  registerFile(request: McpRegisterFileRequest): Promise<McpHostStatus>;
+  /** 허용 파일 등록 — 호스트가 사용자가 연 파일(대화상자·드롭 기록)로 확인한 경우에만 workspace 에 넣는다. */
+  addDocument(request: McpRegisterFileRequest): Promise<McpHostStatus>;
+  /** 허용 파일 해제 — MCP 서버에서 그 workspace 를 제거한다. */
+  removeDocument(fileId: string): Promise<McpHostStatus>;
+  /** 연결된 MCP 세션으로 도구를 실제 호출한다(ask 도구는 승인 이벤트로 UI에 묻는다). */
+  callTool(name: string, args: unknown): Promise<McpToolCallResult>;
+  /** UI의 승인/거절 결정을 호스트로 돌려보낸다. */
+  respondApproval(requestId: string, decision: McpApprovalDecision): Promise<void>;
+  /** 호스트 이벤트(승인 요청·결정·상태) 구독. */
+  subscribe(listener: (event: McpHostEvent) => void): () => void;
 }
 
 /** 컨트롤러가 UI로 내는 피드백 한 줄. */
@@ -180,6 +250,61 @@ export interface McpFeedback {
   /** 기계 판독용 코드(기본: `NATIVE_HOST_REQUIRED` · `MCP_OFF` · 호스트/모듈 오류 코드). */
   readonly code: string | null;
   readonly text: string;
+}
+
+/** 호스트 브리지가 거절한 파일 등록의 기본 오류 코드(사용자가 연 파일로 확인되지 않음). */
+export const MCP_ERROR_DOCUMENT_NOT_ALLOWED = 'DOCUMENT_NOT_ALLOWED' as const;
+
+/** UI가 코드와 함께 보여 주는 사람용 안내 — 오류 코드는 그대로 노출한다. */
+export const MCP_ERROR_HINTS: Readonly<Record<string, string>> = {
+  FILE_EXISTS: '같은 경로에 파일이 이미 있습니다(동시 생성 충돌 포함) — 덮어쓰지 않았습니다.',
+  EXTERNAL_MODIFICATION: '연 뒤에 디스크 파일이 바뀌었습니다 — 덮어쓰지 않았습니다. 다시 열어 확인하세요(recoverable=false).',
+  STALE_REVISION: '문서 리비전이 바뀌었습니다 — 최신 revision으로 다시 시도하세요.',
+  SAVE_FAILED: '저장하지 못했습니다 — 원본은 그대로 보존됐습니다(잠금 대기 초과 lock-timeout 등).',
+  APPROVAL_REQUIRED: 'ask 권한 도구가 호스트 승인을 받지 못했습니다 — 승인 UI에서 허용해야 실행됩니다.',
+  PERMISSION_DENIED: '권한 정책이 이 도구(또는 배치 하위 명령)를 거부했습니다(delete 등은 기본 deny).',
+  PATH_OUTSIDE_WORKSPACE: '허용 목록 밖의 경로입니다 — 허용 파일로 등록된 문서만 MCP가 열 수 있습니다.',
+  DOCUMENT_NOT_ALLOWED: '사용자가 연 파일로 확인되지 않아 허용 목록에 넣지 않았습니다.',
+  REVISION_REQUIRED: '변경 도구는 expectedRevision 이 필요합니다.',
+  TOOL_CANCELLED: '진행 중 도구 호출이 취소되었습니다 — 문서는 변경되지 않았습니다.',
+  SESSION_MISMATCH: '다른 MCP 세션에 바인딩된 문서입니다.',
+  DOCUMENT_NOT_FOUND: '이 MCP 세션에 열린 문서가 아닙니다 — 먼저 열거나 재개방하세요.',
+  FILE_NOT_FOUND: '허용 workspace 안에 그 파일이 없습니다.',
+  WORKSPACE_NOT_FOUND: '허용 목록에 없는 workspace 입니다.',
+  NATIVE_HOST_REQUIRED: 'MCP 모듈 실행은 네이티브 호스트(데스크톱 셸)에서만 가능합니다.',
+  MODULE_NOT_REGISTERED: 'Office 모듈이 등록되어 있지 않습니다 — 먼저 모듈 등록을 하세요.',
+  NOT_CONNECTED: 'MCP 세션이 연결되어 있지 않습니다 — 먼저 연결하세요.',
+};
+
+/** 오류 코드 → UI 표시 문구(코드 원문 포함). */
+export function describeMcpError(error: McpHostError): string {
+  const hint = MCP_ERROR_HINTS[error.code];
+  return hint === undefined
+    ? `${error.code}: ${error.message}`
+    : `${error.code} — ${hint} (${error.message})`;
+}
+
+/** A 모듈 오류 `details`의 핵심 필드를 사람이 읽는 한 줄로 옮긴다(없으면 null). */
+export function describeMcpErrorDetails(error: McpHostError): string | null {
+  const details = error.details;
+  if (typeof details !== 'object' || details === null || Array.isArray(details)) return null;
+  const record = details as Record<string, unknown>;
+  const keys = [
+    'documentId',
+    'expectedRevision',
+    'currentRevision',
+    'expectedDigest',
+    'actualDigest',
+    'reason',
+    'path',
+    'workspaceId',
+  ] as const;
+  const parts: string[] = [];
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value !== '') parts.push(`${key}=${value}`);
+  }
+  return parts.length === 0 ? null : parts.join(' · ');
 }
 
 /** A 확정 모듈 식별자·버전 — `@pkpilot0026/office-mcp-module` registry 상수와 같다(테스트로 대조). */
