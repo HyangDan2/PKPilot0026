@@ -620,6 +620,119 @@ async function runHttpScenario(): Promise<Record<string, unknown>> {
       'http.sessionB.cross-session.mutation-denied',
     );
 
+    // REV01 P1-2: 서로 다른 두 HTTP 세션이 같은 신규 경로를 동시에 create → 정확히 1개만 성공, 패자는 FILE_EXISTS.
+    const raceCreateOutcomes = await Promise.all(
+      [clientA, clientB].map((client, index) =>
+        callTool(client, 'office_document_create', {
+          workspaceId: 'ws',
+          path: 'http/concurrency-create.xlsx',
+          format: 'xlsx',
+          documentId: `http-race-create-${index}`,
+          spec: { meta: { title: `race-${index}` }, sheets: [{ name: 'S', rows: [['racer', index], ['len', index === 0 ? 1 : 2]] }] },
+        }),
+      ),
+    );
+    const raceCreateParsed = raceCreateOutcomes.map((outcome) => (outcome.threw ? null : parseResult(outcome.result)));
+    const raceCreateWinners = raceCreateParsed.filter((parsed) => parsed && !parsed.isError);
+    const raceCreateLosers = raceCreateParsed.filter((parsed) => parsed && parsed.isError);
+    const raceCreateDisk = sha256Hex(await readBytes(join(workspaceRoot, 'http/concurrency-create.xlsx')));
+    const raceCreateWinnerDigest = raceCreateWinners[0]?.structured?.document?.originalDigest;
+    check(
+      'http.concurrency.create.single-winner',
+      raceCreateWinners.length === 1 &&
+        raceCreateLosers.length === 1 &&
+        raceCreateLosers[0]?.payload?.code === 'FILE_EXISTS' &&
+        raceCreateLosers[0]?.payload?.recoverable === true &&
+        raceCreateLosers[0]?.payload?.documentUnchanged === true,
+      `winners=${raceCreateWinners.length} loserCode=${raceCreateLosers[0]?.payload?.code}`,
+    );
+    check(
+      'http.concurrency.create.disk-preserved',
+      typeof raceCreateWinnerDigest === 'string' && raceCreateDisk === raceCreateWinnerDigest,
+      `disk=${raceCreateDisk.slice(0, 12)} winner=${String(raceCreateWinnerDigest).slice(0, 12)}`,
+    );
+
+    // REV01 P1-3: 같은 파일을 두 세션이 각각 열어 편집한 뒤 동시에 save → 성공 1 · 후행 EXTERNAL_MODIFICATION · 먼저 저장된 수정본 보존.
+    await callOk(
+      clientA,
+      'office_document_create',
+      {
+        workspaceId: 'ws',
+        path: 'http/concurrency-save.docx',
+        format: 'docx',
+        documentId: 'http-save-seed',
+        spec: { title: 'Save race', paragraphs: [{ text: 'Heading', heading: true }, { text: 'Body text' }] },
+      },
+      'http.concurrency.save.seed',
+    );
+    const openA = await callOk(
+      clientA,
+      'office_document_open',
+      { workspaceId: 'ws', path: 'http/concurrency-save.docx', documentId: 'http-save-a' },
+      'http.concurrency.save.open-a',
+    );
+    const openB = await callOk(
+      clientB,
+      'office_document_open',
+      { workspaceId: 'ws', path: 'http/concurrency-save.docx', documentId: 'http-save-b' },
+      'http.concurrency.save.open-b',
+    );
+    const editA = await callOk(
+      clientA,
+      'docx_text_set',
+      { documentId: 'http-save-a', expectedRevision: openA.document.revision, input: { kind: 'paragraph', paragraphIndex: 1, runIndex: 0, text: 'from-session-a' } },
+      'http.concurrency.save.edit-a',
+    );
+    const editB = await callOk(
+      clientB,
+      'docx_text_set',
+      { documentId: 'http-save-b', expectedRevision: openB.document.revision, input: { kind: 'paragraph', paragraphIndex: 1, runIndex: 0, text: 'from-session-b' } },
+      'http.concurrency.save.edit-b',
+    );
+    const saveOutcomes = await Promise.all([
+      callTool(clientA, 'office_document_save', { documentId: 'http-save-a', expectedRevision: editA.meta.revisionAfter }),
+      callTool(clientB, 'office_document_save', { documentId: 'http-save-b', expectedRevision: editB.meta.revisionAfter }),
+    ]);
+    const saveParsed = saveOutcomes.map((outcome) => (outcome.threw ? null : parseResult(outcome.result)));
+    const saveWinners = saveParsed.filter((parsed) => parsed && !parsed.isError);
+    const saveLosers = saveParsed.filter((parsed) => parsed && parsed.isError);
+    const saveDisk = sha256Hex(await readBytes(join(workspaceRoot, 'http/concurrency-save.docx')));
+    const saveWinnerSha = saveWinners[0]?.structured?.saved?.sha256;
+    const saveLoserDetails = saveLosers[0]?.payload?.details ?? {};
+    check(
+      'http.concurrency.save.single-winner',
+      saveWinners.length === 1 &&
+        saveLosers.length === 1 &&
+        saveLosers[0]?.payload?.code === 'EXTERNAL_MODIFICATION' &&
+        saveLoserDetails.actualDigest === saveWinnerSha,
+      `winners=${saveWinners.length} loserCode=${saveLosers[0]?.payload?.code} expected=${String(saveLoserDetails.expectedDigest).slice(0, 12)} actual=${String(saveLoserDetails.actualDigest).slice(0, 12)}`,
+    );
+    check(
+      'http.concurrency.save.disk-preserved',
+      typeof saveWinnerSha === 'string' && saveDisk === saveWinnerSha,
+      `disk=${saveDisk.slice(0, 12)} winner=${String(saveWinnerSha).slice(0, 12)}`,
+    );
+    // 재개방으로 디스크에 성공한 수정값이 실제로 보이는지 확인한다(패자 값은 없음).
+    const reopenRace = await callOk(
+      clientA,
+      'office_document_open',
+      { workspaceId: 'ws', path: 'http/concurrency-save.docx', documentId: 'http-save-reopen' },
+      'http.concurrency.save.reopen',
+    );
+    const reopenParagraphs = await callOk(
+      clientA,
+      'docx_paragraph_list',
+      { documentId: 'http-save-reopen', input: {} },
+      'http.concurrency.save.reopen-read',
+    );
+    const reopenText = JSON.stringify(reopenParagraphs.value ?? reopenParagraphs);
+    const reopenHasWinner = reopenText.includes('from-session-a') !== reopenText.includes('from-session-b');
+    check(
+      'http.concurrency.save.reopen-winner-preserved',
+      reopenRace.document.originalDigest === saveWinnerSha && reopenHasWinner,
+      `digestMatch=${reopenRace.document.originalDigest === saveWinnerSha} oneWinnerText=${reopenHasWinner}`,
+    );
+
     return { transport: 'streamable-http (loopback + Bearer)', tools: listA.tools.length, unauthStatus: unauth.status, crossSessionDenied: true };
   } finally {
     await clientA.close().catch(() => undefined);

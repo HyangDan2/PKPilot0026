@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T09:37:07.226Z",
+  "generatedAt": "2026-12-24T13:57:49.300Z",
   "module": {
     "id": "office",
     "version": "2.0.0",
@@ -38,11 +38,11 @@
       },
       "pptx": {
         "path": "e2e/deck.pptx",
-        "originalDigest": "fc450a0bf351acc1e457a879bebf02ee1dd7a23c276036f0d037790ab54bbc0e",
-        "savedSha256": "fcdc5d98e4c6d07f4d8900c78830e653616de9dd206b31e2ee4b19924f4b387d",
+        "originalDigest": "866771910fb6f43a03558c34473bf44c46e3b73d08e0699a1d8655375b844c95",
+        "savedSha256": "451183b2651c12450660cbec0517044d6142dcc2942ebe3840d8b3dffcc4aab1",
         "byteLength": 14943,
-        "revisionBefore": "sha256:fc450a0bf351:50644",
-        "revisionAfter": "sha256:fcdc5d98e4c6:14943",
+        "revisionBefore": "sha256:866771910fb6:50644",
+        "revisionAfter": "sha256:451183b2651c:14943",
         "changedParts": [
           "ppt/slides/slide2.xml"
         ],
@@ -126,7 +126,7 @@
       {
         "id": "neg.document-unchanged",
         "pass": true,
-        "detail": "revision before=sha256:fcdc5d98e4c6:14943 after=sha256:fcdc5d98e4c6:14943"
+        "detail": "revision before=sha256:451183b2651c:14943 after=sha256:451183b2651c:14943"
       }
     ],
     "serverStderrLines": 19,
@@ -216,7 +216,7 @@
     {
       "id": "pptx.create",
       "pass": true,
-      "detail": "rev=sha256:fc450a0bf351:50644 sha256=fc450a0bf351acc1e457a879bebf02ee1dd7a23c276036f0d037790ab54bbc0e"
+      "detail": "rev=sha256:866771910fb6:50644 sha256=866771910fb6f43a03558c34473bf44c46e3b73d08e0699a1d8655375b844c95"
     },
     {
       "id": "pptx.read",
@@ -226,7 +226,7 @@
     {
       "id": "pptx.text.replace",
       "pass": true,
-      "detail": "rev sha256:fc450a0bf351:50644 -> sha256:fcdc5d98e4c6:14943 changedParts=ppt/slides/slide2.xml"
+      "detail": "rev sha256:866771910fb6:50644 -> sha256:451183b2651c:14943 changedParts=ppt/slides/slide2.xml"
     },
     {
       "id": "pptx.validate",
@@ -236,12 +236,12 @@
     {
       "id": "pptx.save.preservation",
       "pass": true,
-      "detail": "sha256=fcdc5d98e4c6d07f4d8900c78830e653616de9dd206b31e2ee4b19924f4b387d changed=ppt/slides/slide2.xml nonTargetPreserved=true"
+      "detail": "sha256=451183b2651c12450660cbec0517044d6142dcc2942ebe3840d8b3dffcc4aab1 changed=ppt/slides/slide2.xml nonTargetPreserved=true"
     },
     {
       "id": "pptx.save.reopen",
       "pass": true,
-      "detail": "originalDigest=fcdc5d98e4c6d07f4d8900c78830e653616de9dd206b31e2ee4b19924f4b387d contains gamma/beta"
+      "detail": "originalDigest=451183b2651c12450660cbec0517044d6142dcc2942ebe3840d8b3dffcc4aab1 contains gamma/beta"
     },
     {
       "id": "docx.create",
@@ -331,7 +331,7 @@
     {
       "id": "neg.document-unchanged",
       "pass": true,
-      "detail": "revision before=sha256:fcdc5d98e4c6:14943 after=sha256:fcdc5d98e4c6:14943"
+      "detail": "revision before=sha256:451183b2651c:14943 after=sha256:451183b2651c:14943"
     },
     {
       "id": "list.documents",
@@ -346,7 +346,7 @@
     {
       "id": "deny.open.allowed",
       "pass": true,
-      "detail": "rev=sha256:87c431257fc2:50666"
+      "detail": "rev=sha256:a39fd3f6b567:50666"
     },
     {
       "id": "deny.mutation.requires-approval",
@@ -356,7 +356,7 @@
     {
       "id": "deny.document-unchanged",
       "pass": true,
-      "detail": "rev=sha256:87c431257fc2:50666"
+      "detail": "rev=sha256:a39fd3f6b567:50666"
     },
     {
       "id": "http.unauth.401",
@@ -384,6 +384,31 @@
       "detail": "isError=true code=SESSION_MISMATCH (expected SESSION_MISMATCH)"
     },
     {
+      "id": "http.concurrency.create.single-winner",
+      "pass": true,
+      "detail": "winners=1 loserCode=FILE_EXISTS"
+    },
+    {
+      "id": "http.concurrency.create.disk-preserved",
+      "pass": true,
+      "detail": "disk=50f147a878c3 winner=50f147a878c3"
+    },
+    {
+      "id": "http.concurrency.save.single-winner",
+      "pass": true,
+      "detail": "winners=1 loserCode=EXTERNAL_MODIFICATION expected=dceaf929af25 actual=c5a276312fb1"
+    },
+    {
+      "id": "http.concurrency.save.disk-preserved",
+      "pass": true,
+      "detail": "disk=c5a276312fb1 winner=c5a276312fb1"
+    },
+    {
+      "id": "http.concurrency.save.reopen-winner-preserved",
+      "pass": true,
+      "detail": "digestMatch=true oneWinnerText=true"
+    },
+    {
       "id": "inproc.create",
       "pass": true,
       "detail": "rev=sha256:2eaf0a7e2aa4:3598"
@@ -405,8 +430,8 @@
     }
   ],
   "summary": {
-    "total": 50,
-    "passed": 50,
+    "total": 55,
+    "passed": 55,
     "failed": 0
   },
   "log": [
@@ -424,12 +449,12 @@
     "PASS xlsx.validate — ok=true parts=10 objects=2",
     "PASS xlsx.save.preservation — sha256=198512194b6713a3a8ffec294ec5f537bdf4cec644a0b58c4045ba4d767fd409 byteLength=4204 changed=xl/worksheets/sheet1.xml nonTargetPreserved=true",
     "PASS xlsx.save.reopen — originalDigest=198512194b6713a3a8ffec294ec5f537bdf4cec644a0b58c4045ba4d767fd409 B2=42",
-    "PASS pptx.create — rev=sha256:fc450a0bf351:50644 sha256=fc450a0bf351acc1e457a879bebf02ee1dd7a23c276036f0d037790ab54bbc0e",
+    "PASS pptx.create — rev=sha256:866771910fb6:50644 sha256=866771910fb6f43a03558c34473bf44c46e3b73d08e0699a1d8655375b844c95",
     "PASS pptx.read — slide2 text contains alpha/Detail",
-    "PASS pptx.text.replace — rev sha256:fc450a0bf351:50644 -> sha256:fcdc5d98e4c6:14943 changedParts=ppt/slides/slide2.xml",
+    "PASS pptx.text.replace — rev sha256:866771910fb6:50644 -> sha256:451183b2651c:14943 changedParts=ppt/slides/slide2.xml",
     "PASS pptx.validate — ok=true parts=24 objects=14",
-    "PASS pptx.save.preservation — sha256=fcdc5d98e4c6d07f4d8900c78830e653616de9dd206b31e2ee4b19924f4b387d changed=ppt/slides/slide2.xml nonTargetPreserved=true",
-    "PASS pptx.save.reopen — originalDigest=fcdc5d98e4c6d07f4d8900c78830e653616de9dd206b31e2ee4b19924f4b387d contains gamma/beta",
+    "PASS pptx.save.preservation — sha256=451183b2651c12450660cbec0517044d6142dcc2942ebe3840d8b3dffcc4aab1 changed=ppt/slides/slide2.xml nonTargetPreserved=true",
+    "PASS pptx.save.reopen — originalDigest=451183b2651c12450660cbec0517044d6142dcc2942ebe3840d8b3dffcc4aab1 contains gamma/beta",
     "PASS docx.create — rev=sha256:e6c73e3e844c:9503 sha256=e6c73e3e844ceab1fb3f7e188e54b7b6f58bdbae192175c5b36af1b067b88fc4",
     "PASS docx.read — paragraphs listed",
     "PASS docx.text.set — rev sha256:e6c73e3e844c:9503 -> sha256:e83fc263d541:9503 changedParts=word/document.xml",
@@ -447,17 +472,22 @@
     "PASS neg.unknown-workspace — isError=true code=WORKSPACE_NOT_FOUND (expected WORKSPACE_NOT_FOUND)",
     "PASS neg.missing-file — isError=true code=FILE_NOT_FOUND (expected FILE_NOT_FOUND)",
     "PASS neg.unopened-document — isError=true code=DOCUMENT_NOT_FOUND (expected DOCUMENT_NOT_FOUND)",
-    "PASS neg.document-unchanged — revision before=sha256:fcdc5d98e4c6:14943 after=sha256:fcdc5d98e4c6:14943",
+    "PASS neg.document-unchanged — revision before=sha256:451183b2651c:14943 after=sha256:451183b2651c:14943",
     "PASS list.documents — documents=docx-2,pptx-2,xlsx-2",
     "PASS deny.create.requires-approval — code=APPROVAL_REQUIRED",
-    "PASS deny.open.allowed — rev=sha256:87c431257fc2:50666",
+    "PASS deny.open.allowed — rev=sha256:a39fd3f6b567:50666",
     "PASS deny.mutation.requires-approval — code=APPROVAL_REQUIRED",
-    "PASS deny.document-unchanged — rev=sha256:87c431257fc2:50666",
+    "PASS deny.document-unchanged — rev=sha256:a39fd3f6b567:50666",
     "PASS http.unauth.401 — status=401 (loopback Bearer required)",
     "PASS http.tools.list — tools=124 url=http://127.0.0.1:<port>/mcp",
     "PASS http.sessionA.call — rev=sha256:3e0fb9357cfd:9470",
     "PASS http.sessionB.cross-session.denied — isError=true code=SESSION_MISMATCH (expected SESSION_MISMATCH)",
     "PASS http.sessionB.cross-session.mutation-denied — isError=true code=SESSION_MISMATCH (expected SESSION_MISMATCH)",
+    "PASS http.concurrency.create.single-winner — winners=1 loserCode=FILE_EXISTS",
+    "PASS http.concurrency.create.disk-preserved — disk=50f147a878c3 winner=50f147a878c3",
+    "PASS http.concurrency.save.single-winner — winners=1 loserCode=EXTERNAL_MODIFICATION expected=dceaf929af25 actual=c5a276312fb1",
+    "PASS http.concurrency.save.disk-preserved — disk=c5a276312fb1 winner=c5a276312fb1",
+    "PASS http.concurrency.save.reopen-winner-preserved — digestMatch=true oneWinnerText=true",
     "PASS inproc.create — rev=sha256:2eaf0a7e2aa4:3598",
     "PASS inproc.cancel.status — status=cancelled errorCode=TOOL_CANCELLED",
     "PASS inproc.cancel.document-unchanged — rev before=sha256:2eaf0a7e2aa4:3598 after=sha256:2eaf0a7e2aa4:3598",
