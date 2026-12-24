@@ -192,10 +192,31 @@
   1. `expectedRevision === 현재 revision` 확인(아니면 `STALE_REVISION`).
   2. **디스크 파일 다시 읽어 `sha256 === savedDigest`** 확인. 외부에서 파일이 바뀌었으면 `EXTERNAL_MODIFICATION`
      (`details.expectedDigest/actualDigest`, 디스크 파일 덮어쓰지 않음).
-  3. `session.export()` → 같은 디렉터리에 임시 파일(`.name.<uuid>.tmp`, `wx`) → `rename`(원자적). 실패 시 임시 파일 정리 +
+  3. `session.export()` → 같은 디렉터리에 임시 파일(`.name.<uuid>.tmp`, `wx`) → `fsync` → `rename`(원자적). 실패 시 임시 파일 정리 +
      `SAVE_FAILED`(기존 파일 바이트 보존).
   4. 바이트가 그대로면 `noOp:true`(No-op 보존). 저장 후 `savedDigest`·`savedRevision` 갱신.
 - 재개방(`office_document_close` → `office_document_open` or 새 세션) 시 디스크 `originalDigest`가 저장 `sha256`과 같고 내용이 유지된다.
+
+#### 3.4.1 동시성 직렬화 (REV01 P1-2 · P1-3 교정)
+
+검사(`savedDigest`/revision)와 commit(atomic rename)을 분리하지 않고 **대상 경로별 임계 구역**으로 묶는다.
+
+- **락 키**: 정규화된 실제 대상 경로(canonical path). 존재하는 파일은 `realpath`, 새 파일은 `realpath(부모)` + 파일명,
+  macOS/Windows(대소문자 비구분)는 소문자 정규화.
+- **락 구현**(`packages/office-mcp-module/src/path-lock.ts`): 프로세스 내 FIFO 뮤텍스(프로세스 전역 키) +
+  프로세스 간 advisory lockfile(`O_CREAT|O_EXCL`, OS 임시 디렉터리 `pkpilot0026-office-mcp-locks/`).
+  소유 pid 사망·장기 경과(기본 120s) stale 락은 원자적 rename 격리 후 내용 대조로 회수한다.
+  대기 상한(기본 30s) 초과 시 `SAVE_FAILED`(`details.reason: 'lock-timeout'`, 문서·파일 무변경).
+- **P1-2 `office_document_create`**: 락 안에서 대상 경로를 다시 해석(`workspaces.resolve`)해 선점·symlink를 재검사한 뒤,
+  임시 파일 쓰기 + `fsync` → `link(temp, target)`(대상이 있으면 커널이 `EEXIST`로 거절) 또는 하드링크 미지원
+  파일시스템에서 `open(target, 'wx')`(O_CREAT|O_EXCL) 직접 쓰기. 정확히 1개 호출만 성공하고 나머지는
+  **`FILE_EXISTS`**(`isError:true`, `recoverable:true`, `documentUnchanged:true`)로 거절하며 선행 파일을 보존한다. 패자 세션에는 문서가 등록되지 않는다.
+- **P1-3 `office_document_save`**: 락 안에서 세션 바인딩·`expectedRevision` 재확인 → 실제 경로 재검사 → 디스크 `sha256` vs `savedDigest`
+  → `export()` → 임시 파일 쓰기·`fsync` → `rename` → `savedDigest`/`savedRevision` 갱신을 한 임계 구역으로 수행한다.
+  같은 파일을 연 두 세션이 각각 편집해 동시에 저장하면 먼저 잡은 쪽만 성공하고, 후행은 디스크 `sha256`이 자신의 `savedDigest`와
+  달라져 **`EXTERNAL_MODIFICATION`**(`details.documentId/expectedDigest/actualDigest`, `recoverable:false`, `documentUnchanged:true`)으로
+  실패한다. 리비전 불일치는 `STALE_REVISION`. 실패 세션은 `dirty:true`·revision 불변(가짜 성공 없음), 디스크는 먼저 저장된 수정본 그대로다.
+  같은 세션의 중복 동시 save(동일 `expectedRevision`)는 같은 바이트로 귀결되어 `noOp:true`로 안전하다.
 
 ### 3.5 데이터 최소화
 
