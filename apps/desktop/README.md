@@ -78,3 +78,28 @@ apps/desktop/host/office-mcp-server-child.ts
 - 자세한 계약·검증은 `docs/engineering-b/r20-p1-1-native-host/README.md`.
 - 컨테이너에 Rust 툴체인·WebKitGTK가 없어 `cargo check`/실기 GUI는 **NOT RUN** 으로 보고된다(같은 이유로
   WO-0005B도 GUI 실행을 NOT RUN으로 분리했다). 호스트·MCP 경로는 Node/Playwright에서 실제 프로세스로 검증한다.
+
+### 설치 가능한 제품 경계 — 선택 모듈 독립 설치(R2.0 P1-1 잔여 교정)
+
+위 환경 변수는 **개발/테스트용 override** 다. 제품 설치본은 환경 변수 없이 아래 기본 탐색 경로로 선택 모듈을 찾는다.
+
+```
+1) <app_data_dir>/mcp-module        ← npm run install:mcp-module 기본 대상
+     Windows %APPDATA%\io.hd2lab.office\mcp-module
+     macOS   ~/Library/Application Support/io.hd2lab.office/mcp-module
+     Linux   $XDG_DATA_HOME/io.hd2lab.office/mcp-module
+2) <resource_dir>/mcp-module        ← 설치 관리자가 앱 리소스에 함께 넣은 경우
+```
+
+- 선택 모듈은 Office 설치본에 강제 번들되지 않는다. `npm run pack:mcp-module` 이
+  `dist/mcp-module/hd2lab-office-mcp-module-2.0.0/`(호스트·자식 `.mjs` 2개 + `manifest.json`)를 만들고,
+  `npm run install:mcp-module -- --bundle <dir> --sdk <frozen MCPilot0001 경로>` 로 표준 경로에 설치한다.
+  `npm run verify:mcp-module` · `npm run uninstall:mcp-module` 제공.
+- 탐색 결과가 미설치(`MCP_MODULE_NOT_INSTALLED`) · 매니페스트 손상(`MCP_MODULE_MANIFEST_INVALID`) ·
+  파일 손상(`MCP_MODULE_CORRUPT`) · Node 런타임 누락/미달(`MCP_RUNTIME_MISSING`/`MCP_RUNTIME_INCOMPATIBLE`) ·
+  frozen SDK 누락/비호환(`MCP_SDK_MISSING`/`MCP_SDK_INCOMPATIBLE`)이면 `mcp_host_call` 이 그 구조화 코드·한국어
+  메시지·`details` 를 돌려주고, `McpPanel` 이 `mcp-host-error[data-code]` 로 표시한다(거짓 연결 없음).
+- 설치된 번들은 `node <app_data_dir>/mcp-module/host/office-mcp-host.mjs --module-dir <dir>` 로 소스 checkout·tsx
+  없이 실행된다. private SDK(frozen `MCPilot0001`) 원본은 복사하지 않는다 — `local.json` 의 `frozenSdkDir` 또는
+  `MCPILOT_DIR` 을 쓴다.
+- 전체 절차·상태 코드 표·검증(격리 설치 통합 테스트): `docs/engineering-b/r20-install-boundary/README.md`

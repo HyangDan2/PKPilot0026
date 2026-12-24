@@ -274,6 +274,14 @@ export const MCP_ERROR_HINTS: Readonly<Record<string, string>> = {
   NATIVE_HOST_REQUIRED: 'MCP 모듈 실행은 네이티브 호스트(데스크톱 셸)에서만 가능합니다.',
   MODULE_NOT_REGISTERED: 'Office 모듈이 등록되어 있지 않습니다 — 먼저 모듈 등록을 하세요.',
   NOT_CONNECTED: 'MCP 세션이 연결되어 있지 않습니다 — 먼저 연결하세요.',
+  // R2.0 P1-1 잔여 교정 — 설치 경계(선택 모듈 독립 설치) 상태 코드
+  MCP_MODULE_NOT_INSTALLED: '선택 모듈(Office MCP Module)이 설치되어 있지 않습니다 — Office 설치본과 별개로 설치해야 합니다(npm run install:mcp-module).',
+  MCP_MODULE_MANIFEST_INVALID: '설치된 선택 모듈의 manifest.json 이 손상되었거나 형식이 올바르지 않습니다 — 다시 설치하세요.',
+  MCP_MODULE_CORRUPT: '설치된 선택 모듈 파일이 매니페스트와 일치하지 않습니다(누락 또는 해시 불일치) — 다시 설치하세요.',
+  MCP_RUNTIME_MISSING: 'Node.js 런타임을 찾지 못했습니다 — 선택 모듈 실행에 필요한 런타임 의존성이 없습니다.',
+  MCP_RUNTIME_INCOMPATIBLE: 'Node.js 런타임 버전이 선택 모듈의 요구 버전보다 낮거나 맞지 않습니다 — 요구 범위의 Node.js 를 설치하세요.',
+  MCP_SDK_MISSING: 'frozen MCPilot0001 SDK 를 찾지 못했습니다 — SDK 경로(local.json 의 frozenSdkDir 또는 MCPILOT_DIR)와 필수 엔트리를 확인하세요.',
+  MCP_SDK_INCOMPATIBLE: 'frozen MCPilot0001 SDK 버전이 선택 모듈의 호환 범위 밖입니다 — 호환되는 frozen SDK 를 사용하세요.',
 };
 
 /** 오류 코드 → UI 표시 문구(코드 원문 포함). */

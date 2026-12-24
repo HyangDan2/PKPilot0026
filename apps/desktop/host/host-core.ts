@@ -93,6 +93,10 @@ export interface OfficeMcpHostOptions {
   readonly hostVersion?: string;
   /** 저장소 루트(tsx CLI·자식 스크립트 위치). 기본은 이 파일 기준 리포지토리 루트. */
   readonly repoRoot?: string;
+  /** 설치된 선택 모듈 디렉터리(독립 번들 실행 시 `host/office-mcp-host.mjs` 의 부모). */
+  readonly moduleDir?: string;
+  /** true 면 소스 checkout 대신 **설치된 번들**(esbuild 산출 `.mjs`)로 실행한다 — tsx 불필요. */
+  readonly bundled?: boolean;
   /** 로그 sink(기본은 버림 — CLI가 stderr로 연결한다). */
   readonly log?: (message: string) => void;
 }
@@ -256,6 +260,8 @@ export class OfficeMcpHost {
   readonly #repoRoot: string;
   readonly #tsxCli: string;
   readonly #childScript: string;
+  readonly #bundled: boolean;
+  readonly #moduleDir: string | null;
   readonly #log: (message: string) => void;
 
   /** 셸이 "사용자가 연 파일"로 기록한 원장 — 경로 → 최신 지문(+지문 이력). */
@@ -295,10 +301,25 @@ export class OfficeMcpHost {
   constructor(options: OfficeMcpHostOptions) {
     this.#options = options;
     this.#transport = options.transport ?? 'stdio';
-    this.#repoRoot = options.repoRoot ?? process.env['PKPILOT_REPO_ROOT'] ?? DEFAULT_REPO_ROOT;
+    this.#bundled = options.bundled === true;
+    this.#moduleDir = options.moduleDir === undefined ? null : resolve(options.moduleDir);
+    this.#repoRoot =
+      options.repoRoot ?? process.env['PKPILOT_REPO_ROOT'] ?? (this.#bundled ? dirname(here) : DEFAULT_REPO_ROOT);
     this.#tsxCli = join(this.#repoRoot, 'node_modules/tsx/dist/cli.mjs');
-    this.#childScript = join(here, 'office-mcp-server-child.ts');
+    // 독립 설치 번들은 esbuild 산출 `.mjs` 두 개로만 실행한다(소스 checkout·tsx 의존 없음).
+    this.#childScript = join(here, this.#bundled ? 'office-mcp-server-child.mjs' : 'office-mcp-server-child.ts');
     this.#log = options.log ?? ((): void => undefined);
+    this.#log(
+      `host init bundled=${String(this.#bundled)} transport=${this.#transport} mcpilotDir=${this.#options.mcpilotDir}`,
+    );
+  }
+
+  /** 자식 MCP 서버 프로세스 실행 인자·cwd — 번들은 node 로 직접, 소스는 tsx 로 실행한다. */
+  #childInvocation(): { args: string[]; cwd: string } {
+    if (this.#bundled) {
+      return { args: [this.#childScript], cwd: this.#moduleDir ?? dirname(here) };
+    }
+    return { args: [this.#tsxCli, this.#childScript], cwd: this.#repoRoot };
   }
 
   get transport(): HostTransportKind {
@@ -542,10 +563,11 @@ export class OfficeMcpHost {
       transport: 'stdio',
       workspaces: this.#workspaces(),
     };
+    const invocation = this.#childInvocation();
     const transport = new sdk.StdioClientTransport({
       command: process.execPath,
-      args: [this.#tsxCli, this.#childScript],
-      cwd: this.#repoRoot,
+      args: invocation.args,
+      cwd: invocation.cwd,
       env: cleanEnv({
         PKPILOT_MCP_APPROVAL_ENDPOINT: controlPath,
         PKPILOT_MCP_SERVER_CONFIG: JSON.stringify(config),
@@ -593,8 +615,9 @@ export class OfficeMcpHost {
       workspaces: this.#workspaces(),
     };
     const readyPromise = this.#waitReady(READY_TIMEOUT_MS);
-    const child = spawn(process.execPath, [this.#tsxCli, this.#childScript], {
-      cwd: this.#repoRoot,
+    const invocation = this.#childInvocation();
+    const child = spawn(process.execPath, invocation.args, {
+      cwd: invocation.cwd,
       env: cleanEnv({
         PKPILOT_MCP_APPROVAL_ENDPOINT: controlPath,
         PKPILOT_MCP_SERVER_CONFIG: JSON.stringify(config),

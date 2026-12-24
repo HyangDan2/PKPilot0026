@@ -57,6 +57,8 @@ export interface McpPreferenceStore {
 export interface McpIntegrationState {
   readonly enabled: boolean;
   readonly host: { readonly present: boolean; readonly name: string | null; readonly version: string | null };
+  /** R2.0 P1-1 잔여 교정 — 호스트·선택 모듈 설치 경계 오류(미설치·손상·런타임·SDK). 정상이면 null. */
+  readonly hostError: McpHostError | null;
   readonly busy: McpBusy;
   readonly module: McpModuleView;
   readonly connection: McpConnectionView;
@@ -214,6 +216,22 @@ function toolResultFeedback(result: McpToolCallResult): McpFeedback {
 const NATIVE_HOST_ONLY_TEXT =
   '네이티브 호스트가 없습니다 — 브라우저 단독 빌드는 셸 명령·로컬 서버를 실행하지 않습니다. MCP 모듈 실행은 네이티브 호스트(데스크톱 셸)에서만 가능합니다.';
 
+/** 호스트·설치 경계 오류 코드 — UI 가 `mcp-host-error` 로 정확히 표시한다. */
+const HOST_BOUNDARY_CODES: readonly string[] = [
+  'NATIVE_HOST_UNAVAILABLE',
+  'MCP_MODULE_NOT_INSTALLED',
+  'MCP_MODULE_MANIFEST_INVALID',
+  'MCP_MODULE_CORRUPT',
+  'MCP_RUNTIME_MISSING',
+  'MCP_RUNTIME_INCOMPATIBLE',
+  'MCP_SDK_MISSING',
+  'MCP_SDK_INCOMPATIBLE',
+];
+
+export function isHostBoundaryCode(code: string): boolean {
+  return HOST_BOUNDARY_CODES.includes(code);
+}
+
 export class McpIntegrationController {
   readonly #bridge: OfficeMcpHostBridge | null;
   readonly #store: McpPreferenceStore;
@@ -232,6 +250,7 @@ export class McpIntegrationController {
         deps.bridge === null
           ? { present: false, name: null, version: null }
           : { present: true, name: deps.bridge.name, version: deps.bridge.version },
+      hostError: null,
       busy: 'idle',
       module: pendingModule(),
       connection: pendingConnection(),
@@ -276,6 +295,7 @@ export class McpIntegrationController {
     this.#update({
       ...patch,
       host: { present: true, name: status.host.name, version: status.host.version },
+      hostError: null,
       module: status.module,
       connection: status.connection,
       files: status.files,
@@ -287,6 +307,7 @@ export class McpIntegrationController {
     const error = hostErrorOf(cause);
     this.#update({
       ...patch,
+      ...(isHostBoundaryCode(error.code) ? { hostError: error } : {}),
       feedback: {
         kind: 'error',
         code: error.code,
