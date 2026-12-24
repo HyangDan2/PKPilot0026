@@ -15,6 +15,10 @@ export default defineConfig({
       { find: '@pkpilot0026/xlsx/session', replacement: src('xlsx') + '/session.ts' },
       { find: '@pkpilot0026/xlsx/demo', replacement: src('xlsx') + '/demo.ts' },
       { find: '@pkpilot0026/xlsx', replacement: src('xlsx') + '/index.ts' },
+      { find: '@pkpilot0026/mcp-adapter', replacement: fileURLToPath(new URL('./adapters/mcp/src/index.ts', import.meta.url)) },
+      { find: '@pkpilot0026/office-mcp-module/registry', replacement: src('office-mcp-module') + '/registry.ts' },
+      { find: '@pkpilot0026/office-mcp-module/types', replacement: src('office-mcp-module') + '/types.ts' },
+      { find: '@pkpilot0026/office-mcp-module', replacement: src('office-mcp-module') + '/index.ts' },
     ],
   },
   test: {
