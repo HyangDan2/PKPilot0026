@@ -12,7 +12,11 @@
 | --- | --- |
 | `src-tauri/tauri.conf.json` | 창·CSP·번들(NSIS/MSI, DMG/APP)·`frontendDist` = `apps/workbench/dist` |
 | `src-tauri/Cargo.toml` | `tauri` 2 · `tauri-plugin-dialog` · `tauri-plugin-fs` |
-| `src-tauri/src/main.rs` | 플러그인 등록 + OS 드롭 경로만 FS 스코프에 허용 |
+| `src-tauri/src/main.rs` | 플러그인 등록 + OS 드롭 경로만 FS 스코프에 허용 + `mcp_host_call` 명령 등록 |
+| `src-tauri/src/mcp_host.rs` | R2.0 P1-1 — 네이티브 MCP 호스트 sidecar 프로세스 중계(JSON-line RPC · `pkpilot-mcp-host-event` emit) |
+| `host/office-mcp-host.ts` | R2.0 P1-1 — 호스트 sidecar CLI(stdio JSON-line RPC). MCP 서버 child process를 띄우고 승인·허용 파일·연결 상태를 소유 |
+| `host/office-mcp-server-child.ts` | 실제 MCP 서버 child process — A `office-mcp-module`을 frozen MCPilot0001 Runtime + stdio/loopback HTTP로 조립 |
+| `host/host-core.ts` · `host/protocol.ts` | 호스트 코어(허용 파일 원장·승인 릴레이·문서 상태 추적·오류 봉투)와 RPC 타입 |
 | `src-tauri/capabilities/default.json` | `dialog:allow-open/save`, `fs:allow-read/write-file`, 스코프 = 문서·바탕화면·다운로드 |
 | `src-tauri/icons/` | 32/128/256 PNG · `icon.ico` · `icon.icns` (`npx tauri icon`) |
 | `icons-src/app-icon.png` | 아이콘 원본(1024×1024) |
@@ -43,3 +47,34 @@ apps/workbench/src/lib/platform/tauri-bridge.ts  @tauri-apps/* 플러그인 → 
 - 대화상자로 고른 경로는 Tauri가 실행 중에만 FS 스코프에 추가한다. OS 드롭으로 들어온
   경로는 `main.rs`가 Office 확장자만 스코프에 넣는다.
 - 오프라인: 외부 요청이 없다(CSP `default-src 'self'`, IPC만 허용). 로컬 HTTP 서버도 쓰지 않는다.
+
+## R2.0 P1-1 — 네이티브 MCP 호스트 브리지 (선택 모듈)
+
+Workbench의 `⋯ 더보기 → MCP 연동…` 패널은 `window.__PKPILOT_MCP_HOST__`(`OfficeMcpHostBridge`)가 있을 때만
+동작한다. 데스크톱에서는 다음 경로로 그 제공자가 만들어진다:
+
+```
+Workbench(WebView) — apps/workbench/src/lib/mcp/tauri-host.ts
+   invoke('mcp_host_call', {method, params})  ·  listen('pkpilot-mcp-host-event')
+        │
+apps/desktop/src-tauri/src/mcp_host.rs   (호스트 sidecar 프로세스 spawn·JSON-line 중계·이벤트 emit)
+        │
+apps/desktop/host/office-mcp-host.ts    (Sidecar: 허용 파일 원장 · 승인 릴레이 · 상태)
+        │  별도 child process (stdio MCP transport / 옵션: loopback+Bearer HTTP)
+apps/desktop/host/office-mcp-server-child.ts
+   → frozen MCPilot0001 Runtime + @pkpilot0026/office-mcp-module (124 도구 · office@2.0.0)
+```
+
+- 호스트 실행 파일은 환경 변수로만 지정한다(로컬 경로 하드코딩 없음):
+  `PKPILOT_MCP_HOST_SCRIPT`(필수, 예: `apps/desktop/host/office-mcp-host.ts` — Node 24+는 `node --import tsx …`),
+  `PKPILOT_MCP_HOST_NODE`(기본 `node`), `PKPILOT_MCP_HOST_ARGS`(추가 인자 JSON 배열),
+  `PKPILOT_MCP_HOST_CWD`(작업 디렉터리), `MCPILOT_DIR`(frozen MCPilot0001 체크아웃 — 호스트가 상속).
+  설정이 없으면 `mcp_host_call` 은 `NATIVE_HOST_UNAVAILABLE` 오류를 돌려주고, Workbench는 브라우저 단독과
+  같은 "네이티브 호스트 없음" 안내를 유지한다.
+- 파일 열기/저장(`tauri-bridge.ts`)은 대화상자·드롭으로 고른 경로와 sha256을 호스트 원장(`noteOpenedFile`)에
+  남긴다. MCP 허용 파일 등록(`addDocument`)은 이 원장과 지문이 일치하는 파일만 받는다.
+- 승인: 모듈의 `approval` 훅이 자식 프로세스 → 제어 소켓 → 호스트 → `approval-request` 이벤트 → 실제 UI 승인
+  상자(허용/거절) → `respondApproval` → 자식 훅으로 돌아간다.
+- 자세한 계약·검증은 `docs/engineering-b/r20-p1-1-native-host/README.md`.
+- 컨테이너에 Rust 툴체인·WebKitGTK가 없어 `cargo check`/실기 GUI는 **NOT RUN** 으로 보고된다(같은 이유로
+  WO-0005B도 GUI 실행을 NOT RUN으로 분리했다). 호스트·MCP 경로는 Node/Playwright에서 실제 프로세스로 검증한다.
