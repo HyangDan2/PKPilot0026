@@ -1,0 +1,466 @@
+{
+  "generatedAt": "2026-12-24T09:37:07.226Z",
+  "module": {
+    "id": "office",
+    "version": "2.0.0",
+    "toolManifestVersion": "1.0.0",
+    "toolCount": 124,
+    "engineCount": 118,
+    "lifecycleCount": 6,
+    "toolListDigest": "3e1a1373ac237578fe9afdb515e6fe841f132dab6703ec83ff613d2397ed108a"
+  },
+  "client": {
+    "sdk": "@modelcontextprotocol/sdk",
+    "version": "1.32.2"
+  },
+  "mcpilot": {
+    "dirKind": "env:MCPILOT_DIR",
+    "reference": "MCPilot0001 v0.1.0-alpha FROZEN (read-only)",
+    "version": "0.1.0-alpha"
+  },
+  "stdio": {
+    "workspaceKind": "ephemeral-tmp",
+    "artifacts": {
+      "xlsx": {
+        "path": "e2e/q1.xlsx",
+        "originalDigest": "294b1c1e4d2fd71e3205ea83673f173950993ec092476bc2bf3cabce0c1a041f",
+        "savedSha256": "198512194b6713a3a8ffec294ec5f537bdf4cec644a0b58c4045ba4d767fd409",
+        "byteLength": 4204,
+        "revisionBefore": "sha256:294b1c1e4d2f:4181",
+        "revisionAfter": "sha256:198512194b67:4204",
+        "changedParts": [
+          "xl/worksheets/sheet1.xml"
+        ],
+        "addedParts": [],
+        "removedParts": [],
+        "nonTargetPreserved": true,
+        "partCount": 10
+      },
+      "pptx": {
+        "path": "e2e/deck.pptx",
+        "originalDigest": "fc450a0bf351acc1e457a879bebf02ee1dd7a23c276036f0d037790ab54bbc0e",
+        "savedSha256": "fcdc5d98e4c6d07f4d8900c78830e653616de9dd206b31e2ee4b19924f4b387d",
+        "byteLength": 14943,
+        "revisionBefore": "sha256:fc450a0bf351:50644",
+        "revisionAfter": "sha256:fcdc5d98e4c6:14943",
+        "changedParts": [
+          "ppt/slides/slide2.xml"
+        ],
+        "addedParts": [],
+        "removedParts": [],
+        "nonTargetPreserved": true,
+        "partCount": 24
+      },
+      "docx": {
+        "path": "e2e/report.docx",
+        "originalDigest": "e6c73e3e844ceab1fb3f7e188e54b7b6f58bdbae192175c5b36af1b067b88fc4",
+        "savedSha256": "e83fc263d541e3cd98a27116cec976c39e25fb02c696e484d3768b8a15d9e10d",
+        "byteLength": 9503,
+        "revisionBefore": "sha256:e6c73e3e844c:9503",
+        "revisionAfter": "sha256:e83fc263d541:9503",
+        "changedParts": [
+          "word/document.xml"
+        ],
+        "addedParts": [],
+        "removedParts": [],
+        "nonTargetPreserved": true,
+        "partCount": 17
+      }
+    },
+    "negatives": [
+      {
+        "id": "neg.delete.denied",
+        "pass": true,
+        "detail": "isError=true code=PERMISSION_DENIED (expected PERMISSION_DENIED)"
+      },
+      {
+        "id": "neg.batch-delete.denied",
+        "pass": true,
+        "detail": "isError=true code=PERMISSION_DENIED (expected PERMISSION_DENIED)"
+      },
+      {
+        "id": "neg.revision.required",
+        "pass": true,
+        "detail": "isError=true code=REVISION_REQUIRED (expected REVISION_REQUIRED)"
+      },
+      {
+        "id": "neg.revision.stale",
+        "pass": true,
+        "detail": "isError=true code=STALE_REVISION (expected STALE_REVISION)"
+      },
+      {
+        "id": "neg.invalid-arguments",
+        "pass": true,
+        "detail": "isError=true code=INVALID_ARGUMENTS (expected INVALID_ARGUMENTS)"
+      },
+      {
+        "id": "neg.unknown-tool",
+        "pass": true,
+        "detail": "threw -32602 MCP error -32602: MCP error -32602: Unknown tool: pptx_not_a_function"
+      },
+      {
+        "id": "neg.path-traversal",
+        "pass": true,
+        "detail": "isError=true code=PATH_OUTSIDE_WORKSPACE (expected PATH_OUTSIDE_WORKSPACE)"
+      },
+      {
+        "id": "neg.absolute-path",
+        "pass": true,
+        "detail": "isError=true code=PATH_OUTSIDE_WORKSPACE (expected PATH_OUTSIDE_WORKSPACE)"
+      },
+      {
+        "id": "neg.unknown-workspace",
+        "pass": true,
+        "detail": "isError=true code=WORKSPACE_NOT_FOUND (expected WORKSPACE_NOT_FOUND)"
+      },
+      {
+        "id": "neg.missing-file",
+        "pass": true,
+        "detail": "isError=true code=FILE_NOT_FOUND (expected FILE_NOT_FOUND)"
+      },
+      {
+        "id": "neg.unopened-document",
+        "pass": true,
+        "detail": "isError=true code=DOCUMENT_NOT_FOUND (expected DOCUMENT_NOT_FOUND)"
+      },
+      {
+        "id": "neg.document-unchanged",
+        "pass": true,
+        "detail": "revision before=sha256:fcdc5d98e4c6:14943 after=sha256:fcdc5d98e4c6:14943"
+      }
+    ],
+    "serverStderrLines": 19,
+    "approvalLogLines": 9
+  },
+  "approvalDeny": {
+    "createBlocked": "APPROVAL_REQUIRED",
+    "mutateBlocked": "APPROVAL_REQUIRED",
+    "openAllowed": true
+  },
+  "http": {
+    "transport": "streamable-http (loopback + Bearer)",
+    "tools": 124,
+    "unauthStatus": 401,
+    "crossSessionDenied": true
+  },
+  "inProcess": {
+    "cancelStatus": "cancelled",
+    "cancelErrorCode": "TOOL_CANCELLED",
+    "detachAttach": [
+      124,
+      0,
+      124
+    ]
+  },
+  "checks": [
+    {
+      "id": "stdio.initialize",
+      "pass": true,
+      "detail": "server={\"name\":\"MCPilot0001\",\"version\":\"0.1.0-alpha\"} capabilities=tools"
+    },
+    {
+      "id": "stdio.tools/list.count",
+      "pass": true,
+      "detail": "tools=124 (expected 124), registryDigest=3e1a1373ac237578fe9afdb515e6fe841f132dab6703ec83ff613d2397ed108a"
+    },
+    {
+      "id": "stdio.tools/list.names",
+      "pass": true,
+      "detail": "representative names present (pptx_text_set, office_document_create, xlsx_cell_set)"
+    },
+    {
+      "id": "stdio.tools/list.schema-envelope",
+      "pass": true,
+      "detail": "envelope keys=documentId,input,expectedRevision,includeDocument input.title=PptxSetTextRequest"
+    },
+    {
+      "id": "stdio.tools/list.annotations",
+      "pass": true,
+      "detail": "delete.destructiveHint=true inspect.readOnlyHint=true"
+    },
+    {
+      "id": "stdio.tools/list.outputSchema",
+      "pass": true,
+      "detail": "outputSchema present=true"
+    },
+    {
+      "id": "xlsx.create",
+      "pass": true,
+      "detail": "documentId=xlsx-1 rev=sha256:294b1c1e4d2f:4181 sha256=294b1c1e4d2fd71e3205ea83673f173950993ec092476bc2bf3cabce0c1a041f"
+    },
+    {
+      "id": "xlsx.read",
+      "pass": true,
+      "detail": "rows=3 B2={\"kind\":\"number\",\"value\":1}"
+    },
+    {
+      "id": "xlsx.cell.set",
+      "pass": true,
+      "detail": "rev sha256:294b1c1e4d2f:4181 -> sha256:198512194b67:4204 changedParts=xl/worksheets/sheet1.xml"
+    },
+    {
+      "id": "xlsx.validate",
+      "pass": true,
+      "detail": "ok=true parts=10 objects=2"
+    },
+    {
+      "id": "xlsx.save.preservation",
+      "pass": true,
+      "detail": "sha256=198512194b6713a3a8ffec294ec5f537bdf4cec644a0b58c4045ba4d767fd409 byteLength=4204 changed=xl/worksheets/sheet1.xml nonTargetPreserved=true"
+    },
+    {
+      "id": "xlsx.save.reopen",
+      "pass": true,
+      "detail": "originalDigest=198512194b6713a3a8ffec294ec5f537bdf4cec644a0b58c4045ba4d767fd409 B2=42"
+    },
+    {
+      "id": "pptx.create",
+      "pass": true,
+      "detail": "rev=sha256:fc450a0bf351:50644 sha256=fc450a0bf351acc1e457a879bebf02ee1dd7a23c276036f0d037790ab54bbc0e"
+    },
+    {
+      "id": "pptx.read",
+      "pass": true,
+      "detail": "slide2 text contains alpha/Detail"
+    },
+    {
+      "id": "pptx.text.replace",
+      "pass": true,
+      "detail": "rev sha256:fc450a0bf351:50644 -> sha256:fcdc5d98e4c6:14943 changedParts=ppt/slides/slide2.xml"
+    },
+    {
+      "id": "pptx.validate",
+      "pass": true,
+      "detail": "ok=true parts=24 objects=14"
+    },
+    {
+      "id": "pptx.save.preservation",
+      "pass": true,
+      "detail": "sha256=fcdc5d98e4c6d07f4d8900c78830e653616de9dd206b31e2ee4b19924f4b387d changed=ppt/slides/slide2.xml nonTargetPreserved=true"
+    },
+    {
+      "id": "pptx.save.reopen",
+      "pass": true,
+      "detail": "originalDigest=fcdc5d98e4c6d07f4d8900c78830e653616de9dd206b31e2ee4b19924f4b387d contains gamma/beta"
+    },
+    {
+      "id": "docx.create",
+      "pass": true,
+      "detail": "rev=sha256:e6c73e3e844c:9503 sha256=e6c73e3e844ceab1fb3f7e188e54b7b6f58bdbae192175c5b36af1b067b88fc4"
+    },
+    {
+      "id": "docx.read",
+      "pass": true,
+      "detail": "paragraphs listed"
+    },
+    {
+      "id": "docx.text.set",
+      "pass": true,
+      "detail": "rev sha256:e6c73e3e844c:9503 -> sha256:e83fc263d541:9503 changedParts=word/document.xml"
+    },
+    {
+      "id": "docx.validate",
+      "pass": true,
+      "detail": "ok=true parts=17 objects=5"
+    },
+    {
+      "id": "docx.save.preservation",
+      "pass": true,
+      "detail": "sha256=e83fc263d541e3cd98a27116cec976c39e25fb02c696e484d3768b8a15d9e10d changed=word/document.xml nonTargetPreserved=true"
+    },
+    {
+      "id": "docx.save.reopen",
+      "pass": true,
+      "detail": "originalDigest=e83fc263d541e3cd98a27116cec976c39e25fb02c696e484d3768b8a15d9e10d contains Edited body/Heading"
+    },
+    {
+      "id": "neg.delete.denied",
+      "pass": true,
+      "detail": "isError=true code=PERMISSION_DENIED (expected PERMISSION_DENIED)"
+    },
+    {
+      "id": "neg.batch-delete.denied",
+      "pass": true,
+      "detail": "isError=true code=PERMISSION_DENIED (expected PERMISSION_DENIED)"
+    },
+    {
+      "id": "neg.revision.required",
+      "pass": true,
+      "detail": "isError=true code=REVISION_REQUIRED (expected REVISION_REQUIRED)"
+    },
+    {
+      "id": "neg.revision.stale",
+      "pass": true,
+      "detail": "isError=true code=STALE_REVISION (expected STALE_REVISION)"
+    },
+    {
+      "id": "neg.invalid-arguments",
+      "pass": true,
+      "detail": "isError=true code=INVALID_ARGUMENTS (expected INVALID_ARGUMENTS)"
+    },
+    {
+      "id": "neg.unknown-tool",
+      "pass": true,
+      "detail": "threw -32602 MCP error -32602: MCP error -32602: Unknown tool: pptx_not_a_function"
+    },
+    {
+      "id": "neg.path-traversal",
+      "pass": true,
+      "detail": "isError=true code=PATH_OUTSIDE_WORKSPACE (expected PATH_OUTSIDE_WORKSPACE)"
+    },
+    {
+      "id": "neg.absolute-path",
+      "pass": true,
+      "detail": "isError=true code=PATH_OUTSIDE_WORKSPACE (expected PATH_OUTSIDE_WORKSPACE)"
+    },
+    {
+      "id": "neg.unknown-workspace",
+      "pass": true,
+      "detail": "isError=true code=WORKSPACE_NOT_FOUND (expected WORKSPACE_NOT_FOUND)"
+    },
+    {
+      "id": "neg.missing-file",
+      "pass": true,
+      "detail": "isError=true code=FILE_NOT_FOUND (expected FILE_NOT_FOUND)"
+    },
+    {
+      "id": "neg.unopened-document",
+      "pass": true,
+      "detail": "isError=true code=DOCUMENT_NOT_FOUND (expected DOCUMENT_NOT_FOUND)"
+    },
+    {
+      "id": "neg.document-unchanged",
+      "pass": true,
+      "detail": "revision before=sha256:fcdc5d98e4c6:14943 after=sha256:fcdc5d98e4c6:14943"
+    },
+    {
+      "id": "list.documents",
+      "pass": true,
+      "detail": "documents=docx-2,pptx-2,xlsx-2"
+    },
+    {
+      "id": "deny.create.requires-approval",
+      "pass": true,
+      "detail": "code=APPROVAL_REQUIRED"
+    },
+    {
+      "id": "deny.open.allowed",
+      "pass": true,
+      "detail": "rev=sha256:87c431257fc2:50666"
+    },
+    {
+      "id": "deny.mutation.requires-approval",
+      "pass": true,
+      "detail": "code=APPROVAL_REQUIRED"
+    },
+    {
+      "id": "deny.document-unchanged",
+      "pass": true,
+      "detail": "rev=sha256:87c431257fc2:50666"
+    },
+    {
+      "id": "http.unauth.401",
+      "pass": true,
+      "detail": "status=401 (loopback Bearer required)"
+    },
+    {
+      "id": "http.tools.list",
+      "pass": true,
+      "detail": "tools=124 url=http://127.0.0.1:<port>/mcp"
+    },
+    {
+      "id": "http.sessionA.call",
+      "pass": true,
+      "detail": "rev=sha256:3e0fb9357cfd:9470"
+    },
+    {
+      "id": "http.sessionB.cross-session.denied",
+      "pass": true,
+      "detail": "isError=true code=SESSION_MISMATCH (expected SESSION_MISMATCH)"
+    },
+    {
+      "id": "http.sessionB.cross-session.mutation-denied",
+      "pass": true,
+      "detail": "isError=true code=SESSION_MISMATCH (expected SESSION_MISMATCH)"
+    },
+    {
+      "id": "inproc.create",
+      "pass": true,
+      "detail": "rev=sha256:2eaf0a7e2aa4:3598"
+    },
+    {
+      "id": "inproc.cancel.status",
+      "pass": true,
+      "detail": "status=cancelled errorCode=TOOL_CANCELLED"
+    },
+    {
+      "id": "inproc.cancel.document-unchanged",
+      "pass": true,
+      "detail": "rev before=sha256:2eaf0a7e2aa4:3598 after=sha256:2eaf0a7e2aa4:3598"
+    },
+    {
+      "id": "inproc.module.detach-attach",
+      "pass": true,
+      "detail": "tools 124 -> 0 -> 124"
+    }
+  ],
+  "summary": {
+    "total": 50,
+    "passed": 50,
+    "failed": 0
+  },
+  "log": [
+    "module=124 tools (engine 118 + lifecycle 6) digest=3e1a1373ac237578fe9afdb515e6fe841f132dab6703ec83ff613d2397ed108a",
+    "client=@modelcontextprotocol/sdk@1.32.2 mcpilot=0.1.0-alpha (frozen)",
+    "PASS stdio.initialize — server={\"name\":\"MCPilot0001\",\"version\":\"0.1.0-alpha\"} capabilities=tools",
+    "PASS stdio.tools/list.count — tools=124 (expected 124), registryDigest=3e1a1373ac237578fe9afdb515e6fe841f132dab6703ec83ff613d2397ed108a",
+    "PASS stdio.tools/list.names — representative names present (pptx_text_set, office_document_create, xlsx_cell_set)",
+    "PASS stdio.tools/list.schema-envelope — envelope keys=documentId,input,expectedRevision,includeDocument input.title=PptxSetTextRequest",
+    "PASS stdio.tools/list.annotations — delete.destructiveHint=true inspect.readOnlyHint=true",
+    "PASS stdio.tools/list.outputSchema — outputSchema present=true",
+    "PASS xlsx.create — documentId=xlsx-1 rev=sha256:294b1c1e4d2f:4181 sha256=294b1c1e4d2fd71e3205ea83673f173950993ec092476bc2bf3cabce0c1a041f",
+    "PASS xlsx.read — rows=3 B2={\"kind\":\"number\",\"value\":1}",
+    "PASS xlsx.cell.set — rev sha256:294b1c1e4d2f:4181 -> sha256:198512194b67:4204 changedParts=xl/worksheets/sheet1.xml",
+    "PASS xlsx.validate — ok=true parts=10 objects=2",
+    "PASS xlsx.save.preservation — sha256=198512194b6713a3a8ffec294ec5f537bdf4cec644a0b58c4045ba4d767fd409 byteLength=4204 changed=xl/worksheets/sheet1.xml nonTargetPreserved=true",
+    "PASS xlsx.save.reopen — originalDigest=198512194b6713a3a8ffec294ec5f537bdf4cec644a0b58c4045ba4d767fd409 B2=42",
+    "PASS pptx.create — rev=sha256:fc450a0bf351:50644 sha256=fc450a0bf351acc1e457a879bebf02ee1dd7a23c276036f0d037790ab54bbc0e",
+    "PASS pptx.read — slide2 text contains alpha/Detail",
+    "PASS pptx.text.replace — rev sha256:fc450a0bf351:50644 -> sha256:fcdc5d98e4c6:14943 changedParts=ppt/slides/slide2.xml",
+    "PASS pptx.validate — ok=true parts=24 objects=14",
+    "PASS pptx.save.preservation — sha256=fcdc5d98e4c6d07f4d8900c78830e653616de9dd206b31e2ee4b19924f4b387d changed=ppt/slides/slide2.xml nonTargetPreserved=true",
+    "PASS pptx.save.reopen — originalDigest=fcdc5d98e4c6d07f4d8900c78830e653616de9dd206b31e2ee4b19924f4b387d contains gamma/beta",
+    "PASS docx.create — rev=sha256:e6c73e3e844c:9503 sha256=e6c73e3e844ceab1fb3f7e188e54b7b6f58bdbae192175c5b36af1b067b88fc4",
+    "PASS docx.read — paragraphs listed",
+    "PASS docx.text.set — rev sha256:e6c73e3e844c:9503 -> sha256:e83fc263d541:9503 changedParts=word/document.xml",
+    "PASS docx.validate — ok=true parts=17 objects=5",
+    "PASS docx.save.preservation — sha256=e83fc263d541e3cd98a27116cec976c39e25fb02c696e484d3768b8a15d9e10d changed=word/document.xml nonTargetPreserved=true",
+    "PASS docx.save.reopen — originalDigest=e83fc263d541e3cd98a27116cec976c39e25fb02c696e484d3768b8a15d9e10d contains Edited body/Heading",
+    "PASS neg.delete.denied — isError=true code=PERMISSION_DENIED (expected PERMISSION_DENIED)",
+    "PASS neg.batch-delete.denied — isError=true code=PERMISSION_DENIED (expected PERMISSION_DENIED)",
+    "PASS neg.revision.required — isError=true code=REVISION_REQUIRED (expected REVISION_REQUIRED)",
+    "PASS neg.revision.stale — isError=true code=STALE_REVISION (expected STALE_REVISION)",
+    "PASS neg.invalid-arguments — isError=true code=INVALID_ARGUMENTS (expected INVALID_ARGUMENTS)",
+    "PASS neg.unknown-tool — threw -32602 MCP error -32602: MCP error -32602: Unknown tool: pptx_not_a_function",
+    "PASS neg.path-traversal — isError=true code=PATH_OUTSIDE_WORKSPACE (expected PATH_OUTSIDE_WORKSPACE)",
+    "PASS neg.absolute-path — isError=true code=PATH_OUTSIDE_WORKSPACE (expected PATH_OUTSIDE_WORKSPACE)",
+    "PASS neg.unknown-workspace — isError=true code=WORKSPACE_NOT_FOUND (expected WORKSPACE_NOT_FOUND)",
+    "PASS neg.missing-file — isError=true code=FILE_NOT_FOUND (expected FILE_NOT_FOUND)",
+    "PASS neg.unopened-document — isError=true code=DOCUMENT_NOT_FOUND (expected DOCUMENT_NOT_FOUND)",
+    "PASS neg.document-unchanged — revision before=sha256:fcdc5d98e4c6:14943 after=sha256:fcdc5d98e4c6:14943",
+    "PASS list.documents — documents=docx-2,pptx-2,xlsx-2",
+    "PASS deny.create.requires-approval — code=APPROVAL_REQUIRED",
+    "PASS deny.open.allowed — rev=sha256:87c431257fc2:50666",
+    "PASS deny.mutation.requires-approval — code=APPROVAL_REQUIRED",
+    "PASS deny.document-unchanged — rev=sha256:87c431257fc2:50666",
+    "PASS http.unauth.401 — status=401 (loopback Bearer required)",
+    "PASS http.tools.list — tools=124 url=http://127.0.0.1:<port>/mcp",
+    "PASS http.sessionA.call — rev=sha256:3e0fb9357cfd:9470",
+    "PASS http.sessionB.cross-session.denied — isError=true code=SESSION_MISMATCH (expected SESSION_MISMATCH)",
+    "PASS http.sessionB.cross-session.mutation-denied — isError=true code=SESSION_MISMATCH (expected SESSION_MISMATCH)",
+    "PASS inproc.create — rev=sha256:2eaf0a7e2aa4:3598",
+    "PASS inproc.cancel.status — status=cancelled errorCode=TOOL_CANCELLED",
+    "PASS inproc.cancel.document-unchanged — rev before=sha256:2eaf0a7e2aa4:3598 after=sha256:2eaf0a7e2aa4:3598",
+    "PASS inproc.module.detach-attach — tools 124 -> 0 -> 124"
+  ]
+}

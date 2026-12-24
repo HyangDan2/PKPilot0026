@@ -1,0 +1,21 @@
+{
+  "name": "@pkpilot0026/office-mcp-module",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "R2.0 Office MCP Module — frozen MCPilot0001 Module SDK-compatible Office module (owned by Pickle A, WO-PK0026-R20-0001)",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@pkpilot0026/contracts": "0.0.0",
+    "@pkpilot0026/core": "0.0.0",
+    "@pkpilot0026/docx": "0.0.0",
+    "@pkpilot0026/mcp-adapter": "0.0.0",
+    "@pkpilot0026/node-adapter": "0.0.0",
+    "@pkpilot0026/opc": "0.0.0",
+    "@pkpilot0026/pptx": "0.0.0",
+    "@pkpilot0026/xlsx": "0.0.0"
+  }
+}
