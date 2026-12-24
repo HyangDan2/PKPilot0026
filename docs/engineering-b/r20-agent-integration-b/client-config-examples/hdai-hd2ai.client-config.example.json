@@ -1,0 +1,22 @@
+{
+  "$comment": "R2.0 candidate example ONLY (Pickle B, #86) — SYNTHETIC PLACEHOLDERS, no real paths/keys/secrets, NOT RUN against HDAI/HD2AI. Shape follows @mcpilot/client AgentMcpClient options (identity/servers/allowlist). Code-level providers (stdio environment, HTTP bearerToken) cannot be expressed in JSON and must be supplied in the consumer's own code. Replace <...> placeholders only in an approved test environment after the HDAI/HD2AI PO approves the change.",
+  "identity": {
+    "name": "hd2ai-agent-example",
+    "version": "0.0.0-example"
+  },
+  "servers": [
+    {
+      "id": "office",
+      "transport": "stdio",
+      "command": "node",
+      "args": ["<MCPILOT_SERVER_ENTRY>", "--stdio", "--no-http"],
+      "cwd": "<MCPILOT_WORKDIR>"
+    }
+  ],
+  "allowlist": [
+    {
+      "serverId": "office",
+      "name": "<OFFICE_TOOL_NAME_FROM_TOOLS_LIST>"
+    }
+  ]
+}
