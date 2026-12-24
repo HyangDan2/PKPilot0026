@@ -1,0 +1,170 @@
+{
+  "liveUrl": "https://hyangdan2.github.io/PKPilot0026/",
+  "sha": "0dcfe41b7988d103f5c2c659e2641f512c54e936",
+  "ranAt": "2026-12-24T04:12:46.395Z",
+  "passed": 8,
+  "failed": 0,
+  "results": [
+    {
+      "id": "0-HTTP",
+      "name": "index 200 · 신규 번들 해시 · .map 404 · sourceMappingURL 0",
+      "pass": true,
+      "detail": {
+        "indexStatus": 200,
+        "js": "index-C9kvBqW5.js",
+        "jsStatus": 200,
+        "jsBytes": 756747,
+        "css": "index-DYit2NGF.css",
+        "cssStatus": 200,
+        "jsMapStatus": 404,
+        "cssMapStatus": 404,
+        "sourceMappingURL": false,
+        "localDistMatch": true
+      },
+      "ms": 454
+    },
+    {
+      "id": "A-XLSX",
+      "name": "행·열 선택 · 우클릭 컨텍스트 메뉴 · 행 삽입 · 키보드 입력",
+      "pass": true,
+      "detail": {
+        "colPressed": "true",
+        "rowInsert": "A3=Apple, C3=6",
+        "contextMenu": [
+          "행 삽입",
+          "행 삭제"
+        ],
+        "keyboardInput": "E4=77"
+      },
+      "ms": 808
+    },
+    {
+      "id": "B-XLSX-m3",
+      "name": "m-3 거절 사유 표시(하이퍼링크 delete-overlap · oneCell 내부 삽입 · 그림 delete-overlap) 문서 무변경",
+      "pass": true,
+      "detail": {
+        "hyperlinkNotice": "행 삭제 거절 — 하이퍼링크이(가) 삭제 구간에 걸쳐 있습니다. [reason: delete-overlap · hyperlinks] 문서는 바뀌지 않았습니다. 하이퍼링크(A2)가 삭제 구간에 걸쳐 안전하게 다시 쓸 수 없다 — 문서는 바뀌지 않았다",
+        "hyperlinkTitle": "행 삭제 거절 — 하이퍼링크이(가) 삭제 구간에 걸쳐 있습니다. [reason: delete-overlap · hyperlinks] 문서는 바뀌지 않았습니다. 하이퍼링크(A2)가 삭제 구간에 걸쳐 안전하게 다시 쓸 수 없다 — 문서는 바뀌지 않았다",
+        "insertNotice": "행 삽입 거절 — 그림(oneCell 앵커) 내부 삽입은 크기를 보존할 수 없습니다. [reason: oneCell-anchor-interior-insert] 문서는 바뀌지 않았습니다. xl/drawings/drawing1.xml: oneCell 앵커 내부 삽입은 크기를 보존할 수 없어 다시 쓰지 않는다 — 문서는 바뀌지 않았다",
+        "deleteNotice": "행 삭제 거절 — 그림·개체이(가) 삭제 구간에 걸쳐 있습니다. [reason: delete-overlap · drawing] 문서는 바뀌지 않았습니다. xl/drawings/drawing1.xml: 그림/개체 앵커(행·열 1..8)가 삭제 구간에 걸쳐 안전하게 다시 쓸 수 없다 — 문서는 바뀌지 않았다"
+      },
+      "ms": 1163
+    },
+    {
+      "id": "C-PPTX",
+      "name": "PPTX 슬라이드 5 그림 2장 실렌더링(<img>, naturalWidth>0, 미지원 배지 0)",
+      "pass": true,
+      "detail": {
+        "count": 2,
+        "details": [
+          {
+            "w": 480,
+            "h": 270,
+            "origin": "data:",
+            "srcPrefix": "data:image/png;base64,iVBORw0K"
+          },
+          {
+            "w": 160,
+            "h": 160,
+            "origin": "data:",
+            "srcPrefix": "data:image/png;base64,iVBORw0K"
+          }
+        ],
+        "badges": 0
+      },
+      "ms": 663
+    },
+    {
+      "id": "D-DOCX-D1",
+      "name": "D1 DOCX: 중첩 텍스트상자 그림 미지원 배지(unsupportedShape) · 본문 PNG/JPEG 2장 실렌더링",
+      "pass": true,
+      "detail": {
+        "unsupportedText": "그림 · 지원하지 않는 도형(텍스트 상자 등)",
+        "unsupportedReason": "unsupportedShape",
+        "docName": "TextBox 1",
+        "images": [
+          {
+            "part": "word/media/image1.png",
+            "contentType": "image/png",
+            "docName": "Picture 1",
+            "origin": "data",
+            "srcPrefix": "data:image/png;base64,iVBORw0K",
+            "naturalWidth": 320,
+            "naturalHeight": 320,
+            "head": [
+              137,
+              80,
+              78,
+              71,
+              13,
+              10,
+              26,
+              10
+            ]
+          },
+          {
+            "part": "word/media/image2.jpg",
+            "contentType": "image/jpeg",
+            "docName": "Picture 2",
+            "origin": "data",
+            "srcPrefix": "data:image/jpeg;base64,/9j/4AA",
+            "naturalWidth": 480,
+            "naturalHeight": 270,
+            "head": [
+              255,
+              216,
+              255,
+              224,
+              0,
+              16,
+              74,
+              70
+            ]
+          }
+        ]
+      },
+      "ms": 1006
+    },
+    {
+      "id": "E-DOCX-A4",
+      "name": "DOCX 빈 A4 페이지 794×1123px",
+      "pass": true,
+      "detail": {
+        "width": "794px",
+        "minHeight": "1123px",
+        "height": 1123
+      },
+      "ms": 623
+    },
+    {
+      "id": "F-EDIT-SAVE-REOPEN",
+      "name": "XLSX 편집(행 삽입·키보드 입력·셀 서식) → 저장(download) → 재개방에서 유지",
+      "pass": true,
+      "detail": {
+        "downloadName": "r13-structure-small.xlsx",
+        "savedBytes": 4447,
+        "savedPath": "/workspace/downloads/r13_beta_0dcfe41_saved.xlsx",
+        "dirtyBeforeSave": "dirty",
+        "reopened": {
+          "text": "88",
+          "fontWeight": 650
+        }
+      },
+      "ms": 807
+    },
+    {
+      "id": "G-ERRORS",
+      "name": "콘솔·페이지 오류 0건 · 외부 요청 0건",
+      "pass": true,
+      "detail": {
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "externalRequests": 0
+      },
+      "ms": 0
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "externalRequests": []
+}
