@@ -20,7 +20,8 @@
       "@pkpilot0026/docx/create": ["../../packages/docx/src/create/index.ts"],
       "@pkpilot0026/opc": ["../../packages/opc/src/index.ts"],
       "@pkpilot0026/core": ["../../packages/core/src/index.ts"],
-      "@pkpilot0026/contracts": ["../../packages/contracts/src/index.ts"]
+      "@pkpilot0026/contracts": ["../../packages/contracts/src/index.ts"],
+      "@pkpilot0026/mcp-adapter": ["../../adapters/mcp/src/index.ts"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"],
