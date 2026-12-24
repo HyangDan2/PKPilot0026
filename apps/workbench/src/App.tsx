@@ -78,6 +78,7 @@ import {
   registerBeforeUnloadGuard,
   registerDesktopCloseGuard,
   requestDesktopClose,
+  sha256Hex,
 } from './lib/platform';
 import type { FileAccessAdapter } from './lib/platform';
 import { recordPerf } from './lib/perf';
@@ -610,6 +611,26 @@ export function App(): React.JSX.Element {
   const [modeGate, setModeGate] = useState<{ readonly error: string | null } | null>(null);
   /** R2.0 선택 모듈 — MCP 연동 설정 패널 열림(기본 꺼짐, 독립 실행과 무관). */
   const [mcpOpen, setMcpOpen] = useState(false);
+  /**
+   * R2.0 P1-1 — XLSX 원본 바이트의 내용 지문(`sha256:<64hex>`).
+   * XLSX 세션(`xlsxDocRef`)은 첫 편집 때 지연 생성되므로, 열기 직후에도 허용 파일 등록에 쓸
+   * 내용 지문을 원본 바이트에서 바로 계산해 둔다(호스트의 "사용자가 연 파일" 원장과 같은 값).
+   */
+  const [xlsxSourceDigest, setXlsxSourceDigest] = useState<string | null>(null);
+  useEffect(() => {
+    const bytes = xlsxSourceBytesRef.current;
+    if (officeDoc !== null || bytes === null) {
+      setXlsxSourceDigest(null);
+      return;
+    }
+    let cancelled = false;
+    void sha256Hex(bytes).then((hex) => {
+      if (!cancelled) setXlsxSourceDigest(`sha256:${hex}`);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [officeDoc, fileName, fileInfo]);
   /* R2.0 선택 모듈 — 세션 파일 등록 후보(현재 열린 문서). 파일 경로·문서 바이트는 넘기지 않는다. */
   const mcpIdentity = officeDoc !== null ? officeDoc.identity : (xlsxDocRef.current?.identity ?? null);
   const mcpRevision =
@@ -619,9 +640,9 @@ export function App(): React.JSX.Element {
     : {
         documentId: mcpIdentity?.documentId ?? null,
         fileName,
-        byteLength: mcpIdentity?.byteLength ?? fileInfo?.bytes ?? 0,
+        byteLength: mcpIdentity?.byteLength ?? xlsxSourceBytesRef.current?.byteLength ?? fileInfo?.bytes ?? 0,
         revision: mcpRevision,
-        originalDigest: mcpIdentity?.contentHash ?? null,
+        originalDigest: mcpIdentity?.contentHash ?? xlsxSourceDigest ?? null,
       };
   const saveGateRef = useRef<SaveGate>(new SaveGate());
   const pendingRef = useRef<{ run: () => void | Promise<void> } | null>(null);

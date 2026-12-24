@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
+  McpApprovalRequest,
   McpConnectionView,
+  McpHostEvent,
   McpHostStatus,
   McpModuleView,
   McpRegisteredFileView,
   McpRegisterFileRequest,
+  McpToolCallResult,
   OfficeMcpHostBridge,
 } from '../mcp/contract';
 import {
@@ -41,6 +44,10 @@ class FakeHost implements OfficeMcpHostBridge {
   } | null = null;
   holdConnect = false;
   registerState: McpModuleView['state'] = 'ACTIVE';
+  lastCall: { name: string; args: unknown } | null = null;
+  toolResult: McpToolCallResult | null = null;
+  lastToolResult: McpToolCallResult | null = null;
+  readonly #listeners = new Set<(event: McpHostEvent) => void>();
   #pendingConnect: ((status: McpHostStatus) => void) | null = null;
 
   #status(): McpHostStatus {
@@ -122,7 +129,11 @@ class FakeHost implements OfficeMcpHostBridge {
   }
 
   async registerFile(request: McpRegisterFileRequest): Promise<McpHostStatus> {
-    this.#guard('registerFile');
+    return this.addDocument(request);
+  }
+
+  async addDocument(request: McpRegisterFileRequest): Promise<McpHostStatus> {
+    this.#guard('addDocument');
     this.files = [
       ...this.files,
       {
@@ -134,6 +145,61 @@ class FakeHost implements OfficeMcpHostBridge {
       },
     ];
     return this.#status();
+  }
+
+  async removeDocument(fileId: string): Promise<McpHostStatus> {
+    this.#guard('removeDocument');
+    this.files = this.files.filter((file) => file.fileId !== fileId);
+    return this.#status();
+  }
+
+  async start(): Promise<McpHostStatus> {
+    this.#guard('start');
+    this.module = { ...this.module, state: 'ACTIVE', toolCount: 124 };
+    return this.#status();
+  }
+
+  async stop(): Promise<McpHostStatus> {
+    this.#guard('stop');
+    this.module = { ...this.module, state: 'DETACHED', toolCount: 0 };
+    this.connection = { ...this.connection, state: 'disconnected', generation: null };
+    return this.#status();
+  }
+
+  async disconnect(): Promise<McpHostStatus> {
+    this.#guard('disconnect');
+    this.module = { ...this.module, state: 'DETACHED', toolCount: 0 };
+    this.connection = { ...this.connection, state: 'disconnected', generation: null, lastError: null };
+    return this.#status();
+  }
+
+  async callTool(name: string, args: unknown): Promise<McpToolCallResult> {
+    this.#guard('callTool');
+    this.lastCall = { name, args };
+    const result = this.toolResult ?? { tool: name, ok: true, structuredContent: {}, error: null };
+    this.lastToolResult = result;
+    return result;
+  }
+
+  async respondApproval(requestId: string, decision: 'allow' | 'deny'): Promise<void> {
+    this.calls.push(`respondApproval:${requestId}:${decision}`);
+    this.#emit({ type: 'approval-resolved', requestId, decision });
+  }
+
+  subscribe(listener: (event: McpHostEvent) => void): () => void {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  }
+
+  #emit(event: McpHostEvent): void {
+    for (const listener of this.#listeners) listener(event);
+  }
+
+  /** 테스트에서 호스트 이벤트(승인 요청 등)를 밀어 넣는다. */
+  emitApproval(request: McpApprovalRequest): void {
+    this.#emit({ type: 'approval-request', request });
   }
 }
 
@@ -323,7 +389,7 @@ describe('R2.0 B — MCP 연동 컨트롤러 (네이티브 호스트 브리지)'
       originalDigest: 'sha256:deadbeef',
     });
     expect(controller.getState().feedback).toMatchObject({ kind: 'ok' });
-    expect(host.calls).toEqual(['registerFile']);
+    expect(host.calls).toEqual(['addDocument']);
   });
 
   it('구독자는 상태 변화마다 새 스냅샷을 받고 구독 해제 뒤에는 받지 않는다', async () => {

@@ -13,10 +13,17 @@ function validBridge(): OfficeMcpHostBridge {
     status: reject,
     registerModule: reject,
     unregisterModule: reject,
+    start: reject,
+    stop: reject,
     connect: reject,
+    disconnect: reject,
     reconnect: reject,
     cancel: reject,
-    registerFile: reject,
+    addDocument: reject,
+    removeDocument: reject,
+    callTool: reject,
+    respondApproval: () => Promise.resolve(),
+    subscribe: () => () => undefined,
   };
 }
 
@@ -37,7 +44,7 @@ describe('R2.0 B — 네이티브 호스트 브리지 감지 (브라우저 단�
   });
 
   it('모양이 어긋난 주입은 무시한다 — kind가 native가 아니거나 메서드가 빠짐', () => {
-    const partial = { ...validBridge(), registerFile: undefined };
+    const partial = { ...validBridge(), addDocument: undefined };
     globalRecord.window = { [MCP_HOST_GLOBAL_KEY]: partial };
     expect(detectMcpHostBridge()).toBeNull();
 

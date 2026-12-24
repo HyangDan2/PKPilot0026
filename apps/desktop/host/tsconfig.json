@@ -1,0 +1,29 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "@pkpilot0026/core": ["../../../packages/core/src/index.ts"],
+      "@pkpilot0026/contracts": ["../../../packages/contracts/src/index.ts"],
+      "@pkpilot0026/docx": ["../../../packages/docx/src/index.ts"],
+      "@pkpilot0026/docx/create": ["../../../packages/docx/src/create/index.ts"],
+      "@pkpilot0026/pptx": ["../../../packages/pptx/src/index.ts"],
+      "@pkpilot0026/pptx/create": ["../../../packages/pptx/src/create/index.ts"],
+      "@pkpilot0026/xlsx": ["../../../packages/xlsx/src/index.ts"],
+      "@pkpilot0026/xlsx/session": ["../../../packages/xlsx/src/session.ts"],
+      "@pkpilot0026/mcp-adapter": ["../../../adapters/mcp/src/index.ts"],
+      "@pkpilot0026/node-adapter": ["../../../adapters/node/src/index.ts"],
+      "@pkpilot0026/office-mcp-module": ["../../../packages/office-mcp-module/src/index.ts"],
+      "@pkpilot0026/office-mcp-module/registry": ["../../../packages/office-mcp-module/src/registry.ts"],
+      "@pkpilot0026/office-mcp-module/types": ["../../../packages/office-mcp-module/src/types.ts"]
+    }
+  },
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}
