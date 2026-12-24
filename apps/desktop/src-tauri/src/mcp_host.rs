@@ -143,7 +143,7 @@ fn call_host(
             .inner
             .lock()
             .map_err(|_| error_envelope("HOST_ERROR", "native MCP host state lock poisoned"))?;
-        let stale = match guard.as_ref() {
+        let stale = match guard.as_mut() {
             None => true,
             Some(process) => match process.child.try_wait() {
                 Ok(Some(_exit)) => true,
