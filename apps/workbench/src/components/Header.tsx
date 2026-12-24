@@ -55,6 +55,8 @@ interface HeaderProps {
   readonly xlsxEdit?: XlsxEditCommands;
   /** 시트/수식 대신 보여줄 요약(PPTX·DOCX 화면). */
   readonly metrics?: string;
+  /** R2.0 선택 모듈 — MCP 연동 설정 패널 열기(더보기 메뉴). */
+  readonly onOpenMcp?: () => void;
 }
 
 /**
@@ -94,6 +96,7 @@ export function Header({
   hasDocument = true,
   xlsxEdit,
   metrics,
+  onOpenMcp,
 }: HeaderProps): React.JSX.Element {
   const isDark = theme === 'dark';
   const developer = mode === 'developer';
@@ -311,6 +314,24 @@ export function Header({
                 {developer ? (
                   <p className="menu__hint">개발자 모드는 검사기·명령 패널·트랜잭션을 엽니다.</p>
                 ) : null}
+                {onOpenMcp === undefined ? null : (
+                  <>
+                    <div className="menu__sep" role="separator" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="menu__item"
+                      data-testid="mcp-settings-open"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenMcp();
+                      }}
+                    >
+                      <Icon name="plug" size={15} />
+                      MCP 연동…
+                    </button>
+                  </>
+                )}
               </div>
             ) : null}
           </div>

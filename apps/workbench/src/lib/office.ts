@@ -5,9 +5,11 @@
  * 엔진 본체도 포맷별로 `import()`해서, XLSX만 쓰는 사용자의 초기 번들에 싣지 않는다.
  */
 import type {
+  DocumentFormat,
   DocumentIdentity,
   DocumentInventory,
   ExecutionResult,
+  FormatFunctionManifest,
   HistoryOptions,
   ObjectSummary,
   RasterMediaPartView,
@@ -591,4 +593,30 @@ export async function createDocument(title: string): Promise<Uint8Array> {
       { text: 'HD2Lab Office Standalone에서 만든 문서입니다.' },
     ],
   });
+}
+
+/** R2.0 선택 모듈 — 포맷별 계약 함수 manifest 한 쌍. */
+export interface OfficeFunctionManifestSource {
+  readonly format: DocumentFormat;
+  readonly manifest: FormatFunctionManifest;
+}
+
+/**
+ * R1.3 계약(118함수)의 세 포맷 함수 manifest — `adapters/mcp` 도구 기술자의 원천이다.
+ *
+ * 엔진 패키지 직접 import의 유일한 경계는 이 파일이다(D-1 경계 검사 허용 목록). 마찬가지로
+ * 동적 import라 패널을 열기 전에는 로드되지 않는다. manifest는 카탈로그에서 자동 생성되므로
+ * 함수를 추가하면 이 요약도 같이 바뀐다(손으로 쓰는 도구 정의 없음).
+ */
+export async function loadOfficeFunctionManifests(): Promise<OfficeFunctionManifestSource[]> {
+  const [{ PPTX_MANIFEST }, { DOCX_MANIFEST }, { XLSX_MANIFEST }] = await Promise.all([
+    import('@pkpilot0026/pptx'),
+    import('@pkpilot0026/docx'),
+    import('@pkpilot0026/core'),
+  ]);
+  return [
+    { format: 'xlsx', manifest: XLSX_MANIFEST },
+    { format: 'pptx', manifest: PPTX_MANIFEST },
+    { format: 'docx', manifest: DOCX_MANIFEST },
+  ];
 }

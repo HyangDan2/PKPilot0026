@@ -1,0 +1,43 @@
+{
+  "$comment": "R2.0 candidate — Office Module manifest shape follows the frozen MCPilot0001 platform ModuleManifest (schemaVersion '1'). Values are SYNTHETIC PLACEHOLDERS pending Pickle A's finalized Office Module package (#86 feat/r20-agent-integration-a). NOT RUN — not built, packed, or registered on a live platform.",
+  "schemaVersion": "1",
+  "moduleId": "office-standalone",
+  "name": "HD2Lab Office MCP Module",
+  "version": "0.1.0-r2.0-candidate",
+  "compatibility": {
+    "sdkRange": "<SDK_SEMVER_RANGE>",
+    "runtimeRange": "<RUNTIME_SEMVER_RANGE>",
+    "nodeRange": ">=22"
+  },
+  "entryPoint": {
+    "path": "<MODULE_ENTRY_JS>",
+    "export": "default"
+  },
+  "artifact": {
+    "id": "<MODULE_ARTIFACT_ID>",
+    "format": "tar-gzip",
+    "sha256": "<SHA256_OF_MODULE_ARTIFACT>"
+  },
+  "dependencies": {
+    "modules": [],
+    "bundledPackages": []
+  },
+  "requestedCapabilities": {
+    "nodeBuiltins": [],
+    "permissions": []
+  },
+  "configurationSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "defaultLimits": {
+    "toolTimeoutMs": 30000
+  },
+  "sourceRevision": "<SOURCE_REVISION>",
+  "license": {
+    "spdxExpression": "<SPDX_EXPRESSION>",
+    "file": "<LICENSE_FILE>"
+  },
+  "playground": "disabled"
+}
