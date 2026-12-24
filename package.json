@@ -13,7 +13,7 @@
     "adapters/*"
   ],
   "scripts": {
-    "typecheck": "npm run typecheck:packages && npm run typecheck:node && npm run typecheck:apps && npm run typecheck:adapters && npm run typecheck:cli",
+    "typecheck": "npm run typecheck:packages && npm run typecheck:node && npm run typecheck:apps && npm run typecheck:adapters && npm run typecheck:cli && npm run typecheck:mcp",
     "typecheck:packages": "tsc -b packages/tsconfig.json",
     "typecheck:node": "tsc -p packages/xlsx/tsconfig.node.json",
     "typecheck:apps": "tsc -p apps/workbench/tsconfig.json --noEmit",
@@ -31,6 +31,7 @@
     "qa:ooxml:a": "tsx docs/engineering-a/wo-0004/tools/validate-ooxml.ts",
     "typecheck:adapters": "tsc -p adapters/tsconfig.json",
     "typecheck:cli": "tsc -p apps/cli/tsconfig.json",
+    "typecheck:mcp": "tsc -p packages/office-mcp-module/tsconfig.json",
     "qa:parity": "node docs/engineering-a/wo-0005/tools/parity-harness.mjs",
     "qa:release-manifest": "node docs/engineering-a/wo-0006/tools/verify-release-manifest.mjs",
     "fixtures:xlsx": "python3 scripts/build-xlsx-golden-fixtures.py",

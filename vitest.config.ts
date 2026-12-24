@@ -15,6 +15,7 @@ export default defineConfig({
       { find: '@pkpilot0026/xlsx/session', replacement: src('xlsx') + '/session.ts' },
       { find: '@pkpilot0026/xlsx/demo', replacement: src('xlsx') + '/demo.ts' },
       { find: '@pkpilot0026/xlsx', replacement: src('xlsx') + '/index.ts' },
+      { find: '@pkpilot0026/office-mcp-module', replacement: src('office-mcp-module') + '/index.ts' },
     ],
   },
   test: {
