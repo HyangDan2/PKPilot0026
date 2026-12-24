@@ -1,0 +1,42 @@
+{
+  "$comment": "R2.0 candidate — Office Module manifest aligned to Pickle A's frozen-contract package (@pkpilot0026/office-mcp-module, office@2.0.0, tool manifest 1.0.0; 124 tools = 118 engine + 6 lifecycle; tool list digest 3e1a1373ac237578fe9afdb515e6fe841f132dab6703ec83ff613d2397ed108a). The module is attached in-process via createOfficeMcpModule({ workspaces, approval, permissions? }) on the native host / MCPilot0001 Runtime — NOT through a downloaded artifact. Artifact-related fields stay SYNTHETIC placeholders if a packaging descriptor is ever needed; NOT RUN (not packed or registered on a live platform).",
+  "schemaVersion": "1",
+  "moduleId": "office",
+  "name": "Office Standalone",
+  "version": "2.0.0",
+  "toolManifestVersion": "1.0.0",
+  "contractVersion": "1.3.0",
+  "toolCount": 124,
+  "engineToolCount": 118,
+  "lifecycleToolCount": 6,
+  "toolListDigest": "3e1a1373ac237578fe9afdb515e6fe841f132dab6703ec83ff613d2397ed108a",
+  "compatibility": {
+    "sdk": "@mcpilot/sdk 0.1.0-alpha (structural)",
+    "runtime": "MCPilot0001 v0.1.0-alpha",
+    "mcpClient": "@modelcontextprotocol/sdk 1.32.2",
+    "nodeRange": ">=22"
+  },
+  "transport": ["stdio", "streamable-http (loopback + Bearer >= 32 chars only)"],
+  "defaultPermissions": {
+    "read": "allow (29)",
+    "validate": "allow (1)",
+    "session": "allow (1)",
+    "mutation": "ask (79)",
+    "create": "ask (3)",
+    "delete": "deny (11)",
+    "external-send": "deny (not exposed)",
+    "unregistered": "deny (not exposed)"
+  },
+  "hostOptions": {
+    "workspaces": [{ "id": "<workspace id>", "root": "<absolute allowed root>" }],
+    "approval": "<OfficeApprovalHandler — host-owned>",
+    "permissions": "<optional toolName -> allow|ask|deny overrides, host-owned>"
+  },
+  "artifact": {
+    "id": "<MODULE_ARTIFACT_ID if packaged>",
+    "format": "tar-gzip",
+    "sha256": "<SHA256_OF_MODULE_ARTIFACT if packaged>"
+  },
+  "sourceRevision": "<A_COMMIT_OR_B_TREE_SHA>",
+  "status": "R2.0 candidate — NOT RUN on live platform"
+}
