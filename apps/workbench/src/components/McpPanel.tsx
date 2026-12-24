@@ -3,7 +3,12 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 // 패널과 함께 지연 로딩되는 전용 스타일 — 꺼진 Workbench의 기본 CSS를 늘리지 않는다.
 import '../styles/mcp-panel.css';
 
-import type { McpManifestSummary, McpPermission, McpRegisterFileRequest } from '../lib/mcp/contract';
+import {
+  MCP_OFFICE_MODULE_VERSION,
+  type McpManifestSummary,
+  type McpPermission,
+  type McpRegisterFileRequest,
+} from '../lib/mcp/contract';
 import {
   CONNECTION_PHASE_LABEL,
   MODULE_STATE_LABEL,
@@ -216,6 +221,7 @@ export function McpPanel({ currentFile, onClose }: McpPanelProps): React.JSX.Ele
           {state.connection.lastError === null ? null : (
             <p className="guard__error" role="alert" data-testid="mcp-connection-error">
               {state.connection.lastError.code}: {state.connection.lastError.message}
+              {state.connection.lastError.documentUnchanged === true ? ' · 문서 무변경' : ''}
             </p>
           )}
           <div className="mcp-actions">
@@ -300,7 +306,7 @@ export function McpPanel({ currentFile, onClose }: McpPanelProps): React.JSX.Ele
           <h3 className="mcp-section__title">
             도구 manifest · 권한 정책{' '}
             <span className="chip chip--wide" data-testid="mcp-manifest-candidate">
-              B 후보 · A 계약 확정 전
+              A 계약 정렬 · office@{MCP_OFFICE_MODULE_VERSION}
             </span>
           </h3>
           {manifest === null ? (
@@ -311,11 +317,13 @@ export function McpPanel({ currentFile, onClose }: McpPanelProps): React.JSX.Ele
             <>
               <p className="mcp-counts" data-testid="mcp-manifest-summary">
                 <span>
-                  전체 <strong data-testid="mcp-tool-count">{manifest.toolCount}</strong>개
+                  전체 <strong data-testid="mcp-tool-count">{manifest.toolCount}</strong>개 (엔진{' '}
+                  <span data-testid="mcp-engine-count">{manifest.engineCount}</span> · 생명주기{' '}
+                  <span data-testid="mcp-lifecycle-count">{manifest.lifecycleCount}</span>)
                 </span>
                 <span data-testid="mcp-format-counts">
                   xlsx {manifest.formatCounts.xlsx} · pptx {manifest.formatCounts.pptx} · docx{' '}
-                  {manifest.formatCounts.docx}
+                  {manifest.formatCounts.docx} · 생명주기 {manifest.formatCounts.all}
                 </span>
                 <span data-testid="mcp-perm-allow" data-perm="allow">
                   {PERMISSION_LABEL.allow} {permissionCounts.allow}
@@ -328,11 +336,11 @@ export function McpPanel({ currentFile, onClose }: McpPanelProps): React.JSX.Ele
                 </span>
               </p>
               <p className="mcp-note" data-testid="mcp-policy-note">
-                후보 정책: 조회·검증 allow · 문서 변경 ask · 삭제(delete/remove)·외부 전송·미등록
-                capability deny. 도구 이름은 functionId의 '.' → '_' 기계적 투영(예: pptx_text_set).
-                모듈 생명주기 도구(open/create/save/close/status)는 A 모듈 몫이라 이 목록에 없다. 출처:
-                @pkpilot0026/mcp-adapter {manifest.adapterVersion} · 계약 {manifest.contractVersion} ·
-                digest {manifest.digest.slice(0, 16)}…
+                정본 정책(@pkpilot0026/office-mcp-module): read/validate/session allow · mutation/create
+                ask(host 승인 훅) · delete deny · external-send/미등록 deny. 도구 이름은 functionId의 '.' →
+                '_' 기계적 투영(예: pptx_text_set). 출처: office-mcp-module registry · 모듈{' '}
+                {manifest.moduleId}@{manifest.moduleVersion} · 도구 manifest {manifest.toolManifestVersion} ·
+                계약 {manifest.contractVersion} · digest {manifest.digest.slice(0, 16)}…
               </p>
               <ul className="mcp-tools" data-testid="mcp-tool-list">
                 {manifest.tools.map((tool) => (
@@ -340,9 +348,11 @@ export function McpPanel({ currentFile, onClose }: McpPanelProps): React.JSX.Ele
                     key={tool.name}
                     data-testid={`mcp-tool-${tool.name}`}
                     data-permission={tool.permission}
+                    data-effect={tool.effect}
+                    data-kind={tool.kind}
                     data-destructive={tool.destructive ? 'true' : 'false'}
-                    data-function-id={tool.functionId}
-                    title={`${tool.permissionReason} · functionId ${tool.functionId}`}
+                    data-function-id={tool.functionId ?? ''}
+                    title={`${tool.permissionReason} · functionId ${tool.functionId ?? '—'}`}
                   >
                     <code>{tool.name}</code>
                     <span className="mcp-badge" data-perm={tool.permission}>

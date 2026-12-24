@@ -621,7 +621,7 @@ export function App(): React.JSX.Element {
         fileName,
         byteLength: mcpIdentity?.byteLength ?? fileInfo?.bytes ?? 0,
         revision: mcpRevision,
-        digest: mcpIdentity?.contentHash ?? null,
+        originalDigest: mcpIdentity?.contentHash ?? null,
       };
   const saveGateRef = useRef<SaveGate>(new SaveGate());
   const pendingRef = useRef<{ run: () => void | Promise<void> } | null>(null);

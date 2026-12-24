@@ -1,82 +1,158 @@
 import { describe, expect, it } from 'vitest';
 
-import { MCP_ADAPTER_VERSION, createAgentTools, toolListJson } from '@pkpilot0026/mcp-adapter';
+import {
+  OFFICE_MCP_MODULE_ID,
+  OFFICE_MCP_MODULE_NAME,
+  OFFICE_MCP_MODULE_VERSION,
+  OFFICE_MCP_TOOL_MANIFEST_VERSION,
+  officeToolListJson,
+} from '@pkpilot0026/office-mcp-module/registry';
 
-import { buildManifestSummary, loadOfficeMcpManifest, projectOfficeToolName } from '../mcp/manifest';
-import { loadOfficeFunctionManifests } from '../office';
+import {
+  MCP_OFFICE_MODULE_ID,
+  MCP_OFFICE_MODULE_NAME,
+  MCP_OFFICE_MODULE_VERSION,
+  MCP_OFFICE_TOOL_MANIFEST_VERSION,
+} from '../mcp/contract';
+import { buildManifestSummary, loadOfficeMcpManifest } from '../mcp/manifest';
 
-describe('R2.0 B — MCP manifest 요약 (adapters/mcp 재사용)', () => {
-  it('R1.3 계약 118함수(25/51/42)를 도구 요약으로 만든다', async () => {
+/** A 레지스트리 정본 — B 요약이 그것을 그대로 쓰는지 대조한다. */
+const REGISTRY_DIGEST = '3e1a1373ac237578fe9afdb515e6fe841f132dab6703ec83ff613d2397ed108a';
+
+describe('R2.0 B — MCP manifest 요약 (A office-mcp-module 레지스트리 정본 재사용)', () => {
+  it('A 모듈 버전 상수가 레지스트리 상수와 같다', () => {
+    expect(MCP_OFFICE_MODULE_ID).toBe(OFFICE_MCP_MODULE_ID);
+    expect(MCP_OFFICE_MODULE_NAME).toBe(OFFICE_MCP_MODULE_NAME);
+    expect(MCP_OFFICE_MODULE_VERSION).toBe(OFFICE_MCP_MODULE_VERSION);
+    expect(MCP_OFFICE_TOOL_MANIFEST_VERSION).toBe(OFFICE_MCP_TOOL_MANIFEST_VERSION);
+    expect(OFFICE_MCP_MODULE_ID).toBe('office');
+    expect(OFFICE_MCP_MODULE_VERSION).toBe('2.0.0');
+    expect(OFFICE_MCP_TOOL_MANIFEST_VERSION).toBe('1.0.0');
+  });
+
+  it('124도구(엔진 118 + 생명주기 6)와 A 레지스트리 digest를 그대로 싣는다', async () => {
     const summary = await loadOfficeMcpManifest();
-    expect(summary.toolCount).toBe(118);
-    expect(summary.formatCounts).toEqual({ xlsx: 25, pptx: 51, docx: 42 });
+    const registry = officeToolListJson();
+    expect(summary.toolCount).toBe(124);
+    expect(summary.engineCount).toBe(118);
+    expect(summary.lifecycleCount).toBe(6);
+    expect(summary.toolCount).toBe(registry.count);
+    expect(summary.digest).toBe(registry.digest);
+    expect(summary.digest).toBe(REGISTRY_DIGEST);
+    expect(summary.moduleId).toBe('office');
+    expect(summary.moduleName).toBe('Office Standalone');
+    expect(summary.moduleVersion).toBe('2.0.0');
+    expect(summary.toolManifestVersion).toBe('1.0.0');
     expect(summary.contractVersion).toBe('1.3.0');
-    expect(summary.adapterVersion).toBe(MCP_ADAPTER_VERSION);
-    expect(summary.source).toBe('adapters/mcp');
+    expect(summary.source).toBe('office-mcp-module/registry');
     expect(summary.candidate).toBe(true);
-    expect(summary.moduleId).toBe('office-standalone');
+    expect(summary.tools).toHaveLength(124);
   });
 
-  it('digest는 어댑터의 toolListJson digest와 같고 이름은 정렬돼 있다', async () => {
+  it('형식·효과·권한 분포가 A capability matrix와 일치한다', async () => {
     const summary = await loadOfficeMcpManifest();
-    const sources = await loadOfficeFunctionManifests();
-    expect(summary.digest).toBe(toolListJson(sources.map((source) => source.manifest)).digest);
-    const names = summary.tools.map((tool) => tool.name);
-    expect([...names].sort()).toEqual(names);
+    expect(summary.formatCounts).toEqual({ xlsx: 25, pptx: 51, docx: 42, all: 6 });
+    expect(summary.effectCounts).toEqual({
+      read: 29,
+      validate: 1,
+      mutation: 79,
+      create: 3,
+      delete: 11,
+      session: 1,
+    });
+    expect(summary.permissionCounts).toEqual({ allow: 31, ask: 82, deny: 11 });
   });
 
-  it("도구 이름은 functionId의 '.' → '_' 단일 기계적 투영이다 — 1:1 · 충돌 0 · SDK 이름 규칙 통과", async () => {
+  it("도구 이름은 functionId의 '.' → '_' 단일 기계적 투영 — 1:1 · 충돌 0 · SDK 이름 규칙 통과", async () => {
     const summary = await loadOfficeMcpManifest();
-    expect(projectOfficeToolName('pptx.text.set')).toBe('pptx_text_set');
-    expect(summary.tools.every((tool) => tool.name === tool.functionId.replaceAll('.', '_'))).toBe(true);
     const names = summary.tools.map((tool) => tool.name);
-    expect(new Set(names).size).toBe(names.length);
+    expect(new Set(names).size).toBe(124);
     expect(names.every((name) => /^[a-zA-Z0-9_-]{1,64}$/.test(name))).toBe(true);
-    // 원본 functionId 보존(역매핑).
+    for (const tool of summary.tools) {
+      if (tool.kind === 'engine') {
+        expect(tool.functionId).not.toBeNull();
+        expect(tool.name).toBe((tool.functionId ?? '').replaceAll('.', '_'));
+      } else {
+        expect(tool.functionId).toBeNull();
+        expect(tool.name.startsWith('office_document_')).toBe(true);
+      }
+    }
     const replaced = summary.tools.find((tool) => tool.name === 'pptx_text_replace');
     expect(replaced?.functionId).toBe('pptx.text.replace');
+    expect(replaced?.format).toBe('pptx');
   });
 
-  it('권한 요약은 조회 allow · 변경 ask · 삭제 deny로 갈린다', async () => {
+  it('생명주기 도구 6개가 effect와 함께 포함된다', async () => {
     const summary = await loadOfficeMcpManifest();
-    const count = summary.permissionCounts;
-    expect(count.allow + count.ask + count.deny).toBe(118);
-    expect(count).toEqual({ allow: 25, ask: 83, deny: 10 });
-
-    const byFunction = new Map(summary.tools.map((tool) => [tool.functionId, tool]));
-    expect(byFunction.get('pptx.slide.inspect')?.permission).toBe('allow');
-    expect(byFunction.get('pptx.text.find')?.permission).toBe('allow');
-    expect(byFunction.get('pptx.capability.inventory')?.permission).toBe('allow');
-    expect(byFunction.get('docx.capability.inventory')?.permission).toBe('allow');
-    expect(byFunction.get('xlsx.sheet.read')?.permission).toBe('allow');
-    expect(byFunction.get('pptx.text.replace')?.permission).toBe('ask');
-    expect(byFunction.get('docx.text.set')?.permission).toBe('ask');
-    expect(byFunction.get('pptx.slide.delete')?.permission).toBe('deny');
-    expect(byFunction.get('docx.paragraph.delete')?.permission).toBe('deny');
-    expect(byFunction.get('xlsx.rows.delete')?.permission).toBe('deny');
-    expect(byFunction.get('docx.headerFooter.remove')?.permission).toBe('deny');
-  });
-
-  it('기술자 효과 분류(destructive)를 그대로 싣는다 — 중복 도구 정의 없음', async () => {
-    const summary = await loadOfficeMcpManifest();
-    const byFunction = new Map(summary.tools.map((tool) => [tool.functionId, tool]));
-    expect(byFunction.get('pptx.text.replace')?.destructive).toBe(true);
-    expect(byFunction.get('pptx.slide.inspect')?.destructive).toBe(false);
-    expect(byFunction.get('pptx.text.replace')?.format).toBe('pptx');
-    expect(byFunction.get('xlsx.cell.set')?.format).toBe('xlsx');
-    expect(byFunction.get('docx.text.set')?.format).toBe('docx');
-  });
-
-  it('권한 재정의(functionId 키)를 넘기면 요약에 반영된다', async () => {
-    const sources = await loadOfficeFunctionManifests();
-    const overridden = buildManifestSummary(
-      { MCP_ADAPTER_VERSION, createAgentTools, toolListJson },
-      sources,
-      { 'pptx.slide.delete': 'ask', 'pptx.text.replace': 'deny' },
+    const lifecycle = new Map(
+      summary.tools.filter((tool) => tool.kind === 'lifecycle').map((tool) => [tool.name, tool]),
     );
-    const byFunction = new Map(overridden.tools.map((tool) => [tool.functionId, tool]));
-    expect(byFunction.get('pptx.slide.delete')?.permission).toBe('ask');
-    expect(byFunction.get('pptx.text.replace')?.permission).toBe('deny');
-    expect(overridden.permissionCounts).toEqual({ allow: 25, ask: 83, deny: 10 });
+    expect([...lifecycle.keys()].sort()).toEqual([
+      'office_document_close',
+      'office_document_create',
+      'office_document_list',
+      'office_document_open',
+      'office_document_save',
+      'office_document_validate',
+    ]);
+    expect(lifecycle.get('office_document_open')).toMatchObject({ effect: 'read', permission: 'allow' });
+    expect(lifecycle.get('office_document_list')).toMatchObject({ effect: 'read', permission: 'allow' });
+    expect(lifecycle.get('office_document_validate')).toMatchObject({
+      effect: 'validate',
+      permission: 'allow',
+    });
+    expect(lifecycle.get('office_document_close')).toMatchObject({ effect: 'session', permission: 'allow' });
+    expect(lifecycle.get('office_document_save')).toMatchObject({ effect: 'mutation', permission: 'ask' });
+    expect(lifecycle.get('office_document_create')).toMatchObject({ effect: 'create', permission: 'ask' });
+  });
+
+  it('엔진 도구 권한은 A 정책(조회 allow · 변경 ask · 삭제 deny)을 그대로 따른다', async () => {
+    const summary = await loadOfficeMcpManifest();
+    const byName = new Map(summary.tools.map((tool) => [tool.name, tool]));
+    for (const name of [
+      'pptx_slide_inspect',
+      'pptx_text_find',
+      'pptx_ref_refresh',
+      'pptx_capability_inventory',
+      'docx_capability_inventory',
+      'xlsx_sheet_read',
+    ]) {
+      expect(byName.get(name)?.permission, name).toBe('allow');
+    }
+    for (const name of ['pptx_text_replace', 'docx_text_set', 'pptx_presentation_create', 'docx_document_create']) {
+      expect(byName.get(name)?.permission, name).toBe('ask');
+    }
+    for (const name of [
+      'pptx_slide_delete',
+      'pptx_shape_delete',
+      'docx_paragraph_delete',
+      'docx_headerFooter_remove',
+      'xlsx_rows_delete',
+      'xlsx_sheet_remove',
+    ]) {
+      expect(byName.get(name)?.permission, name).toBe('deny');
+      expect(byName.get(name)?.effect, name).toBe('delete');
+    }
+  });
+
+  it('호스트 재정의(도구 이름 키)를 넘기면 요약에 반영된다', async () => {
+    const registry = await import('@pkpilot0026/office-mcp-module/registry');
+    const overridden = buildManifestSummary(registry, {
+      pptx_slide_delete: 'ask',
+      pptx_text_replace: 'deny',
+    });
+    const byName = new Map(overridden.tools.map((tool) => [tool.name, tool]));
+    expect(byName.get('pptx_slide_delete')?.permission).toBe('ask');
+    expect(byName.get('pptx_text_replace')?.permission).toBe('deny');
+    // delete 1개 deny→ask, replace 1개 ask→deny — 총계는 그대로(allow 31 · ask 82 · deny 11).
+    expect(overridden.permissionCounts).toEqual({ allow: 31, ask: 82, deny: 11 });
+    expect(overridden.effectCounts).toEqual({
+      read: 29,
+      validate: 1,
+      mutation: 79,
+      create: 3,
+      delete: 11,
+      session: 1,
+    });
   });
 });

@@ -1,182 +1,108 @@
-# R2.0 Pickle B — Integration + Workbench/Desktop Report (Candidate)
+# R2.0 Pickle B — Integration + Workbench/Desktop Report (A+B 통합 후보)
 
 - Issue: `HyangDan2/PKPilot0026#86` — `WO-PK0026-R20-0001-REV00 — Office MCP Module / Agent Integration`
 - Role: **Pickle B** — Integration + Workbench/Desktop
-- Branch: `feat/r20-agent-integration-b`
-- Base: `0dcfe41b7988d103f5c2c659e2641f512c54e936` (R1.3 FINAL delta B, 불변)
-- 구현 커밋: `a9d7cbeaef1e24a253aa3bc5640343beabff5ea2`
-- 상태: **R2.0 candidate — Draft PR (DO NOT MERGE)**. `main`·`beta`·기존 Pages·태그·Release 불변.
-- 상대 트랙: Pickle A `feat/r20-agent-integration-a`(Core + MCP Module) — 이 보고서 작성 시점까지 A 확정 계약이
-  아직 공유되지 않아, B는 **A 계약이 갈아 끼워지는 지점을 얇은 인터페이스로 고정**하고 후보 구현을 얹었다.
+- Branch: **`feat/r20-agent-integration`** (A+B 통합 후보, base `beta` Draft PR — **DO NOT MERGE**)
+  - base: `0dcfe41b7988d103f5c2c659e2641f512c54e936` (R1.3 FINAL delta B, 불변)
+  - A: `feat/r20-agent-integration-a` `f1e0f7a3471aa0d3de4156aaec81daf1cbfffc39` (Draft PR #87, untouched)
+  - B: `feat/r20-agent-integration-b` `1c87e51004e6e89fad687742c84a154c74297cab` (Draft PR #88, untouched)
+  - 통합 merge `f15c76aa773accd129ea4b93330b28464ba563f8` + A 계약 정렬 커밋(이 브랜치 HEAD)
+- 상태: **R2.0 candidate — Draft PR**. `main`·`beta`·기존 Pages·태그·Release·워크플로·MCPilot0001 core·소비자 레포 불변.
+- A 확정 계약: `docs/engineering-a/wo-r20-a/CONTRACT.md` · `CLIENT_CONNECTION_GUIDE.md` · `@pkpilot0026/office-mcp-module` (`office@2.0.0`)
 
 ---
 
-## 1. 무엇을 만들었나 (B 범위)
+## 1. A 계약과의 정렬 (이번 통합 커밋의 핵심)
 
-기존 R1.3 Workbench/Desktop 과 Web static build를 **그대로 둔 채** 선택 모듈 MCP 연동을 위한 최소 UI·경계만 얹었다.
-
-| 항목 | 결과 |
-| --- | --- |
-| 선택적 MCP 설정 패널 | 헤더 `⋯ 더보기` 메뉴 → **MCP 연동…**(`mcp-settings-open`) → 다이얼로그(`mcp-panel`) |
-| 켜기/끄기 | `mcp-toggle`(role switch, `aria-checked`) — **기본 꺼짐**, `localStorage` 키 `pkpilot0026.mcp.enabled` |
-| 모듈 등록/상태/해제 | `mcp-register` · `mcp-refresh` · `mcp-unregister`, 상태 `mcp-module-state[data-state]` (MCPilot0001 `ModuleState` 철자: `NOT_REGISTERED`…`ACTIVE`…`REJECTED`), 도구 수 `mcp-module-toolcount` |
-| 연결/재연결/취소 | `mcp-connect` · `mcp-reconnect` · `mcp-cancel`, 상태 `mcp-connection-state[data-state]` (`disconnected/connecting/connected/reconnecting/cancelled/error`), 세대 `mcp-connection-generation` |
-| 오류·취소 피드백 | `mcp-feedback[data-kind][data-code]`(info/ok/warn/error + 호스트 코드) · `mcp-connection-error`(호스트 오류 코드·메시지 원문) |
-| manifest capability · 권한 요약 | `mcp-tool-count`(118) · `mcp-format-counts`(xlsx 25 · pptx 51 · docx 42) · `mcp-perm-allow/ask/deny`(25 / 83 / 10) · 도구별 `mcp-tool-<name>[data-permission][data-function-id]` |
-| 세션 파일 등록(호스트 게이트) | `mcp-current-file` · `mcp-register-file` · `mcp-file-list` — 현재 열린 문서 정보(`documentId`, `fileName`, `byteLength`, `revision`, `digest`)만 넘김(파일 경로·문서 바이트 미전달) |
-| 브라우저 단독 가드 | 호스트 브리지가 없으면 `mcp-native-only-note`만 표시, 등록·해제·연결·재연결·취소·파일 등록 **모두 비활성**. 켜면 `NATIVE_HOST_REQUIRED` 경고만 남고 아무 실행도 시도하지 않는다 |
-| 지연 로딩 | 패널(`McpPanel` chunk 18,662 B + CSS 2,607 B)과 manifest/`@pkpilot0026/mcp-adapter`는 **패널을 열 때만** 로드 |
-| 초기 번들 영향 | `index` 784,043 B → 785,960 B (**+1.92 kB raw**), `index.css` 54,343 B **동일** |
-
-### 바뀐 파일
-
-| 파일 | 내용 |
-| --- | --- |
-| `apps/workbench/src/lib/mcp/contract.ts` (신규) | B 후보 계약 타입: `McpPermission` · `McpModuleState` · `McpConnectionPhase` · `McpToolSummary` · `McpManifestSummary` · `McpHostStatus` · `McpRegisterFileRequest` · **`OfficeMcpHostBridge`** |
-| `apps/workbench/src/lib/mcp/permission.ts` (신규) | 후보 권한 정책 `evaluateToolPermission` / `summarizePermissions` (오버라이드 지원) |
-| `apps/workbench/src/lib/mcp/manifest.ts` (신규) | `adapters/mcp`의 `createAgentTools`·`toolListJson` 재사용 → `loadOfficeMcpManifest()` |
-| `apps/workbench/src/lib/mcp/host.ts` (신규) | `detectMcpHostBridge()` — `window.__PKPILOT_MCP_HOST__` 모양 검증 후 반환, 없으면 `null` |
-| `apps/workbench/src/lib/mcp/controller.ts` (신규) | React 비의존 상태 컨트롤러 `McpIntegrationController` (켜기/끄기·등록·해제·연결·재연결·취소·파일 등록 + 가드) |
-| `apps/workbench/src/components/McpPanel.tsx` (신규) | 패널 UI(지연 청크), manifest 요약 로딩 |
-| `apps/workbench/src/styles/mcp-panel.css` (신규) | 패널 전용 CSS(패널과 함께 지연 로딩) — 토큰만 사용, R1.3 스타일 변화 없음 |
-| `apps/workbench/src/components/Header.tsx` | `onOpenMcp?` prop + 더보기 메뉴 아래 구분선·`MCP 연동…` 항목(1행 아이콘 툴바 불변) |
-| `apps/workbench/src/components/Icon.tsx` | `plug` 아이콘 추가 |
-| `apps/workbench/src/App.tsx` | `mcpOpen` 상태, `McpPanel` lazy+Suspense, `mcpCurrentFile`(현재 문서 정보) |
-| `apps/workbench/src/lib/office.ts` | `loadOfficeFunctionManifests()` 추가 — **엔진 경계는 이 파일 하나**(D-1 허용 목록 유지) |
-| `apps/workbench/tsconfig.json` · `apps/workbench/vite.config.ts` · `vitest.config.ts` | `@pkpilot0026/mcp-adapter` 별칭 추가 |
-| `apps/workbench/src/lib/__tests__/r20-b-mcp-*.test.ts` (신규 4파일) | 정책·컨트롤러·호스트 감지·manifest 요약 단위 테스트 29건 |
-| `tests/e2e/r20-agent-integration-b.spec.ts` (신규) | 오프라인 독립 실행 · 브라우저 단독 가드 · 호스트 더블 경로 E2E 9건 |
-| `docs/engineering-b/r20-agent-integration-b/**` (신규) | 이 보고서 · 설치/연결 안내 · 소비자 레포 설정 예시 |
-
----
-
-## 2. 설계 요약
-
-### 2.1 실행 경계 — 브라우저 단독 vs 네이티브 호스트
-
-```
-[Workbench UI: McpPanel]
-        │  (McpIntegrationController — 상태 머신·가드·피드백)
-        ▼
-[OfficeMcpHostBridge | null]   ← detectMcpHostBridge(): window.__PKPILOT_MCP_HOST__
-        │  없음 → 브라우저 단독: 안내만, 모든 동작 비활성/NATIVE_HOST_REQUIRED
-        ▼
-네이티브 호스트(데스크톱 셸/승인된 host) — stdio/Streamable HTTP transport·MCPilot0001 모듈 실행 (A 확정 계약)
-```
-
-- Workbench 코드에는 **셸 실행·로컬 서버 탐색·임의 포트 접속·네트워크 호출이 없다** (`tests/core/offline.test.ts`의 금지 패턴 0건 유지).
-- 호스트 브리지는 **주입된 객체 하나**(`kind: 'native'`)로만 접촉한다. 모양이 어긋나면 무시한다(`r20-b-mcp-host.test.ts`).
-- 브리지 메서드(후보): `status` · `registerModule` · `unregisterModule` · `connect` · `reconnect` · `cancel` · `registerFile`.
-  모두 `McpHostStatus` 스냅샷을 돌려주고, 실패는 `{ code, message }`를 가진 오류로 던진다.
-
-### 2.2 manifest·권한 요약 (재사용, 중복 없음)
-
-- 도구 목록은 `adapters/mcp`의 **`createAgentTools`·`toolListJson`을 그대로 호출**해 만든다(도구 정의를 손으로 쓰지 않음).
-  포맷 manifest(`XLSX_MANIFEST` · `PPTX_MANIFEST` · `DOCX_MANIFEST`)는 엔진 경계 파일 `office.ts`의
-  `loadOfficeFunctionManifests()`를 통해서만 읽는다(D-1 경계 검사: Workbench는 pptx/docx를 직접 import하지 않는다).
-- 결과: R1.3 계약 `1.3.0` **118함수**(xlsx 25 / pptx 51 / docx 42), digest는 `toolListJson(manifests).digest`와 일치.
-  모듈 생명주기 도구(open/create/save/close/status)는 A 모듈 몫이라 이 요약에 섞지 않는다.
-- **도구 이름 투영(Alignment with A, 코멘트 8027850871)**: `functionId`의 `.` → `_` 단일 기계적 투영
-  (`pptx.text.set` → `pptx_text_set`, `projectOfficeToolName`). 118개 이름이 1:1·충돌 0이며 동결 SDK의
-  이름 규칙 `^[a-zA-Z0-9_-]{1,64}$`를 통과한다(`r20-b-mcp-manifest.test.ts`). 원본 `functionId`는 요약 데이터와
-  `data-function-id`·행 `title`에 그대로 보존한다. A 확정 매핑이 오면 이 함수 1곳만 교체한다.
-- **후보 권한 정책**(`permission.ts`, A 예상 계약의 allow/ask/deny 목록과 정렬):
-  - `delete*` / `remove*` 동사 → **deny** (10개: xlsx 3 · pptx 3 · docx 4)
-  - 어댑터 `annotations.destructive === false` 또는 읽기 동사(`inspect/list/find/capability/status/state/check/read/inventory`) → **allow** (25개)
-  - 그 밖의 문서 변경 → **ask** (83개)
-  - 호스트/계약이 `McpPermissionOverrides`(`{ [functionId]: 'allow'|'ask'|'deny' }`)를 주면 그 값이 기본 판정을 이긴다.
-- 패널은 각 권한의 근거 문구(`permissionReason`)를 도구 행의 `title`로 그대로 노출한다(숨은 정책 없음).
-
-### 2.3 A 확정 계약이 갈아 끼워지는 지점 (통합 시 최소 diff)
-
-| A 계약 항목 | B의 현재 후보 | 교체 지점 |
+| 항목 | A 확정 계약 | B 통합 후보 반영 |
 | --- | --- | --- |
-| 도구 이름 규칙 | A 예상 계약 반영: `functionId`의 `.` → `_` 기계적 투영(`pptx_text_replace`) + 원본 `functionId` 보존 | `manifest.ts` `projectOfficeToolName` 1곳 |
-| 권한 정책 | 후보 정책(§2.2, A 예상 목록 정렬) | `permission.ts` `evaluateToolPermission` (또는 호스트 `overrides` 주입) |
-| 모듈 id·버전·manifest | `office-standalone` · `0.1.0-r2.0-candidate` | `contract.ts` 상수 3개 |
-| host 상태/명령 모양 | `McpHostStatus` · `OfficeMcpHostBridge` | `contract.ts` 타입 + `host.ts` 어댑터 |
-| file/session 요청 | `{ documentId, fileName, byteLength, revision, digest }` (바이트 미전송) | `McpRegisterFileRequest` |
-| stdio/HTTP transport·SDK 실행·생명주기 도구 | **없음(호스트·A 모듈 몫)** | 호스트 브리지 구현 |
+| 도구 정본 | `@pkpilot0026/office-mcp-module` `registry.ts` · `officeToolListJson()` — **124도구**(엔진 118 + 생명주기 6) · digest `3e1a1373ac237578fe9afdb515e6fe841f132dab6703ec83ff613d2397ed108a` | 패널 manifest 요약이 **A 레지스트리 결과를 그대로** 읽음(`@pkpilot0026/office-mcp-module/registry` 동적 import — 브라우저 안전한 `registry.ts`만; `node:fs` 쓰는 `index.ts`·`documents.ts`는 미사용). 자체 도구 정의·분류 없음 |
+| 도구 이름 | `functionId.replaceAll('.', '_')` 단일 기계적 투영 + 원본 `functionId` 보존 | 그대로 표시(투영 이름 `data-testid`, 원본 `data-function-id`·행 title). 생명주기 6도구 `functionId: null`, `kind: 'lifecycle'`, `format: 'all'` |
+| 모듈 id·버전 | `office` · `Office Standalone` · `2.0.0` · 도구 manifest `1.0.0` | `contract.ts` 상수 = 레지스트리 상수(테스트로 대조). 컨트롤러 초기 모듈 뷰가 `office@2.0.0` |
+| 권한 정책 | `policy.ts` 단일 정본 — read/validate/session → `allow`(31) · mutation/create → `ask`(82) · delete → `deny`(11) · external-send/미등록 → `deny` | B의 자체 휴리스틱 제거 — 레지스트리 `effect`·`defaultPermission`을 그대로 쓰고, 호스트 재정의(`permissions: { [toolName]: … }`)만 덮어씀. 분포 31/82/11 · 효과 29/1/79/3/11/1 일치 |
+| 오류 봉투 | `isError:true` + JSON `{ status:'error', code, message, recoverable, documentUnchanged, details? }` | 호스트 브리지 오류 `McpHostError`에 `recoverable?`·`documentUnchanged?` 수용, 패널은 코드·메시지(+`문서 무변경`) 그대로 표시 |
+| 파일·세션 | host 등록 `workspaces:[{id,root}]`, `documentId`, `revision`(`sha256:<12hex>:<len>`), `originalDigest`, `save`(원자적)·재개방 | 파일 등록 요청 후보를 `{ documentId, fileName, byteLength, revision, originalDigest }`로 정렬 — 경로·문서 바이트 미전달. 실제 open/save는 host·A 모듈(`office_document_*`) 몫 |
+| 실행·transport | `createOfficeMcpModule({ workspaces, approval, permissions? })` → `MCPilot0001` Runtime · stdio(`office-mcp-stdio-server.ts`) / loopback+Bearer HTTP(`office-mcp-http-server.ts`) | 브라우저 단독 빌드는 모듈·서버를 띄우지 않는다 — `window.__PKPILOT_MCP_HOST__`를 주입하는 **Native host(Desktop/Server)만**. 패널은 등록/상태/해제·연결/재연결/취소·오류만 보여 줌 |
+| 승인 훅 | `approval(request)`가 `true`일 때만 ask 실행, 없으면 `APPROVAL_REQUIRED` | B UI는 승인 정책을 직접 만들지 않는다(호스트 소유). 호스트가 돌려준 상태·오류를 표시 |
 
-> **A 예상 계약 코멘트(8027850871) · Acting PO 정렬 코멘트(8028166113) 반영 사항**
-> - 도구 이름: 단일 기계적 투영·1:1 역매핑·충돌 0·원본 ID 보존 — 반영됨(테스트로 고정).
-> - 권한: `inventory`·`render.inspect` 포함 조회·검증 allow, mutation ask, 삭제·외부 전송·미등록 deny — 후보 정책에 반영됨.
->   승인 거부/승인 요청의 실제 실행 전 차단은 A 모듈·host approval hook 몫이며, B UI는 호스트가 돌려준 상태·오류를 그대로 표시한다.
-> - 데이터 경계: 평상시 read/edit/validate/save는 documentId/ref·변경 내역·revision/digest 참조만 — B는 파일 등록 요청에
->   **문서 바이트를 보내지 않는다**(경로·bytesBase64 미전달). 명시적 export/handoff는 A 계약 범위.
-> - 새로운 실행 차단 규칙·에이전트 오케스트레이션은 만들지 않았다(선택 모듈 UI·호스트 브리지 경계와 피드백만).
+## 2. B 범위 UI·경계 (변경 없음 — A 계약에 맞춰 값·타입만 정렬)
 
----
+- 헤더 `⋯ 더보기` → **MCP 연동…**(`mcp-settings-open`) → `mcp-panel`(지연 로딩). 기본 **꺼짐**(`localStorage pkpilot0026.mcp.enabled`).
+- 켜기/끄기(`mcp-toggle`), 모듈 등록/상태/해제(`mcp-register`·`mcp-refresh`·`mcp-unregister`, `mcp-module-state[data-state]`, `mcp-module-toolcount`), 연결/재연결/취소(`mcp-connect`·`mcp-reconnect`·`mcp-cancel`, `mcp-connection-state`, `mcp-connection-generation`, `mcp-connection-error`), 세션 파일 등록(`mcp-current-file`·`mcp-register-file`·`mcp-file-list`), 피드백(`mcp-feedback[data-kind][data-code]`).
+- manifest·권한 요약: `mcp-tool-count` **124** · `mcp-engine-count` 118 · `mcp-lifecycle-count` 6 · `mcp-format-counts` (`xlsx 25 · pptx 51 · docx 42 · 생명주기 6`) · `mcp-perm-allow/ask/deny` **31 / 82 / 11** · `mcp-tool-<projected>[data-permission][data-effect][data-kind][data-function-id]` · 정책 메모 `mcp-policy-note`(모듈 `office@2.0.0` · 도구 manifest `1.0.0` · 계약 `1.3.0` · digest `3e1a1373ac237578…`).
+- **브라우저 단독 가드**: `__PKPILOT_MCP_HOST__`가 없으면 `mcp-native-only-note`만 표시, 모든 동작 버튼 비활성 + `NATIVE_HOST_REQUIRED`. 셸·로컬 서버·임시 파일 실행 시도 없음(`tests/core/offline.test.ts` 0건 유지).
+- R1.3 불변: 1행 아이콘 툴바·레이아웃 그대로. `index.css` 54,343 B 동일. 초기 JS(정적 closure) 785,111 B = 기준 784,043 B 대비 **+1.07 kB**. 패널은 지연 청크: `McpPanel` 19,070 B + CSS 2,607 B + `registry` 22,381 B(패널 열 때만).
 
-## 3. 검증 (이 실행 환경에서 실제로 돌린 것)
+### 통합 후 바뀐 B 파일 (A 대비)
 
-환경: Node v24.11.0, npm 11.6.1, Playwright Chromium headless shell 1259(로컬 라이브러리 경로 사용), 2026-12-24 KST.
-E2E는 이 환경의 공유 메모리 제약(`/dev/shm` 64M)으로 병렬 worker에서 Chromium `Target crashed`가 나므로
-**`--workers=1`**로 실행했다(CI 설정과 동일하게 `CI=1`→workers 1).
+- `apps/workbench/src/lib/mcp/contract.ts` — A `OfficeEffect`/`OfficePermission` 타입 재사용, 모듈 상수 `office@2.0.0`, 도구 요약에 `kind`·`effect`·`functionId(null 허용)`·`format('all')`, 오류 `recoverable/documentUnchanged`, 파일 요청 `revision`·`originalDigest`.
+- `apps/workbench/src/lib/mcp/permission.ts` — 자체 분류 제거, A 레지스트리 `defaultPermission` + 호스트 `overrides`(도구 이름 키)만 적용.
+- `apps/workbench/src/lib/mcp/manifest.ts` — `@pkpilot0026/office-mcp-module/registry`의 `officeToolListJson()` 정본 소비(124도구·digest 그대로).
+- `apps/workbench/src/lib/mcp/controller.ts` — 초기 모듈 뷰 `office@2.0.0`, 오류 봉투 필드 수용.
+- `apps/workbench/src/components/McpPanel.tsx` — 124/118/6·31/82/11 표시, `data-effect`·`data-kind`, 정렬 칩 `A 계약 정렬 · office@2.0.0`.
+- `apps/workbench/src/App.tsx` — 파일 등록 후보 `originalDigest`(문서 identity contentHash) 정렬.
+- `apps/workbench/src/lib/office.ts` — B-only에 있던 `loadOfficeFunctionManifests` 제거(이제 A 레지스트리가 manifest를 소유).
+- `apps/workbench/tsconfig.json` · `apps/workbench/vite.config.ts` · `vitest.config.ts` — `@pkpilot0026/office-mcp-module/{registry,types}`·`@pkpilot0026/mcp-adapter` 별칭(vitest는 A alias와 병합).
+- 테스트: `apps/workbench/src/lib/__tests__/r20-b-mcp-{permission,manifest,controller,host}.test.ts` — A 정본 값(124·digest·31/82/11·상수 일치·생명주기 6) 검증으로 갱신. `tests/e2e/r20-agent-integration-b.spec.ts` — 124/31/82/11·생명주기 도구 행·`data-effect` 검증으로 갱신.
+- 문서: `docs/engineering-b/r20-agent-integration-b/**`(이 보고서 · 설치/연결 안내 · `client-config-examples` A 계약 형식으로 정렬).
+
+## 3. 검증 (이 실행 환경, 2026-12-24 KST · Node v24.11.0 · Playwright Chromium 1259 · E2E `--workers=1`)
 
 | 검사 | 명령 | 결과 |
 | --- | --- | --- |
-| typecheck | `npm run typecheck` | PASS (packages · node · apps · adapters · cli) |
-| build | `npm run build` | PASS — `index` 785,960 B(gzip 238.03 kB) / `McpPanel` 18,662 B + CSS 2,607 B / `index.css` 54,343 B(기준과 동일) |
-| Vitest 전체 | `npx vitest run` | **100 files / 1,126 tests PASS** (기준 96/1,097 + 신규 4/29) |
+| typecheck(전체) | `npm run typecheck` | PASS — packages · node · apps · adapters · cli · **mcp(A 모듈 포함)** |
+| build | `npm run build` | PASS — 초기 JS closure 785,111 B(기준 대비 +1.07 kB), `McpPanel` 19,070 B + CSS 2,607 B + `registry` 22,381 B 지연 |
+| Vitest 전체 | `npx vitest run` | **101 files passed + 1 skipped** / **1,140 tests passed + 1 skipped** (skip = A의 `mcpilot0001-compat` — `MCPILOT_DIR` 미설정 시 skip, A 설계대로) |
 | 신규 E2E | `npx playwright test tests/e2e/r20-agent-integration-b.spec.ts --workers=1` | **9/9 PASS** |
-| 회귀 E2E (영향 범위) | 아래 목록 `--workers=1` | **253 PASS** (아래 참고) |
-| 경계·오프라인 정적 검사 | `tests/core/wo-r11-b-boundary.test.ts` · `tests/core/offline.test.ts` | PASS (Workbench의 pptx/docx 직접 import 0건 유지 · 네트워크 API 0건) |
+| 회귀 E2E(영향 범위) | 아래 목록 `--workers=1` | **254 PASS** |
+| 정적 경계/오프라인 | `wo-r11-b-boundary` · `offline` (vitest 포함) | PASS — Workbench의 pptx/docx 직접 import 0건, 네트워크 API 0건 |
 
 ### 신규 E2E 9건 (`tests/e2e/r20-agent-integration-b.spec.ts`)
 
-1. MCP 없이 열고 편집하고 저장·재개방 — 외부 네트워크 요청 **0건**, 기본 꺼짐 상태 확인 (R1.3 독립 실행 회귀)
+1. MCP 없이 열고 편집하고 저장·재개방 — 외부 네트워크 요청 **0건**, 기본 꺼짐 확인(R1.3 독립 실행 회귀)
 2. 헤더 더보기 메뉴에 MCP 항목이 생겨도 1행 아이콘 툴바 유지
 3. 브라우저 단독 가드 — 켜면 `NATIVE_HOST_REQUIRED` 안내만, 등록·연결·파일 등록 비활성, 새로 열어도 동일
-4. manifest/권한 요약 — 브라우저 단독에서도 118 · 25/51/42 · allow 25 / ask 83 / deny 10, 투영 이름(`pptx_slide_inspect` · `data-function-id="pptx.slide.inspect"`)과 대표 도구 권한
-5. 호스트(테스트 더블) — 켜기 → 등록(`ACTIVE`, 118) → 새로고침 → 연결(세대 1) → 재연결(세대 2) → 파일 등록(`file:1`) → 해제(`NOT_REGISTERED`, 0). 호출 순서 `status, registerModule, status, connect, reconnect, registerFile, unregisterModule`
+4. manifest/권한 — A 정본 124 = 엔진 118 + 생명주기 6 · xlsx 25/pptx 51/docx 42 · allow 31/ask 82/deny 11 · `pptx_slide_inspect`(read/allow, `data-function-id="pptx.slide.inspect"`) · `pptx_text_replace`(ask) · `pptx_slide_delete`(delete/deny) · `office_document_open`(lifecycle/allow, functionId `''`), `office_document_save`(ask), `office_document_validate`(allow) · 정책 메모 `office-mcp-module registry · office@2.0.0 · digest 3e1a1373ac237578…`
+5. 호스트(테스트 더블) — 켜기 → 등록(`ACTIVE`, 124) → 새로고침 → 연결(세대 1) → 재연결(세대 2) → 파일 등록(`file:1`) → 해제(`NOT_REGISTERED`, 0). 호출 순서 `status, registerModule, status, connect, reconnect, registerFile, unregisterModule`
 6. 연결 대기 중 취소 → `cancelled`, 다시 조작 가능 (`status, connect, cancel`)
 7. 호스트 오류 → `connection.state=error`, `SESSION_EXPIRED` 코드·메시지 원문, 재시도 가능
 8. 모듈 등록 거부(`REJECTED`)는 성공으로 표시하지 않음(warn/REJECTED, 도구 0)
 9. 문서를 닫으면 세션 파일 등록 버튼 비활성
 
 > 4~9는 `page.addInitScript`로 주입한 **테스트 더블**(`__PKPILOT_MCP_HOST__`, 실제 transport·MCP 서버 실행 없음)로
-> UI·컨트롤러의 실제 경로를 검증한 것이다. 실제 네이티브 호스트·MCP 실행은 아래 NOT RUN이다.
+> UI·컨트롤러의 실제 경로를 검증한 것이다. 실제 호스트·MCP 실행은 아래 NOT RUN이다.
 
-### 회귀 E2E (기준선 대비, `--workers=1`)
+### 회귀 E2E (`--workers=1`)
 
 | 파일 | 통과 |
 | --- | --- |
-| `wo-ui-0001-p1.spec.ts` (일반 모드 금지 문구·더보기 메뉴·12조합) | 23 |
-| `wo-r10-hotfix-b.spec.ts` · `wo-r10-hotfix-b-rc4-mode.spec.ts` · `r13-final-b-ui.spec.ts` (1행 툴바 포함) | 25 |
-| `r13-g2-integration.spec.ts` · `r12-b-preview-roundtrip.spec.ts` · `wo-r11-b-indep.spec.ts` · `workbench.spec.ts` | 27 |
-| `workbench-b2` · `workbench-b3` · `workbench-office` · `workbench-xlsx` · `wo-0005b-desktop-adapter` | 45 |
+| `wo-ui-0001-p1` 23 · `r13-final-b-ui` 8 · `wo-r10-hotfix-b` · `wo-r10-hotfix-b-rc4-mode` | 48 |
+| `r13-g2-integration` · `r12-b-preview-roundtrip` · `wo-r11-b-indep` · `workbench` · `workbench-b2/b3/office/xlsx` · `wo-0005b-desktop-adapter` | 72 |
 | `wo-r11-b-inline-format-preservation` · `wo-r11-b-pptx-paragraph-split-merge` · `wo-r11-b-ui-direct-edit` · `wo-r12-b-m8-ui-e2e` · `wo-ui-0001-p0` · `r12-b-h-ui-integration` · `r13-b-ui` · `r13-delta-b-ui` | 58 |
-| `wo-0004b-perf` · `wo-0004b-real-files` · `wo-0004b-responsive` · `wo-0004b-security` | 75 PASS / 1 FAIL(타이밍 비교 `worker=off` 프레임 공백 비교 — **단독 재실행 4/4 PASS**, 환경 타이밍 플레이크) |
-| `r12-perf.spec.ts` | 9 skipped (기본 skip 설정) |
+| `wo-0004b-real-files` · `wo-0004b-responsive` · `wo-0004b-security` | 72 |
+| `wo-0004b-perf` | 4/4 PASS (별도 실행) |
+| `r12-perf.spec.ts` | 9 skipped (기본 skip) |
 
 ### 스크린샷 (`/workspace/downloads/`)
 
 - `r20_b_standalone_workbench_unchanged.png` — MCP 꺼짐 상태 독립 Workbench(1행 아이콘 툴바 그대로, 편집 후)
-- `r20_b_mcp_panel_browser_only.png` — 브라우저 단독: 켰지만 네이티브 호스트 전용 안내·버튼 비활성·manifest 요약
-- `r20_b_mcp_panel_host_connected.png` — 호스트 더블: 모듈 `ACTIVE` 118 · 연결(세대 2) · 파일 `file:1` 등록
+- `r20_b_mcp_panel_browser_only.png` — 브라우저 단독: 네이티브 호스트 전용 안내·버튼 비활성·A 정본 manifest 요약
+- `r20_b_mcp_panel_host_connected.png` — 호스트 더블: 모듈 `ACTIVE` 124 · 연결(세대 2) · `file:1` 등록 · `office@2.0.0`
 
 ---
 
 ## 4. NOT RUN (실행·검증하지 않은 것)
 
-- **Pickle A `feat/r20-agent-integration-a` 통합**: A 확정 manifest/이름·권한 정책·file/session 계약·Office Module 패키지가 아직
-  공유되지 않아 실제 모듈과의 정합·실행 검증은 하지 않았다(B는 후보 경계만 고정).
-- **실제 MCP transport / MCPilot0001 플랫폼 E2E**: stdio/Streamable HTTP 연결, `initialize → tools/list → tools/call`,
-  실제 Office 문서 생성·편집·저장/재개방은 실행하지 않았다(A 범위·호스트 구현 필요).
-- **소비자 레포 `HDAI/HD2AI`, `CHAI/CH2AI`**: 접근·수정·실제 등록/발견/실행 모두 **NOT RUN**(설정 예시는 합성 placeholder).
-  접근 권한·레포 PO 승인 필요.
-- **Desktop GUI 설치/실행(Tauri 빌드·실기기)**: 네이티브 호스트 브리지 구현과 함께 별도 단계. Windows/macOS 실기 GUI NOT RUN.
-- **실제 네이티브 호스트 브리지 구현**: 데스크톱 셸이 `__PKPILOT_MCP_HOST__`를 주입하는 코드(Rust/sidecar)는 이번 B 범위에
-  포함하지 않았다 — UI가 기대는 브리지 계약과 감지만 있고, E2E는 테스트 더블로 검증했다.
-- **독립 QA(Duet/Futaba)**: 통합 후보 제출 후 수행.
-- **`r12-perf.spec.ts`**: 기본 skip.
+- **실제 네이티브 호스트 브리지 구현**: 데스크톱 셸/호스트가 `createOfficeMcpModule`로 모듈을 조립하고 `MCPilot0001` Runtime(stdio 또는 loopback+Bearer HTTP)을 띄워 `__PKPILOT_MCP_HOST__`를 주입하는 코드는 이번 B 범위에 없다 — E2E는 테스트 더블로 검증했다.
+- **Desktop GUI 설치/실행(Tauri 빌드·실기기)** — Windows/macOS 실기 GUI NOT RUN.
+- **실제 MCP transport / MCPilot0001 플랫폼 E2E**(B 경로): A의 E2E(공식 SDK 1.32.2 stdio·HTTP, 50/50)는 A 증빙이며, B UI ↔ 실제 host ↔ 실제 MCP 서버 완주는 호스트 구현 후.
+- **소비자 레포 `HDAI/HD2AI`, `CHAI/CH2AI`**: 접근·수정·실등록/발견/실행 모두 **NOT RUN**(설정 예시는 합성 placeholder, 실제 키/비밀 없음).
+- **실모델(LLM) E2E** — NOT RUN.
+- **독립 QA(Duet/Futaba)** — 이 통합 후보 제출 후 수행.
+- **`r12-perf.spec.ts`** — 기본 skip 9건. A의 `mcpilot0001-compat.test.ts` — `MCPILOT_DIR` 미설정으로 1 skipped.
 
----
+## 5. 통합 후보 상태 / 남은 것
 
-## 5. 다음 단계 (통합 대기)
-
-1. A가 `#86`에 확정 계약(도구 이름 매핑·권한 정책·file/session·host 브리지/모듈 manifest)을 올리면 §2.3 표의 지점만 교체·정렬.
-2. 통합 후보에서 A 모듈 + 호스트 브리지로 실제 stdio MCP client `initialize → tools/list → tools/call → save/reopen` 확인.
-3. 소비자 레포 PO 승인 후 `client-config-examples`를 실제 등록 예시로 교체·E2E.
-4. Draft PR → Futaba 독립 QA → Acting PO engineering acceptance. (main 병합·릴리스·Pages 교체는 별도 승인)
+1. 이 브랜치(`feat/r20-agent-integration`)가 A+B 통합 후보 — Draft PR(base `beta`, **DO NOT MERGE — R2.0 candidate**).
+2. Futaba(Duet) 독립 QA: A+B 정합(exact SHA), 등록/해제·권한·세션 차단·allow/ask/deny·오류 봉투·파일/세션/revision/digest·실제 `initialize→tools/list→tools/call→save/reopen`.
+3. Actual native host 브리지 구현(Desktop)은 별도 단계 — B 계약(`OfficeMcpHostBridge`)은 그 구현이 그대로 채울 수 있는 경계다.

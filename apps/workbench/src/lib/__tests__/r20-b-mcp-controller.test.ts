@@ -21,21 +21,24 @@ class FakeHost implements OfficeMcpHostBridge {
   version = '9.9.9';
   readonly calls: string[] = [];
   module: McpModuleView = {
-    moduleId: 'office-standalone',
-    name: 'Fake Office Module',
+    moduleId: 'office',
+    name: 'Office Standalone',
     version: '0.1.0',
     state: 'NOT_REGISTERED',
     toolCount: 0,
     registeredAt: null,
   };
   connection: McpConnectionView = {
-    serverId: 'office-standalone',
+    serverId: 'office',
     state: 'disconnected',
     generation: null,
     lastError: null,
   };
   files: McpRegisteredFileView[] = [];
-  fail: { method: string; error: { code: string; message: string } } | null = null;
+  fail: {
+    method: string;
+    error: { code: string; message: string; recoverable?: boolean; documentUnchanged?: boolean };
+  } | null = null;
   holdConnect = false;
   registerState: McpModuleView['state'] = 'ACTIVE';
   #pendingConnect: ((status: McpHostStatus) => void) | null = null;
@@ -52,8 +55,8 @@ class FakeHost implements OfficeMcpHostBridge {
   #guard(method: string): void {
     this.calls.push(method);
     if (this.fail !== null && this.fail.method === method) {
-      const { code, message } = this.fail.error;
-      throw Object.assign(new Error(message), { code });
+      const error = this.fail.error;
+      throw Object.assign(new Error(error.message), error);
     }
   }
 
@@ -91,14 +94,14 @@ class FakeHost implements OfficeMcpHostBridge {
       });
     }
     const generation = (this.connection.generation ?? 0) + 1;
-    this.connection = { serverId: 'office-standalone', state: 'connected', generation, lastError: null };
+    this.connection = { serverId: 'office', state: 'connected', generation, lastError: null };
     return this.#status();
   }
 
   async reconnect(): Promise<McpHostStatus> {
     this.#guard('reconnect');
     const generation = (this.connection.generation ?? 0) + 1;
-    this.connection = { serverId: 'office-standalone', state: 'connected', generation, lastError: null };
+    this.connection = { serverId: 'office', state: 'connected', generation, lastError: null };
     return this.#status();
   }
 
@@ -126,7 +129,8 @@ class FakeHost implements OfficeMcpHostBridge {
         fileId: `file:${this.files.length + 1}`,
         fileName: request.fileName,
         byteLength: request.byteLength,
-        digest: request.digest,
+        revision: request.revision,
+        originalDigest: request.originalDigest,
       },
     ];
     return this.#status();
@@ -165,7 +169,7 @@ describe('R2.0 B — MCP 연동 컨트롤러 (브라우저 단독 · 호스트 �
       () => controller.connect(),
       () => controller.reconnect(),
       () => controller.cancel(),
-      () => controller.registerFile({ documentId: 'doc:1', fileName: 'a.xlsx', byteLength: 10, revision: null, digest: null }),
+      () => controller.registerFile({ documentId: 'doc:1', fileName: 'a.xlsx', byteLength: 10, revision: null, originalDigest: null }),
     ]) {
       await action();
       const state = controller.getState();
@@ -252,11 +256,24 @@ describe('R2.0 B — MCP 연동 컨트롤러 (네이티브 호스트 브리지)'
     await controller.reconnect();
     expect(controller.getState().connection).toMatchObject({ state: 'connected', generation: 2 });
 
-    host.fail = { method: 'connect', error: { code: 'SESSION_EXPIRED', message: '세션이 만료되었습니다' } };
+    host.fail = {
+      method: 'connect',
+      error: {
+        code: 'SESSION_EXPIRED',
+        message: '세션이 만료되었습니다',
+        recoverable: true,
+        documentUnchanged: true,
+      },
+    };
     await controller.connect();
     const failed = controller.getState();
     expect(failed.connection.state).toBe('error');
-    expect(failed.connection.lastError).toEqual({ code: 'SESSION_EXPIRED', message: '세션이 만료되었습니다' });
+    expect(failed.connection.lastError).toEqual({
+      code: 'SESSION_EXPIRED',
+      message: '세션이 만료되었습니다',
+      recoverable: true,
+      documentUnchanged: true,
+    });
     expect(failed.feedback).toMatchObject({ kind: 'error', code: 'SESSION_EXPIRED' });
     expect(failed.busy).toBe('idle');
   });
@@ -287,7 +304,7 @@ describe('R2.0 B — MCP 연동 컨트롤러 (네이티브 호스트 브리지)'
       bridge: host,
       store: createMemoryPreferenceStore(true),
     });
-    await controller.registerFile({ documentId: null, fileName: '   ', byteLength: 0, revision: null, digest: null });
+    await controller.registerFile({ documentId: null, fileName: '   ', byteLength: 0, revision: null, originalDigest: null });
     expect(controller.getState().feedback).toMatchObject({ kind: 'warn', code: 'NO_FILE' });
     expect(host.calls).toEqual([]);
 
@@ -296,10 +313,15 @@ describe('R2.0 B — MCP 연동 컨트롤러 (네이티브 호스트 브리지)'
       fileName: 'report.docx',
       byteLength: 2048,
       revision: 'sha256:deadbeef1234:2048',
-      digest: 'sha256:deadbeef',
+      originalDigest: 'sha256:deadbeef',
     });
     expect(controller.getState().files).toHaveLength(1);
-    expect(controller.getState().files[0]).toMatchObject({ fileName: 'report.docx', byteLength: 2048 });
+    expect(controller.getState().files[0]).toMatchObject({
+      fileName: 'report.docx',
+      byteLength: 2048,
+      revision: 'sha256:deadbeef1234:2048',
+      originalDigest: 'sha256:deadbeef',
+    });
     expect(controller.getState().feedback).toMatchObject({ kind: 'ok' });
     expect(host.calls).toEqual(['registerFile']);
   });

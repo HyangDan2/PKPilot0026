@@ -9,9 +9,9 @@
  */
 
 import {
-  MCP_CANDIDATE_MODULE_ID,
-  MCP_CANDIDATE_MODULE_NAME,
-  MCP_CANDIDATE_MODULE_VERSION,
+  MCP_OFFICE_MODULE_ID,
+  MCP_OFFICE_MODULE_NAME,
+  MCP_OFFICE_MODULE_VERSION,
   type McpConnectionPhase,
   type McpConnectionView,
   type McpFeedback,
@@ -113,9 +113,9 @@ export const CONNECTION_PHASE_LABEL: Readonly<Record<McpConnectionPhase, string>
 
 function pendingModule(): McpModuleView {
   return {
-    moduleId: MCP_CANDIDATE_MODULE_ID,
-    name: MCP_CANDIDATE_MODULE_NAME,
-    version: MCP_CANDIDATE_MODULE_VERSION,
+    moduleId: MCP_OFFICE_MODULE_ID,
+    name: MCP_OFFICE_MODULE_NAME,
+    version: MCP_OFFICE_MODULE_VERSION,
     state: 'NOT_REGISTERED',
     toolCount: 0,
     registeredAt: null,
@@ -128,11 +128,23 @@ function pendingConnection(): McpConnectionView {
 
 function hostErrorOf(cause: unknown): McpHostError {
   if (typeof cause === 'object' && cause !== null) {
-    const record = cause as { code?: unknown; message?: unknown };
+    const record = cause as {
+      code?: unknown;
+      message?: unknown;
+      recoverable?: unknown;
+      documentUnchanged?: unknown;
+    };
     const code = typeof record.code === 'string' && record.code !== '' ? record.code : 'HOST_ERROR';
     const message =
       typeof record.message === 'string' && record.message !== '' ? record.message : String(cause);
-    return { code, message };
+    return {
+      code,
+      message,
+      ...(typeof record.recoverable === 'boolean' ? { recoverable: record.recoverable } : {}),
+      ...(typeof record.documentUnchanged === 'boolean'
+        ? { documentUnchanged: record.documentUnchanged }
+        : {}),
+    };
   }
   return { code: 'HOST_ERROR', message: String(cause) };
 }

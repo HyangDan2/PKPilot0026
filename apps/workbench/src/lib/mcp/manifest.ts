@@ -1,114 +1,106 @@
 /**
- * Office MCP 도구 manifest 요약 — `adapters/mcp`(Pickle A)의 기술자 생성기를 **그대로 재사용**해
- * 도구 목록·효과 분류를 얻고, 그 위에 UI 표시용 권한 요약만 얹는다(중복 도구 정의 없음).
+ * Office MCP 도구 manifest 요약 — **Pickle A `@pkpilot0026/office-mcp-module` 레지스트리 정본을 그대로 쓴다**.
  *
- * 포맷 manifest는 **엔진 경계 파일 `office.ts`**를 통해서만 읽는다(D-1 경계 검사 허용 목록).
- * `@pkpilot0026/mcp-adapter`와 manifest 로딩은 모두 동적 import — 패널을 열 때만 지연 로딩되므로
- * 꺼진 Workbench의 초기 번들·오프라인 실행에는 영향이 없다.
+ * - 도구 목록·이름 투영(`functionId.replaceAll('.', '_')`)·효과/권한·digest는 A `registry.ts`의
+ *   `officeToolListJson()` 결과다(124도구 = 엔진 118 + 생명주기 6, digest `3e1a1373…`).
+ *   B는 여기서 도구를 새로 정의하거나 분류하지 않고 UI가 그릴 요약으로 옮기기만 한다.
+ * - 브라우저 번들에는 **브라우저 안전한 `registry.ts`만** 동적 import한다(A 모듈 `index.ts`는
+ *   `node:fs`·`node:crypto`를 쓰는 documents/module을 함께 export하므로 쓰지 않는다).
+ *   패널을 열 때만 로드되므로 꺼진 Workbench의 초기 번들·오프라인 실행에는 영향이 없다.
  */
 
-import type { DocumentFormat, FormatFunctionManifest } from '@pkpilot0026/contracts';
+import { CONTRACT_VERSION, type DocumentFormat } from '@pkpilot0026/contracts';
+import type { OfficeEffect, OfficePermission } from '@pkpilot0026/office-mcp-module/types';
 
-import { loadOfficeFunctionManifests } from '../office';
-import type { OfficeFunctionManifestSource } from '../office';
-import {
-  MCP_CANDIDATE_MODULE_ID,
-  MCP_CANDIDATE_MODULE_NAME,
-  MCP_CANDIDATE_MODULE_VERSION,
-  type McpManifestSummary,
-  type McpToolSummary,
-} from './contract';
-import { evaluateToolPermission, summarizePermissions } from './permission';
+import type { McpManifestSummary, McpToolSummary } from './contract';
+import { resolveToolPermission, summarizeEffects, summarizePermissions } from './permission';
 import type { McpPermissionOverrides } from './permission';
 
-/** `adapters/mcp` `AgentToolDescriptor`의 최소 모양 — 실제 타입은 그 패키지가 소유한다. */
-interface AgentToolDescriptorLike {
+/** A `registry.ts` `OfficeToolManifestEntry`의 최소 모양 — 실제 타입은 그 패키지가 소유한다. */
+interface OfficeToolEntryLike {
   readonly name: string;
-  readonly description: string;
+  readonly functionId: string | null;
+  readonly kind: 'engine' | 'lifecycle';
+  readonly format: DocumentFormat | 'all';
   readonly title: { readonly ko: string; readonly en: string };
-  readonly annotations: {
-    readonly destructive: boolean;
-    readonly idempotent: boolean | null;
-    readonly creates: boolean;
-    readonly preservation: string;
+  readonly description: string;
+  readonly effect: OfficeEffect;
+  readonly defaultPermission: OfficePermission;
+  readonly destructive: boolean;
+  readonly readOnly: boolean;
+  readonly idempotent: boolean | null;
+  readonly creates: boolean;
+  readonly preservation: string | null;
+}
+
+/** `@pkpilot0026/office-mcp-module/registry`에서 쓰는 표면만 좁힌 것. */
+export interface OfficeRegistrySurface {
+  readonly OFFICE_MCP_MODULE_ID: string;
+  readonly OFFICE_MCP_MODULE_NAME: string;
+  readonly OFFICE_MCP_MODULE_VERSION: string;
+  readonly OFFICE_MCP_TOOL_MANIFEST_VERSION: string;
+  officeToolListJson(): {
+    readonly tools: readonly OfficeToolEntryLike[];
+    readonly count: number;
+    readonly engineCount: number;
+    readonly lifecycleCount: number;
+    readonly digest: string;
   };
 }
 
-export type OfficeManifestSource = OfficeFunctionManifestSource;
-
-/** `@pkpilot0026/mcp-adapter`에서 쓰는 표면만 좁힌 것. */
-export interface McpAdapterSurface {
-  readonly MCP_ADAPTER_VERSION: string;
-  createAgentTools(manifests: readonly FormatFunctionManifest[]): AgentToolDescriptorLike[];
-  toolListJson(manifests: readonly FormatFunctionManifest[]): { readonly digest: string; readonly count: number };
-}
-
-/**
- * 도구 이름 후보 규칙 — A가 `#86` 코멘트(8027850871)로 밝힌 **단일 기계적 투영**:
- * `functionId`의 `.`을 `_`로 바꾼다(`pptx.text.set` → `pptx_text_set`). 동결 MCPilot0001의 도구 이름
- * 제약 `^[a-zA-Z0-9_-]{1,64}$`(점 거부)을 Core·SDK 무수정으로 통과하며, 원본 `functionId`는
- * 요약 데이터에 그대로 남아 1:1 역매핑이 된다. A 확정 시 이 함수만 교체한다.
- */
-export function projectOfficeToolName(functionId: string): string {
-  return functionId.replaceAll('.', '_');
-}
-
-/** manifest들 → 도구 요약 + 권한 요약(순수 함수 — Vitest에서 직접 검증한다). */
+/** A 레지스트리 결과 → UI 도구 요약 + 권한/효과 요약(순수 함수 — Vitest에서 직접 검증한다). */
 export function buildManifestSummary(
-  adapter: McpAdapterSurface,
-  sources: readonly OfficeManifestSource[],
+  registry: OfficeRegistrySurface,
   overrides?: McpPermissionOverrides,
 ): McpManifestSummary {
-  const tools: McpToolSummary[] = [];
-  const formatCounts: Record<DocumentFormat, number> = { xlsx: 0, pptx: 0, docx: 0 };
-  for (const source of sources) {
-    const descriptors = adapter.createAgentTools([source.manifest]);
-    formatCounts[source.format] = descriptors.length;
-    for (const descriptor of descriptors) {
-      const functionId = descriptor.name;
-      const decision = evaluateToolPermission(
-        {
-          functionId,
-          destructive: descriptor.annotations.destructive,
-          creates: descriptor.annotations.creates,
-        },
-        overrides,
-      );
-      tools.push({
-        name: projectOfficeToolName(functionId),
-        functionId,
-        format: source.format,
-        titleKo: descriptor.title.ko,
-        titleEn: descriptor.title.en,
-        description: descriptor.description,
-        destructive: descriptor.annotations.destructive,
-        idempotent: descriptor.annotations.idempotent,
-        creates: descriptor.annotations.creates,
-        preservation: descriptor.annotations.preservation,
-        permission: decision.permission,
-        permissionReason: decision.reason,
-      });
-    }
-  }
+  const list = registry.officeToolListJson();
+  const formatCounts: Record<DocumentFormat | 'all', number> = { xlsx: 0, pptx: 0, docx: 0, all: 0 };
+  const tools: McpToolSummary[] = list.tools.map((entry) => {
+    formatCounts[entry.format] += 1;
+    const decision = resolveToolPermission(
+      { name: entry.name, effect: entry.effect, defaultPermission: entry.defaultPermission },
+      overrides,
+    );
+    return {
+      name: entry.name,
+      functionId: entry.functionId,
+      kind: entry.kind,
+      format: entry.format,
+      titleKo: entry.title.ko,
+      titleEn: entry.title.en,
+      description: entry.description,
+      effect: entry.effect,
+      permission: decision.permission,
+      permissionReason: decision.reason,
+      destructive: entry.destructive,
+      readOnly: entry.readOnly,
+      idempotent: entry.idempotent,
+      creates: entry.creates,
+      preservation: entry.preservation,
+    };
+  });
   tools.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   return {
-    moduleId: MCP_CANDIDATE_MODULE_ID,
-    moduleName: MCP_CANDIDATE_MODULE_NAME,
-    moduleVersion: MCP_CANDIDATE_MODULE_VERSION,
-    adapterVersion: adapter.MCP_ADAPTER_VERSION,
-    contractVersion: sources[0]?.manifest.contractVersion ?? 'unknown',
-    toolCount: tools.length,
+    moduleId: registry.OFFICE_MCP_MODULE_ID,
+    moduleName: registry.OFFICE_MCP_MODULE_NAME,
+    moduleVersion: registry.OFFICE_MCP_MODULE_VERSION,
+    toolManifestVersion: registry.OFFICE_MCP_TOOL_MANIFEST_VERSION,
+    contractVersion: CONTRACT_VERSION,
+    toolCount: list.count,
+    engineCount: list.engineCount,
+    lifecycleCount: list.lifecycleCount,
     formatCounts,
+    effectCounts: summarizeEffects(tools.map((tool) => tool.effect)),
     permissionCounts: summarizePermissions(tools.map((tool) => tool.permission)),
     tools,
-    digest: adapter.toolListJson(sources.map((source) => source.manifest)).digest,
-    source: 'adapters/mcp',
+    digest: list.digest,
+    source: 'office-mcp-module/registry',
     candidate: true,
   };
 }
 
-/** R1.3 계약(118함수)의 세 포맷 manifest를 `adapters/mcp` 기술자로 요약한다. */
+/** A Office MCP 모듈 레지스트리(정본)를 읽어 UI 요약을 만든다. */
 export async function loadOfficeMcpManifest(overrides?: McpPermissionOverrides): Promise<McpManifestSummary> {
-  const [adapter, sources] = await Promise.all([import('@pkpilot0026/mcp-adapter'), loadOfficeFunctionManifests()]);
-  return buildManifestSummary(adapter, sources, overrides);
+  const registry = await import('@pkpilot0026/office-mcp-module/registry');
+  return buildManifestSummary(registry, overrides);
 }

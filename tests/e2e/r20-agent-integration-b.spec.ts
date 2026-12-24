@@ -14,7 +14,8 @@ import type { Download, Page } from '@playwright/test';
  *    등록/연결/파일 등록 버튼이 모두 비활성이며 어떤 실행도 시도하지 않는다.
  *  - 호스트 브리지가 주입된 경우(테스트 더블)에만 모듈 등록/상태/해제, 연결/재연결/취소,
  *    오류 표시, 세션 파일 등록이 실제로 흐른다.
- *  - manifest/권한 요약은 `adapters/mcp` 기술자(118함수)를 그대로 보여 준다.
+ *  - manifest/권한 요약은 A `@pkpilot0026/office-mcp-module` 레지스트리 정본(124도구 = 엔진 118 + 생명주기 6,
+ *    digest 3e1a1373…)을 그대로 보여 준다.
  *  - R1.3 배치 회귀: 헤더 더보기 메뉴에 MCP 항목이 추가돼도 1행 아이콘 툴바는 그대로다.
  */
 const here = dirname(fileURLToPath(import.meta.url));
@@ -40,20 +41,26 @@ async function installFakeHost(page: Page, options: FakeHostOptions = {}): Promi
   await page.addInitScript((opts: FakeHostOptions) => {
     const state = {
       module: {
-        moduleId: 'office-standalone',
-        name: 'HD2Lab Office MCP Module (fake host)',
-        version: '0.1.0-fake',
+        moduleId: 'office',
+        name: 'Office Standalone (fake host)',
+        version: '2.0.0',
         state: 'NOT_REGISTERED',
         toolCount: 0,
         registeredAt: null as string | null,
       },
       connection: {
-        serverId: 'office-standalone',
+        serverId: 'office',
         state: 'disconnected',
         generation: null as number | null,
         lastError: null as { code: string; message: string } | null,
       },
-      files: [] as Array<{ fileId: string; fileName: string; byteLength: number; digest: string | null }>,
+      files: [] as Array<{
+        fileId: string;
+        fileName: string;
+        byteLength: number;
+        revision: string | null;
+        originalDigest: string | null;
+      }>,
       calls: [] as string[],
     };
     let pendingConnect: (() => void) | null = null;
@@ -86,7 +93,7 @@ async function installFakeHost(page: Page, options: FakeHostOptions = {}): Promi
           state.module = {
             ...state.module,
             state: 'ACTIVE',
-            toolCount: 118,
+            toolCount: 124,
             registeredAt: '2026-12-24T00:00:00.000Z',
           };
         }
@@ -106,7 +113,7 @@ async function installFakeHost(page: Page, options: FakeHostOptions = {}): Promi
           return await new Promise<ReturnType<typeof snapshot>>((resolvePromise) => {
             pendingConnect = () => {
               state.connection = {
-                serverId: 'office-standalone',
+                serverId: 'office',
                 state: 'cancelled',
                 generation: null,
                 lastError: null,
@@ -116,7 +123,7 @@ async function installFakeHost(page: Page, options: FakeHostOptions = {}): Promi
           });
         }
         state.connection = {
-          serverId: 'office-standalone',
+          serverId: 'office',
           state: 'connected',
           generation: (state.connection.generation ?? 0) + 1,
           lastError: null,
@@ -126,7 +133,7 @@ async function installFakeHost(page: Page, options: FakeHostOptions = {}): Promi
       async reconnect() {
         state.calls.push('reconnect');
         state.connection = {
-          serverId: 'office-standalone',
+          serverId: 'office',
           state: 'connected',
           generation: (state.connection.generation ?? 0) + 1,
           lastError: null,
@@ -147,7 +154,7 @@ async function installFakeHost(page: Page, options: FakeHostOptions = {}): Promi
         fileName: string;
         byteLength: number;
         revision: string | null;
-        digest: string | null;
+        originalDigest: string | null;
       }) {
         state.calls.push('registerFile');
         state.files = [
@@ -156,7 +163,8 @@ async function installFakeHost(page: Page, options: FakeHostOptions = {}): Promi
             fileId: `file:${state.files.length + 1}`,
             fileName: request.fileName,
             byteLength: request.byteLength,
-            digest: request.digest,
+            revision: request.revision,
+            originalDigest: request.originalDigest,
           },
         ];
         return snapshot();
@@ -328,22 +336,32 @@ test.describe('R2.0 B — 브라우저 단독 가드 (네이티브 호스트 없
 test.describe('R2.0 B — 네이티브 호스트 브리지(테스트 더블)로 본 선택 모듈 경로', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('manifest/권한 요약은 브라우저 단독에서도 보인다 — 118함수 · allow/ask/deny', async ({ page }) => {
+  test('manifest/권한 요약은 브라우저 단독에서도 보인다 — A 정본 124도구 · allow/ask/deny', async ({ page }) => {
     await page.goto('/');
     await openMcpPanel(page);
-    await expect(page.getByTestId('mcp-tool-count')).toHaveText('118', { timeout: 20_000 });
-    await expect(page.getByTestId('mcp-format-counts')).toHaveText('xlsx 25 · pptx 51 · docx 42');
-    await expect(page.getByTestId('mcp-perm-allow')).toContainText('허용(allow) 25');
-    await expect(page.getByTestId('mcp-perm-ask')).toContainText('승인(ask) 83');
-    await expect(page.getByTestId('mcp-perm-deny')).toContainText('거부(deny) 10');
+    await expect(page.getByTestId('mcp-tool-count')).toHaveText('124', { timeout: 20_000 });
+    await expect(page.getByTestId('mcp-engine-count')).toHaveText('118');
+    await expect(page.getByTestId('mcp-lifecycle-count')).toHaveText('6');
+    await expect(page.getByTestId('mcp-format-counts')).toHaveText('xlsx 25 · pptx 51 · docx 42 · 생명주기 6');
+    await expect(page.getByTestId('mcp-perm-allow')).toContainText('허용(allow) 31');
+    await expect(page.getByTestId('mcp-perm-ask')).toContainText('승인(ask) 82');
+    await expect(page.getByTestId('mcp-perm-deny')).toContainText('거부(deny) 11');
     await expect(page.getByTestId('mcp-tool-pptx_slide_inspect')).toHaveAttribute('data-permission', 'allow');
     await expect(page.getByTestId('mcp-tool-pptx_slide_inspect')).toHaveAttribute('data-function-id', 'pptx.slide.inspect');
+    await expect(page.getByTestId('mcp-tool-pptx_slide_inspect')).toHaveAttribute('data-effect', 'read');
     await expect(page.getByTestId('mcp-tool-pptx_text_replace')).toHaveAttribute('data-permission', 'ask');
     await expect(page.getByTestId('mcp-tool-pptx_slide_delete')).toHaveAttribute('data-permission', 'deny');
+    await expect(page.getByTestId('mcp-tool-pptx_slide_delete')).toHaveAttribute('data-effect', 'delete');
     await expect(page.getByTestId('mcp-tool-pptx_capability_inventory')).toHaveAttribute('data-permission', 'allow');
-    await expect(page.getByTestId('mcp-manifest-candidate')).toContainText('B 후보');
-    await expect(page.getByTestId('mcp-policy-note')).toContainText('@pkpilot0026/mcp-adapter');
-    await expect(page.getByTestId('mcp-policy-note')).toContainText('생명주기');
+    await expect(page.getByTestId('mcp-tool-office_document_open')).toHaveAttribute('data-permission', 'allow');
+    await expect(page.getByTestId('mcp-tool-office_document_open')).toHaveAttribute('data-kind', 'lifecycle');
+    await expect(page.getByTestId('mcp-tool-office_document_open')).toHaveAttribute('data-function-id', '');
+    await expect(page.getByTestId('mcp-tool-office_document_save')).toHaveAttribute('data-permission', 'ask');
+    await expect(page.getByTestId('mcp-tool-office_document_validate')).toHaveAttribute('data-permission', 'allow');
+    await expect(page.getByTestId('mcp-manifest-candidate')).toContainText('A 계약 정렬');
+    await expect(page.getByTestId('mcp-policy-note')).toContainText('office-mcp-module registry');
+    await expect(page.getByTestId('mcp-policy-note')).toContainText('office@2.0.0');
+    await expect(page.getByTestId('mcp-policy-note')).toContainText('3e1a1373ac237578');
   });
 
   test('모듈 등록·상태·연결·재연결·파일 등록·해제가 호스트 브리지로 흐른다', async ({ page }) => {
@@ -366,11 +384,11 @@ test.describe('R2.0 B — 네이티브 호스트 브리지(테스트 더블)로 
     await expect(page.getByTestId('mcp-feedback')).toHaveAttribute('data-kind', 'ok');
     await expect(page.getByTestId('mcp-feedback')).toContainText('Fake Desktop Host');
 
-    // 등록 → ACTIVE·도구 118개.
+    // 등록 → ACTIVE·도구 124개.
     await expect(page.getByTestId('mcp-register')).toBeEnabled();
     await page.getByTestId('mcp-register').click();
     await expect(page.getByTestId('mcp-module-state')).toHaveAttribute('data-state', 'ACTIVE');
-    await expect(page.getByTestId('mcp-module-toolcount')).toHaveText('118개');
+    await expect(page.getByTestId('mcp-module-toolcount')).toHaveText('124개');
     await expect(page.getByTestId('mcp-feedback')).toHaveAttribute('data-kind', 'ok');
 
     // 상태 새로고침.

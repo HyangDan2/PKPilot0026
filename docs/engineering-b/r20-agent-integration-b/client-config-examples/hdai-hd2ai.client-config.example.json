@@ -1,22 +1,16 @@
 {
-  "$comment": "R2.0 candidate example ONLY (Pickle B, #86) — SYNTHETIC PLACEHOLDERS, no real paths/keys/secrets, NOT RUN against HDAI/HD2AI. Shape follows @mcpilot/client AgentMcpClient options (identity/servers/allowlist). Code-level providers (stdio environment, HTTP bearerToken) cannot be expressed in JSON and must be supplied in the consumer's own code. Replace <...> placeholders only in an approved test environment after the HDAI/HD2AI PO approves the change.",
-  "identity": {
-    "name": "hd2ai-agent-example",
-    "version": "0.0.0-example"
-  },
-  "servers": [
-    {
-      "id": "office",
+  "$comment": "R2.0 candidate example ONLY (Pickle B, #86) — SYNTHETIC PLACEHOLDERS, no real paths/keys/secrets, NOT RUN against HDAI/HD2AI. Shape follows docs/engineering-a/wo-r20-a/CLIENT_CONNECTION_GUIDE.md §1.3 (mcpServers entry for the office@2.0.0 module over stdio). `office` module = 124 tools (118 engine + 6 lifecycle), tool list digest 3e1a1373ac237578fe9afdb515e6fe841f132dab6703ec83ff613d2397ed108a. Replace <...> placeholders only in an approved test environment after the HDAI/HD2AI PO approves the change. OFFICE_MCP_APPROVE=deny is the safe default (ask tools are rejected without a host approval hook); production host wires createOfficeMcpModule({ approval }).",
+  "mcpServers": {
+    "pkpilot-office": {
       "transport": "stdio",
-      "command": "node",
-      "args": ["<MCPILOT_SERVER_ENTRY>", "--stdio", "--no-http"],
-      "cwd": "<MCPILOT_WORKDIR>"
+      "command": "npx",
+      "args": ["tsx", "docs/engineering-a/wo-r20-a/tools/office-mcp-stdio-server.ts"],
+      "env": {
+        "MCPILOT_DIR": "<absolute path to frozen MCPilot0001 checkout>",
+        "OFFICE_MCP_WORKSPACE": "<absolute path to allowed workspace root>",
+        "OFFICE_MCP_WORKSPACE_ID": "ws",
+        "OFFICE_MCP_APPROVE": "deny"
+      }
     }
-  ],
-  "allowlist": [
-    {
-      "serverId": "office",
-      "name": "<OFFICE_TOOL_NAME_FROM_TOOLS_LIST>"
-    }
-  ]
+  }
 }
