@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { HistoryOptions, HistoryState, SheetDrawingAnchorView, UndoRedoResult } from '@pkpilot0026/contracts';
 import {
@@ -133,6 +133,13 @@ import type { OutlineItem } from './lib/outline';
 import { isEditableTarget, shortcutFor } from './lib/shortcuts';
 import { useMediaQuery } from './lib/use-media-query';
 import { useUiMode } from './lib/ui-mode';
+import type { McpRegisterFileRequest } from './lib/mcp/contract';
+
+/** R2.0 선택 모듈 패널 — 열 때만 지연 로딩해 꺼진 Workbench의 초기 번들을 건드리지 않는다. */
+const McpPanel = lazy(async () => {
+  const module = await import('./components/McpPanel');
+  return { default: module.McpPanel };
+});
 
 export type Pane = 'explorer' | 'preview' | 'inspector' | 'context';
 
@@ -601,6 +608,21 @@ export function App(): React.JSX.Element {
    * 받은 뒤에만 전환한다.
    */
   const [modeGate, setModeGate] = useState<{ readonly error: string | null } | null>(null);
+  /** R2.0 선택 모듈 — MCP 연동 설정 패널 열림(기본 꺼짐, 독립 실행과 무관). */
+  const [mcpOpen, setMcpOpen] = useState(false);
+  /* R2.0 선택 모듈 — 세션 파일 등록 후보(현재 열린 문서). 파일 경로·문서 바이트는 넘기지 않는다. */
+  const mcpIdentity = officeDoc !== null ? officeDoc.identity : (xlsxDocRef.current?.identity ?? null);
+  const mcpRevision =
+    officeDoc !== null ? officeDoc.revision() : (xlsxDocRef.current?.revision.revision ?? null);
+  const mcpCurrentFile: McpRegisterFileRequest | null = closed
+    ? null
+    : {
+        documentId: mcpIdentity?.documentId ?? null,
+        fileName,
+        byteLength: mcpIdentity?.byteLength ?? fileInfo?.bytes ?? 0,
+        revision: mcpRevision,
+        originalDigest: mcpIdentity?.contentHash ?? null,
+      };
   const saveGateRef = useRef<SaveGate>(new SaveGate());
   const pendingRef = useRef<{ run: () => void | Promise<void> } | null>(null);
   const closeApprovedRef = useRef(false);
@@ -4051,6 +4073,7 @@ export function App(): React.JSX.Element {
         saveError={saveAlert !== null}
         mode={mode}
         onToggleMode={requestModeToggle}
+        onOpenMcp={() => setMcpOpen(true)}
         format={officeDoc === null ? 'xlsx' : officeDoc.kind}
         leftPanel={isMobile ? (pane === 'explorer' ? 'rail' : 'open') : panels.left}
         onToggleLeft={toggleLeftPanel}
@@ -4516,6 +4539,15 @@ export function App(): React.JSX.Element {
           onCancel={guardCancel}
         />
       )}
+
+      {mcpOpen ? (
+        <Suspense fallback={null}>
+          <McpPanel
+            currentFile={mcpCurrentFile}
+            onClose={() => setMcpOpen(false)}
+          />
+        </Suspense>
+      ) : null}
 
       {dragging ? (
         <div className="dropzone" data-testid="dropzone" aria-hidden="true">

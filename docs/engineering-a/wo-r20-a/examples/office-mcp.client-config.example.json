@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "pkpilot-office": {
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["tsx", "docs/engineering-a/wo-r20-a/tools/office-mcp-stdio-server.ts"],
+      "env": {
+        "MCPILOT_DIR": "<absolute path to frozen MCPilot0001 checkout>",
+        "OFFICE_MCP_WORKSPACE": "<absolute path to allowed workspace root>",
+        "OFFICE_MCP_WORKSPACE_ID": "ws",
+        "OFFICE_MCP_APPROVE": "deny"
+      }
+    }
+  }
+}
