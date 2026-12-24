@@ -43,6 +43,8 @@ export default defineConfig({
       { find: '@pkpilot0026/opc', replacement: pkgSource('opc/src/index.ts') },
       { find: '@pkpilot0026/core', replacement: pkgSource('core/src/index.ts') },
       { find: '@pkpilot0026/contracts', replacement: pkgSource('contracts/src/index.ts') },
+      // R2.0 선택 모듈 — `adapters/mcp` 기술자를 manifest 요약에 재사용한다(패널을 열 때만 지연 로딩).
+      { find: '@pkpilot0026/mcp-adapter', replacement: fileURLToPath(new URL('../../adapters/mcp/src/index.ts', import.meta.url)) },
     ],
   },
   build: {
