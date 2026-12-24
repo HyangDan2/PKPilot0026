@@ -1,0 +1,191 @@
+{
+  "generatedAt": "2026-12-24T14:30:43.281Z",
+  "host": {
+    "name": "HD2Lab Office Desktop Host",
+    "version": "0.2.0-p1.1-candidate"
+  },
+  "node": "v24.11.0",
+  "mcpilot": {
+    "version": "0.1.0-alpha",
+    "reference": "MCPilot0001 frozen (read-only, env MCPILOT_DIR)"
+  },
+  "stdio": {
+    "sample": {
+      "pathKind": "ephemeral-tmp",
+      "originalDigest": "sha256:4f86af1624e2825967a54d14ec4e42bfb9d2d3d0302096b47b920843e652e28a",
+      "savedSha256": "618e435cb1c5cf68d77e2e3f3b1a3ba2f824462fbdb5746f1c8815a668df54e3",
+      "byteLengthAfterSave": 5429,
+      "revisionBefore": "sha256:4f86af1624e2:5282",
+      "revisionAfter": "sha256:618e435cb1c5:5429",
+      "reopenOriginalDigest": "618e435cb1c5cf68d77e2e3f3b1a3ba2f824462fbdb5746f1c8815a668df54e3",
+      "b3AfterReopen": {
+        "kind": "number",
+        "value": 4242
+      }
+    }
+  },
+  "http": {
+    "transport": "streamable-http (loopback + Bearer)",
+    "tools": 124,
+    "crossSessionCode": "SESSION_MISMATCH"
+  },
+  "checks": [
+    {
+      "id": "host.initial-state",
+      "pass": true,
+      "detail": "module=NOT_REGISTERED server=stopped host=HD2Lab Office Desktop Host@0.2.0-p1.1-candidate"
+    },
+    {
+      "id": "allowlist.unopened-file.denied",
+      "pass": true,
+      "detail": "code=DOCUMENT_NOT_ALLOWED"
+    },
+    {
+      "id": "allowlist.add-document",
+      "pass": true,
+      "detail": "file=file:1 workspace=doc1 path=sample.xlsx"
+    },
+    {
+      "id": "module.register",
+      "pass": true,
+      "detail": "state=ACTIVE tools=124 pid=64 transport=stdio"
+    },
+    {
+      "id": "session.connect",
+      "pass": true,
+      "detail": "state=connected generation=1"
+    },
+    {
+      "id": "document.open",
+      "pass": true,
+      "detail": "documentId=mcp-1 revision=sha256:4f86af1624e2:5282 originalDigest=4f86af1624e28259…"
+    },
+    {
+      "id": "document.read",
+      "pass": true,
+      "detail": "ok=true rows=6"
+    },
+    {
+      "id": "approval.request-arrives",
+      "pass": true,
+      "detail": "tool=xlsx_cell_set effect=mutation/ask documentId=mcp-1 path=sample.xlsx"
+    },
+    {
+      "id": "document.edit.approved",
+      "pass": true,
+      "detail": "revision sha256:4f86af1624e2:5282 -> sha256:618e435cb1c5:5429 changedParts=[\"xl/worksheets/sheet1.xml\"]"
+    },
+    {
+      "id": "approval.denied",
+      "pass": true,
+      "detail": "code=APPROVAL_REQUIRED documentUnchanged=true"
+    },
+    {
+      "id": "call.cancel",
+      "pass": true,
+      "detail": "code=TOOL_CANCELLED revisionUnchanged=true"
+    },
+    {
+      "id": "document.save",
+      "pass": true,
+      "detail": "revision=sha256:618e435cb1c5:5429 sha256=618e435cb1c5cf68… byteLength=5429"
+    },
+    {
+      "id": "document.reopen",
+      "pass": true,
+      "detail": "originalDigest=618e435cb1c5cf68… B3={\"kind\":\"number\",\"value\":4242}"
+    },
+    {
+      "id": "permission.allowlist-blocked",
+      "pass": true,
+      "detail": "sibling=PATH_OUTSIDE_WORKSPACE escape=PATH_OUTSIDE_WORKSPACE details={\"reason\":\"not-in-host-allowlist\",\"workspaceId\":\"doc1\",\"path\":\"sibling.xlsx\"}"
+    },
+    {
+      "id": "permission.delete-denied",
+      "pass": true,
+      "detail": "code=PERMISSION_DENIED"
+    },
+    {
+      "id": "error.FILE_EXISTS",
+      "pass": true,
+      "detail": "code=FILE_EXISTS details={\"workspaceId\":\"doc1\",\"path\":\"sample.xlsx\"}"
+    },
+    {
+      "id": "error.STALE_REVISION",
+      "pass": true,
+      "detail": "code=STALE_REVISION details={\"documentId\":\"mcp-2\",\"currentRevision\":\"sha256:618e435cb1c5:5429\"}"
+    },
+    {
+      "id": "error.EXTERNAL_MODIFICATION",
+      "pass": true,
+      "detail": "code=EXTERNAL_MODIFICATION keepDisk=true detailsKeys=documentId,expectedDigest,actualDigest"
+    },
+    {
+      "id": "session.reconnect-isolation",
+      "pass": true,
+      "detail": "generation=2 oldDocCode=DOCUMENT_NOT_FOUND"
+    },
+    {
+      "id": "module.stop-start",
+      "pass": true,
+      "detail": "stop=DETACHED start=ACTIVE/124 pid=118"
+    },
+    {
+      "id": "session.disconnect",
+      "pass": true,
+      "detail": "connection=disconnected server=stopped"
+    },
+    {
+      "id": "allowlist.remove-unregister",
+      "pass": true,
+      "detail": "files=0 module=NOT_REGISTERED"
+    },
+    {
+      "id": "http.loopback-running",
+      "pass": true,
+      "detail": "server=running transport=http pid=141 url=http://127.0.0.1:<port>/mcp tools=124 opened=true"
+    },
+    {
+      "id": "http.unauth-401",
+      "pass": true,
+      "detail": "status=401 (loopback + Bearer 필수)"
+    },
+    {
+      "id": "http.session-separation",
+      "pass": true,
+      "detail": "sessionB tools=124 crossSession=SESSION_MISMATCH"
+    }
+  ],
+  "summary": {
+    "total": 25,
+    "passed": 25,
+    "failed": 0
+  },
+  "log": [
+    "PASS host.initial-state — module=NOT_REGISTERED server=stopped host=HD2Lab Office Desktop Host@0.2.0-p1.1-candidate",
+    "PASS allowlist.unopened-file.denied — code=DOCUMENT_NOT_ALLOWED",
+    "PASS allowlist.add-document — file=file:1 workspace=doc1 path=sample.xlsx",
+    "PASS module.register — state=ACTIVE tools=124 pid=64 transport=stdio",
+    "PASS session.connect — state=connected generation=1",
+    "PASS document.open — documentId=mcp-1 revision=sha256:4f86af1624e2:5282 originalDigest=4f86af1624e28259…",
+    "PASS document.read — ok=true rows=6",
+    "PASS approval.request-arrives — tool=xlsx_cell_set effect=mutation/ask documentId=mcp-1 path=sample.xlsx",
+    "PASS document.edit.approved — revision sha256:4f86af1624e2:5282 -> sha256:618e435cb1c5:5429 changedParts=[\"xl/worksheets/sheet1.xml\"]",
+    "PASS approval.denied — code=APPROVAL_REQUIRED documentUnchanged=true",
+    "PASS call.cancel — code=TOOL_CANCELLED revisionUnchanged=true",
+    "PASS document.save — revision=sha256:618e435cb1c5:5429 sha256=618e435cb1c5cf68… byteLength=5429",
+    "PASS document.reopen — originalDigest=618e435cb1c5cf68… B3={\"kind\":\"number\",\"value\":4242}",
+    "PASS permission.allowlist-blocked — sibling=PATH_OUTSIDE_WORKSPACE escape=PATH_OUTSIDE_WORKSPACE details={\"reason\":\"not-in-host-allowlist\",\"workspaceId\":\"doc1\",\"path\":\"sibling.xlsx\"}",
+    "PASS permission.delete-denied — code=PERMISSION_DENIED",
+    "PASS error.FILE_EXISTS — code=FILE_EXISTS details={\"workspaceId\":\"doc1\",\"path\":\"sample.xlsx\"}",
+    "PASS error.STALE_REVISION — code=STALE_REVISION details={\"documentId\":\"mcp-2\",\"currentRevision\":\"sha256:618e435cb1c5:5429\"}",
+    "PASS error.EXTERNAL_MODIFICATION — code=EXTERNAL_MODIFICATION keepDisk=true detailsKeys=documentId,expectedDigest,actualDigest",
+    "PASS session.reconnect-isolation — generation=2 oldDocCode=DOCUMENT_NOT_FOUND",
+    "PASS module.stop-start — stop=DETACHED start=ACTIVE/124 pid=118",
+    "PASS session.disconnect — connection=disconnected server=stopped",
+    "PASS allowlist.remove-unregister — files=0 module=NOT_REGISTERED",
+    "PASS http.loopback-running — server=running transport=http pid=141 url=http://127.0.0.1:<port>/mcp tools=124 opened=true",
+    "PASS http.unauth-401 — status=401 (loopback + Bearer 필수)",
+    "PASS http.session-separation — sessionB tools=124 crossSession=SESSION_MISMATCH"
+  ]
+}

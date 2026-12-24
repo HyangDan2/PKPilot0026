@@ -72,6 +72,7 @@ async function installFakeHost(page: Page, options: FakeHostOptions = {}): Promi
     });
     const record = window as unknown as Record<string, unknown>;
     record['__PKPILOT_MCP_CALLS__'] = state.calls;
+    const listeners: Array<(event: unknown) => void> = [];
     record['__PKPILOT_MCP_HOST__'] = {
       kind: 'native',
       name: 'Fake Desktop Host',
@@ -149,14 +150,30 @@ async function installFakeHost(page: Page, options: FakeHostOptions = {}): Promi
         }
         return snapshot();
       },
-      async registerFile(request: {
+      async start() {
+        state.calls.push('start');
+        state.module = { ...state.module, state: 'ACTIVE', toolCount: 124 };
+        return snapshot();
+      },
+      async stop() {
+        state.calls.push('stop');
+        state.module = { ...state.module, state: 'DETACHED', toolCount: 0 };
+        state.connection = { ...state.connection, state: 'disconnected', generation: null };
+        return snapshot();
+      },
+      async disconnect() {
+        state.calls.push('disconnect');
+        state.connection = { ...state.connection, state: 'disconnected', generation: null, lastError: null };
+        return snapshot();
+      },
+      async addDocument(request: {
         documentId: string | null;
         fileName: string;
         byteLength: number;
         revision: string | null;
         originalDigest: string | null;
       }) {
-        state.calls.push('registerFile');
+        state.calls.push('addDocument');
         state.files = [
           ...state.files,
           {
@@ -168,6 +185,26 @@ async function installFakeHost(page: Page, options: FakeHostOptions = {}): Promi
           },
         ];
         return snapshot();
+      },
+      async removeDocument(fileId: string) {
+        state.calls.push('removeDocument');
+        state.files = state.files.filter((file) => file.fileId !== fileId);
+        return snapshot();
+      },
+      async callTool(name: string) {
+        state.calls.push(`callTool:${name}`);
+        return { tool: name, ok: true, structuredContent: {}, error: null };
+      },
+      async respondApproval(requestId: string, decision: 'allow' | 'deny') {
+        state.calls.push(`respondApproval:${requestId}:${decision}`);
+        for (const listener of listeners) listener({ type: 'approval-resolved', requestId, decision });
+      },
+      subscribe(listener: (event: unknown) => void) {
+        listeners.push(listener);
+        return () => {
+          const index = listeners.indexOf(listener);
+          if (index >= 0) listeners.splice(index, 1);
+        };
       },
     };
   }, options);
@@ -409,7 +446,7 @@ test.describe('R2.0 B — 네이티브 호스트 브리지(테스트 더블)로 
     await page.getByTestId('mcp-register-file').click();
     await expect(page.getByTestId('mcp-file-list')).toContainText('complex-report.docx');
     await expect(page.getByTestId('mcp-file-list')).toContainText('file:1');
-    await expect(page.getByTestId('mcp-feedback')).toContainText('세션 파일로 등록');
+    await expect(page.getByTestId('mcp-feedback')).toContainText('허용 파일로 등록');
 
     await screenshot(page, 'r20_b_mcp_panel_host_connected');
 
@@ -428,7 +465,7 @@ test.describe('R2.0 B — 네이티브 호스트 브리지(테스트 더블)로 
       'status',
       'connect',
       'reconnect',
-      'registerFile',
+      'addDocument',
       'unregisterModule',
     ]);
     expect(errors).toEqual([]);
