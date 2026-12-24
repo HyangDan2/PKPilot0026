@@ -130,6 +130,25 @@ npm run tauri --workspace @pkpilot0026/desktop -- build   # .msi/.exe(Windows) �
   아티팩트 크기·sha256을 실측한다.
 - GUI 실제 기동·기동시간·RAM은 **NOT RUN**(실기기 필요) — `docs/engineering-b/wo-0005/` 참조.
 
+## 선택 모듈 — Office MCP Module 독립 설치 (R2.0 P1-1)
+
+Office 설치본은 MCP 없이 그대로 동작하고, MCP 연동은 **선택 모듈**을 별도로 설치할 때만 켜진다.
+
+```bash
+npm run pack:mcp-module        # 독립 디렉터리 번들 + manifest.json → dist/mcp-module/hd2lab-office-mcp-module-2.0.0/
+npm run install:mcp-module -- --bundle dist/mcp-module/hd2lab-office-mcp-module-2.0.0 --sdk /path/to/frozen/MCPilot0001
+npm run verify:mcp-module      # 설치 검사(매니페스트·sha256·Node 버전·frozen SDK)
+npm run uninstall:mcp-module   # 설치 디렉터리 제거
+```
+
+- 설치 위치는 OS 표준 사용자 앱 데이터 경로 `<app_data_dir>/mcp-module`(Windows `%APPDATA%\io.hd2lab.office\mcp-module`,
+  macOS `~/Library/Application Support/io.hd2lab.office/mcp-module`, Linux `$XDG_DATA_HOME/io.hd2lab.office/mcp-module`)이고,
+  데스크톱은 환경 변수 없이 이 경로를 기본 탐색한다(그다음 `<resource_dir>/mcp-module`).
+- 미설치·손상·Node 런타임 누락·frozen SDK 누락/비호환은 구조화 코드(`MCP_MODULE_NOT_INSTALLED` 등)와 한국어 안내로
+  Workbench `MCP 연동…` 패널에 정확히 표시된다. `PKPILOT_MCP_HOST_SCRIPT`·`MCPILOT_DIR` 는 개발/테스트용 override다.
+- frozen `MCPilot0001` SDK(private) 원본은 복사하지 않는다 — 설치는 `--sdk` 경로를 `<module dir>/local.json` 에 기록한다.
+- 상세 절차·상태 코드·검증: [`docs/engineering-b/r20-install-boundary/`](docs/engineering-b/r20-install-boundary/README.md)
+
 ## WO-0003B 고급 워크벤치 (Gate B3)
 
 ```bash

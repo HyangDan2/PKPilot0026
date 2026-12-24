@@ -259,12 +259,21 @@ function McpPanelView({ controller, currentFile, onClose }: McpPanelViewProps): 
           </p>
           <div className="mcp-row">
             <span className="mcp-row__label">네이티브 호스트</span>
-            <span data-testid="mcp-host-status" data-present={state.host.present ? 'true' : 'false'}>
+            <span
+              data-testid="mcp-host-status"
+              data-present={state.host.present ? 'true' : 'false'}
+              data-code={state.hostError?.code ?? ''}
+            >
               {state.host.present
                 ? `${state.host.name ?? 'native'} ${state.host.version ?? ''}`.trim()
                 : '없음 — 브라우저 단독 실행'}
             </span>
           </div>
+          {state.hostError === null ? null : (
+            <p className="guard__error" role="alert" data-testid="mcp-host-error" data-code={state.hostError.code}>
+              {describeMcpError(state.hostError)}
+            </p>
+          )}
           {state.host.present ? (
             <div className="mcp-row">
               <span className="mcp-row__label">MCP 서버 프로세스</span>

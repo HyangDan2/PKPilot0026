@@ -16,6 +16,7 @@ import {
   McpIntegrationController,
   createMemoryPreferenceStore,
 } from '../mcp/controller';
+import { MCP_ERROR_HINTS } from '../mcp/contract';
 
 /** 테스트용 호스트 더블 — 실제 stdio/HTTP·모듈 실행은 하지 않는다(경계 검증용). */
 class FakeHost implements OfficeMcpHostBridge {
@@ -412,5 +413,69 @@ describe('R2.0 B — MCP 연동 컨트롤러 (네이티브 호스트 브리지)'
 
   it('켜기/끄기 저장 키는 pkpilot0026.mcp.enabled다', () => {
     expect(MCP_ENABLED_STORAGE_KEY).toBe('pkpilot0026.mcp.enabled');
+  });
+});
+
+describe('R2.0 P1-1 설치 경계 — 호스트/선택 모듈 오류를 정확히 표시한다', () => {
+  it('미설치 상태 코드가 hostError·feedback 에 남고, 설치되면 지워진다', async () => {
+    const host = new FakeHost();
+    host.fail = {
+      method: 'status',
+      error: {
+        code: 'MCP_MODULE_NOT_INSTALLED',
+        message:
+          '선택 모듈(Office MCP Module)이 설치되어 있지 않습니다 — 표준 설치 경로에서 manifest.json 을 찾지 못했습니다.',
+      },
+    };
+    const controller = new McpIntegrationController({
+      bridge: host,
+      store: createMemoryPreferenceStore(false),
+    });
+
+    await controller.setEnabled(true);
+    const failed = controller.getState();
+    expect(failed.hostError).toMatchObject({ code: 'MCP_MODULE_NOT_INSTALLED' });
+    expect(failed.feedback).toMatchObject({ kind: 'error', code: 'MCP_MODULE_NOT_INSTALLED' });
+    expect(failed.feedback?.text).toContain('선택 모듈(Office MCP Module)이 설치되어 있지 않습니다');
+    expect(failed.module.state).toBe('NOT_REGISTERED');
+    expect(failed.connection.state).toBe('disconnected');
+
+    // 설치 후 상태 조회가 성공하면 hostError 가 지워진다.
+    host.fail = null;
+    await controller.refresh();
+    expect(controller.getState().hostError).toBeNull();
+    expect(controller.getState().feedback?.kind).toBe('info');
+  });
+
+  it('설치 경계 7개 코드 모두 한국어 안내(MCP_ERROR_HINTS)를 가진다', () => {
+    const codes = [
+      'MCP_MODULE_NOT_INSTALLED',
+      'MCP_MODULE_MANIFEST_INVALID',
+      'MCP_MODULE_CORRUPT',
+      'MCP_RUNTIME_MISSING',
+      'MCP_RUNTIME_INCOMPATIBLE',
+      'MCP_SDK_MISSING',
+      'MCP_SDK_INCOMPATIBLE',
+    ];
+    for (const code of codes) {
+      const hint = MCP_ERROR_HINTS[code];
+      expect(hint, code).toBeDefined();
+      expect(hint, code).toMatch(/[가-힣]/);
+    }
+  });
+
+  it('설치 경계 코드가 아닌 도구 오류는 hostError 를 바꾸지 않는다', async () => {
+    const host = new FakeHost();
+    const controller = new McpIntegrationController({
+      bridge: host,
+      store: createMemoryPreferenceStore(true),
+    });
+    await controller.registerModule();
+    await controller.connect();
+    expect(controller.getState().hostError).toBeNull();
+    host.fail = { method: 'callTool', error: { code: 'PATH_OUTSIDE_WORKSPACE', message: '허용 목록 밖 경로' } };
+    await controller.callTool('office_document_open', {});
+    expect(controller.getState().hostError).toBeNull();
+    expect(controller.getState().feedback).toMatchObject({ kind: 'error', code: 'PATH_OUTSIDE_WORKSPACE' });
   });
 });

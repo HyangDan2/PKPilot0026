@@ -1,5 +1,12 @@
 # R2.0 P1-1 — 실제 네이티브 호스트(`__PKPILOT_MCP_HOST__`) 제공자 · host/launcher 조립 (Pickle B)
 
+> **후속(설치 가능한 제품 경계)**: 초설이 delta QA(`#issuecomment-8038242056`)의 P1-1 잔여 지적(환경 변수 필수·선택 모듈
+> packaging 없음·기본 탐색 경로 없음)은 `feat/r20-fix-b-install-boundary` 에서 닫았다 — 선택 모듈 독립 설치 번들
+> (`npm run pack:mcp-module`), 기본 탐색 경로(`<app_data_dir>/mcp-module` → `<resource_dir>/mcp-module`),
+> 설치 경계 상태 코드(`MCP_MODULE_NOT_INSTALLED` 등)와 `McpPanel` 표시. 절차·표는
+> [`docs/engineering-b/r20-install-boundary/README.md`](../r20-install-boundary/README.md) 참조.
+> 아래 문서의 `PKPILOT_MCP_HOST_SCRIPT`·`MCPILOT_DIR` 설명은 **개발/테스트 override** 기준이다.
+
 - 이슈: `HyangDan2/PKPilot0026#86` — Overlord [#issuecomment-8030693799](https://github.com/HyangDan2/PKPilot0026/issues/86#issuecomment-8030693799) 후속(P1-1)
 - 기준 exact SHA: **`6afac6e03105ddbb83f445f30e548f06551117b6`** (PR #89 HEAD, `feat/r20-agent-integration`)
 - 브랜치: **`feat/r20-fix-b-native-host`** (Draft PR — DO NOT MERGE)

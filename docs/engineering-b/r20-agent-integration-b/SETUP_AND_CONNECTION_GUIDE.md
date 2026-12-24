@@ -43,6 +43,8 @@
 > Tauri `mcp_host_call`/`pkpilot-mcp-host-event` → 호스트 sidecar(`apps/desktop/host/office-mcp-host.ts`) →
 > 실제 MCP child process(stdin/stdout MCP transport 또는 loopback+Bearer HTTP). 승인은 실제 UI 승인 상자로 묻는다.
 > 자세한 구조·프로토콜·검증은 `docs/engineering-b/r20-p1-1-native-host/README.md`. 아래 계약 설명은 R2.0 B 통합 시점 기준이다.
+> **설치 가능한 제품 경계**(선택 모듈 독립 설치 · 기본 탐색 경로 · 상태 코드)는 `docs/engineering-b/r20-install-boundary/README.md` 참조 —
+> `npm run pack:mcp-module` / `install:mcp-module` / `verify:mcp-module` / `uninstall:mcp-module`.
 
 호스트(Desktop 셸/서버 프로세스)가 WebView 전역에 `OfficeMcpHostBridge` 모양의 객체를 주입한다:
 
