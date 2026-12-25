@@ -1,8 +1,10 @@
 # R2.0 P1-1 — 실제 네이티브 호스트(`__PKPILOT_MCP_HOST__`) 제공자 · host/launcher 조립 (Pickle B)
 
 > **후속(설치 가능한 제품 경계)**: 초설이 delta QA(`#issuecomment-8038242056`)의 P1-1 잔여 지적(환경 변수 필수·선택 모듈
-> packaging 없음·기본 탐색 경로 없음)은 `feat/r20-fix-b-install-boundary` 에서 닫았다 — 선택 모듈 독립 설치 번들
-> (`npm run pack:mcp-module`), 기본 탐색 경로(`<app_data_dir>/mcp-module` → `<resource_dir>/mcp-module`),
+> packaging 없음·기본 탐색 경로 없음)과 최종 잔여 지적(`#issuecomment-8049794871`: 독립 배포 아티팩트·문서·실기 IPC 경로)은
+> `feat/r20-fix-b-install-boundary` → `feat/r20-fix-b-dist-artifact` 에서 닫았다 — 선택 모듈 독립 배포 아카이브
+> (`hd2lab-office-mcp-module-2.0.0.tar.gz` + `.sha256`, 압축 해제 후 `node cli/office-mcp-module.mjs install|verify|uninstall`),
+> 기본 탐색 경로(`<app_data_dir>/mcp-module` → `<resource_dir>/mcp-module`),
 > 설치 경계 상태 코드(`MCP_MODULE_NOT_INSTALLED` 등)와 `McpPanel` 표시. 절차·표는
 > [`docs/engineering-b/r20-install-boundary/README.md`](../r20-install-boundary/README.md) 참조.
 > 아래 문서의 `PKPILOT_MCP_HOST_SCRIPT`·`MCPILOT_DIR` 설명은 **개발/테스트 override** 기준이다.

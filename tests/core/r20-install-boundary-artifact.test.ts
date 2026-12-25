@@ -1,20 +1,22 @@
 /**
- * R2.0 P1-1 잔여 교정 — **설치 가능한 제품 경계** 실제 산출물 통합 테스트.
+ * R2.0 P1-1 잔여 교정 — **설치 가능한 제품 경계** 실제 배포 아티팩트 통합 테스트.
  *
- *  1) `npm run pack:mcp-module`(스크립트) → 독립 디렉터리 번들 + manifest.json
- *  2) 소스 checkout **외부** 격리 임시 디렉터리(HOME/XDG_DATA_HOME/APPDATA 분리,
- *     `PKPILOT_MCP_HOST_SCRIPT`·`MCPILOT_DIR` 미설정)에 `install:mcp-module` 설치
+ *  1) `npm run pack:mcp-module`(스크립트) → 독립 번들(host 2개 + 독립 실행 CLI + manifest.json)
+ *     + `hd2lab-office-mcp-module-2.0.0.tar.gz`(+ `.sha256`)
+ *  2) 아카이브를 소스 checkout **외부** 격리 디렉터리에 압축 해제 → repo/`tsx`/`npm` 없이
+ *     **`node` 단독** CLI(`cli/office-mcp-module.mjs install`)로 설치
+ *     (HOME/XDG_DATA_HOME/APPDATA 분리, `PKPILOT_MCP_HOST_SCRIPT`·`MCPILOT_DIR` 미설정)
  *  3) 기본 탐색 경로(`<app_data_dir>/mcp-module`)로 발견 → 설치된 번들만으로
  *     호스트 기동 → 모듈 등록(ACTIVE·124도구) → 연결 → 정지 → 재기동 → 연결 → 종료
- *  4) 미설치(MCP_MODULE_NOT_INSTALLED) · SDK 누락/비호환(MCP_SDK_MISSING / MCP_SDK_INCOMPATIBLE) ·
- *     파일 손상(MCP_MODULE_CORRUPT)을 설치된 호스트/검사기가 구조화 코드 + 한국어 메시지로 반환
- *  5) `uninstall:mcp-module` → 미설치 상태 복귀
+ *  4) 미설치 · SDK 누락/비호환(MCP_SDK_MISSING / MCP_SDK_INCOMPATIBLE) · 파일 손상(MCP_MODULE_CORRUPT)을
+ *     CLI/설치된 호스트가 구조화 코드 + 한국어 메시지로 반환
+ *  5) CLI `uninstall` → 미설치 상태 복귀
  *
  * frozen MCPilot0001 체크아웃이 없으면(MCPILOT_DIR 미설정·`../MCPilot0001` 없음) skip 한다
  * (기존 P1-1 통합 테스트와 같은 규칙 — CI 에는 없다).
  */
 
-import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -35,10 +37,14 @@ const mcpilotDir = process.env['MCPILOT_DIR'] ?? resolve(repoRoot, '../MCPilot00
 const available = existsSync(join(mcpilotDir, 'packages/core/dist/index.js'));
 const tsxCli = join(repoRoot, 'node_modules/tsx/dist/cli.mjs');
 const installerScript = join(repoRoot, 'scripts/office-mcp-module-installer.ts');
+const MODULE_DIR_NAME = 'hd2lab-office-mcp-module-2.0.0';
 
 let root = '';
 let outDir = '';
 let bundleDir = '';
+let archivePath = '';
+let extractRoot = '';
+let cliPath = '';
 
 /** 소스 checkout 과 분리된 환경 — PKPILOT_MCP_HOST_SCRIPT · MCPILOT_DIR 없음. */
 function envUnder(name: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
@@ -53,13 +59,30 @@ function envUnder(name: string, extra: Record<string, string> = {}): NodeJS.Proc
   };
 }
 
-function runInstaller(args: readonly string[], env: NodeJS.ProcessEnv): string {
-  return execFileSync(process.execPath, [tsxCli, installerScript, ...args], {
-    cwd: root,
+interface CliResult {
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+/** 배포 아카이브의 standalone CLI 를 **node 단독**으로 실행한다(cwd = 격리 압축해제 디렉터리). */
+function runCli(args: readonly string[], env: NodeJS.ProcessEnv): CliResult {
+  const result = spawnSync(process.execPath, [cliPath, ...args], {
+    cwd: extractRoot,
     env,
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
   });
+  return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+}
+
+/** 개발용 pack 스크립트 실행(빌드 단계에서만 tsx 사용). */
+function runPack(args: readonly string[]): void {
+  const result = spawnSync(process.execPath, [tsxCli, installerScript, ...args], {
+    cwd: repoRoot,
+    env: { PATH: process.env['PATH'] ?? '' },
+    encoding: 'utf8',
+  });
+  if (result.status !== 0) throw new Error(`pack failed: ${result.stderr ?? ''}`);
 }
 
 function targetDirFor(env: NodeJS.ProcessEnv): string {
@@ -158,24 +181,34 @@ function statusOf(value: unknown): {
   };
 }
 
-describe.skipIf(!available)('R2.0 설치 경계 — 독립 설치 번들 산출물(격리 디렉터리 · 기본 탐색 경로)', () => {
+describe.skipIf(!available)('R2.0 설치 경계 — 독립 배포 아카이브(격리 압축해제 · node 단독 CLI · 기본 탐색 경로)', () => {
   beforeAll(() => {
     root = mkdtempSync(join(tmpdir(), 'pk26-ib-artifact-'));
     outDir = join(root, 'pack-out');
-    runInstaller(['pack', '--out', outDir], { PATH: process.env['PATH'] ?? '' });
-    bundleDir = join(outDir, 'hd2lab-office-mcp-module-2.0.0');
+    runPack(['pack', '--out', outDir]);
+    bundleDir = join(outDir, MODULE_DIR_NAME);
+    archivePath = join(outDir, `${MODULE_DIR_NAME}.tar.gz`);
+    extractRoot = join(root, 'extract');
+    mkdirSync(extractRoot, { recursive: true });
+    const extracted = spawnSync('tar', ['-xzf', archivePath, '-C', extractRoot], { encoding: 'utf8' });
+    if (extracted.status !== 0) throw new Error(`tar extract failed: ${extracted.stderr ?? ''}`);
+    cliPath = join(extractRoot, MODULE_DIR_NAME, 'cli', 'office-mcp-module.mjs');
   });
 
   afterAll(() => {
     if (root !== '') rmSync(root, { recursive: true, force: true });
   });
 
-  it('pack 은 host 번들 2개 + manifest.json 만 만들고 private SDK 원본을 복사하지 않는다', () => {
-    expect(readdirSync(bundleDir).sort()).toEqual(['host', 'manifest.json']);
+  it('pack 은 host 2개 + 독립 실행 CLI + manifest.json + tar.gz 를 만들고 private SDK 원본을 복사하지 않는다', () => {
+    expect(readdirSync(bundleDir).sort()).toEqual(['cli', 'host', 'manifest.json']);
     expect(readdirSync(join(bundleDir, 'host')).sort()).toEqual([
       'office-mcp-host.mjs',
       'office-mcp-server-child.mjs',
     ]);
+    expect(readdirSync(join(bundleDir, 'cli'))).toEqual(['office-mcp-module.mjs']);
+    expect(existsSync(archivePath)).toBe(true);
+    expect(existsSync(`${archivePath}.sha256`)).toBe(true);
+
     const manifest = JSON.parse(readFileSync(join(bundleDir, 'manifest.json'), 'utf8')) as {
       module: { id: string; version: string; toolCount: number; toolListDigest: string };
       entryPoint: string;
@@ -190,7 +223,11 @@ describe.skipIf(!available)('R2.0 설치 경계 — 독립 설치 번들 산출�
     expect(manifest.childEntryPoint).toBe('host/office-mcp-server-child.mjs');
     expect(manifest.runtime.node).toBe('>=20.19.0');
     expect(manifest.frozenSdk.compatibleRange).toBe('>=0.1.0-alpha <0.2.0');
-    expect(manifest.files).toHaveLength(2);
+    expect(manifest.files.map((file) => file.path)).toEqual([
+      'cli/office-mcp-module.mjs',
+      'host/office-mcp-host.mjs',
+      'host/office-mcp-server-child.mjs',
+    ]);
     // 번들 텍스트에 private SDK 체크아웃 경로가 박혀 있지 않다.
     for (const file of manifest.files) {
       expect(file.sha256).toMatch(/^[0-9a-f]{64}$/);
@@ -198,14 +235,13 @@ describe.skipIf(!available)('R2.0 설치 경계 — 독립 설치 번들 산출�
     }
   }, 120_000);
 
-  it('격리 디렉터리에 설치 → 기본 탐색 경로로 기동·연결·정지·재기동 → 제거', async () => {
+  it('아카이브 격리 압축해제 → node 단독 CLI install → verify → 기본 탐색 경로로 기동·연결·정지·재기동 → uninstall', async () => {
     const env = envUnder('good');
-    const installedOutput = runInstaller(
-      ['install', '--bundle', bundleDir, '--sdk', mcpilotDir],
-      env,
-    );
-    expect(installedOutput).toContain('INSTALLED hd2lab-office-mcp-module');
-    expect(installedOutput).toContain(mcpilotDir);
+    // cwd(압축해제 디렉터리) 밖의 타깃을 쓰지 않는다 — --bundle 없이 CLI 옆 모듈 번들을 사용한다.
+    const installed = runCli(['install', '--sdk', mcpilotDir], env);
+    expect(installed.status, installed.stderr).toBe(0);
+    expect(installed.stdout).toContain('INSTALLED hd2lab-office-mcp-module');
+    expect(installed.stdout).toContain(mcpilotDir);
 
     // 기본 탐색 경로(환경 변수 override 없음)로 발견한다.
     const discovery = discoverInstalledModule({ platform: process.platform, env, resourceDir: null });
@@ -217,11 +253,14 @@ describe.skipIf(!available)('R2.0 설치 경계 — 독립 설치 번들 산출�
     expect(info.moduleDir.startsWith(root)).toBe(true);
     expect(info.moduleDir.startsWith(repoRoot)).toBe(false);
     expect(info.entryPoint).toBe(join(info.moduleDir, 'host', 'office-mcp-host.mjs'));
+    expect(existsSync(join(info.moduleDir, 'cli', 'office-mcp-module.mjs'))).toBe(true);
     expect(info.frozenSdkDir).toBe(mcpilotDir);
     expect(info.manifest.module.toolCount).toBe(124);
 
-    // verify 스크립트도 같은 설치를 OK 로 본다.
-    expect(runInstaller(['verify'], env)).toContain('VERIFY OK hd2lab-office-mcp-module');
+    // node 단독 CLI verify 도 같은 설치를 OK 로 본다.
+    const verified = runCli(['verify'], env);
+    expect(verified.status, verified.stderr).toBe(0);
+    expect(verified.stdout).toContain('VERIFY OK hd2lab-office-mcp-module');
 
     // 설치된 번들만으로(소스 checkout·tsx 없이) 호스트 기동 → 등록 → 연결 → 정지 → 재기동 → 연결.
     const rpc = new HostRpc(
@@ -267,20 +306,24 @@ describe.skipIf(!available)('R2.0 설치 경계 — 독립 설치 번들 산출�
       await rpc.close();
     }
 
-    // 제거 → 미설치 상태 코드.
-    expect(runInstaller(['uninstall'], env)).toContain('UNINSTALLED hd2lab-office-mcp-module');
+    // 제거(node 단독 CLI) → 미설치 상태 코드.
+    const removed = runCli(['uninstall'], env);
+    expect(removed.status, removed.stderr).toBe(0);
+    expect(removed.stdout).toContain('UNINSTALLED hd2lab-office-mcp-module');
     const afterRemove = discoverInstalledModule({ platform: process.platform, env, resourceDir: null });
     expect(afterRemove.ok).toBe(false);
     if (!afterRemove.ok) {
       expect(afterRemove.error.code).toBe('MCP_MODULE_NOT_INSTALLED');
       expect(afterRemove.error.message).toContain('설치되어 있지 않습니다');
     }
-  }, 180_000);
+    expect(runCli(['verify'], env).stderr).toContain('MCP_MODULE_NOT_INSTALLED');
+  }, 240_000);
 
   it('SDK 경로를 기록하지 않고 설치하면 MCP_SDK_MISSING — 설치된 호스트가 구조화 오류로 답한다', async () => {
     const env = envUnder('nosdk');
-    const output = runInstaller(['install', '--bundle', bundleDir], env);
-    expect(output).toContain('MCP_SDK_MISSING');
+    const output = runCli(['install'], env);
+    expect(output.status, output.stderr).toBe(0);
+    expect(output.stdout).toContain('MCP_SDK_MISSING');
 
     const discovery = discoverInstalledModule({ platform: process.platform, env, resourceDir: null });
     expect(discovery.ok).toBe(false);
@@ -288,6 +331,10 @@ describe.skipIf(!available)('R2.0 설치 경계 — 독립 설치 번들 산출�
       expect(discovery.error.code).toBe('MCP_SDK_MISSING');
       expect(discovery.error.details).toMatchObject({ reason: 'sdk-path-unset' });
     }
+
+    const verify = runCli(['verify'], env);
+    expect(verify.status).toBe(1);
+    expect(verify.stderr).toContain('MCP_SDK_MISSING');
 
     // 설치된 호스트를 직접 띄워도(환경 변수 없음) 같은 코드를 돌려준다 — 거짓 기동 없음.
     const target = targetDirFor(env);
@@ -323,25 +370,22 @@ describe.skipIf(!available)('R2.0 설치 경계 — 독립 설치 번들 산출�
     }
 
     const incompatibleEnv = envUnder('incompatible');
-    let installFailed = false;
-    try {
-      runInstaller(['install', '--bundle', bundleDir, '--sdk', fakeSdk], incompatibleEnv);
-    } catch (error) {
-      installFailed = true;
-      const stderr = String((error as { stderr?: Buffer | string }).stderr ?? '');
-      expect(stderr).toContain('MCP_SDK_INCOMPATIBLE');
-    }
-    expect(installFailed).toBe(true);
+    const rejected = runCli(['install', '--sdk', fakeSdk], incompatibleEnv);
+    expect(rejected.status).toBe(1);
+    expect(rejected.stderr).toContain('MCP_SDK_INCOMPATIBLE');
     expect(existsSync(targetDirFor(incompatibleEnv))).toBe(false);
 
-    // 좋은 설치본을 복사해 변조·SDK 비호환을 만든다.
+    // 좋은 설치본을 설치해 변조·SDK 비호환을 만든다.
     const env = envUnder('corrupt');
-    runInstaller(['install', '--bundle', bundleDir, '--sdk', mcpilotDir], env);
+    expect(runCli(['install', '--sdk', mcpilotDir], env).status).toBe(0);
     const target = targetDirFor(env);
 
     // 1) 파일 변조 → 검사기는 MCP_MODULE_CORRUPT, 호스트도 요청마다 MCP_MODULE_CORRUPT.
     const tamperedChild = join(target, 'host', 'office-mcp-server-child.mjs');
     writeFileSync(tamperedChild, `${readFileSync(tamperedChild, 'utf8')}\n// tampered\n`, 'utf8');
+    const tamperedVerify = runCli(['verify'], env);
+    expect(tamperedVerify.status).toBe(1);
+    expect(tamperedVerify.stderr).toContain('MCP_MODULE_CORRUPT');
     const tamperedInspection = inspectModuleDir(target, { env });
     expect(tamperedInspection.ok).toBe(false);
     if (!tamperedInspection.ok) {
@@ -361,8 +405,11 @@ describe.skipIf(!available)('R2.0 설치 경계 — 독립 설치 번들 산출�
     }
 
     // 2) SDK 비호환(local.json 이 0.2.0 SDK 를 가리킴) → 검사기·호스트 모두 MCP_SDK_INCOMPATIBLE.
-    runInstaller(['install', '--bundle', bundleDir, '--sdk', mcpilotDir], env);
+    expect(runCli(['install', '--sdk', mcpilotDir], env).status).toBe(0);
     writeFileSync(join(target, 'local.json'), JSON.stringify({ frozenSdkDir: fakeSdk }), 'utf8');
+    const incompatibleVerify = runCli(['verify'], env);
+    expect(incompatibleVerify.status).toBe(1);
+    expect(incompatibleVerify.stderr).toContain('MCP_SDK_INCOMPATIBLE');
     const incompatibleInspection = inspectModuleDir(target, { env });
     expect(incompatibleInspection.ok).toBe(false);
     if (!incompatibleInspection.ok) {
@@ -378,5 +425,5 @@ describe.skipIf(!available)('R2.0 설치 경계 — 독립 설치 번들 산출�
     } finally {
       await rpc2.close();
     }
-  }, 180_000);
+  }, 240_000);
 });
