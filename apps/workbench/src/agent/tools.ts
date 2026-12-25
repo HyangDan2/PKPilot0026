@@ -187,7 +187,15 @@ export async function callTool(
     if (args['documentId'] !== SCREEN) return fail('READ_ONLY', '참고 파일은 바꿀 수 없습니다. 화면의 문서만 바꿉니다.');
     const doc = await active();
     if (doc === null || host.current === null) return fail('DOCUMENT_NOT_FOUND', '화면에 열린 문서가 없습니다.');
-    const changes = args['changes'];
+    // 목록을 JSON 글자로 보내는 모델이 있다. 온전한 JSON이면 풀고, 깨진 것은 고치지 않고 돌려보낸다.
+    let changes = args['changes'];
+    if (typeof changes === 'string') {
+      try {
+        changes = JSON.parse(changes) as unknown;
+      } catch {
+        return fail('INVALID_REQUEST', 'changes가 온전한 JSON 목록이 아닙니다. 따옴표로 감싸지 말고 목록 그대로 보내세요.', { documentUnchanged: true });
+      }
+    }
     if (!Array.isArray(changes) || changes.length === 0 || changes.length > MAX_CHANGES) {
       return fail('INVALID_REQUEST', `changes는 1~${MAX_CHANGES}개의 목록이어야 합니다.`);
     }

@@ -141,6 +141,15 @@ describe('에이전트 도구', () => {
     });
   });
 
+  it('글자로 온 목록은 온전할 때만 푼다', async () => {
+    const list = JSON.stringify([{ functionId: 'docx.template.fill', request: { values: { 제목: 'x' } } }]);
+    const send = (changes: string) => call('office_document_applyChanges', { documentId: 'screen', expectedRevision: office.revision(), changes });
+    const before = office.contentDigest();
+    for (const broken of [list.slice(0, -1), 'x', '{}', '']) expect(JSON.parse((await send(broken)).text).code).toBe('INVALID_REQUEST');
+    expect(office.contentDigest()).toBe(before);
+    expect((await send(list)).error).toBe(false);
+  });
+
   it('중간에 실패하면 문서를 그대로 두고 몇 번째 변경인지 알린다', async () => {
     const before = office.contentDigest();
     const result = await apply([
