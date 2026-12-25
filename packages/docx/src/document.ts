@@ -502,6 +502,8 @@ export interface DocxTemplateFillRequest {
 export interface DocxTemplateFillValue {
   filled: Array<{ key: string; value: string; count: number }>;
   missing: string[];
+  /** 값을 받았지만 문서에 그 칸이 없어 쓰지 않은 키. */
+  unused: string[];
   partsChanged: string[];
 }
 
@@ -1705,10 +1707,15 @@ export class DocxDocument implements DocumentSession {
   private applyTemplateFill(request: DocxTemplateFillRequest): DocxTemplateFillValue {
     const filled: DocxTemplateFillValue['filled'] = [];
     const missing = new Set<string>();
+    const found = new Set<string>();
     const partsBefore = digestParts(this.pkg.parts);
     for (const partName of this.templateParts(request.partName)) {
       const xml = this.pkg.xml(partName);
       const runs = scanDocxRuns(xml, partName);
+      for (const token of scanTemplateTokens(runs, {
+        ...(request.open !== undefined ? { open: request.open } : {}),
+        ...(request.close !== undefined ? { close: request.close } : {}),
+      })) found.add(token.key);
       const result = fillTemplate(xml, runs, request.values, {
         ...(request.open !== undefined ? { open: request.open } : {}),
         ...(request.close !== undefined ? { close: request.close } : {}),
@@ -1722,6 +1729,7 @@ export class DocxDocument implements DocumentSession {
     return {
       filled,
       missing: [...missing].sort(),
+      unused: Object.keys(request.values).filter((key) => !found.has(key)).sort(),
       partsChanged: [...diff.added, ...diff.removed, ...diff.changed].sort(),
     };
   }

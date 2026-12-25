@@ -92,7 +92,7 @@ interface Match {
 function planGroup(
   group: Group,
   finder: (text: string, max: number) => Array<{ start: number; end: number }>,
-  replace: string,
+  replaceFor: (matched: string) => string,
   max: number,
 ): { matches: Match[]; texts: string[] } {
   const found = finder(group.text, max);
@@ -114,7 +114,7 @@ function planGroup(
     for (let pos = runStart; pos < runEnd; pos += 1) {
       const match = matches.find((candidate) => pos >= candidate.start && pos < candidate.end);
       if (match) {
-        if (pos === match.start) out += replace;
+        if (pos === match.start) out += replaceFor(group.text.slice(match.start, match.end));
         continue;
       }
       out += group.text[pos] ?? '';
@@ -174,7 +174,7 @@ export function replaceAcrossRuns(
     const { matches, texts } = planGroup(
       group,
       (text, max) => findLiteral(text, find, caseSensitive, max),
-      replace,
+      () => replace,
       remaining,
     );
     for (const match of matches) {
@@ -213,15 +213,17 @@ export function replaceAcrossRuns(
 /**
  * 정규식 매치를 문단 단위로 치환한다(템플릿 토큰처럼 공백 허용 표기가 필요할 때).
  * 매치가 시작하는 런에 치환문을 넣고, 나머지 런에서는 매치 글자만 지운다.
+ * `replace`가 함수면 매치마다 값을 정하고, `null`을 돌려준 매치는 그대로 둔다.
  */
 export function replaceAcrossRunsPattern(
   xml: string,
   runs: readonly TextRunRecord[],
   pattern: RegExp,
-  replace: string,
+  replace: string | ((matched: string) => string | null),
   options: { maxReplacements?: number } = {},
 ): CrossRunReplaceResult {
   let remaining = options.maxReplacements ?? Number.MAX_SAFE_INTEGER;
+  const valueFor = (matched: string): string | null => (typeof replace === 'string' ? replace : replace(matched));
   const edits: Array<{ run: TextRunRecord; text: string }> = [];
   const replacements: CrossRunReplacement[] = [];
   const skipped: CrossRunReplaceResult['skipped'] = [];
@@ -230,8 +232,11 @@ export function replaceAcrossRunsPattern(
     if (remaining <= 0) break;
     const { matches, texts } = planGroup(
       group,
-      (text, max) => findPattern(text, pattern, max),
-      replace,
+      (text, max) =>
+        findPattern(text, pattern, Number.MAX_SAFE_INTEGER)
+          .filter((match) => valueFor(text.slice(match.start, match.end)) !== null)
+          .slice(0, max),
+      (matched) => valueFor(matched) ?? matched,
       remaining,
     );
     for (const match of matches) {
@@ -249,7 +254,7 @@ export function replaceAcrossRunsPattern(
         cell: anchor.cell,
         offset: match.start - firstRunStart,
         before: group.text.slice(match.start, match.end),
-        after: replace,
+        after: valueFor(group.text.slice(match.start, match.end)) ?? '',
         runSpan: span,
       });
       remaining -= 1;
@@ -282,15 +287,15 @@ export interface TemplateToken {
 export interface TemplateScanOptions {
   open?: string;
   close?: string;
-  /** 키 문자 제한(기본 `[A-Za-z0-9_.:-]{1,64}`). */
+  /** 키 문자 제한(기본: 모든 언어의 글자·숫자와 `_ . : -`, 1~64자). 직접 주면 유니코드 플래그 없이 쓴다. */
   keyPattern?: string;
 }
 
 function tokenPattern(options: TemplateScanOptions): RegExp {
   const open = (options.open ?? '{{').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const close = (options.close ?? '}}').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const key = options.keyPattern ?? '[A-Za-z0-9_.:\\-]{1,64}';
-  return new RegExp(`${open}\\s*(${key})\\s*${close}`, 'g');
+  const key = options.keyPattern ?? '[\\p{L}\\p{M}\\p{N}_.:\\-]{1,64}';
+  return new RegExp(`${open}\\s*(${key})\\s*${close}`, options.keyPattern === undefined ? 'gu' : 'g');
 }
 
 /** 런 목록에서 템플릿 토큰을 찾는다(문단 경계 안). 읽기 전용. */
@@ -351,7 +356,7 @@ export function fillTemplate(
   options: TemplateFillOptions = {},
 ): TemplateFillResult {
   const tokens = scanTemplateTokens(runs, options);
-  const missing = tokens.map((token) => token.key).filter((key) => !(key in values));
+  const missing = tokens.map((token) => token.key).filter((key) => !Object.hasOwn(values, key));
   if (missing.length > 0 && options.missing === 'fail') {
     throw Object.assign(new Error(`템플릿 값이 없다: ${missing.join(', ')}`), {
       code: 'TARGET_NOT_FOUND',
@@ -360,68 +365,29 @@ export function fillTemplate(
     });
   }
 
-  let current = xml;
-  let currentRuns = [...runs];
-  const filled: TemplateFillResult['filled'] = [];
-  const allReplacements: CrossRunReplacement[] = [];
-  let changedRuns = 0;
+  const valueOf = (key: string): string | null => {
+    const raw = Object.hasOwn(values, key) ? values[key] : undefined;
+    if (raw === undefined || raw === null) return options.missing === 'empty' ? '' : null;
+    return String(raw);
+  };
+  // 모든 토큰을 원본 기준으로 **한 번에** 치환한다. 토큰마다 XML을 고쳐 쓰면 뒤쪽 런의 위치가
+  // 어긋나고, 방금 넣은 값 안의 `{{…}}`까지 다시 치환된다.
+  const pattern = tokenPattern(options);
+  const single = new RegExp(pattern.source, pattern.flags.replace('g', ''));
+  const keyOf = (matched: string): string => single.exec(matched)![1]!;
+  const result = replaceAcrossRunsPattern(xml, runs, pattern, (matched) => valueOf(keyOf(matched)), {
+    ...(options.maxReplacements !== undefined ? { maxReplacements: options.maxReplacements } : {}),
+  });
 
-  for (const token of tokens) {
-    const raw = values[token.key];
-    const value = raw === undefined || raw === null ? (options.missing === 'empty' ? '' : token.key) : String(raw);
-    if (raw === undefined || raw === null) {
-      if (options.missing !== 'empty') continue;
-    }
-    const open = (options.open ?? '{{').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const close = (options.close ?? '}}').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const escapedKey = token.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const pattern = new RegExp(`${open}\\s*${escapedKey}\\s*${close}`, 'g');
-    const result = replaceAcrossRunsPattern(current, currentRuns, pattern, value, {
-      ...(options.maxReplacements !== undefined ? { maxReplacements: options.maxReplacements } : {}),
-    });
-    if (result.replacements.length === 0) continue;
-    current = result.xml;
-    // 오프셋이 바뀌었으므로 런 목록을 다시 만든다 — 호출자가 파트 XML에서 재스캔한 런을 넘긴다.
-    currentRuns = rescanRuns(current, currentRuns);
-    changedRuns += result.changedRuns;
-    allReplacements.push(...result.replacements);
-    filled.push({ key: token.key, value, count: result.replacements.length });
+  const counts = new Map<string, number>();
+  for (const replacement of result.replacements) {
+    const key = keyOf(replacement.before);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-
-  return { xml: current, filled, missing, replacements: allReplacements, changedRuns };
-}
-
-/**
- * 치환 뒤 런 오프셋을 다시 맞춘다. 런 요소의 시작 위치는 그대로이고 텍스트 길이만
- * 달라지므로, 같은 런(elements)의 새 텍스트 구간을 원본 XML에서 다시 읽는다.
- */
-function rescanRuns(xml: string, previous: readonly TextRunRecord[]): TextRunRecord[] {
-  const out: TextRunRecord[] = [];
-  for (const run of previous) {
-    const openTagEnd = xml.indexOf('>', run.elementStart);
-    if (openTagEnd < 0) continue;
-    const close = `</${run.tag}>`;
-    const closeAt = xml.indexOf(close, openTagEnd + 1);
-    if (closeAt < 0) continue;
-    const text = xml
-      .slice(openTagEnd + 1, closeAt)
-      .replace(/&lt;/g, '<')
-      .replace(/&gt;/g, '>')
-      .replace(/&quot;/g, '"')
-      .replace(/&apos;/g, "'")
-      .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-      .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)))
-      .replace(/&amp;/g, '&');
-    out.push({
-      ...run,
-      text,
-      innerStart: openTagEnd + 1,
-      innerEnd: closeAt,
-      elementEnd: closeAt + close.length,
-      selfClosing: false,
-    });
-  }
-  return out;
+  const filled = tokens
+    .filter((token) => counts.has(token.key))
+    .map((token) => ({ key: token.key, value: valueOf(token.key) ?? '', count: counts.get(token.key)! }));
+  return { xml: result.xml, filled, missing, replacements: result.replacements, changedRuns: result.changedRuns };
 }
 
 /** 속성 값 이스케이프를 엔진에서 쓰지 않도록 재수출한다(차트·레이아웃 스니펫 공용). */
