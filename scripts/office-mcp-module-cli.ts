@@ -47,10 +47,13 @@ import {
   defaultModuleSearchCandidates,
   inspectInstallTarget,
   inspectModuleDir,
+  isPathWithinRealRoot,
   MCP_MODULE_LOCAL_CONFIG_FILE,
   MCP_MODULE_MANIFEST_FILE,
   readModuleLocalConfig,
   readModuleManifest,
+  resolveTargetBoundary,
+  validateManagedPathsBoundary,
   verifyModuleIntegrity,
   type InstallTargetError,
   type InstallTargetInspection,
@@ -139,6 +142,35 @@ function toPosixRelative(rootDir: string, fullPath: string): string {
   return relative(rootDir, fullPath).split(sep).join('/');
 }
 
+/**
+ * 작업용 임시 경로(staging · backup · failed · uninstall-backup)를 **새 경로**로 고른다.
+ * 이미 존재하는 경로(특히 심볼릭 링크·이전 백업)는 재사용하거나 지우지 않고 다음 후보로 넘어간다.
+ */
+function nextScratchPath(targetDir: string, kind: string): string {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const candidate = `${targetDir}.${kind}-${process.pid}${attempt === 0 ? '' : `-${attempt}`}`;
+    try {
+      lstatSync(candidate);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return candidate;
+      throw error;
+    }
+  }
+  throw new Error(`작업 경로를 준비하지 못했습니다(${targetDir}.${kind})`);
+}
+
+function boundaryResult(error: InstallTargetError): RemoveManagedResult {
+  return {
+    ok: false,
+    removed: [],
+    preserved: [],
+    error: `${error.code}: ${error.message}`,
+    errorCode: error.code,
+    ...(error.details === undefined ? {} : { details: error.details }),
+    rollback: 'not-needed',
+  };
+}
+
 /** 대상 폴더에서 이 모듈이 소유(매니페스트 기록)하지 않은 파일만 모은다(디렉터리는 재귀). */
 function collectUnrelatedEntries(rootDir: string, managedFiles: ReadonlySet<string>): UnrelatedEntry[] {
   const result: UnrelatedEntry[] = [];
@@ -173,28 +205,35 @@ function copyUnrelatedEntry(entry: UnrelatedEntry, stagingDir: string): void {
   }
 }
 
-/** 빈 디렉터리만 위쪽으로 정리한다(비어 있지 않으면 그대로 둔다). 대상 루트도 비었을 때만 지운다. */
-function pruneEmptyDirectories(rootDir: string, includeRoot: boolean): void {
+/**
+ * 빈 디렉터리만 위쪽으로 정리한다(비어 있지 않으면 그대로 둔다). 대상 루트도 비었을 때만 지운다.
+ * 심볼릭 링크는 절대 따라가거나 지우지 않으며(lstat/isSymbolicLink 로 중단), realpath 가 모듈 경계
+ * 밖인 디렉터리는 정리하지 않는다.
+ */
+function pruneEmptyDirectories(rootDir: string, includeRoot: boolean, realRootDir: string): void {
   const prune = (dir: string): void => {
-    let entries: string[];
+    let entries: { readonly name: string; readonly isDirectory: boolean; readonly isSymbolicLink: boolean }[];
     try {
-      entries = readdirSync(dir, { withFileTypes: true }).map((entry) => entry.name);
+      const stat = lstatSync(dir);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) return;
+      entries = readdirSync(dir, { withFileTypes: true }).map((entry) => ({
+        name: entry.name,
+        isDirectory: entry.isDirectory(),
+        isSymbolicLink: entry.isSymbolicLink(),
+      }));
     } catch {
       return;
     }
-    for (const name of entries) {
-      const child = join(dir, name);
-      try {
-        if (lstatSync(child).isDirectory()) prune(child);
-      } catch {
-        /* ignore */
-      }
+    for (const entry of entries) {
+      if (entry.isSymbolicLink || !entry.isDirectory) continue;
+      prune(join(dir, entry.name));
     }
     if (dir === rootDir && !includeRoot) return;
     try {
+      if (!isPathWithinRealRoot(realRootDir, realpathSync(dir))) return;
       if (readdirSync(dir).length === 0) rmdirSync(dir);
     } catch {
-      /* 비어 있지 않거나 이미 없음 — 보존 */
+      /* 비어 있지 않거나 이미 없음 · 경계 불확정 — 보존 */
     }
   };
   prune(rootDir);
@@ -204,35 +243,41 @@ export type StagedTargetOwnership = 'absent' | 'empty' | 'owned';
 
 export type CommitStagedResult =
   | { readonly ok: true; readonly backupDir: string | null }
-  | { readonly ok: false; readonly error: string; readonly rolledBack: boolean };
+  | { readonly ok: false; readonly error: string; readonly rolledBack: boolean; readonly backupDir: string | null };
 
 /**
  * 스테이징 디렉터리를 대상 위치로 옮긴다.
  *  - `owned`: 기존 대상을 먼저 백업 이름으로 rename → 스테이징 rename. 스테이징 rename 실패 시 백업을 되돌린다.
  *  - `empty`: 빈 디렉터리를 비재귀 rmdir 후 rename(그 사이 내용이 생기면 rmdir 실패 → 거부).
  *  - `absent`: rename 만.
- * 어떤 경우에도 `rmSync(targetDir, {recursive:true})` 는 하지 않는다.
+ * 어떤 경우에도 `rmSync(targetDir, {recursive:true})` 는 하지 않는다. 백업·스테이징 경로는 새 경로만 쓰고
+ * 기존 경로(심볼릭 링크·이전 백업)를 지우지 않는다. rollback 이 실패하면 백업 디렉터리를 보존하고 경로를 돌려준다.
  */
 export function commitStagedInstall(
   targetDir: string,
   stagingDir: string,
   ownership: StagedTargetOwnership,
 ): CommitStagedResult {
-  const backupDir = `${targetDir}.backup-${process.pid}`;
+  let backupDir: string | null = null;
   if (ownership === 'owned') {
-    rmSync(backupDir, { recursive: true, force: true });
+    try {
+      backupDir = nextScratchPath(targetDir, 'backup');
+    } catch (error) {
+      rmSync(stagingDir, { recursive: true, force: true });
+      return { ok: false, error: `백업 경로를 준비하지 못했습니다: ${errorMessage(error)}`, rolledBack: true, backupDir: null };
+    }
     try {
       renameSync(targetDir, backupDir);
     } catch (error) {
       rmSync(stagingDir, { recursive: true, force: true });
-      return { ok: false, error: `기존 설치본을 백업 위치로 옮기지 못했습니다: ${errorMessage(error)}`, rolledBack: true };
+      return { ok: false, error: `기존 설치본을 백업 위치로 옮기지 못했습니다: ${errorMessage(error)}`, rolledBack: true, backupDir: null };
     }
   } else if (ownership === 'empty') {
     try {
       rmdirSync(targetDir);
     } catch (error) {
       rmSync(stagingDir, { recursive: true, force: true });
-      return { ok: false, error: `빈 대상 디렉터리를 정리하지 못했습니다: ${errorMessage(error)}`, rolledBack: true };
+      return { ok: false, error: `빈 대상 디렉터리를 정리하지 못했습니다: ${errorMessage(error)}`, rolledBack: true, backupDir: null };
     }
   }
 
@@ -241,16 +286,21 @@ export function commitStagedInstall(
   } catch (error) {
     let rolledBack = true;
     try {
-      if (ownership === 'owned') renameSync(backupDir, targetDir);
+      if (ownership === 'owned' && backupDir !== null) renameSync(backupDir, targetDir);
       else if (ownership === 'empty') mkdirSync(targetDir, { recursive: true });
     } catch {
       rolledBack = false;
     }
     rmSync(stagingDir, { recursive: true, force: true });
-    return { ok: false, error: `스테이징을 대상 위치로 옮기지 못했습니다: ${errorMessage(error)}`, rolledBack };
+    return {
+      ok: false,
+      error: `스테이징을 대상 위치로 옮기지 못했습니다: ${errorMessage(error)}`,
+      rolledBack,
+      backupDir: ownership === 'owned' ? backupDir : null,
+    };
   }
 
-  return { ok: true, backupDir: ownership === 'owned' ? backupDir : null };
+  return { ok: true, backupDir };
 }
 
 /** 스왑이 확정된 뒤(설치 후 검사 통과)에만 이전 설치 백업을 지운다. */
@@ -270,9 +320,13 @@ export function rollbackCommittedInstall(
   installedManagedFiles: readonly string[],
 ): boolean {
   if (previousOwnership === 'owned' && backupDir !== null) {
-    const failedDir = `${targetDir}.failed-${process.pid}`;
+    let failedDir: string;
     try {
-      rmSync(failedDir, { recursive: true, force: true });
+      failedDir = nextScratchPath(targetDir, 'failed');
+    } catch {
+      return false;
+    }
+    try {
       renameSync(targetDir, failedDir);
       try {
         renameSync(backupDir, targetDir);
@@ -287,6 +341,7 @@ export function rollbackCommittedInstall(
       rmSync(failedDir, { recursive: true, force: true });
       return true;
     } catch {
+      // rollback 실패 — 백업 디렉터리(backupDir)는 지우지 않고 보존한다.
       return false;
     }
   }
@@ -306,27 +361,50 @@ export interface RemoveManagedResult {
   readonly removed: readonly string[];
   readonly preserved: readonly string[];
   readonly error?: string;
+  readonly errorCode?: string;
+  readonly details?: Record<string, unknown>;
+  /** 실패 시 rollback 상태 — `restored`(완료) · `failed`(백업 보존) · `not-needed`(변경 전 실패). */
+  readonly rollback: 'not-needed' | 'restored' | 'failed';
+  /** rollback 실패 시 보존된 백업 디렉터리 경로. */
+  readonly backupDir?: string;
 }
 
 /**
  * 소유가 확인된 모듈 폴더에서 매니페스트에 기록된 관리 파일(+`manifest.json`·`local.json`)만 삭제한다.
  * 무관 파일은 그대로 두고, 비게 된 디렉터리만 위쪽으로 정리한다(대상 루트도 비었을 때만 삭제).
- * 실패하면 백업에서 관리 파일을 복원한다.
+ * 삭제 전에 모든 관리 경로 구성요소(상위 디렉터리 포함)를 lstat/realpath 로 검사해 심볼릭 링크·경계 이탈이
+ * 있으면 아무것도 바꾸지 않고 거부한다. 실패하면 백업에서 관리 파일을 복원하고, 복원에 실패하면 성공을 주장하지
+ * 않고 유일한 백업 디렉터리를 보존한 채 `rollback: 'failed'` 와 경로를 돌려준다.
  */
 export function removeManagedFiles(targetDir: string, managedFiles: readonly string[]): RemoveManagedResult {
-  const backupDir = `${targetDir}.uninstall-backup-${process.pid}`;
-  const existing = managedFiles.filter((relPath) => {
+  // 1) 변경 전 경계 검증 — 심볼릭 링크 구성요소/realpath 경계 이탈/불확정은 즉시 거부.
+  const boundaryError = validateManagedPathsBoundary(targetDir, managedFiles);
+  if (boundaryError !== null) return boundaryResult(boundaryError);
+  const boundary = resolveTargetBoundary(targetDir);
+  if (!boundary.ok) return boundaryResult(boundary.error);
+
+  const existing: string[] = [];
+  for (const relPath of managedFiles) {
     const abs = join(targetDir, ...relPath.split('/'));
+    let stat: ReturnType<typeof lstatSync>;
     try {
-      const stat = lstatSync(abs);
-      return stat.isFile() || stat.isSymbolicLink();
+      stat = lstatSync(abs);
     } catch {
-      return false;
+      continue;
     }
-  });
-  const backedUp: string[] = [];
+    // 심볼릭 링크 leaf 는 위 경계 검증에서 이미 거부됐다 — 실제 파일만 삭제 대상으로 모은다.
+    if (stat.isFile()) existing.push(relPath);
+  }
+
+  let backupDir: string;
   try {
-    rmSync(backupDir, { recursive: true, force: true });
+    backupDir = nextScratchPath(targetDir, 'uninstall-backup');
+  } catch (error) {
+    return { ok: false, removed: [], preserved: [], error: errorMessage(error), rollback: 'not-needed' };
+  }
+  const backedUp: string[] = [];
+  let mutationStarted = false;
+  try {
     for (const relPath of existing) {
       const source = join(targetDir, ...relPath.split('/'));
       const destination = join(backupDir, ...relPath.split('/'));
@@ -334,6 +412,7 @@ export function removeManagedFiles(targetDir: string, managedFiles: readonly str
       cpSync(source, destination, { dereference: false });
       backedUp.push(relPath);
     }
+    mutationStarted = true;
     const removed: string[] = [];
     for (const relPath of existing) {
       const abs = join(targetDir, ...relPath.split('/'));
@@ -344,26 +423,43 @@ export function removeManagedFiles(targetDir: string, managedFiles: readonly str
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
     }
-    pruneEmptyDirectories(targetDir, true);
+    pruneEmptyDirectories(targetDir, true, boundary.context.realRootDir);
     rmSync(backupDir, { recursive: true, force: true });
     const preserved = existsSync(targetDir)
       ? collectUnrelatedEntries(targetDir, new Set(managedFiles)).map((entry) => entry.relPath)
       : [];
-    return { ok: true, removed, preserved };
+    return { ok: true, removed, preserved, rollback: 'not-needed' };
   } catch (error) {
+    if (!mutationStarted) {
+      rmSync(backupDir, { recursive: true, force: true });
+      return { ok: false, removed: [], preserved: [], error: errorMessage(error), rollback: 'not-needed' };
+    }
     // rollback — 지우다 실패하면 백업에서 관리 파일을 복원한다.
+    const restoreFailures: { relPath: string; error: string }[] = [];
     for (const relPath of backedUp) {
       const source = join(backupDir, ...relPath.split('/'));
       const destination = join(targetDir, ...relPath.split('/'));
       try {
         mkdirSync(dirname(destination), { recursive: true });
         cpSync(source, destination);
-      } catch {
-        /* 최선 복원 */
+      } catch (restoreError) {
+        restoreFailures.push({ relPath, error: errorMessage(restoreError) });
       }
     }
+    if (restoreFailures.length > 0) {
+      // 복원 실패 — 성공을 주장하지 않고, 유일한 백업 디렉터리를 삭제하지 않고 보존한다.
+      return {
+        ok: false,
+        removed: [],
+        preserved: [],
+        error: errorMessage(error),
+        details: { restoreFailures },
+        rollback: 'failed',
+        backupDir,
+      };
+    }
     rmSync(backupDir, { recursive: true, force: true });
-    return { ok: false, removed: [], preserved: [], error: errorMessage(error) };
+    return { ok: false, removed: [], preserved: [], error: errorMessage(error), rollback: 'restored' };
   }
 }
 
@@ -410,8 +506,13 @@ export function runInstall(cli: ParsedCli, options: InstallCommandOptions): void
   }
 
   // 스테이징에 전부 쓴 뒤 대상 디렉터리를 교체한다(부분 설치 방지). 대상 폴더는 통째로 rmSync 하지 않는다.
-  const staging = `${targetDir}.staging-${process.pid}`;
-  rmSync(staging, { recursive: true, force: true });
+  // 스테이징·백업 경로는 기존 경로(심볼릭 링크·이전 백업 포함)를 지우지 않고 새 경로만 쓴다.
+  let staging: string;
+  try {
+    staging = nextScratchPath(targetDir, 'staging');
+  } catch (error) {
+    die(`INSTALL FAILED: 스테이징 경로를 준비하지 못했습니다(대상 디렉터리는 변경되지 않음) — ${errorMessage(error)}`);
+  }
   let unrelatedCount = 0;
   try {
     mkdirSync(dirname(targetDir), { recursive: true });
@@ -454,7 +555,10 @@ export function runInstall(cli: ParsedCli, options: InstallCommandOptions): void
     ownership.kind === 'owned' ? 'owned' : ownership.kind === 'empty' ? 'empty' : 'absent';
   const commit = commitStagedInstall(targetDir, staging, previousOwnership);
   if (!commit.ok) {
-    die(`INSTALL FAILED: ${commit.error}${commit.rolledBack ? ' — 기존 상태를 원상 복구했습니다.' : ''}`);
+    const stateNote = commit.rolledBack
+      ? ' — 기존 상태를 원상 복구했습니다.'
+      : ` — rollback: 실패. 백업 디렉터리를 보존했습니다: ${commit.backupDir ?? '(없음)'}`;
+    die(`INSTALL FAILED: ${commit.error}${stateNote}`);
   }
 
   const inspection = inspectModuleDir(targetDir, { env: process.env });
@@ -496,7 +600,9 @@ export function runInstall(cli: ParsedCli, options: InstallCommandOptions): void
     [
       `[mcp-module] INSTALL FAILED: ${inspection.error.code}: ${inspection.error.message}`,
       `  details: ${JSON.stringify(inspection.error.details ?? {})}`,
-      rolledBack ? '  rollback: 완료 — 기존 상태를 보존했습니다.' : '  rollback: 실패 — 대상 경로를 확인하세요.',
+      rolledBack
+        ? '  rollback: 완료 — 기존 상태를 보존했습니다.'
+        : `  rollback: 실패 — 기존 상태를 원상 복구하지 못했습니다. 백업 디렉터리를 보존했습니다: ${commit.backupDir ?? '(없음)'}`,
       '',
     ].join('\n'),
   );
@@ -556,7 +662,15 @@ export function runUninstall(cli: ParsedCli): void {
   }
   const result = removeManagedFiles(targetDir, ownership.managedFiles);
   if (!result.ok) {
-    die(`UNINSTALL FAILED: ${result.error} — 기존 설치본을 원상 복구했습니다.`);
+    if (result.rollback === 'failed') {
+      die(
+        `UNINSTALL FAILED: ${result.error} — rollback: 실패. 기존 설치본을 원상 복구하지 못했습니다. 백업 디렉터리를 보존했습니다: ${result.backupDir ?? '(없음)'} details=${JSON.stringify(result.details ?? {})}`,
+      );
+    }
+    if (result.rollback === 'restored') {
+      die(`UNINSTALL FAILED: ${result.error} — 기존 설치본을 원상 복구했습니다.`);
+    }
+    die(`UNINSTALL FAILED: ${result.error}`);
   }
   process.stdout.write(
     `UNINSTALLED hd2lab-office-mcp-module — ${resolve(targetDir)}${result.preserved.length > 0 ? ` (무관 파일 ${result.preserved.length}개 보존)` : ''}\n`,
