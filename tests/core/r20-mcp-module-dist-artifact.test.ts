@@ -13,7 +13,17 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -404,7 +414,10 @@ describe('R2.0 독립 배포 아티팩트 — pack 산출물 · tar.gz · sha256
     const first = runCli(env, ['install', '--sdk', sdk]);
     expect(first.status, first.stderr).toBe(0);
     expect(first.stdout).toContain('INSTALLED hd2lab-office-mcp-module');
-    expect(runCli(env, ['verify']).status).toBe(0);
+    const firstVerify = runCli(env, ['verify']);
+    expect(firstVerify.status, firstVerify.stderr).toBe(0);
+    expect(firstVerify.stdout).toContain('VERIFY OK hd2lab-office-mcp-module');
+    expect(firstVerify.stdout).toContain('tools 124');
 
     // 소유 모듈 폴더 안에 사용자 무관 파일(루트 + 하위 디렉터리 + 관리 디렉터리 내부).
     writeFileSync(join(target, 'keep.txt'), 'user-keep\n', 'utf8');
@@ -469,6 +482,93 @@ describe('R2.0 독립 배포 아티팩트 — pack 산출물 · tar.gz · sha256
     const removedAbsent = runCli(env, ['uninstall', '--target', absentTarget]);
     expect(removedAbsent.status, removedAbsent.stderr).toBe(0);
     expect(existsSync(absentTarget)).toBe(false);
+  }, 120_000);
+
+  it('소유 설치본 내부 host(상위 디렉터리)가 외부를 가리키는 심볼릭 링크 — uninstall·install(업데이트) 모두 거부하고 외부 파일을 원문 보존한다', () => {
+    const env = isolatedEnv('symlink-host');
+    const sdk = makeSdk('symlink-sdk', '0.1.0-alpha');
+    const target = targetDirFor(env);
+    const installed = runCli(env, ['install', '--sdk', sdk]);
+    expect(installed.status, installed.stderr).toBe(0);
+    expect(runCli(env, ['verify']).status).toBe(0);
+
+    // 외부 합성 디렉터리 — 설치본 내부 host 를 이곳을 가리키는 심볼릭 링크로 교체한다.
+    const external = join(root, 'symlink-host-external');
+    mkdirSync(join(external, 'host'), { recursive: true });
+    const externalHost = join(external, 'host', 'office-mcp-host.mjs');
+    const externalChild = join(external, 'host', 'office-mcp-server-child.mjs');
+    writeFileSync(externalHost, 'EXTERNAL-HOST-ORIGINAL\n', 'utf8');
+    writeFileSync(externalChild, 'EXTERNAL-CHILD-ORIGINAL\n', 'utf8');
+    writeFileSync(join(external, 'keep.txt'), 'external-keep\n', 'utf8');
+
+    const originalManifest = readFileSync(join(target, 'manifest.json'), 'utf8');
+    rmSync(join(target, 'host'), { recursive: true, force: true });
+    symlinkSync(join(external, 'host'), join(target, 'host'), 'dir');
+
+    // uninstall — exit 0 으로 성공 표시하지 않고 non-zero 거부, 외부 파일은 원문 보존.
+    const uninstalled = runCli(env, ['uninstall']);
+    expect(uninstalled.status).toBe(1);
+    expect(uninstalled.stderr).toContain('MCP_TARGET_PATH_UNSAFE');
+    expect(uninstalled.stderr).toContain('symlink-component');
+    expect(readFileSync(externalHost, 'utf8')).toBe('EXTERNAL-HOST-ORIGINAL\n');
+    expect(readFileSync(externalChild, 'utf8')).toBe('EXTERNAL-CHILD-ORIGINAL\n');
+    expect(readFileSync(join(external, 'keep.txt'), 'utf8')).toBe('external-keep\n');
+    expect(readFileSync(join(target, 'manifest.json'), 'utf8')).toBe(originalManifest);
+    expect(existsSync(join(target, 'cli', 'office-mcp-module.mjs'))).toBe(true);
+
+    // install(업데이트) — 같은 심볼릭 링크 조건에서도 non-zero 거부, 외부 파일 원문 보존.
+    const updated = runCli(env, ['install', '--sdk', sdk]);
+    expect(updated.status).toBe(1);
+    expect(updated.stderr).toContain('MCP_TARGET_PATH_UNSAFE');
+    expect(updated.stderr).toContain('symlink-component');
+    expect(readFileSync(externalHost, 'utf8')).toBe('EXTERNAL-HOST-ORIGINAL\n');
+    expect(readFileSync(externalChild, 'utf8')).toBe('EXTERNAL-CHILD-ORIGINAL\n');
+    expect(readFileSync(join(external, 'keep.txt'), 'utf8')).toBe('external-keep\n');
+    expect(readFileSync(join(target, 'manifest.json'), 'utf8')).toBe(originalManifest);
+    // 거부는 변경 전에 일어난다 — 스테이징·백업·실패 잔여물이 생기지 않는다.
+    const leftovers = readdirSync(dirname(target)).filter((name) => name.startsWith('mcp-module.'));
+    expect(leftovers).toEqual([]);
+  }, 120_000);
+
+  it('제거 중 실패 + 백업 복원 실패 시 non-zero 실패로 보고하고 유일한 백업 디렉터리를 삭제하지 않고 보존한다', () => {
+    const env = isolatedEnv('rollback-fail');
+    const sdk = makeSdk('rollback-fail-sdk', '0.1.0-alpha');
+    const target = targetDirFor(env);
+    expect(runCli(env, ['install', '--sdk', sdk]).status).toBe(0);
+
+    const hostDir = join(target, 'host');
+    const hostFiles = [join(hostDir, 'office-mcp-host.mjs'), join(hostDir, 'office-mcp-server-child.mjs')];
+    const originalHost = readFileSync(hostFiles[0]!);
+    // unlink(제거)와 cpSync(백업 복원)가 모두 실패하도록 디렉터리 쓰기 불가 + 파일 읽기 전용.
+    chmodSync(hostFiles[0]!, 0o444);
+    chmodSync(hostFiles[1]!, 0o444);
+    chmodSync(hostDir, 0o555);
+    try {
+      const removed = runCli(env, ['uninstall']);
+      expect(removed.status).toBe(1);
+      expect(removed.stderr).toContain('UNINSTALL FAILED');
+      expect(removed.stderr).toContain('rollback: 실패');
+      expect(removed.stderr).toContain('백업 디렉터리를 보존했습니다');
+      expect(removed.stderr).not.toContain('원상 복구했습니다');
+      expect(removed.stdout).not.toContain('UNINSTALLED');
+
+      const backups = readdirSync(dirname(target)).filter((name) => name.startsWith('mcp-module.uninstall-backup-'));
+      expect(backups).toHaveLength(1);
+      const backupDir = join(dirname(target), backups[0]!);
+      expect(existsSync(join(backupDir, 'manifest.json'))).toBe(true);
+      expect(existsSync(join(backupDir, 'host', 'office-mcp-host.mjs'))).toBe(true);
+      expect(readFileSync(join(backupDir, 'host', 'office-mcp-host.mjs')).equals(originalHost)).toBe(true);
+      // 무관 파일이 있었다면 그것도 보존된다.
+    } finally {
+      chmodSync(hostDir, 0o755);
+      for (const file of hostFiles) {
+        try {
+          chmodSync(file, 0o644);
+        } catch {
+          /* 삭제됐을 수 있음 */
+        }
+      }
+    }
   }, 120_000);
 
   it('업데이트 실패(스왑 후 검사 실패) 시 rollback — 기존 설치본과 무관 파일을 정확히 보존한다', () => {

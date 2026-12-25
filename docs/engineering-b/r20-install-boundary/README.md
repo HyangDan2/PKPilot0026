@@ -1,17 +1,21 @@
 # R2.0 P1-1 잔여 교정 — 설치 가능한 제품 경계 (선택 모듈 독립 배포 아티팩트 · 기본 탐색 · 상태 코드)
 
-- 이슈: `HyangDan2/PKPilot0026#86` — 초설이 독립 delta QA / Acting PO [`#issuecomment-8038242056`](https://github.com/HyangDan2/PKPilot0026/issues/86#issuecomment-8038242056) → [`#issuecomment-8049794871`](https://github.com/HyangDan2/PKPilot0026/issues/86#issuecomment-8049794871) → **최종 잔여 지적 [`#issuecomment-8057421726`](https://github.com/HyangDan2/PKPilot0026/issues/86#issuecomment-8057421726)**
-- 출발점(exact base): **`feat/r20-fix-integration` @ `6d8c37810fc775d4982ae2238a0602b60fe9910a`** (PR `#92` HEAD) → `feat/r20-fix-b-install-boundary` @ **`d5001fd361005936ffa41ac866b3c4b25c48375c`** (PR `#94` HEAD) → `feat/r20-fix-b-dist-artifact` @ **`433a96cdd35adbf16d570ac53ffaefb52bb1e086`** (PR `#96` HEAD)
-- 브랜치: **`feat/r20-fix-b-safe-target`** → PR `#96` 을 base 로 하는 Draft PR (PR `#92`·`#94`·`#96` 갱신 없음)
+- 이슈: `HyangDan2/PKPilot0026#86` — 초설이 독립 delta QA / Acting PO [`#issuecomment-8038242056`](https://github.com/HyangDan2/PKPilot0026/issues/86#issuecomment-8038242056) → [`#issuecomment-8049794871`](https://github.com/HyangDan2/PKPilot0026/issues/86#issuecomment-8049794871) → [`#issuecomment-8057421726`](https://github.com/HyangDan2/PKPilot0026/issues/86#issuecomment-8057421726) → **최종 잔여 지적 [`#issuecomment-8064955800`](https://github.com/HyangDan2/PKPilot0026/issues/86#issuecomment-8064955800)**
+- 출발점(exact base): **`feat/r20-fix-integration` @ `6d8c37810fc775d4982ae2238a0602b60fe9910a`** (PR `#92` HEAD) → `feat/r20-fix-b-install-boundary` @ **`d5001fd361005936ffa41ac866b3c4b25c48375c`** (PR `#94` HEAD) → `feat/r20-fix-b-dist-artifact` @ **`433a96cdd35adbf16d570ac53ffaefb52bb1e086`** (PR `#96` HEAD) → `feat/r20-fix-b-safe-target` @ **`06dc5bcc357a5f190ec7878791bd96e8a1a2852e`** (PR `#97` HEAD)
+- 브랜치: **`feat/r20-fix-b-symlink-boundary`** → PR `#97` 을 base 로 하는 Draft PR (PR `#92`·`#94`·`#96`·`#97` 갱신 없음)
 - 소유: Pickle B (Integration + Workbench/Desktop)
 - 불변: `main@e3992cc` · `beta@0dcfe41` · R1.3 Pages · `.github/workflows` · frozen `MCPilot0001` 정본 · 소비자 레포 · PR `#92`/`#94`/`#96`
 
-> **최종 잔여 교정(`feat/r20-fix-b-safe-target`) — 설치/제거 경로 데이터 보존(소유권 검증)**
-> 초설이 delta QA `#issuecomment-8057421726`: standalone CLI 의 `runInstall`/`runUninstall` 이 대상 경로의 모듈 소유 확인 없이
-> `rmSync(targetDir, {recursive:true, force:true})` 를 실행해 합성 비모듈 폴더의 무관 파일(`keep.txt`)까지 삭제했다.
-> 이제 대상 경로는 **소유권 검증**을 통과해야만 설치·제거가 동작한다(2.5절 · 3절 `MCP_TARGET_*`). 비모듈 폴더·경로 오지정은
-> 안전한 오류 코드로 거부하고, 소유 모듈 폴더 안의 무관 파일은 업데이트·제거 시에도 보존하며, 업데이트 실패는 rollback 으로
-> 기존 설치본을 보존한다. 정상 설치/업데이트/검증/제거 흐름과 기존 오류 코드 7종은 그대로다.
+> **최종 잔여 교정(`feat/r20-fix-b-symlink-boundary`) — 관리 경로 하위 심볼릭 링크 · realpath 경계 검증**
+> 초설이 delta QA `#issuecomment-8064955800`: 소유 매니페스트가 있는 설치본 내부에서 관리 파일의 상위 디렉터리가
+> 심볼릭 링크면 `removeManagedFiles` 가 leaf `lstat`·`unlink` 만 해 링크 너머 외부의 같은 이름 파일을 삭제했다.
+> 이제 소유 확인된 설치본의 **모든 관리 경로 구성요소(상위 디렉터리 포함)**를 `lstat` 으로 검사해 심볼릭 링크가 있거나
+> `realpath` 가 모듈 경계(`targetDir` 실제 경로) 밖이면 **변경 전에** `MCP_TARGET_PATH_UNSAFE` 로 거부한다.
+> 롤백 복원에 실패하면 성공을 주장하지 않고 non-zero 실패로 보고하며 유일한 백업 디렉터리를 보존한다.
+> 정상 설치/업데이트/검증/제거 흐름과 기존 오류 코드 7종, 무관 파일 보존은 그대로다.
+>
+> 이전 교정(`feat/r20-fix-b-safe-target`) — 초설이 delta QA `#issuecomment-8057421726` 후속: 대상 경로 **소유권 검증**
+> (비모듈 폴더·경로 오지정 거부, 무관 파일 보존, 업데이트 실패 rollback).
 
 ## 1. 지적 사항과 닫는 방법
 
@@ -96,12 +100,18 @@ node hd2lab-office-mcp-module-2.0.0/cli/office-mcp-module.mjs uninstall
 | 비어 있지 않은 비모듈 폴더(매니페스트 없음/무효/다른 모듈) | 거부 `MCP_TARGET_NOT_OWNED` — 무변경 | 거부 `MCP_TARGET_NOT_OWNED` — 무변경 |
 | 파일 경로 | 거부 `MCP_TARGET_NOT_DIRECTORY` — 무변경 | 거부 `MCP_TARGET_NOT_DIRECTORY` — 무변경 |
 | 파일 시스템 루트 · 홈 디렉터리 · 심볼릭 링크 | 거부 `MCP_TARGET_PATH_UNSAFE` — 무변경 | 거부 `MCP_TARGET_PATH_UNSAFE` — 무변경 |
+| 소유 설치본 내부의 관리 경로 구성요소(상위 디렉터리 포함)가 심볼릭 링크 · `realpath` 경계 탈출 · 경계 불확정 | 거부 `MCP_TARGET_PATH_UNSAFE`(`reason: symlink-component`/`boundary-escape`/`realpath-failed` 등) — 변경 전 무변경 | 거부 `MCP_TARGET_PATH_UNSAFE` — 변경 전 무변경, 링크 너머 파일 보존 |
 | 손상된 설치(매니페스트 무효) | 거부(자동 `rmSync` 복구 없음) — 명시적 수동 정리 필요 | 거부 |
 
 - 업데이트 순서: 스테이징 생성(새 모듈 파일 + 무관 파일 복사) → 기존 대상을 `<target>.backup-<pid>` 로 rename → 스테이징 rename.
   스테이징 생성·스왑·설치 후 검사 어느 단계에서 실패해도 기존 설치본은 백업에서 원위치로 되돌려진다(rollback).
   스왑 후 검사 실패 시 stderr 에 `rollback: 완료` 를 남기고 종료 코드 1.
-- 제거는 관리 파일을 백업한 뒤 지우고, 실패하면 백업에서 복원한다.
+  **rollback 실패 시**에는 성공으로 주장하지 않고 `rollback: 실패` + 보존된 백업 디렉터리 경로를 stderr 에 남기고 종료 코드 1 —
+  유일한 백업 디렉터리는 삭제하지 않는다.
+- 제거는 관리 파일을 백업한 뒤 지우고, 실패하면 백업에서 복원한다. 복원에 실패하면 `ok:false`·`rollback: 'failed'` 와 함께
+  백업 디렉터리를 보존하고, CLI 는 `UNINSTALL FAILED: … rollback: 실패 … 백업 디렉터리를 보존했습니다: <path>` 를 출력하고 종료 코드 1.
+- 스테이징·백업·실패 임시 경로(`<target>.<kind>-<pid>`)는 **새 경로**만 쓴다(기존 경로·심볼릭 링크·이전 백업을 지우거나 재사용하지 않음).
+- 삭제 후 빈 디렉터리 정리는 `lstat`/`isSymbolicLink` 로 심볼릭 링크를 따라가지 않고, `realpath` 가 모듈 경계 밖인 디렉터리는 정리하지 않는다.
 - 이 로직은 standalone CLI(`scripts/office-mcp-module-cli.ts`)와 개발용 installer(`scripts/office-mcp-module-installer.ts`)가
   같은 모듈을 공유한다.
 
@@ -229,8 +239,8 @@ Rust 는 호스트를 **실행하기 전에** 이 검사를 마치고, 호스트
 | --- | --- | --- |
 | typecheck 전체 체인(desktop-host 포함) | `npm run typecheck` | PASS |
 | production build | `npm run build` | PASS |
-| 설치 경계 단위(오류 코드 7종 · 탐색 · 매니페스트 · 무결성 · semver · SDK) | `npx vitest run tests/core/r20-install-boundary.test.ts` | 13/13 PASS |
-| 독립 배포 아티팩트(pack 산출물 · tar.gz · sha256 · 격리 압축해제 · node 단독 CLI · 오류 코드 · 비모듈 폴더 거부/보존 · 소유 모듈 업데이트/제거 보존 · rollback · 빈 디렉터리 정상 흐름) | `npx vitest run tests/core/r20-mcp-module-dist-artifact.test.ts` | 9/9 PASS |
+| 설치 경계 단위(오류 코드 7종 · 탐색 · 매니페스트 · 무결성 · semver · SDK · 하위 심볼릭 링크/realpath 경계 거부 · 롤백 실패 백업 보존) | `npx vitest run tests/core/r20-install-boundary.test.ts` | 20/20 PASS |
+| 독립 배포 아티팩트(pack 산출물 · tar.gz · sha256 · 격리 압축해제 · node 단독 CLI · 오류 코드 · 비모듈 폴더 거부/보존 · 소유 모듈 업데이트/제거 보존 · 심볼릭 링크 host uninstall/install 거부·외부 파일 보존 · 롤백 실패 백업 보존 · 빈 디렉터리 정상 흐름) | `npx vitest run tests/core/r20-mcp-module-dist-artifact.test.ts` | 11/11 PASS |
 | 설치 아티팩트 통합(아카이브 압축해제 → node 단독 CLI install → verify → 기본 탐색 기동·등록·연결·정지·재기동 → uninstall, 손상·SDK·미설치) | `MCPILOT_DIR=… npx vitest run tests/core/r20-install-boundary-artifact.test.ts` | 4/4 PASS |
 | 컨트롤러 설치 경계 오류 표시 | `npx vitest run apps/workbench/src/lib/__tests__/r20-b-mcp-controller.test.ts` | 15/15 PASS |
 | UI E2E(미설치·SDK 비호환 표시, 설치 후 해제) | `npx playwright test tests/e2e/r20-install-boundary-ui.spec.ts --workers=1` | 별도 확인 |

@@ -25,9 +25,9 @@
  */
 
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, parse, resolve } from 'node:path';
+import { isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 
 /* ------------------------------------------------------------------------- */
 /* 상수 · 코드                                                                */
@@ -685,6 +685,8 @@ export function discoverInstalledModule(options: DiscoverModuleOptions = {}): Mo
  *  - 비어 있지 않은 디렉터리 → 매니페스트(`artifact=hd2lab-office-mcp-module`, `module.id=office`,
  *    스키마 유효)로 소유권이 확인될 때만 업데이트·제거 허용. 아니면 거부하고 무관 파일은 절대 건드리지 않는다.
  *  - 루트·홈 디렉터리·심볼릭 링크·파일 경로 → 거부. 손상된 설치(매니페스트 무효)의 자동 복구(`rmSync`)는 없다.
+ *  - 소유 확인된 설치본 내부의 **관리 경로 구성요소(상위 디렉터리 포함)가 심볼릭 링크**이거나 realpath 가
+ *    모듈 경계(`targetDir` 실제 경로) 밖이면 변경 전에 거부한다(초설이 delta QA `#issuecomment-8064955800` 후속).
  */
 
 export const MCP_MODULE_ARTIFACT_ID = 'hd2lab-office-mcp-module';
@@ -700,6 +702,197 @@ export interface InstallTargetError {
 
 function targetError(code: InstallTargetCode, message: string, details?: Record<string, unknown>): InstallTargetError {
   return { code, message, ...(details === undefined ? {} : { details }) };
+}
+
+/* ------------------------------------------------------------------------- */
+/* 관리 경로 경계 검증 — 하위 심볼릭 링크 · realpath 경계 이탈 (초설이 delta QA */
+/* `#issuecomment-8064955800` 후속)                                            */
+/* ------------------------------------------------------------------------- */
+
+export interface TargetBoundaryContext {
+  /** `resolve(targetDir)` — 호출자가 넘긴 대상 경로. */
+  readonly targetDir: string;
+  /** `realpathSync(targetDir)` — 모듈 경계의 실제 경로. */
+  readonly realRootDir: string;
+}
+
+export type TargetBoundaryResult =
+  | { readonly ok: true; readonly context: TargetBoundaryContext }
+  | { readonly ok: false; readonly error: InstallTargetError };
+
+/** 실경로가 root 실경로 자체이거나 그 하위인지(`..` 탈출·절대 경로 거부). */
+export function isPathWithinRealRoot(realRootDir: string, candidateRealPath: string): boolean {
+  const rel = relative(realRootDir, candidateRealPath);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+/**
+ * targetDir(실제 디렉터리)의 실제 경계 경로를 확보한다. 대상 자체가 심볼릭 링크·비디렉터리·
+ * 확인 불가(realpath 실패)면 거부한다.
+ */
+export function resolveTargetBoundary(targetDir: string): TargetBoundaryResult {
+  const resolved = resolve(targetDir);
+  let stat: ReturnType<typeof lstatSync>;
+  try {
+    stat = lstatSync(resolved);
+  } catch (error) {
+    return {
+      ok: false,
+      error: targetError(
+        'MCP_TARGET_PATH_UNSAFE',
+        '설치/제거 대상 경로의 경계를 확인하지 못했습니다 — 경로를 다시 확인하세요.',
+        { targetDir: resolved, reason: 'boundary-stat-failed', cause: (error as NodeJS.ErrnoException).code ?? 'unknown' },
+      ),
+    };
+  }
+  if (stat.isSymbolicLink()) {
+    return {
+      ok: false,
+      error: targetError(
+        'MCP_TARGET_PATH_UNSAFE',
+        '설치/제거 대상 경로가 심볼릭 링크입니다 — 링크 너머의 파일을 건드리지 않도록 거부합니다. 실제 디렉터리 경로를 지정하세요.',
+        { targetDir: resolved, reason: 'symlink-target' },
+      ),
+    };
+  }
+  if (!stat.isDirectory()) {
+    return {
+      ok: false,
+      error: targetError('MCP_TARGET_NOT_DIRECTORY', '설치/제거 대상 경로가 디렉터리가 아닙니다 — 파일은 건드리지 않습니다.', {
+        targetDir: resolved,
+        reason: 'not-a-directory',
+      }),
+    };
+  }
+  let realRootDir: string;
+  try {
+    realRootDir = realpathSync(resolved);
+  } catch (error) {
+    return {
+      ok: false,
+      error: targetError(
+        'MCP_TARGET_PATH_UNSAFE',
+        '설치/제거 대상 경로의 실제 경로를 확인하지 못했습니다 — 경로를 다시 확인하세요.',
+        { targetDir: resolved, reason: 'boundary-realpath-failed', cause: (error as NodeJS.ErrnoException).code ?? 'unknown' },
+      ),
+    };
+  }
+  return { ok: true, context: { targetDir: resolved, realRootDir } };
+}
+
+export type ManagedPathCheck =
+  | { readonly ok: true; readonly existed: boolean }
+  | { readonly ok: false; readonly error: InstallTargetError };
+
+/**
+ * 관리 상대 경로 하나를 모듈 경계 안에서 검사한다.
+ *  - targetDir 아래의 모든 경로 구성요소(상위 디렉터리 포함)를 `lstat` 으로 검사해 심볼릭 링크가 있으면 거부.
+ *  - 존재하는 leaf 는 `realpath` 로 모듈 경계(`realRootDir`) 내부인지 비교한다.
+ *  - lstat/realpath 오류(불확정)도 거부한다. 읽기 전용 검사이며 아무것도 변경하지 않는다.
+ */
+export function inspectManagedRelativePath(context: TargetBoundaryContext, relPath: string): ManagedPathCheck {
+  if (!isSafeRelativePath(relPath)) {
+    return {
+      ok: false,
+      error: targetError(
+        'MCP_TARGET_PATH_UNSAFE',
+        '관리 파일 경로가 안전한 상대 경로가 아닙니다 — 경계를 확인할 수 없어 거부합니다.',
+        { targetDir: context.targetDir, relPath, reason: 'unsafe-relative-path' },
+      ),
+    };
+  }
+  const segments = relPath.split('/');
+  let current = context.targetDir;
+  for (let index = 0; index < segments.length; index += 1) {
+    current = join(current, segments[index]!);
+    const component = segments.slice(0, index + 1).join('/');
+    let stat: ReturnType<typeof lstatSync>;
+    try {
+      stat = lstatSync(current);
+    } catch (error) {
+      const cause = (error as NodeJS.ErrnoException).code;
+      if (cause === 'ENOENT') return { ok: true, existed: false };
+      return {
+        ok: false,
+        error: targetError(
+          'MCP_TARGET_PATH_UNSAFE',
+          '관리 경로의 구성요소를 확인하지 못했습니다 — 경로를 다시 확인하세요.',
+          { targetDir: context.targetDir, relPath, component, reason: 'component-stat-failed', cause: cause ?? 'unknown' },
+        ),
+      };
+    }
+    if (stat.isSymbolicLink()) {
+      return {
+        ok: false,
+        error: targetError(
+          'MCP_TARGET_PATH_UNSAFE',
+          '관리 경로의 구성요소가 심볼릭 링크입니다 — 링크 너머의 파일을 건드리지 않도록 변경 전에 거부합니다.',
+          { targetDir: context.targetDir, relPath, component, reason: 'symlink-component' },
+        ),
+      };
+    }
+    const isLeaf = index === segments.length - 1;
+    if (!isLeaf && !stat.isDirectory()) {
+      return {
+        ok: false,
+        error: targetError(
+          'MCP_TARGET_PATH_UNSAFE',
+          '관리 경로의 상위 구성요소가 디렉터리가 아닙니다 — 경로를 다시 확인하세요.',
+          { targetDir: context.targetDir, relPath, component, reason: 'component-not-directory' },
+        ),
+      };
+    }
+    if (isLeaf) {
+      let realLeaf: string;
+      try {
+        realLeaf = realpathSync(current);
+      } catch (error) {
+        return {
+          ok: false,
+          error: targetError(
+            'MCP_TARGET_PATH_UNSAFE',
+            '관리 파일의 실제 경로를 확인하지 못했습니다 — 경로를 다시 확인하세요.',
+            { targetDir: context.targetDir, relPath, reason: 'realpath-failed', cause: (error as NodeJS.ErrnoException).code ?? 'unknown' },
+          ),
+        };
+      }
+      if (!isPathWithinRealRoot(context.realRootDir, realLeaf)) {
+        return {
+          ok: false,
+          error: targetError(
+            'MCP_TARGET_PATH_UNSAFE',
+            '관리 파일의 실제 경로가 모듈 디렉터리 경계 밖입니다 — 링크 너머의 파일을 건드리지 않도록 변경 전에 거부합니다.',
+            {
+              targetDir: context.targetDir,
+              relPath,
+              reason: 'boundary-escape',
+              realRootDir: context.realRootDir,
+              realPath: realLeaf,
+            },
+          ),
+        };
+      }
+      return { ok: true, existed: true };
+    }
+  }
+  return { ok: true, existed: false };
+}
+
+/**
+ * 소유 확인된 대상의 모든 관리 경로(`manifest.json` · `local.json` · 매니페스트 files)를 경계 검증한다.
+ * 문제없으면 null, 있으면 변경 전에 거부할 `MCP_TARGET_PATH_UNSAFE` 오류.
+ */
+export function validateManagedPathsBoundary(
+  targetDir: string,
+  managedFiles: readonly string[],
+): InstallTargetError | null {
+  const boundary = resolveTargetBoundary(targetDir);
+  if (!boundary.ok) return boundary.error;
+  for (const relPath of managedFiles) {
+    const checked = inspectManagedRelativePath(boundary.context, relPath);
+    if (!checked.ok) return checked.error;
+  }
+  return null;
 }
 
 export type InstallTargetInspection =
@@ -829,7 +1022,14 @@ export function inspectInstallTarget(targetDir: string): InstallTargetInspection
       ),
     };
   }
-  return { kind: 'owned', manifest, managedFiles: moduleManagedRelativePaths(manifest) };
+  const managedFiles = moduleManagedRelativePaths(manifest);
+  // 소유 확인된 설치본 내부의 관리 경로 구성요소(상위 디렉터리 포함) 심볼릭 링크·realpath 경계 이탈을
+  // 변경 전에 검사한다(초설이 delta QA `#issuecomment-8064955800`).
+  const boundaryError = validateManagedPathsBoundary(resolved, managedFiles);
+  if (boundaryError !== null) {
+    return { kind: 'rejected', error: boundaryError };
+  }
+  return { kind: 'owned', manifest, managedFiles };
 }
 
 /** 설치 경계 코드인지(UI 가 호스트 경계 오류로 표시). */

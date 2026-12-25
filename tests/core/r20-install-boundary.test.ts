@@ -7,7 +7,17 @@
  */
 
 import { createHash } from 'node:crypto';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -31,6 +41,7 @@ import {
   type McpModuleManifest,
   type McpModuleManifestFile,
 } from '../../apps/desktop/host/install-boundary';
+import { removeManagedFiles, rollbackCommittedInstall } from '../../scripts/office-mcp-module-cli';
 
 const cleanups: string[] = [];
 
@@ -413,6 +424,137 @@ describe('R2.0 설치/제거 대상 소유권 검증 — 비모듈 위치·경�
     if (rootTarget.kind === 'rejected') {
       expect(rootTarget.error.code).toBe('MCP_TARGET_PATH_UNSAFE');
       expect(rootTarget.error.details).toMatchObject({ reason: 'filesystem-root' });
+    }
+  });
+});
+
+describe('R2.0 설치 경계 — 관리 경로 하위 심볼릭 링크 · realpath 경계 검증(초설이 delta QA `#issuecomment-8064955800`)', () => {
+  function ownedModuleWithHostSymlink(): { target: string; external: string; externalHost: string; externalChild: string } {
+    const { dir } = createModuleDir({});
+    writeFileSync(join(dir, 'local.json'), JSON.stringify({ frozenSdkDir: '/tmp/unused' }), 'utf8');
+    const external = tempDir('pk26-ib-external-');
+    mkdirSync(join(external, 'host'), { recursive: true });
+    const externalHost = join(external, 'host', 'office-mcp-host.mjs');
+    const externalChild = join(external, 'host', 'office-mcp-server-child.mjs');
+    writeFileSync(externalHost, 'EXTERNAL-HOST\n', 'utf8');
+    writeFileSync(externalChild, 'EXTERNAL-CHILD\n', 'utf8');
+    writeFileSync(join(external, 'keep.txt'), 'external-keep\n', 'utf8');
+    rmSync(join(dir, 'host'), { recursive: true, force: true });
+    symlinkSync(join(external, 'host'), join(dir, 'host'), 'dir');
+    return { target: dir, external, externalHost, externalChild };
+  }
+
+  it('소유 설치본 내부 host(상위 디렉터리)가 외부를 가리키는 심볼릭 링크면 inspectInstallTarget 이 거부한다', () => {
+    const { target } = ownedModuleWithHostSymlink();
+    const inspected = inspectInstallTarget(target);
+    expect(inspected.kind).toBe('rejected');
+    if (inspected.kind === 'rejected') {
+      expect(inspected.error.code).toBe('MCP_TARGET_PATH_UNSAFE');
+      expect(inspected.error.details).toMatchObject({
+        relPath: 'host/office-mcp-host.mjs',
+        component: 'host',
+        reason: 'symlink-component',
+      });
+    }
+  });
+
+  it('removeManagedFiles 는 하위 심볼릭 링크가 있으면 아무것도 지우지 않고 거부하며 외부 파일을 보존한다', () => {
+    const { target, external, externalHost, externalChild } = ownedModuleWithHostSymlink();
+    const originalManifest = readFileSync(join(target, 'manifest.json'), 'utf8');
+    const manifest = JSON.parse(originalManifest) as McpModuleManifest;
+
+    const result = removeManagedFiles(target, moduleManagedRelativePaths(manifest));
+    expect(result.ok).toBe(false);
+    expect(result.errorCode).toBe('MCP_TARGET_PATH_UNSAFE');
+    expect(result.error).toContain('MCP_TARGET_PATH_UNSAFE');
+    expect(result.rollback).toBe('not-needed');
+    expect(result.removed).toEqual([]);
+
+    // 링크 너머 외부 파일과 링크 밖 무관 파일, 설치본 자신의 파일이 모두 원문 그대로다.
+    expect(readFileSync(externalHost, 'utf8')).toBe('EXTERNAL-HOST\n');
+    expect(readFileSync(externalChild, 'utf8')).toBe('EXTERNAL-CHILD\n');
+    expect(readFileSync(join(external, 'keep.txt'), 'utf8')).toBe('external-keep\n');
+    expect(readFileSync(join(target, 'manifest.json'), 'utf8')).toBe(originalManifest);
+    expect(existsSync(join(target, 'local.json'))).toBe(true);
+  });
+
+  it('매니페스트가 기록한 leaf(local.json)가 심볼릭 링크여도 거부한다', () => {
+    const { dir } = createModuleDir({});
+    const external = tempDir('pk26-ib-external-local-');
+    const externalLocal = join(external, 'local.json');
+    writeFileSync(externalLocal, JSON.stringify({ frozenSdkDir: '/external' }), 'utf8');
+    symlinkSync(externalLocal, join(dir, 'local.json'));
+
+    const inspected = inspectInstallTarget(dir);
+    expect(inspected.kind).toBe('rejected');
+    if (inspected.kind === 'rejected') {
+      expect(inspected.error.code).toBe('MCP_TARGET_PATH_UNSAFE');
+      expect(inspected.error.details).toMatchObject({ relPath: 'local.json', component: 'local.json', reason: 'symlink-component' });
+    }
+    const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as McpModuleManifest;
+    const result = removeManagedFiles(dir, moduleManagedRelativePaths(manifest));
+    expect(result.ok).toBe(false);
+    expect(result.errorCode).toBe('MCP_TARGET_PATH_UNSAFE');
+    expect(readFileSync(externalLocal, 'utf8')).toBe(JSON.stringify({ frozenSdkDir: '/external' }));
+    expect(existsSync(join(dir, 'host', 'office-mcp-host.mjs'))).toBe(true);
+  });
+
+  it('제거 중 실패 + 백업 복원 실패 시 ok:false · rollback failed 를 반환하고 백업 디렉터리를 보존한다', () => {
+    const { dir, manifest } = createModuleDir({});
+    writeFileSync(join(dir, 'local.json'), JSON.stringify({ frozenSdkDir: '/tmp/unused' }), 'utf8');
+    writeFileSync(join(dir, 'keep.txt'), 'keep-me\n', 'utf8');
+    const hostDir = join(dir, 'host');
+    const hostFiles = [join(hostDir, 'office-mcp-host.mjs'), join(hostDir, 'office-mcp-server-child.mjs')];
+    const originalManifest = readFileSync(join(dir, 'manifest.json'), 'utf8');
+
+    // host 디렉터리를 쓰기 불가(0555) + 파일을 읽기 전용(0444)으로 만들어 unlink(제거)와 cpSync(복원)를 모두 실패시킨다.
+    chmodSync(hostFiles[0]!, 0o444);
+    chmodSync(hostFiles[1]!, 0o444);
+    chmodSync(hostDir, 0o555);
+    try {
+      const result = removeManagedFiles(dir, moduleManagedRelativePaths(manifest));
+      expect(result.ok).toBe(false);
+      expect(result.rollback).toBe('failed');
+      expect(result.backupDir).toBeTruthy();
+      const backupDir = result.backupDir!;
+      cleanups.push(backupDir);
+      expect(existsSync(backupDir)).toBe(true);
+      expect(readFileSync(join(backupDir, 'manifest.json'), 'utf8')).toBe(originalManifest);
+      expect(readFileSync(join(backupDir, 'host', 'office-mcp-host.mjs'), 'utf8')).toBe(HOST_CONTENT);
+      expect(readFileSync(join(backupDir, 'local.json'), 'utf8')).toContain('/tmp/unused');
+      // 무관 파일은 여전히 원문 그대로다.
+      expect(readFileSync(join(dir, 'keep.txt'), 'utf8')).toBe('keep-me\n');
+    } finally {
+      chmodSync(hostDir, 0o755);
+      for (const file of hostFiles) {
+        try {
+          chmodSync(file, 0o644);
+        } catch {
+          /* 삭제됐을 수 있음 */
+        }
+      }
+    }
+  });
+
+  it('업데이트 rollback 이 실패하면 false 를 반환하고 백업 디렉터리를 삭제하지 않고 보존한다', () => {
+    const parent = tempDir('pk26-ib-rb-parent-');
+    const target = join(parent, 'mcp-module');
+    const backup = join(parent, 'mcp-module.backup-test');
+    mkdirSync(target, { recursive: true });
+    mkdirSync(backup, { recursive: true });
+    writeFileSync(join(target, 'new.txt'), 'new-install\n', 'utf8');
+    writeFileSync(join(backup, 'old.txt'), 'old-install\n', 'utf8');
+
+    // 부모 디렉터리를 쓰기 불가로 만들어 새 설치를 `.failed-*` 로 치우는 rename 이 실패하게 한다.
+    chmodSync(parent, 0o555);
+    try {
+      const rolledBack = rollbackCommittedInstall(target, backup, 'owned', []);
+      expect(rolledBack).toBe(false);
+      expect(existsSync(backup)).toBe(true);
+      expect(readFileSync(join(backup, 'old.txt'), 'utf8')).toBe('old-install\n');
+      expect(existsSync(join(target, 'new.txt'))).toBe(true);
+    } finally {
+      chmodSync(parent, 0o755);
     }
   });
 });
