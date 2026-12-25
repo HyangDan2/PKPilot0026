@@ -12,7 +12,8 @@ import './styles/tokens.css';
 import './styles/app.css';
 
 const AgentDock = lazy(() => import('./agent/AgentDock'));
-const agentUrl = new URL((import.meta.env['VITE_AGENT_PATH'] as string | undefined) ?? '/', window.location.origin);
+const rawAgentPath = (import.meta.env['VITE_AGENT_PATH'] as string | undefined) ?? '/admin/micro-agent/';
+const agentUrl = new URL(rawAgentPath.endsWith('/') ? rawAgentPath : `${rawAgentPath}/`, window.location.origin);
 const host: DocumentHostRef = { current: null };
 
 class Optional extends Component<{ children: ReactNode }, { failed: boolean }> {

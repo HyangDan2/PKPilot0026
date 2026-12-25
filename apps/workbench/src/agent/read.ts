@@ -1,10 +1,16 @@
 /** 문서를 모델이 읽을 글로 바꾸고 페이지로 자른다. 변경에 쓰는 위치 번호를 줄마다 붙인다. */
-import type { CellValue } from '@pkpilot0026/contracts';
+import type { CellValue, SheetDrawingAnchorView } from '@pkpilot0026/contracts';
 
 import type { HostDocument } from '../lib/document-host';
 
 /** STD-01: 기본 페이지 6,000토큰, 토큰은 UTF-8 바이트 ÷ 3으로 센다. */
 export const PAGE_BYTES = 6000 * 3;
+const LARGE_SHEET_ROW_HINT = 500;
+const MAX_SUMMARY_COLS = 30;
+const MAX_SUM_ROWS = 10;
+const MAX_SAMPLE_TEXTS = 3;
+const TOTAL_LABEL_RE = /^(합계|총계|소계|계|누계|total|grand\s*total|subtotal|sum)\b/i;
+const AGG_FORMULA_RE = /\b(SUM|SUBTOTAL|AVERAGE|SUMIF|SUMIFS|COUNT|COUNTIF|COUNTIFS|MAX|MIN)\s*\(/i;
 
 export class ReadError extends Error {}
 
@@ -13,6 +19,7 @@ export interface ReadRequest {
   readonly range?: string;
   readonly find?: string;
   readonly cursor?: string;
+  readonly mode?: 'content' | 'summary';
 }
 
 const oneLine = (text: string): string => text.replace(/\r?\n/g, ' ⏎ ');
@@ -39,6 +46,145 @@ function cellText(cell: CellValue): string {
   return `=${cell.formula.replace(/^=/, '')}${cell.result === undefined ? '' : ` → ${cellText(cell.result)}`}`;
 }
 
+function numericOf(cell: CellValue): number | null {
+  if (cell.kind === 'number' && Number.isFinite(cell.value)) return cell.value;
+  if (cell.kind === 'formula' && cell.result !== undefined) return numericOf(cell.result);
+  return null;
+}
+
+function formatNum(n: number): string {
+  return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(4)));
+}
+
+function drawingLines(drawings: readonly SheetDrawingAnchorView[] | undefined): string[] {
+  if (drawings === undefined || drawings.length === 0) return [];
+  const lines: string[] = [];
+  for (const anchor of drawings) {
+    const pos = anchor.from === undefined ? '' : ` @${columnName(anchor.from.col)}${anchor.from.row + 1}`;
+    for (const shape of anchor.shapes) {
+      const part = shape.targetPartName === null ? '' : ` part=${shape.targetPartName}`;
+      const mime = shape.rasterMimeType === null ? '' : ` ${shape.rasterMimeType}`;
+      const size = shape.byteLength === null ? '' : ` ${shape.byteLength}B`;
+      const name = shape.name === null || shape.name === '' ? '' : ` "${oneLine(shape.name)}"`;
+      lines.push(`${shape.kind}${name}${pos}${part}${mime}${size}`);
+    }
+  }
+  return lines.length === 0 ? [] : ['[이미지/도형]', ...lines];
+}
+
+function summarizeSheet(
+  sheet: string,
+  view: { address: string; rows: CellValue[][]; drawings?: SheetDrawingAnchorView[] },
+): string[] {
+  const start = /^\$?([A-Z]+)\$?(\d+)/.exec(view.address);
+  const firstColumn = start === null ? 0 : columnIndex(start[1]!);
+  const firstRow = start === null ? 1 : Number(start[2]);
+  const rowCount = view.rows.length;
+  const colCount = view.rows.reduce((max, row) => Math.max(max, row.length), 0);
+
+  let nonEmptyCells = 0;
+  let formulaCells = 0;
+  let missingFormulaResults = 0;
+  let headerRowIndex = -1;
+  const sumRows: { rowNumber: number; text: string }[] = [];
+
+  for (let r = 0; r < rowCount; r += 1) {
+    const row = view.rows[r] ?? [];
+    let rowHasValue = false;
+    let isSumRow = false;
+    for (let c = 0; c < row.length; c += 1) {
+      const cell = row[c]!;
+      if (cell.kind === 'empty') continue;
+      rowHasValue = true;
+      nonEmptyCells += 1;
+      if (cell.kind === 'formula') {
+        formulaCells += 1;
+        if (cell.result === undefined) missingFormulaResults += 1;
+        if (AGG_FORMULA_RE.test(cell.formula)) isSumRow = true;
+      } else if (cell.kind === 'string' && c < 3 && TOTAL_LABEL_RE.test(cell.value.trim())) {
+        isSumRow = true;
+      }
+    }
+    if (headerRowIndex === -1 && rowHasValue) headerRowIndex = r;
+    if (isSumRow && sumRows.length < MAX_SUM_ROWS) {
+      const cells = row.flatMap((cell, c) => {
+        const text = cellText(cell);
+        return text === '' ? [] : [`${columnName(firstColumn + c)}${firstRow + r}=${text}`];
+      });
+      if (cells.length > 0) sumRows.push({ rowNumber: firstRow + r, text: cells.slice(0, 12).join(' | ') });
+    }
+  }
+
+  const totalCells = rowCount * colCount;
+  const lines: string[] = [
+    `[시트 ${sheet}] ${view.address} (${rowCount}행 × ${colCount}열, 총 ${totalCells}셀, 값 ${nonEmptyCells}개, 빈칸 ${totalCells - nonEmptyCells}개, 수식 ${formulaCells}개${missingFormulaResults > 0 ? `(캐시 결과 없음 ${missingFormulaResults}개)` : ''})`,
+  ];
+
+  const headerRow = headerRowIndex >= 0 ? (view.rows[headerRowIndex] ?? []) : [];
+  if (headerRowIndex >= 0) {
+    const headers = headerRow.slice(0, MAX_SUMMARY_COLS).flatMap((cell, c) => {
+      const text = cellText(cell);
+      return text === '' ? [] : [`${columnName(firstColumn + c)}=${text}`];
+    });
+    if (headers.length > 0) lines.push(`머리글(${firstRow + headerRowIndex}행): ${headers.join(' | ')}`);
+  }
+
+  const dataStart = headerRowIndex >= 0 ? headerRowIndex + 1 : 0;
+  const sumRowSet = new Set(sumRows.map((entry) => entry.rowNumber));
+  const colStats: string[] = [];
+  for (let c = 0; c < Math.min(colCount, MAX_SUMMARY_COLS); c += 1) {
+    let numCount = 0;
+    let sum = 0;
+    let min = Number.POSITIVE_INFINITY;
+    let max = Number.NEGATIVE_INFINITY;
+    let empty = 0;
+    const samples: string[] = [];
+    const seenSamples = new Set<string>();
+    for (let r = dataStart; r < rowCount; r += 1) {
+      if (sumRowSet.has(firstRow + r)) continue;
+      const cell = view.rows[r]?.[c];
+      if (cell === undefined || cell.kind === 'empty') {
+        empty += 1;
+        continue;
+      }
+      const num = numericOf(cell);
+      if (num !== null) {
+        numCount += 1;
+        sum += num;
+        if (num < min) min = num;
+        if (num > max) max = num;
+      } else if (samples.length < MAX_SAMPLE_TEXTS) {
+        const text = cellText(cell);
+        if (text !== '' && !seenSamples.has(text)) {
+          seenSamples.add(text);
+          samples.push(text.slice(0, 40));
+        }
+      }
+    }
+    const colLabel = columnName(firstColumn + c);
+    const header = headerRow[c] !== undefined ? cellText(headerRow[c]!).slice(0, 24) : '';
+    const prefix = header === '' ? colLabel : `${colLabel}(${header})`;
+    if (numCount > 0) {
+      colStats.push(`${prefix}: 숫자 ${numCount}개, 합계=${formatNum(sum)}, 평균=${formatNum(sum / numCount)}, 최소=${formatNum(min)}, 최대=${formatNum(max)}, 빈칸=${empty}`);
+    } else if (samples.length > 0) {
+      colStats.push(`${prefix}: 텍스트 예=[${samples.join(', ')}], 빈칸=${empty}`);
+    }
+  }
+  if (colStats.length > 0) {
+    lines.push('열 요약(합계행 제외):');
+    for (const stat of colStats) lines.push(`  - ${stat}`);
+  }
+  if (colCount > MAX_SUMMARY_COLS) lines.push(`  - (${colCount - MAX_SUMMARY_COLS}개 열 생략)`);
+
+  if (sumRows.length > 0) {
+    lines.push('감지된 합계/집계 행:');
+    for (const entry of sumRows) lines.push(`  - ${entry.rowNumber}행: ${entry.text}`);
+  }
+
+  lines.push(...drawingLines(view.drawings));
+  return lines;
+}
+
 async function xlsxLines(doc: HostDocument, request: ReadRequest): Promise<string[]> {
   const { sheets } = await value<{ sheets: { sheet: string }[] }>(doc, 'xlsx.sheet.list');
   const names = sheets.map((entry) => entry.sheet);
@@ -47,11 +193,19 @@ async function xlsxLines(doc: HostDocument, request: ReadRequest): Promise<strin
   }
   const lines: string[] = [];
   for (const sheet of request.sheet === undefined ? names : [request.sheet]) {
-    const view = await value<{ address: string; rows: CellValue[][] }>(doc, 'xlsx.sheet.read', {
+    const view = await value<{ address: string; rows: CellValue[][]; drawings?: SheetDrawingAnchorView[] }>(doc, 'xlsx.sheet.read', {
       sheet,
       ...(request.range === undefined ? {} : { range: request.range }),
     });
+    if (request.mode === 'summary') {
+      lines.push(...summarizeSheet(sheet, view));
+      continue;
+    }
+    const colCount = view.rows.reduce((max, row) => Math.max(max, row.length), 0);
     lines.push(`[시트 ${sheet}] ${view.address}`);
+    if (view.rows.length > LARGE_SHEET_ROW_HINT && request.range === undefined && (request.find === undefined || request.find === '')) {
+      lines.push(`[요약 힌트] 큰 시트(${view.rows.length}행 × ${colCount}열). mode="summary"로 집계를 보거나 range="A1:..."로 좁히세요.`);
+    }
     const start = /^\$?([A-Z]+)\$?(\d+)/.exec(view.address);
     const firstColumn = start === null ? 0 : columnIndex(start[1]!);
     const firstRow = start === null ? 1 : Number(start[2]);
@@ -62,6 +216,7 @@ async function xlsxLines(doc: HostDocument, request: ReadRequest): Promise<strin
       });
       if (cells.length > 0) lines.push(cells.join(' | '));
     });
+    lines.push(...drawingLines(view.drawings));
   }
   return lines;
 }
@@ -91,12 +246,39 @@ export async function docxTables(doc: HostDocument): Promise<{ tables: TableView
   return { tables, texts };
 }
 
-async function docxLines(doc: HostDocument): Promise<string[]> {
+function mediaSummaryLines(doc: HostDocument): string[] {
+  const media = doc.office?.inventory.parts.filter((part) => /\/media\//.test(part.partName)) ?? [];
+  if (media.length === 0) return [];
+  return [
+    `[이미지/미디어] ${media.length}개`,
+    ...media.map((part) => `  - ${part.partName} (${part.bytes}B)`),
+  ];
+}
+
+async function docxLines(doc: HostDocument, mode: ReadRequest['mode']): Promise<string[]> {
   const { paragraphs } = await value<{ paragraphs: { index: number; text: string; style: string | null }[] }>(doc, 'docx.paragraph.list');
+  const { tables, texts } = await docxTables(doc);
+  const { tokens } = await value<{ tokens: { key: string; count: number }[] }>(doc, 'docx.template.inspect');
+  if (mode === 'summary') {
+    const lines = [
+      `[DOCX 요약] 문단 ${paragraphs.length}개, 표 ${tables.length}개, 채울 칸 ${tokens.length}개`,
+    ];
+    const outline = paragraphs.filter((p) => p.text.trim() !== '' && (p.style !== null || p.index < 5)).slice(0, 30);
+    if (outline.length > 0) {
+      lines.push('[문단 개요]');
+      for (const p of outline) {
+        lines.push(`  P${p.index}${p.style === null ? '' : ` (${p.style})`}: ${oneLine(p.text).slice(0, 120)}`);
+      }
+    }
+    for (const table of tables) lines.push(`[표 ${table.index}] ${table.rows}행 × ${table.cols}열`);
+    if (tokens.length > 0) lines.push(`[채울 칸] ${tokens.map((token) => `{{${token.key}}}×${token.count}`).join(', ')}`);
+    lines.push(...mediaSummaryLines(doc));
+    return lines;
+  }
+
   const lines = ['[본문 문단] P<번호>'];
   for (const p of paragraphs) lines.push(`P${p.index}${p.style === null ? '' : ` (${p.style})`}: ${oneLine(p.text)}`);
 
-  const { tables, texts } = await docxTables(doc);
   for (const table of tables) {
     lines.push(`[표 ${table.index}] ${table.rows}행 × ${table.cols}열, r<행>c<열>은 0부터`);
     const rows = new Map<number, string[]>();
@@ -107,18 +289,36 @@ async function docxLines(doc: HostDocument): Promise<string[]> {
     }
     for (const cells of rows.values()) lines.push(cells.join(' | '));
   }
-  const { tokens } = await value<{ tokens: { key: string; count: number }[] }>(doc, 'docx.template.inspect');
   if (tokens.length > 0) lines.push(`[채울 칸] ${tokens.map((token) => `{{${token.key}}}×${token.count}`).join(', ')}`);
   return lines;
 }
 
-async function pptxLines(doc: HostDocument): Promise<string[]> {
+async function pptxLines(doc: HostDocument, mode: ReadRequest['mode']): Promise<string[]> {
   const office = doc.office!;
+  const slides = office.slides();
+  if (mode === 'summary') {
+    const lines = [`[PPTX 요약] 슬라이드 ${slides.length}장`];
+    for (const slide of slides) {
+      const shapes = office.shapes(slide.index);
+      const pictures = shapes.filter((shape) => shape.elementKind === 'picture').length;
+      const tables = shapes.filter((shape) => shape.table !== null);
+      const title = shapes.map((shape) => oneLine(shape.text).trim()).find((text) => text !== '') ?? '';
+      const extra = [
+        `도형 ${shapes.length}개`,
+        ...(pictures > 0 ? [`그림 ${pictures}개`] : []),
+        ...(tables.length > 0 ? [`표 ${tables.map((t) => `${t.table!.rows}×${t.table!.cols}`).join(',')}`] : []),
+      ].join(', ');
+      lines.push(`[슬라이드 ${slide.position}] ${extra}${title === '' ? '' : ` — ${title.slice(0, 80)}`}`);
+    }
+    lines.push(...mediaSummaryLines(doc));
+    return lines;
+  }
   const lines: string[] = [];
-  for (const slide of office.slides()) {
+  for (const slide of slides) {
     lines.push(`[슬라이드 ${slide.position}]`);
     for (const shape of office.shapes(slide.index)) {
-      lines.push(`shapeId=${shape.shapeId} ${shape.elementKind} "${shape.name ?? ''}": ${oneLine(shape.text)}`);
+      const tableTag = shape.table === null ? '' : ` 표(${shape.table.rows}×${shape.table.cols})`;
+      lines.push(`shapeId=${shape.shapeId} ${shape.elementKind}${tableTag} "${shape.name ?? ''}": ${oneLine(shape.text)}`);
     }
   }
   return lines;
@@ -144,7 +344,7 @@ export async function readDocument(doc: HostDocument, request: ReadRequest): Pro
     throw new ReadError('sheet와 range는 XLSX에만 씁니다.');
   }
   if (request.range !== undefined && request.sheet === undefined) throw new ReadError('range를 쓰려면 sheet도 지정하세요.');
-  let lines = await (doc.kind === 'xlsx' ? xlsxLines(doc, request) : doc.kind === 'docx' ? docxLines(doc) : pptxLines(doc));
+  let lines = await (doc.kind === 'xlsx' ? xlsxLines(doc, request) : doc.kind === 'docx' ? docxLines(doc, request.mode) : pptxLines(doc, request.mode));
   if (request.find !== undefined && request.find !== '') {
     const needle = request.find.toLowerCase();
     lines = lines.filter((line) => line.startsWith('[') || line.toLowerCase().includes(needle));

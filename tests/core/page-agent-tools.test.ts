@@ -221,4 +221,38 @@ describe('에이전트 도구', () => {
     expect((await call('office_document_list')).text).toContain('열린 문서가 없습니다');
     expect((await call('office_document_read', { documentId: 'screen' })).error).toBe(true);
   });
+
+  it('summary 모드로 XLSX 열 집계와 합계행, DOCX 구조를 요약한다', async () => {
+    const book = XlsxDocument.open(writeXlsxBrowser({ sheets: [{ name: '매출', rows: [] }], meta: {} } as never));
+    const values = [
+      [{ kind: 'string', value: '지점' }, { kind: 'string', value: '실적' }],
+      [{ kind: 'string', value: '서울' }, { kind: 'number', value: 1350 }],
+      [{ kind: 'string', value: '부산' }, { kind: 'number', value: 720 }],
+      [{ kind: 'string', value: '합계' }, { kind: 'formula', formula: 'SUM(B2:B3)', result: { kind: 'number', value: 2070 } }],
+    ];
+    const set = await book.execute({ functionId: 'xlsx.range.set', request: { sheet: '매출', range: 'A1:B4', values } });
+    if (!set.ok) throw new Error(JSON.stringify(set.error));
+    refs.set('ref1', await openReference('실적.xlsx', book.save()));
+
+    const xlsxSummary = (await call('office_document_read', { documentId: 'ref1', mode: 'summary' })).text;
+    expect(xlsxSummary).toContain('4행 × 2열');
+    expect(xlsxSummary).toContain('합계=2070');
+    expect(xlsxSummary).toContain('평균=1035');
+    expect(xlsxSummary).toContain('감지된 합계/집계 행');
+    expect(xlsxSummary).toContain('4행: A4=합계');
+
+    const docxSummary = await read({ mode: 'summary' });
+    expect(docxSummary).toContain('[DOCX 요약]');
+    expect(docxSummary).toContain('[표 0]');
+    expect(docxSummary).toContain('[채울 칸] {{제목}}×1');
+  });
+
+  it('빈 값 변경 시 warnings 메타데이터를 돌려준다', async () => {
+    const result = await apply([
+      { functionId: 'docx.template.fill', request: { values: { 제목: '   ' }, missing: 'fail' } },
+    ]);
+    expect(result.error).toBe(false);
+    const parsed = JSON.parse(result.text) as { warnings?: { change: number; field: string }[] };
+    expect(parsed.warnings).toEqual([{ change: 0, functionId: 'docx.template.fill', field: 'values.제목' }]);
+  });
 });

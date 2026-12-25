@@ -27,8 +27,8 @@ const buildOutDir = privateSourcemap ? (process.env['VITE_PRIVATE_SOURCEMAP_OUTD
 const sourcemap = desktopBuild || privateSourcemap;
 
 export default defineConfig({
-  // GitHub Pages: https://hyangdan2.github.io/PKPilot0026/
-  base: desktopBuild ? './' : '/PKPilot0026/',
+  // GitHub Pages: https://hyangdan2.github.io/PKPilot0026/ (override via VITE_BASE_PATH, e.g. /hd2-office/)
+  base: desktopBuild ? './' : (process.env['VITE_BASE_PATH'] ?? '/PKPilot0026/'),
   plugins: [react()],
   resolve: {
     alias: [

@@ -71,6 +71,7 @@ export const TOOLS: readonly PageTool[] = [
         sheet: { type: 'string', description: 'XLSX 시트 이름. 없으면 모든 시트.' },
         range: { type: 'string', description: 'XLSX 범위(예: A1:D20). sheet와 함께 쓴다.' },
         find: { type: 'string', description: '이 글자가 있는 줄만 돌려준다.' },
+        mode: { type: 'string', enum: ['content', 'summary'], description: 'summary는 구조·행열 수·열 합계/평균/최소/최대·합계행·이미지 메타만 요약.' },
         cursor: { type: 'string', description: '앞 결과의 next_cursor.' },
       },
     },
@@ -131,6 +132,43 @@ const fail = (code: string, message: string, extra: Record<string, unknown> = {}
 export interface References {
   /** `ref1`, `ref2` … → 문서. 읽기만 한다. */
   readonly documents: ReadonlyMap<string, HostDocument>;
+}
+
+export interface EmptyValueWarning {
+  readonly change: number;
+  readonly functionId: string;
+  readonly field: string;
+}
+
+/** 승인 경고용 — 변경 목록 안의 빈 문자열·빈 셀 값을 찾는다. */
+export function detectEmptyValues(changes: readonly { functionId?: unknown; request?: unknown }[]): EmptyValueWarning[] {
+  const warnings: EmptyValueWarning[] = [];
+  changes.forEach((change, index) => {
+    const functionId = String(change?.functionId ?? '');
+    const req = (change?.request ?? {}) as Record<string, unknown>;
+    if (functionId === 'docx.template.fill' && req['values'] !== null && typeof req['values'] === 'object') {
+      for (const [key, val] of Object.entries(req['values'] as Record<string, unknown>)) {
+        if (typeof val === 'string' && val.trim() === '') warnings.push({ change: index, functionId, field: `values.${key}` });
+      }
+    } else if (functionId === 'docx.table.setCellText' && typeof req['text'] === 'string' && req['text'].trim() === '') {
+      warnings.push({ change: index, functionId, field: 'text' });
+    } else if (functionId === FILL_ROWS && Array.isArray(req['rows'])) {
+      (req['rows'] as unknown[]).forEach((row, r) => {
+        if (!Array.isArray(row)) return;
+        row.forEach((cell, c) => {
+          if (typeof cell === 'string' && cell.trim() === '') warnings.push({ change: index, functionId, field: `rows[${r}][${c}]` });
+        });
+      });
+    } else if ((functionId === 'pptx.text.replace' || functionId === 'pptx.shape.setText') && typeof req['text'] === 'string' && req['text'].trim() === '') {
+      warnings.push({ change: index, functionId, field: 'text' });
+    } else if (functionId === 'xlsx.cell.set' && req['value'] !== null && typeof req['value'] === 'object') {
+      const value = req['value'] as { kind?: unknown; value?: unknown };
+      if (value.kind === 'empty' || (value.kind === 'string' && typeof value.value === 'string' && value.value.trim() === '')) {
+        warnings.push({ change: index, functionId, field: 'value' });
+      }
+    }
+  });
+  return warnings;
 }
 
 export async function callTool(
@@ -237,7 +275,14 @@ export async function callTool(
         ...(outcome.results.length > 0 ? { change: from[failed] } : {}),
       });
     }
-    return text(JSON.stringify({ status: 'ok', applied: changes.length, revision: outcome.revisionAfter, saved: false }));
+    const emptyWarnings = detectEmptyValues(changes as { functionId?: unknown; request?: unknown }[]);
+    return text(JSON.stringify({
+      status: 'ok',
+      applied: changes.length,
+      revision: outcome.revisionAfter,
+      saved: false,
+      ...(emptyWarnings.length > 0 ? { warnings: emptyWarnings } : {}),
+    }));
   }
   return fail('TOOL_NOT_FOUND', name);
 }
