@@ -18,8 +18,10 @@ import {
   computeBundleDigest,
   defaultModuleSearchCandidates,
   discoverInstalledModule,
+  inspectInstallTarget,
   inspectModuleDir,
   MCP_MODULE_APP_IDENTIFIER,
+  moduleManagedRelativePaths,
   parseVersion,
   resolveAppDataDir,
   resolveFrozenSdkDir,
@@ -357,5 +359,60 @@ describe('R2.0 설치 경계 — 기본 탐색과 상태 코드', () => {
     });
     expect(discovery.ok).toBe(true);
     if (discovery.ok) expect(discovery.source).toBe('app-resource');
+  });
+});
+
+describe('R2.0 설치/제거 대상 소유권 검증 — 비모듈 위치·경로 오지정 거부, 무관 파일 보존', () => {
+  it('없음·빈 디렉터리·소유 모듈 폴더를 구분하고 관리 파일 목록을 돌려준다', () => {
+    const absent = join(tempDir('pk26-target-'), 'mcp-module');
+    expect(inspectInstallTarget(absent)).toEqual({ kind: 'absent' });
+
+    const empty = tempDir('pk26-target-empty-');
+    expect(inspectInstallTarget(empty)).toEqual({ kind: 'empty' });
+
+    const { dir, manifest } = createModuleDir();
+    writeFileSync(join(dir, 'keep.txt'), 'keep\n', 'utf8');
+    const owned = inspectInstallTarget(dir);
+    expect(owned.kind).toBe('owned');
+    if (owned.kind === 'owned') {
+      expect(owned.manifest).toEqual(manifest);
+      expect(owned.managedFiles).toEqual(['manifest.json', 'local.json', ...manifest.files.map((file) => file.path)]);
+      expect(moduleManagedRelativePaths(manifest)).toEqual(owned.managedFiles);
+    }
+  });
+
+  it('비어 있지 않은 비모듈 폴더 · 깨진 매니페스트 · 파일 경로는 거부한다(쓰기 없음)', () => {
+    const nonModule = tempDir('pk26-target-nonmodule-');
+    writeFileSync(join(nonModule, 'keep.txt'), 'keep\n', 'utf8');
+    const rejectedNonModule = inspectInstallTarget(nonModule);
+    expect(rejectedNonModule.kind).toBe('rejected');
+    if (rejectedNonModule.kind === 'rejected') {
+      expect(rejectedNonModule.error.code).toBe('MCP_TARGET_NOT_OWNED');
+      expect(rejectedNonModule.error.details).toMatchObject({ reason: 'manifest-missing' });
+    }
+
+    const brokenManifest = createModuleDir();
+    writeFileSync(join(brokenManifest.dir, 'manifest.json'), '{not-json', 'utf8');
+    const rejectedBroken = inspectInstallTarget(brokenManifest.dir);
+    expect(rejectedBroken.kind).toBe('rejected');
+    if (rejectedBroken.kind === 'rejected') {
+      expect(rejectedBroken.error.code).toBe('MCP_TARGET_NOT_OWNED');
+      expect(rejectedBroken.error.details).toMatchObject({ reason: 'manifest-invalid' });
+    }
+
+    const fileTarget = join(tempDir('pk26-target-file-'), 'not-a-dir.txt');
+    writeFileSync(fileTarget, 'file\n', 'utf8');
+    const rejectedFile = inspectInstallTarget(fileTarget);
+    expect(rejectedFile.kind).toBe('rejected');
+    if (rejectedFile.kind === 'rejected') {
+      expect(rejectedFile.error.code).toBe('MCP_TARGET_NOT_DIRECTORY');
+    }
+
+    const rootTarget = inspectInstallTarget('/');
+    expect(rootTarget.kind).toBe('rejected');
+    if (rootTarget.kind === 'rejected') {
+      expect(rootTarget.error.code).toBe('MCP_TARGET_PATH_UNSAFE');
+      expect(rootTarget.error.details).toMatchObject({ reason: 'filesystem-root' });
+    }
   });
 });

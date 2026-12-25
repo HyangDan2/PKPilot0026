@@ -13,21 +13,47 @@
  * `--bundle` 를 주지 않으면 CLI 옆(`../manifest.json`)의 모듈 번들을 사용한다.
  * private SDK(frozen `MCPilot0001`) 원본은 복사하지 않는다 — 런타임에 `MCPILOT_DIR` 또는
  * 설치 시 `--sdk` 로 기록한 `<module dir>/local.json` 의 `frozenSdkDir` 를 사용한다.
+ *
+ * **설치/제거 대상 데이터 보존**(초설이 delta QA `#issuecomment-8057421726` 후속):
+ *   - 대상 경로에 대한 `rmSync(targetDir, {recursive:true, force:true})` 는 하지 않는다.
+ *   - 대상이 없거나 빈 디렉터리일 때만 새 설치를 허용하고, 비어 있지 않은 디렉터리는
+ *     매니페스트로 이 모듈 소유가 확인될 때만 업데이트·제거한다. 그 밖의 위치(비모듈 폴더·파일·심볼릭·
+ *     루트·홈)는 안전한 오류 코드로 거부하고 원본 파일을 건드리지 않는다.
+ *   - 소유가 확인된 모듈 폴더 안의 무관(unrelated) 파일은 업데이트·제거 시에도 보존한다.
+ *     업데이트는 스테이징 후 백업 스왑으로 진행하고, 실패하면 백업으로 정확히 되돌린다.
  */
 
-import { copyFileSync, cpSync, existsSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
   checkFrozenSdk,
   defaultModuleSearchCandidates,
+  inspectInstallTarget,
   inspectModuleDir,
   MCP_MODULE_LOCAL_CONFIG_FILE,
   MCP_MODULE_MANIFEST_FILE,
   readModuleLocalConfig,
   readModuleManifest,
   verifyModuleIntegrity,
+  type InstallTargetError,
+  type InstallTargetInspection,
 } from '../apps/desktop/host/install-boundary';
 
 export interface ParsedCli {
@@ -67,6 +93,15 @@ export function die(message: string, code = 1): never {
   process.exit(code);
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** 설치/제거 대상 거부 — 구조화 코드 + 한국어 메시지 + details 를 stderr 로 내고 종료 코드 1. */
+function refuseTarget(error: InstallTargetError): never {
+  die(`${error.code}: ${error.message} details=${JSON.stringify(error.details ?? {})}`);
+}
+
 function defaultTargetDir(): string {
   const candidates = defaultModuleSearchCandidates({ resourceDir: null });
   const userInstall = candidates.find((candidate) => candidate.source === 'user-install');
@@ -88,6 +123,248 @@ function targetDirFrom(cli: ParsedCli): string {
 export function siblingBundleDir(cliModuleUrl: string = import.meta.url): string | null {
   const parent = resolve(dirname(fileURLToPath(cliModuleUrl)), '..');
   return existsSync(join(parent, MCP_MODULE_MANIFEST_FILE)) ? parent : null;
+}
+
+/* ------------------------------------------------------------------------- */
+/* 소유 모듈 폴더의 무관 파일 보존 · 스테이징 스왑 · managed 파일 제거            */
+/* ------------------------------------------------------------------------- */
+
+interface UnrelatedEntry {
+  readonly relPath: string;
+  readonly absPath: string;
+  readonly kind: 'file' | 'symlink';
+}
+
+function toPosixRelative(rootDir: string, fullPath: string): string {
+  return relative(rootDir, fullPath).split(sep).join('/');
+}
+
+/** 대상 폴더에서 이 모듈이 소유(매니페스트 기록)하지 않은 파일만 모은다(디렉터리는 재귀). */
+function collectUnrelatedEntries(rootDir: string, managedFiles: ReadonlySet<string>): UnrelatedEntry[] {
+  const result: UnrelatedEntry[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const abs = join(dir, entry.name);
+      const rel = toPosixRelative(rootDir, abs);
+      if (entry.isSymbolicLink()) {
+        result.push({ relPath: rel, absPath: abs, kind: 'symlink' });
+        continue;
+      }
+      if (entry.isDirectory()) {
+        walk(abs);
+        continue;
+      }
+      if (entry.isFile() && !managedFiles.has(rel)) {
+        result.push({ relPath: rel, absPath: abs, kind: 'file' });
+      }
+    }
+  };
+  walk(rootDir);
+  return result;
+}
+
+function copyUnrelatedEntry(entry: UnrelatedEntry, stagingDir: string): void {
+  const destination = join(stagingDir, ...entry.relPath.split('/'));
+  mkdirSync(dirname(destination), { recursive: true });
+  if (entry.kind === 'symlink') {
+    symlinkSync(readlinkSync(entry.absPath), destination);
+  } else {
+    copyFileSync(entry.absPath, destination);
+  }
+}
+
+/** 빈 디렉터리만 위쪽으로 정리한다(비어 있지 않으면 그대로 둔다). 대상 루트도 비었을 때만 지운다. */
+function pruneEmptyDirectories(rootDir: string, includeRoot: boolean): void {
+  const prune = (dir: string): void => {
+    let entries: string[];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true }).map((entry) => entry.name);
+    } catch {
+      return;
+    }
+    for (const name of entries) {
+      const child = join(dir, name);
+      try {
+        if (lstatSync(child).isDirectory()) prune(child);
+      } catch {
+        /* ignore */
+      }
+    }
+    if (dir === rootDir && !includeRoot) return;
+    try {
+      if (readdirSync(dir).length === 0) rmdirSync(dir);
+    } catch {
+      /* 비어 있지 않거나 이미 없음 — 보존 */
+    }
+  };
+  prune(rootDir);
+}
+
+export type StagedTargetOwnership = 'absent' | 'empty' | 'owned';
+
+export type CommitStagedResult =
+  | { readonly ok: true; readonly backupDir: string | null }
+  | { readonly ok: false; readonly error: string; readonly rolledBack: boolean };
+
+/**
+ * 스테이징 디렉터리를 대상 위치로 옮긴다.
+ *  - `owned`: 기존 대상을 먼저 백업 이름으로 rename → 스테이징 rename. 스테이징 rename 실패 시 백업을 되돌린다.
+ *  - `empty`: 빈 디렉터리를 비재귀 rmdir 후 rename(그 사이 내용이 생기면 rmdir 실패 → 거부).
+ *  - `absent`: rename 만.
+ * 어떤 경우에도 `rmSync(targetDir, {recursive:true})` 는 하지 않는다.
+ */
+export function commitStagedInstall(
+  targetDir: string,
+  stagingDir: string,
+  ownership: StagedTargetOwnership,
+): CommitStagedResult {
+  const backupDir = `${targetDir}.backup-${process.pid}`;
+  if (ownership === 'owned') {
+    rmSync(backupDir, { recursive: true, force: true });
+    try {
+      renameSync(targetDir, backupDir);
+    } catch (error) {
+      rmSync(stagingDir, { recursive: true, force: true });
+      return { ok: false, error: `기존 설치본을 백업 위치로 옮기지 못했습니다: ${errorMessage(error)}`, rolledBack: true };
+    }
+  } else if (ownership === 'empty') {
+    try {
+      rmdirSync(targetDir);
+    } catch (error) {
+      rmSync(stagingDir, { recursive: true, force: true });
+      return { ok: false, error: `빈 대상 디렉터리를 정리하지 못했습니다: ${errorMessage(error)}`, rolledBack: true };
+    }
+  }
+
+  try {
+    renameSync(stagingDir, targetDir);
+  } catch (error) {
+    let rolledBack = true;
+    try {
+      if (ownership === 'owned') renameSync(backupDir, targetDir);
+      else if (ownership === 'empty') mkdirSync(targetDir, { recursive: true });
+    } catch {
+      rolledBack = false;
+    }
+    rmSync(stagingDir, { recursive: true, force: true });
+    return { ok: false, error: `스테이징을 대상 위치로 옮기지 못했습니다: ${errorMessage(error)}`, rolledBack };
+  }
+
+  return { ok: true, backupDir: ownership === 'owned' ? backupDir : null };
+}
+
+/** 스왑이 확정된 뒤(설치 후 검사 통과)에만 이전 설치 백업을 지운다. */
+export function finalizeCommittedInstall(backupDir: string | null): void {
+  if (backupDir !== null) rmSync(backupDir, { recursive: true, force: true });
+}
+
+/**
+ * 스왑 후 설치 검사가 실패했을 때 되돌린다.
+ *  - 이전 설치(owned)가 있으면: 새 대상을 `.failed-<pid>` 로 치우고 백업을 원위치로 되돌린다(기존 원본 그대로).
+ *  - 이전 설치가 없었으면(absent/empty): 방금 쓴 관리 파일만 지우고 빈 디렉터리를 정리한다.
+ */
+export function rollbackCommittedInstall(
+  targetDir: string,
+  backupDir: string | null,
+  previousOwnership: StagedTargetOwnership,
+  installedManagedFiles: readonly string[],
+): boolean {
+  if (previousOwnership === 'owned' && backupDir !== null) {
+    const failedDir = `${targetDir}.failed-${process.pid}`;
+    try {
+      rmSync(failedDir, { recursive: true, force: true });
+      renameSync(targetDir, failedDir);
+      try {
+        renameSync(backupDir, targetDir);
+      } catch (error) {
+        try {
+          renameSync(failedDir, targetDir);
+        } catch {
+          /* ignore */
+        }
+        throw error;
+      }
+      rmSync(failedDir, { recursive: true, force: true });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const removed = removeManagedFiles(targetDir, installedManagedFiles);
+  if (previousOwnership === 'empty') {
+    try {
+      mkdirSync(targetDir, { recursive: true });
+    } catch {
+      /* ignore */
+    }
+  }
+  return removed.ok;
+}
+
+export interface RemoveManagedResult {
+  readonly ok: boolean;
+  readonly removed: readonly string[];
+  readonly preserved: readonly string[];
+  readonly error?: string;
+}
+
+/**
+ * 소유가 확인된 모듈 폴더에서 매니페스트에 기록된 관리 파일(+`manifest.json`·`local.json`)만 삭제한다.
+ * 무관 파일은 그대로 두고, 비게 된 디렉터리만 위쪽으로 정리한다(대상 루트도 비었을 때만 삭제).
+ * 실패하면 백업에서 관리 파일을 복원한다.
+ */
+export function removeManagedFiles(targetDir: string, managedFiles: readonly string[]): RemoveManagedResult {
+  const backupDir = `${targetDir}.uninstall-backup-${process.pid}`;
+  const existing = managedFiles.filter((relPath) => {
+    const abs = join(targetDir, ...relPath.split('/'));
+    try {
+      const stat = lstatSync(abs);
+      return stat.isFile() || stat.isSymbolicLink();
+    } catch {
+      return false;
+    }
+  });
+  const backedUp: string[] = [];
+  try {
+    rmSync(backupDir, { recursive: true, force: true });
+    for (const relPath of existing) {
+      const source = join(targetDir, ...relPath.split('/'));
+      const destination = join(backupDir, ...relPath.split('/'));
+      mkdirSync(dirname(destination), { recursive: true });
+      cpSync(source, destination, { dereference: false });
+      backedUp.push(relPath);
+    }
+    const removed: string[] = [];
+    for (const relPath of existing) {
+      const abs = join(targetDir, ...relPath.split('/'));
+      try {
+        unlinkSync(abs);
+        removed.push(relPath);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+    }
+    pruneEmptyDirectories(targetDir, true);
+    rmSync(backupDir, { recursive: true, force: true });
+    const preserved = existsSync(targetDir)
+      ? collectUnrelatedEntries(targetDir, new Set(managedFiles)).map((entry) => entry.relPath)
+      : [];
+    return { ok: true, removed, preserved };
+  } catch (error) {
+    // rollback — 지우다 실패하면 백업에서 관리 파일을 복원한다.
+    for (const relPath of backedUp) {
+      const source = join(backupDir, ...relPath.split('/'));
+      const destination = join(targetDir, ...relPath.split('/'));
+      try {
+        mkdirSync(dirname(destination), { recursive: true });
+        cpSync(source, destination);
+      } catch {
+        /* 최선 복원 */
+      }
+    }
+    rmSync(backupDir, { recursive: true, force: true });
+    return { ok: false, removed: [], preserved: [], error: errorMessage(error) };
+  }
 }
 
 /* ------------------------------------------------------------------------- */
@@ -120,6 +397,10 @@ export function runInstall(cli: ParsedCli, options: InstallCommandOptions): void
 
   const targetDir = targetDirFrom(cli);
 
+  // 소유권 검증 — 비어 있지 않은 비모듈 위치 · 경로 오지정은 쓰기 전에 거부한다(원본 보존).
+  const ownership = inspectInstallTarget(targetDir);
+  if (ownership.kind === 'rejected') refuseTarget(ownership.error);
+
   const sdkFlag = flagString(cli, 'sdk');
   const envSdk = process.env['MCPILOT_DIR'];
   const sdkDir = sdkFlag !== null ? resolve(sdkFlag) : envSdk !== undefined && envSdk !== '' ? resolve(envSdk) : '';
@@ -128,39 +409,57 @@ export function runInstall(cli: ParsedCli, options: InstallCommandOptions): void
     if (sdkError !== null) die(`${sdkError.code}: ${sdkError.message}`);
   }
 
-  // 스테이징에 전부 쓴 뒤 대상 디렉터리를 교체한다(부분 설치 방지).
+  // 스테이징에 전부 쓴 뒤 대상 디렉터리를 교체한다(부분 설치 방지). 대상 폴더는 통째로 rmSync 하지 않는다.
   const staging = `${targetDir}.staging-${process.pid}`;
   rmSync(staging, { recursive: true, force: true });
-  mkdirSync(join(staging, 'host'), { recursive: true });
-  for (const file of manifest.files) {
-    const destination = join(staging, file.path);
-    mkdirSync(dirname(destination), { recursive: true });
-    cpSync(join(bundleDir, file.path), destination);
+  let unrelatedCount = 0;
+  try {
+    mkdirSync(dirname(targetDir), { recursive: true });
+    mkdirSync(join(staging, 'host'), { recursive: true });
+    for (const file of manifest.files) {
+      const destination = join(staging, file.path);
+      mkdirSync(dirname(destination), { recursive: true });
+      cpSync(join(bundleDir, file.path), destination);
+    }
+    copyFileSync(join(bundleDir, MCP_MODULE_MANIFEST_FILE), join(staging, MCP_MODULE_MANIFEST_FILE));
+
+    const previousLocal = ownership.kind === 'owned' ? readModuleLocalConfig(targetDir) : {};
+    const frozenSdkDir = sdkDir !== '' ? sdkDir : previousLocal.frozenSdkDir;
+    writeFileSync(
+      join(staging, MCP_MODULE_LOCAL_CONFIG_FILE),
+      `${JSON.stringify(
+        {
+          ...(frozenSdkDir === undefined ? {} : { frozenSdkDir }),
+          installedAt: new Date().toISOString(),
+          installedFrom: `${manifest.artifact}@${manifest.version}`,
+        },
+        null,
+        2,
+      )}\n`,
+      'utf8',
+    );
+
+    // 소유 모듈 폴더 안의 무관 파일은 새 스테이징으로 옮겨 보존한다(업데이트 시 데이터 손실 없음).
+    if (ownership.kind === 'owned') {
+      const unrelated = collectUnrelatedEntries(targetDir, new Set(ownership.managedFiles));
+      for (const entry of unrelated) copyUnrelatedEntry(entry, staging);
+      unrelatedCount = unrelated.length;
+    }
+  } catch (error) {
+    rmSync(staging, { recursive: true, force: true });
+    die(`INSTALL FAILED: 스테이징을 만들지 못했습니다(대상 디렉터리는 변경되지 않음) — ${errorMessage(error)}`);
   }
-  copyFileSync(join(bundleDir, MCP_MODULE_MANIFEST_FILE), join(staging, MCP_MODULE_MANIFEST_FILE));
 
-  const previousLocal = readModuleLocalConfig(targetDir);
-  const frozenSdkDir = sdkDir !== '' ? sdkDir : previousLocal.frozenSdkDir;
-  writeFileSync(
-    join(staging, MCP_MODULE_LOCAL_CONFIG_FILE),
-    `${JSON.stringify(
-      {
-        ...(frozenSdkDir === undefined ? {} : { frozenSdkDir }),
-        installedAt: new Date().toISOString(),
-        installedFrom: `${manifest.artifact}@${manifest.version}`,
-      },
-      null,
-      2,
-    )}\n`,
-    'utf8',
-  );
-
-  mkdirSync(dirname(targetDir), { recursive: true });
-  rmSync(targetDir, { recursive: true, force: true });
-  renameSync(staging, targetDir);
+  const previousOwnership: StagedTargetOwnership =
+    ownership.kind === 'owned' ? 'owned' : ownership.kind === 'empty' ? 'empty' : 'absent';
+  const commit = commitStagedInstall(targetDir, staging, previousOwnership);
+  if (!commit.ok) {
+    die(`INSTALL FAILED: ${commit.error}${commit.rolledBack ? ' — 기존 상태를 원상 복구했습니다.' : ''}`);
+  }
 
   const inspection = inspectModuleDir(targetDir, { env: process.env });
   if (inspection.ok) {
+    finalizeCommittedInstall(commit.backupDir);
     process.stdout.write(
       [
         'INSTALLED hd2lab-office-mcp-module',
@@ -170,23 +469,38 @@ export function runInstall(cli: ParsedCli, options: InstallCommandOptions): void
         `  bundleSha256: ${inspection.info.manifest.bundleSha256}`,
         `  frozenSdkDir: ${inspection.info.frozenSdkDir}`,
         `  runtime.node: ${inspection.info.manifest.runtime.node} · frozenSdk: ${inspection.info.manifest.frozenSdk.name} (${inspection.info.manifest.frozenSdk.compatibleRange})`,
+        ...(unrelatedCount > 0 ? [`  preservedUnrelatedFiles: ${unrelatedCount}`] : []),
       ].join('\n') + '\n',
     );
     return;
   }
 
-  process.stdout.write(
+  if (inspection.error.code === 'MCP_SDK_MISSING') {
+    finalizeCommittedInstall(commit.backupDir);
+    process.stdout.write(
+      [
+        'INSTALLED hd2lab-office-mcp-module (검사 경고)',
+        `  target: ${resolve(targetDir)}`,
+        `  install-boundary: ${inspection.error.code}: ${inspection.error.message}`,
+        `  details: ${JSON.stringify(inspection.error.details ?? {})}`,
+        '  → frozen SDK 경로를 기록하려면 --sdk <frozen MCPilot0001 경로> 로 다시 설치하세요(또는 MCPILOT_DIR 환경 변수).',
+        ...(unrelatedCount > 0 ? [`  preservedUnrelatedFiles: ${unrelatedCount}`] : []),
+      ].join('\n') + '\n',
+    );
+    return;
+  }
+
+  // 스왑 후 검사 실패 — 방금 설치를 되돌려 기존 설치본(또는 이전 상태)을 보존한다.
+  const rolledBack = rollbackCommittedInstall(targetDir, commit.backupDir, previousOwnership, [MCP_MODULE_MANIFEST_FILE, MCP_MODULE_LOCAL_CONFIG_FILE, ...manifest.files.map((file) => file.path)]);
+  process.stderr.write(
     [
-      'INSTALLED hd2lab-office-mcp-module (검사 경고)',
-      `  target: ${resolve(targetDir)}`,
-      `  install-boundary: ${inspection.error.code}: ${inspection.error.message}`,
+      `[mcp-module] INSTALL FAILED: ${inspection.error.code}: ${inspection.error.message}`,
       `  details: ${JSON.stringify(inspection.error.details ?? {})}`,
-      inspection.error.code === 'MCP_SDK_MISSING'
-        ? '  → frozen SDK 경로를 기록하려면 --sdk <frozen MCPilot0001 경로> 로 다시 설치하세요(또는 MCPILOT_DIR 환경 변수).'
-        : '  → 설치를 다시 확인하세요: verify',
-    ].join('\n') + '\n',
+      rolledBack ? '  rollback: 완료 — 기존 상태를 보존했습니다.' : '  rollback: 실패 — 대상 경로를 확인하세요.',
+      '',
+    ].join('\n'),
   );
-  if (inspection.error.code !== 'MCP_SDK_MISSING') process.exit(1);
+  process.exit(1);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -230,12 +544,23 @@ export function runVerify(cli: ParsedCli): void {
 
 export function runUninstall(cli: ParsedCli): void {
   const targetDir = targetDirFrom(cli);
-  if (!existsSync(targetDir)) {
+  const ownership: InstallTargetInspection = inspectInstallTarget(targetDir);
+  if (ownership.kind === 'rejected') refuseTarget(ownership.error);
+  if (ownership.kind === 'absent' || ownership.kind === 'empty') {
     process.stdout.write(`NOT INSTALLED — ${resolve(targetDir)}\n`);
     return;
   }
-  rmSync(targetDir, { recursive: true, force: true });
-  process.stdout.write(`UNINSTALLED hd2lab-office-mcp-module — ${resolve(targetDir)}\n`);
+  if (ownership.kind !== 'owned') {
+    // exhaustive guard — 위에서 처리됨
+    refuseTarget({ code: 'MCP_TARGET_NOT_OWNED', message: '대상 디렉터리를 선택 모듈 설치본으로 확인하지 못했습니다.' });
+  }
+  const result = removeManagedFiles(targetDir, ownership.managedFiles);
+  if (!result.ok) {
+    die(`UNINSTALL FAILED: ${result.error} — 기존 설치본을 원상 복구했습니다.`);
+  }
+  process.stdout.write(
+    `UNINSTALLED hd2lab-office-mcp-module — ${resolve(targetDir)}${result.preserved.length > 0 ? ` (무관 파일 ${result.preserved.length}개 보존)` : ''}\n`,
+  );
 }
 
 /* ------------------------------------------------------------------------- */
@@ -246,8 +571,10 @@ export const STANDALONE_HELP_LINES: readonly string[] = [
   '사용법: node cli/office-mcp-module.mjs <command> [flags]',
   '  install   [--sdk <MCPilot0001 dir>] [--target <dir>] [--bundle <dir>]  표준 경로 <app_data_dir>/mcp-module 에 설치',
   '  verify    [--target <dir>]                                              설치 검사(매니페스트·해시·Node·frozen SDK)',
-  '  uninstall [--target <dir>]                                              설치 디렉터리 제거',
+  '  uninstall [--target <dir>]                                              설치 디렉터리 제거(모듈 파일만, 무관 파일 보존)',
   '  help                                                                    이 도움말',
+  '메모: install/uninstall 은 이 모듈 소유가 확인된(매니페스트 있는) 디렉터리 또는 빈 디렉터리에서만 동작하며,',
+  '      무관한 파일은 삭제하지 않습니다.',
 ];
 
 function printHelp(): void {
