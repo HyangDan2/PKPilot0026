@@ -1,17 +1,23 @@
 /**
- * R2.0 P1-1 잔여 교정 — 선택 모듈(Office MCP Module) **독립 설치/배포** 도구.
+ * R2.0 P1-1 잔여 교정 — 선택 모듈(Office MCP Module) **개발자용** 번들·아카이브 조립 도구.
  *
  *   npm run pack:mcp-module        → dist/mcp-module/hd2lab-office-mcp-module-<version>/ (디렉터리 번들 + manifest.json)
- *   npm run install:mcp-module     → 번들을 OS 표준 사용자 앱 데이터 경로 `<app_data_dir>/mcp-module` 에 설치
+ *                                    + dist/mcp-module/hd2lab-office-mcp-module-<version>.tar.gz (+ .sha256)
+ *   npm run install:mcp-module     → 번들을 OS 표준 사용자 앱 데이터 경로 `<app_data_dir>/mcp-module` 에 설치(개발 편의)
  *   npm run verify:mcp-module      → 설치된 선택 모듈 검사(매니페스트·해시·Node·frozen SDK)
  *   npm run uninstall:mcp-module   → 설치 디렉터리 제거
  *
- * 선택 모듈은 Office 설치본에 강제 번들되지 않는다. 이 번들은 소스 checkout·tsx 없이
- * `node <app_data_dir>/mcp-module/host/office-mcp-host.mjs --module-dir <...>` 로 실행된다.
- * private SDK(frozen `MCPilot0001`) 원본은 복사하지 않는다 — 런타임에 `MCPILOT_DIR` 또는
- * 설치 시 `--sdk` 로 기록한 `local.json` 의 `frozenSdkDir` 를 사용한다.
+ * **최종 사용자**는 이 스크립트가 아니라 배포 아카이브(`hd2lab-office-mcp-module-<version>.tar.gz`)를 압축 해제한 뒤
+ * 아카이브 안의 standalone CLI 를 `node` 로 실행한다(repo checkout·tsx·npm 불필요):
+ *   node hd2lab-office-mcp-module-<version>/cli/office-mcp-module.mjs install --sdk <frozen MCPilot0001 경로>
+ *   node hd2lab-office-mcp-module-<version>/cli/office-mcp-module.mjs verify
+ *   node hd2lab-office-mcp-module-<version>/cli/office-mcp-module.mjs uninstall
  *
- * 사용법:
+ * `pack` 은 `scripts/office-mcp-module-cli.ts`(install/verify/uninstall 로직)를 esbuild 로
+ * `cli/office-mcp-module.mjs` 로 번들해 번들·아카이브에 포함한다. private SDK(frozen `MCPilot0001`) 원본은
+ * 복사·번들하지 않는다 — 런타임에 `MCPILOT_DIR` 또는 설치 시 `--sdk` 로 기록한 `local.json` 의 `frozenSdkDir` 를 사용한다.
+ *
+ * 사용법(개발):
  *   tsx scripts/office-mcp-module-installer.ts pack [--out <dir>]
  *   tsx scripts/office-mcp-module-installer.ts install [--bundle <dir>] [--sdk <frozen MCPilot0001 dir>] [--target <module dir>]
  *   tsx scripts/office-mcp-module-installer.ts verify [--target <module dir>]
@@ -19,21 +25,15 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
 
 import {
-  checkFrozenSdk,
   computeBundleDigest,
-  defaultModuleSearchCandidates,
-  inspectModuleDir,
-  MCP_MODULE_LOCAL_CONFIG_FILE,
   MCP_MODULE_MANIFEST_FILE,
-  readModuleLocalConfig,
-  readModuleManifest,
   sha256HexOfBytes,
   verifyModuleIntegrity,
   type McpModuleManifest,
@@ -46,6 +46,16 @@ import {
   OFFICE_MCP_TOOL_MANIFEST_VERSION,
   officeToolListJson,
 } from '../packages/office-mcp-module/src/registry';
+import { createTarGz, type ArchiveEntry } from './office-mcp-module-archive';
+import {
+  die,
+  flagString,
+  parseCli,
+  runInstall,
+  runUninstall,
+  runVerify,
+  type ParsedCli,
+} from './office-mcp-module-cli';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -70,43 +80,8 @@ export const NODE_RUNTIME_RANGE = '>=20.19.0';
 
 const HOST_ENTRY_REL = 'host/office-mcp-host.mjs';
 const CHILD_ENTRY_REL = 'host/office-mcp-server-child.mjs';
-
-interface ParsedCli {
-  readonly command: string;
-  readonly flags: ReadonlyMap<string, string | true>;
-}
-
-function parseCli(argv: readonly string[]): ParsedCli {
-  const command = argv[0] ?? 'help';
-  const flags = new Map<string, string | true>();
-  for (let index = 1; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    if (!arg.startsWith('--')) continue;
-    const equals = arg.indexOf('=');
-    if (equals >= 0) {
-      flags.set(arg.slice(2, equals), arg.slice(equals + 1));
-      continue;
-    }
-    const next = argv[index + 1];
-    if (next !== undefined && !next.startsWith('--')) {
-      flags.set(arg.slice(2), next);
-      index += 1;
-    } else {
-      flags.set(arg.slice(2), true);
-    }
-  }
-  return { command, flags };
-}
-
-function flagString(cli: ParsedCli, name: string): string | null {
-  const value = cli.flags.get(name);
-  return typeof value === 'string' && value !== '' ? value : null;
-}
-
-function die(message: string, code = 1): never {
-  process.stderr.write(`[mcp-module] ${message}\n`);
-  process.exit(code);
-}
+/** 독립 실행 CLI — esbuild 번들(install/verify/uninstall). */
+const CLI_ENTRY_REL = 'cli/office-mcp-module.mjs';
 
 function tryGitCommit(): string {
   try {
@@ -116,22 +91,12 @@ function tryGitCommit(): string {
   }
 }
 
+function bundleName(): string {
+  return `hd2lab-office-mcp-module-${OFFICE_MCP_MODULE_VERSION}`;
+}
+
 function bundleDirFor(outRoot: string): string {
-  return join(outRoot, `hd2lab-office-mcp-module-${OFFICE_MCP_MODULE_VERSION}`);
-}
-
-function defaultTargetDir(): string {
-  const candidates = defaultModuleSearchCandidates({ resourceDir: null });
-  const userInstall = candidates.find((candidate) => candidate.source === 'user-install');
-  if (userInstall === undefined) {
-    die('표준 사용자 앱 데이터 경로를 결정할 수 없습니다(HOME/APPDATA/XDG_DATA_HOME 미설정) — --target 을 지정하세요.');
-  }
-  return userInstall.dir;
-}
-
-function targetDirFrom(cli: ParsedCli): string {
-  const explicit = flagString(cli, 'target');
-  return explicit === null ? defaultTargetDir() : resolve(explicit);
+  return join(outRoot, bundleName());
 }
 
 /* ------------------------------------------------------------------------- */
@@ -165,10 +130,16 @@ async function runPack(cli: ParsedCli): Promise<void> {
     entryPoints: [join(repoRoot, 'apps/desktop/host/office-mcp-server-child.ts')],
     outfile: join(bundleDir, CHILD_ENTRY_REL),
   });
+  // 독립 실행 CLI — node: 내장 모듈 + install-boundary 만 포함한다(esbuild/pack 로직 제외).
+  await build({
+    ...esbuildOptions,
+    entryPoints: [join(repoRoot, 'scripts/office-mcp-module-cli.ts')],
+    outfile: join(bundleDir, CLI_ENTRY_REL),
+  });
 
-  // 번들에는 호스트·자식 MCP 서버(Office 엔진 + A office-mcp-module)만 들어간다.
+  // 번들에는 호스트·자식 MCP 서버(Office 엔진 + A office-mcp-module)와 독립 실행 CLI 만 들어간다.
   // frozen MCPilot0001 SDK(private) 원본은 복사하지 않는다.
-  const files: McpModuleManifestFile[] = [HOST_ENTRY_REL, CHILD_ENTRY_REL]
+  const files: McpModuleManifestFile[] = [HOST_ENTRY_REL, CHILD_ENTRY_REL, CLI_ENTRY_REL]
     .map((relativePath) => {
       const bytes = readFileSync(join(bundleDir, relativePath));
       return { path: relativePath, sha256: sha256HexOfBytes(bytes), bytes: bytes.length };
@@ -203,19 +174,42 @@ async function runPack(cli: ParsedCli): Promise<void> {
     builtAt: new Date().toISOString(),
     sourceCommit: tryGitCommit(),
   };
-  writeFileSync(join(bundleDir, MCP_MODULE_MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  const manifestJson = `${JSON.stringify(manifest, null, 2)}\n`;
+  writeFileSync(join(bundleDir, MCP_MODULE_MANIFEST_FILE), manifestJson, 'utf8');
 
   // 번들 자체의 무결성 재확인.
   const integrity = verifyModuleIntegrity(bundleDir, manifest);
   if (integrity !== null) die(`${integrity.code}: ${integrity.message}`);
+
+  // 독립 배포 아카이브(tar.gz) + sha256 체크섬 — 압축 해제 후 node 단독 CLI 실행 기준.
+  const archiveName = `${bundleName()}.tar.gz`;
+  const archivePath = join(outRoot, archiveName);
+  const archivePrefix = bundleName();
+  const archiveEntries: ArchiveEntry[] = [
+    { path: `${archivePrefix}/${MCP_MODULE_MANIFEST_FILE}`, content: Buffer.from(manifestJson, 'utf8') },
+    ...manifest.files.map((file) => ({
+      path: `${archivePrefix}/${file.path}`,
+      content: readFileSync(join(bundleDir, file.path)),
+    })),
+  ].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const mtimeSeconds = Math.floor(Date.parse(manifest.builtAt) / 1000);
+  const archiveBytes = createTarGz(archiveEntries, { mtimeSeconds });
+  writeFileSync(archivePath, archiveBytes);
+  const archiveSha256 = sha256HexOfBytes(archiveBytes);
+  writeFileSync(`${archivePath}.sha256`, `${archiveSha256}  ${archiveName}\n`, 'utf8');
+  // 매니페스트 사본(아카이브 밖에서도 바로 확인).
+  writeFileSync(join(outRoot, MCP_MODULE_MANIFEST_FILE), manifestJson, 'utf8');
 
   process.stdout.write(
     [
       'PACKED hd2lab-office-mcp-module',
       `  bundleDir: ${bundleDir}`,
       `  manifest: ${join(bundleDir, MCP_MODULE_MANIFEST_FILE)}`,
+      `  archive: ${archivePath}`,
+      `  archiveSha256: ${archiveSha256}`,
+      `  checksumFile: ${archivePath}.sha256`,
       `  module: ${manifest.module.id}@${manifest.module.version} · tools ${manifest.module.toolCount} · digest ${manifest.module.toolListDigest}`,
-      `  entryPoint: ${manifest.entryPoint} · childEntryPoint: ${manifest.childEntryPoint}`,
+      `  entryPoint: ${manifest.entryPoint} · childEntryPoint: ${manifest.childEntryPoint} · cli: ${CLI_ENTRY_REL}`,
       `  bundleSha256: ${manifest.bundleSha256}`,
       `  runtime.node: ${manifest.runtime.node} · frozenSdk: ${manifest.frozenSdk.name}@${manifest.frozenSdk.version} (${manifest.frozenSdk.compatibleRange})`,
       ...manifest.files.map((file) => `  file: ${file.path} · ${file.bytes} B · sha256:${file.sha256}`),
@@ -224,138 +218,23 @@ async function runPack(cli: ParsedCli): Promise<void> {
 }
 
 /* ------------------------------------------------------------------------- */
-/* install                                                                    */
+/* install · verify · uninstall (개발 편의 — 로직은 office-mcp-module-cli 공유)  */
 /* ------------------------------------------------------------------------- */
 
-function runInstall(cli: ParsedCli): void {
-  const bundleFlag = flagString(cli, 'bundle');
-  const bundleDir =
-    bundleFlag === null ? bundleDirFor(join(repoRoot, 'dist', 'mcp-module')) : resolve(bundleFlag);
-  if (!existsSync(join(bundleDir, MCP_MODULE_MANIFEST_FILE))) {
-    die(`번들 매니페스트가 없습니다: ${join(bundleDir, MCP_MODULE_MANIFEST_FILE)} — 먼저 'npm run pack:mcp-module' 을 실행하세요.`);
-  }
-  const manifestResult = readModuleManifest(bundleDir);
-  if (!manifestResult.ok) die(`${manifestResult.error.code}: ${manifestResult.error.message}`);
-  const manifest = manifestResult.manifest;
-  const integrity = verifyModuleIntegrity(bundleDir, manifest);
-  if (integrity !== null) die(`${integrity.code}: ${integrity.message}`);
-
-  const targetDir = targetDirFrom(cli);
-
-  const sdkFlag = flagString(cli, 'sdk');
-  const envSdk = process.env['MCPILOT_DIR'];
-  const sdkDir = sdkFlag !== null ? resolve(sdkFlag) : envSdk !== undefined && envSdk !== '' ? resolve(envSdk) : '';
-  if (sdkDir !== '') {
-    const sdkError = checkFrozenSdk(sdkDir, manifest);
-    if (sdkError !== null) die(`${sdkError.code}: ${sdkError.message}`);
-  }
-
-  // 스테이징에 전부 쓴 뒤 대상 디렉터리를 교체한다(부분 설치 방지).
-  const staging = `${targetDir}.staging-${process.pid}`;
-  rmSync(staging, { recursive: true, force: true });
-  mkdirSync(join(staging, 'host'), { recursive: true });
-  for (const file of manifest.files) {
-    const destination = join(staging, file.path);
-    mkdirSync(dirname(destination), { recursive: true });
-    cpSync(join(bundleDir, file.path), destination);
-  }
-  copyFileSync(join(bundleDir, MCP_MODULE_MANIFEST_FILE), join(staging, MCP_MODULE_MANIFEST_FILE));
-
-  const previousLocal = readModuleLocalConfig(targetDir);
-  const frozenSdkDir = sdkDir !== '' ? sdkDir : previousLocal.frozenSdkDir;
-  writeFileSync(
-    join(staging, MCP_MODULE_LOCAL_CONFIG_FILE),
-    `${JSON.stringify(
-      {
-        ...(frozenSdkDir === undefined ? {} : { frozenSdkDir }),
-        installedAt: new Date().toISOString(),
-        installedFrom: `${manifest.artifact}@${manifest.version}`,
-      },
-      null,
-      2,
-    )}\n`,
-    'utf8',
-  );
-
-  mkdirSync(dirname(targetDir), { recursive: true });
-  rmSync(targetDir, { recursive: true, force: true });
-  renameSync(staging, targetDir);
-
-  const inspection = inspectModuleDir(targetDir, { env: process.env });
-  if (inspection.ok) {
-    process.stdout.write(
-      [
-        'INSTALLED hd2lab-office-mcp-module',
-        `  target: ${inspection.info.moduleDir}`,
-        `  module: ${inspection.info.manifest.module.id}@${inspection.info.manifest.module.version} · tools ${inspection.info.manifest.module.toolCount}`,
-        `  entryPoint: ${inspection.info.entryPoint}`,
-        `  bundleSha256: ${inspection.info.manifest.bundleSha256}`,
-        `  frozenSdkDir: ${inspection.info.frozenSdkDir}`,
-        `  runtime.node: ${inspection.info.manifest.runtime.node} · frozenSdk: ${inspection.info.manifest.frozenSdk.name} (${inspection.info.manifest.frozenSdk.compatibleRange})`,
-      ].join('\n') + '\n',
-    );
-    return;
-  }
-
-  process.stdout.write(
-    [
-      'INSTALLED hd2lab-office-mcp-module (검사 경고)',
-      `  target: ${resolve(targetDir)}`,
-      `  install-boundary: ${inspection.error.code}: ${inspection.error.message}`,
-      `  details: ${JSON.stringify(inspection.error.details ?? {})}`,
-      inspection.error.code === 'MCP_SDK_MISSING'
-        ? '  → frozen SDK 경로를 기록하려면: npm run install:mcp-module -- --sdk <frozen MCPilot0001 경로> (또는 MCPILOT_DIR 환경 변수)'
-        : '  → 설치를 다시 확인하세요: npm run verify:mcp-module',
-    ].join('\n') + '\n',
-  );
-  if (inspection.error.code !== 'MCP_SDK_MISSING') process.exit(1);
-}
-
-/* ------------------------------------------------------------------------- */
-/* verify · uninstall                                                         */
-/* ------------------------------------------------------------------------- */
-
-function runVerify(cli: ParsedCli): void {
-  const targetDir = targetDirFrom(cli);
-  const inspection = inspectModuleDir(targetDir, { env: process.env });
-  if (!inspection.ok) {
-    process.stderr.write(
-      `VERIFY FAILED\n  target: ${resolve(targetDir)}\n  ${inspection.error.code}: ${inspection.error.message}\n  details: ${JSON.stringify(inspection.error.details ?? {})}\n`,
-    );
-    process.exit(1);
-  }
-  process.stdout.write(
-    [
-      'VERIFY OK hd2lab-office-mcp-module',
-      `  target: ${inspection.info.moduleDir}`,
-      `  module: ${inspection.info.manifest.module.id}@${inspection.info.manifest.module.version} · tools ${inspection.info.manifest.module.toolCount} · digest ${inspection.info.manifest.module.toolListDigest}`,
-      `  entryPoint: ${inspection.info.entryPoint}`,
-      `  childEntryPoint: ${inspection.info.childEntryPoint}`,
-      `  bundleSha256: ${inspection.info.manifest.bundleSha256}`,
-      `  runtime.node: ${inspection.info.manifest.runtime.node} · frozenSdk: ${inspection.info.manifest.frozenSdk.name}@${inspection.info.manifest.frozenSdk.version} (${inspection.info.manifest.frozenSdk.compatibleRange})`,
-      `  frozenSdkDir: ${inspection.info.frozenSdkDir}`,
-    ].join('\n') + '\n',
-  );
-}
-
-function runUninstall(cli: ParsedCli): void {
-  const targetDir = targetDirFrom(cli);
-  if (!existsSync(targetDir)) {
-    process.stdout.write(`NOT INSTALLED — ${resolve(targetDir)}\n`);
-    return;
-  }
-  rmSync(targetDir, { recursive: true, force: true });
-  process.stdout.write(`UNINSTALLED hd2lab-office-mcp-module — ${resolve(targetDir)}\n`);
+function devDefaultBundleDir(): string {
+  return bundleDirFor(join(repoRoot, 'dist', 'mcp-module'));
 }
 
 function printHelp(): void {
   process.stdout.write(
     [
       '사용법: tsx scripts/office-mcp-module-installer.ts <command> [flags]',
-      '  pack      [--out <dir>]                                   독립 설치 번들 생성 (기본 dist/mcp-module)',
+      '  pack      [--out <dir>]                                   독립 배포 번들 + tar.gz 아카이브 생성 (기본 dist/mcp-module)',
       '  install   [--bundle <dir>] [--sdk <MCPilot0001 dir>] [--target <dir>]  표준 경로 <app_data_dir>/mcp-module 에 설치',
       '  verify    [--target <dir>]                               설치 검사(매니페스트·해시·Node·frozen SDK)',
       '  uninstall [--target <dir>]                               설치 디렉터리 제거',
+      '',
+      '최종 사용자는 배포 아카이브를 압축 해제한 뒤 `node cli/office-mcp-module.mjs install|verify|uninstall` 을 사용합니다.',
     ].join('\n') + '\n',
   );
 }
@@ -367,7 +246,12 @@ async function main(): Promise<void> {
       await runPack(cli);
       break;
     case 'install':
-      runInstall(cli);
+      if (flagString(cli, 'bundle') === null && !existsSync(join(devDefaultBundleDir(), MCP_MODULE_MANIFEST_FILE))) {
+        die(
+          `번들 매니페스트가 없습니다: ${join(devDefaultBundleDir(), MCP_MODULE_MANIFEST_FILE)} — 먼저 'npm run pack:mcp-module' 을 실행하거나 --bundle <dir> 을 지정하세요.`,
+        );
+      }
+      runInstall(cli, { defaultBundleDir: devDefaultBundleDir() });
       break;
     case 'verify':
       runVerify(cli);

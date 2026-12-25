@@ -6,8 +6,9 @@
  * 선택 모듈이 기동된다"는 증거가 없었다. 이 파일은 그 경계를 **선택 모듈 독립 설치**로 닫는다.
  *
  *  - 선택 모듈은 Office 설치본에 강제 번들되지 않는다. `npm run pack:mcp-module` 이 만든
- *    **독립 디렉터리 번들**(`host/office-mcp-host.mjs` · `host/office-mcp-server-child.mjs` ·
- *    `manifest.json`)을 `npm run install:mcp-module` 로 OS 표준 사용자 앱 데이터 경로
+ *    **독립 배포 아카이브**(`hd2lab-office-mcp-module-<version>.tar.gz` — `host/office-mcp-host.mjs` ·
+ *    `host/office-mcp-server-child.mjs` · `cli/office-mcp-module.mjs` · `manifest.json`)를 압축 해제한 뒤
+ *    아카이브 안의 `node cli/office-mcp-module.mjs install` 로 OS 표준 사용자 앱 데이터 경로
  *    (`<app_data_dir>/mcp-module`, app_data_dir = 데이터 디렉터리/`io.hd2lab.office`)에 설치한다.
  *  - 기본 탐색 순서(환경 변수 미설정 시):
  *      1) `<app_data_dir>/mcp-module`  (사용자 설치 — `install:mcp-module` 기본 대상)
@@ -663,7 +664,7 @@ export function discoverInstalledModule(options: DiscoverModuleOptions = {}): Mo
     ok: false,
     error: boundaryError(
       'MCP_MODULE_NOT_INSTALLED',
-      '선택 모듈(Office MCP Module)이 설치되어 있지 않습니다 — 표준 설치 경로에서 manifest.json 을 찾지 못했습니다. `npm run install:mcp-module` 로 설치하세요.',
+      '선택 모듈(Office MCP Module)이 설치되어 있지 않습니다 — 표준 설치 경로에서 manifest.json 을 찾지 못했습니다. 압축 해제한 선택 모듈의 `node cli/office-mcp-module.mjs install` 로 설치하세요.',
       { searchedPaths, platform: options.platform ?? process.platform },
     ),
   };

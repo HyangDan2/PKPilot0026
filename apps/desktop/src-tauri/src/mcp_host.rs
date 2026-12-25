@@ -6,8 +6,9 @@
 //! process 로 띄우고, 승인 요청을 `pkpilot-mcp-host-event` 이벤트로 WebView 에 밀어 보낸다.
 //!
 //! - Rust 는 프로세스 경계·JSON-line 중계만 한다(문서 처리 로직 없음 — WO-0005B 원칙 그대로).
-//! - **선택 모듈은 Office 설치본에 강제 번들되지 않는다.** `npm run pack:mcp-module` 이 만든 독립 번들을
-//!   `npm run install:mcp-module` 이 OS 표준 사용자 앱 데이터 경로에 설치하면, 환경 변수 없이도 아래
+//! - **선택 모듈은 Office 설치본에 강제 번들되지 않는다.** `npm run pack:mcp-module` 이 만든 독립 배포 아카이브
+//!   (`hd2lab-office-mcp-module-<version>.tar.gz`)를 압축 해제한 뒤 아카이브 안의
+//!   `node cli/office-mcp-module.mjs install` 이 OS 표준 사용자 앱 데이터 경로에 설치하면, 환경 변수 없이도 아래
 //!   기본 탐색 순서로 호스트를 찾아 기동한다:
 //!       1) `<app_data_dir>/mcp-module`   (app_data_dir = 데이터 디렉터리/`io.hd2lab.office`)
 //!       2) `<resource_dir>/mcp-module`   (설치 관리자가 앱 리소스에 함께 넣은 경우)
@@ -167,7 +168,7 @@ fn resolve_installed_module(app: &AppHandle) -> Result<HostLaunch, Value> {
     }
     Err(boundary_error(
         "MCP_MODULE_NOT_INSTALLED",
-        "선택 모듈(Office MCP Module)이 설치되어 있지 않습니다 — 표준 설치 경로에서 manifest.json 을 찾지 못했습니다. `npm run install:mcp-module` 로 설치하세요.",
+        "선택 모듈(Office MCP Module)이 설치되어 있지 않습니다 — 표준 설치 경로에서 manifest.json 을 찾지 못했습니다. 압축 해제한 선택 모듈의 `node cli/office-mcp-module.mjs install` 로 설치하세요.",
         json!({ "searchedPaths": searched }),
     ))
 }

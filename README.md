@@ -130,13 +130,27 @@ npm run tauri --workspace @pkpilot0026/desktop -- build   # .msi/.exe(Windows) �
   아티팩트 크기·sha256을 실측한다.
 - GUI 실제 기동·기동시간·RAM은 **NOT RUN**(실기기 필요) — `docs/engineering-b/wo-0005/` 참조.
 
-## 선택 모듈 — Office MCP Module 독립 설치 (R2.0 P1-1)
+## 선택 모듈 — Office MCP Module 독립 배포 (R2.0 P1-1)
 
 Office 설치본은 MCP 없이 그대로 동작하고, MCP 연동은 **선택 모듈**을 별도로 설치할 때만 켜진다.
 
+### 최종 사용자 — 배포 아카이브 + Node.js `>=20.19.0` 만 필요 (repo checkout·tsx·npm 불필요)
+
 ```bash
-npm run pack:mcp-module        # 독립 디렉터리 번들 + manifest.json → dist/mcp-module/hd2lab-office-mcp-module-2.0.0/
-npm run install:mcp-module -- --bundle dist/mcp-module/hd2lab-office-mcp-module-2.0.0 --sdk /path/to/frozen/MCPilot0001
+tar -xzf hd2lab-office-mcp-module-2.0.0.tar.gz
+node hd2lab-office-mcp-module-2.0.0/cli/office-mcp-module.mjs install --sdk /path/to/frozen/MCPilot0001
+node hd2lab-office-mcp-module-2.0.0/cli/office-mcp-module.mjs verify
+node hd2lab-office-mcp-module-2.0.0/cli/office-mcp-module.mjs uninstall
+```
+
+- 배포 아티팩트: `hd2lab-office-mcp-module-2.0.0.tar.gz` + `.sha256`(체크섬 확인 후 사용), 별도 증적 브랜치에 커밋(이슈 `#86` 코멘트에 URL·sha256).
+- `frozen MCPilot0001 SDK` 는 승인된 **별도 런타임 의존성** — 번들·아카이브에 포함하지 않고 설치 시 경로만 기록한다.
+
+### 개발자 — 번들·아카이브 재생성
+
+```bash
+npm run pack:mcp-module        # 독립 번들(host 2개 + cli/office-mcp-module.mjs + manifest.json) + tar.gz + .sha256 → dist/mcp-module/
+npm run install:mcp-module -- --bundle dist/mcp-module/hd2lab-office-mcp-module-2.0.0 --sdk /path/to/frozen/MCPilot0001   # 개발 편의
 npm run verify:mcp-module      # 설치 검사(매니페스트·sha256·Node 버전·frozen SDK)
 npm run uninstall:mcp-module   # 설치 디렉터리 제거
 ```

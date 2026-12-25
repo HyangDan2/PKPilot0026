@@ -84,17 +84,20 @@ apps/desktop/host/office-mcp-server-child.ts
 위 환경 변수는 **개발/테스트용 override** 다. 제품 설치본은 환경 변수 없이 아래 기본 탐색 경로로 선택 모듈을 찾는다.
 
 ```
-1) <app_data_dir>/mcp-module        ← npm run install:mcp-module 기본 대상
+1) <app_data_dir>/mcp-module        ← 선택 모듈 CLI `install` 기본 대상
      Windows %APPDATA%\io.hd2lab.office\mcp-module
      macOS   ~/Library/Application Support/io.hd2lab.office/mcp-module
      Linux   $XDG_DATA_HOME/io.hd2lab.office/mcp-module
 2) <resource_dir>/mcp-module        ← 설치 관리자가 앱 리소스에 함께 넣은 경우
 ```
 
-- 선택 모듈은 Office 설치본에 강제 번들되지 않는다. `npm run pack:mcp-module` 이
-  `dist/mcp-module/hd2lab-office-mcp-module-2.0.0/`(호스트·자식 `.mjs` 2개 + `manifest.json`)를 만들고,
-  `npm run install:mcp-module -- --bundle <dir> --sdk <frozen MCPilot0001 경로>` 로 표준 경로에 설치한다.
-  `npm run verify:mcp-module` · `npm run uninstall:mcp-module` 제공.
+- 선택 모듈은 Office 설치본에 강제 번들되지 않는다. 개발자는 `npm run pack:mcp-module` 로
+  `dist/mcp-module/hd2lab-office-mcp-module-2.0.0/`(host 2개 + `cli/office-mcp-module.mjs` + `manifest.json`)와
+  `hd2lab-office-mcp-module-2.0.0.tar.gz`(+ `.sha256`)을 만든다.
+- 최종 사용자는 배포 아카이브를 압축 해제한 뒤 **repo checkout·tsx·npm 없이 Node.js(>=20.19.0) 만으로**
+  `node hd2lab-office-mcp-module-2.0.0/cli/office-mcp-module.mjs install --sdk <frozen MCPilot0001 경로>` →
+  `verify` → `uninstall` 을 실행한다. frozen `MCPilot0001` SDK 는 번들에 넣지 않는 승인된 별도 런타임 의존성이며
+  경로만 `<module dir>/local.json` 에 기록한다.
 - 탐색 결과가 미설치(`MCP_MODULE_NOT_INSTALLED`) · 매니페스트 손상(`MCP_MODULE_MANIFEST_INVALID`) ·
   파일 손상(`MCP_MODULE_CORRUPT`) · Node 런타임 누락/미달(`MCP_RUNTIME_MISSING`/`MCP_RUNTIME_INCOMPATIBLE`) ·
   frozen SDK 누락/비호환(`MCP_SDK_MISSING`/`MCP_SDK_INCOMPATIBLE`)이면 `mcp_host_call` 이 그 구조화 코드·한국어
@@ -102,4 +105,4 @@ apps/desktop/host/office-mcp-server-child.ts
 - 설치된 번들은 `node <app_data_dir>/mcp-module/host/office-mcp-host.mjs --module-dir <dir>` 로 소스 checkout·tsx
   없이 실행된다. private SDK(frozen `MCPilot0001`) 원본은 복사하지 않는다 — `local.json` 의 `frozenSdkDir` 또는
   `MCPILOT_DIR` 을 쓴다.
-- 전체 절차·상태 코드 표·검증(격리 설치 통합 테스트): `docs/engineering-b/r20-install-boundary/README.md`
+- 전체 절차·상태 코드 표·검증(격리 압축해제·node 단독 CLI·실기 Windows/macOS 체크리스트): `docs/engineering-b/r20-install-boundary/README.md`

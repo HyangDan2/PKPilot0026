@@ -11,7 +11,7 @@
  *   node --import tsx apps/desktop/host/office-mcp-host.ts \
  *     --mcpilot-dir /abs/path/to/frozen/MCPilot0001 [--transport stdio|http]
  *
- * 실행(설치된 독립 선택 모듈 번들 — `npm run install:mcp-module`):
+ * 실행(설치된 독립 선택 모듈 번들 — `node cli/office-mcp-module.mjs install` 로 표준 경로에 설치):
  *   node <app_data_dir>/mcp-module/host/office-mcp-host.mjs --module-dir <app_data_dir>/mcp-module
  *   → 매니페스트·파일 해시·Node 버전·frozen SDK 호환 범위를 검사하고, 손상/누락이면
  *     모든 요청에 구조화된 설치 경계 오류 코드(+한국어 메시지)를 돌려준다(거짓 기동 없음).
