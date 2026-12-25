@@ -8,6 +8,7 @@ import type { OfficeToolManifestEntry } from '@pkpilot0026/office-mcp-module/reg
 import { buildOfficeToolManifests } from '@pkpilot0026/office-mcp-module/registry';
 
 import type { DocumentHostRef, HostDocument } from '../lib/document-host';
+import { FILL_ROWS, FILL_ROWS_SCHEMA, FillRowsError, expandFillRows } from './fill-rows';
 import { ReadError, readDocument } from './read';
 
 export const SCREEN = 'screen';
@@ -91,8 +92,10 @@ export const TOOLS: readonly PageTool[] = [
     description: [
       '화면의 문서를 바꾼다. 필요한 변경을 모두 changes에 순서대로 담아 한 번만 호출한다. 사용자가 목록을 보고 승인한다.',
       '하나라도 실패하면 아무것도 바뀌지 않는다. 행을 넣으면 뒤 변경의 행 번호도 그만큼 밀린다.',
-      '표에 행이 모자라면 같은 목록의 앞에서 필요한 만큼만 넣는다. 양식에 이미 있는 빈 행부터 채운다.',
+      `DOCX 표에 여러 행을 채울 때는 ${FILL_ROWS} 하나로 쓴다. 빈 행부터 채우고 모자란 행은 넣어 준다. 글자가 있는 행은 아래로 민다. insertRow의 at은 그 행 뒤에 넣는다는 뜻이다.`,
+      `예: {"functionId":"${FILL_ROWS}","request":{"table":0,"row":1,"rows":[["가","1"],["나","2"]]}}`,
       '함수(이름 {입력, 선택?} 뜻):',
+      `${FILL_ROWS} {table, row, rows} 표의 row행부터 여러 행 채우기`,
       ...[...CHANGES.values()].map(signature),
     ].join('\n'),
     inputSchema: {
@@ -110,7 +113,7 @@ export const TOOLS: readonly PageTool[] = [
             type: 'object',
             additionalProperties: false,
             required: ['functionId', 'request'],
-            properties: { functionId: { type: 'string', enum: [...CHANGES.keys()] }, request: { type: 'object' } },
+            properties: { functionId: { type: 'string', enum: [FILL_ROWS, ...CHANGES.keys()] }, request: { type: 'object' } },
           },
         },
       },
@@ -173,9 +176,11 @@ export async function callTool(
 
   if (name === 'office_function_describe') {
     const ids = Array.isArray(args['functionIds']) ? args['functionIds'].map(String) : [];
-    const unknown = ids.filter((id) => !CHANGES.has(id));
+    const unknown = ids.filter((id) => id !== FILL_ROWS && !CHANGES.has(id));
     if (ids.length === 0 || unknown.length > 0) return fail('FUNCTION_NOT_FOUND', `쓸 수 없는 함수: ${unknown.join(', ')}`);
-    return text(JSON.stringify(ids.map((id) => ({ functionId: id, title: CHANGES.get(id)!.title.ko, request: requestSchema(CHANGES.get(id)!) }))));
+    return text(JSON.stringify(ids.map((id) => id === FILL_ROWS
+      ? { functionId: id, title: '표의 여러 행 채우기', request: FILL_ROWS_SCHEMA }
+      : { functionId: id, title: CHANGES.get(id)!.title.ko, request: requestSchema(CHANGES.get(id)!) })));
   }
 
   if (name === 'office_document_applyChanges') {
@@ -187,21 +192,44 @@ export async function callTool(
       return fail('INVALID_REQUEST', `changes는 1~${MAX_CHANGES}개의 목록이어야 합니다.`);
     }
     const ops = [];
+    const from: number[] = []; // 엔진 변경 → 모델이 적은 목록의 번호
+    let resized = false;
     for (const [index, change] of (changes as { functionId?: unknown; request?: unknown }[]).entries()) {
       const functionId = String(change?.functionId);
+      if (functionId === FILL_ROWS && doc.kind === 'docx') {
+        // 펼칠 때 지금 문서의 행 번호를 본다. 앞 변경이 표 모양을 바꾸면 그 번호가 틀려진다.
+        if (resized) return fail('INVALID_REQUEST', `${FILL_ROWS}는 행·열을 바꾸는 다른 변경보다 앞에 한 번만 씁니다.`, { change: index, documentUnchanged: true });
+        try {
+          for (const op of await expandFillRows(doc, change.request)) {
+            ops.push({ ...op, label: '에이전트 편집' });
+            from.push(index);
+          }
+        } catch (cause) {
+          if (cause instanceof FillRowsError) return fail('INVALID_REQUEST', cause.message, { change: index, documentUnchanged: true });
+          throw cause;
+        }
+        resized = true;
+        continue;
+      }
       const tool = CHANGES.get(functionId);
       if (tool === undefined) return fail('PERMISSION_DENIED', `쓸 수 없는 함수입니다: ${functionId}`, { change: index });
       if (tool.format !== doc.kind) return fail('INVALID_REQUEST', `${doc.kind} 문서에 ${functionId}를 쓸 수 없습니다.`, { change: index });
+      if (/^docx\.table\.insert/.test(functionId)) resized = true;
       ops.push({ functionId, request: change.request, label: '에이전트 편집' });
+      from.push(index);
     }
+    if (ops.length === 0) return fail('INVALID_REQUEST', '바꿀 내용이 없습니다.');
     const outcome = await host.current.apply(ops, String(args['expectedRevision']));
     if (!outcome.ok) {
+      const failed = outcome.results.length - 1;
+      const noCell = ops[failed]?.functionId === 'docx.table.setCellText' && outcome.error?.code === 'TARGET_NOT_FOUND';
       return fail(outcome.error?.code ?? 'INTERNAL', outcome.error?.message ?? '적용하지 못했습니다.', {
+        ...(noCell ? { hint: `표에 그 행이 없습니다. ${FILL_ROWS}를 쓰면 모자란 행을 넣고 채웁니다.` } : {}),
         documentUnchanged: true,
-        ...(outcome.results.length > 0 ? { change: outcome.results.length - 1 } : {}),
+        ...(outcome.results.length > 0 ? { change: from[failed] } : {}),
       });
     }
-    return text(JSON.stringify({ status: 'ok', applied: ops.length, revision: outcome.revisionAfter, saved: false }));
+    return text(JSON.stringify({ status: 'ok', applied: changes.length, revision: outcome.revisionAfter, saved: false }));
   }
   return fail('TOOL_NOT_FOUND', name);
 }

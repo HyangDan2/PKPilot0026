@@ -94,6 +94,53 @@ describe('에이전트 도구', () => {
     expect(office.contentDigest()).toBe(before);
   });
 
+  describe('표의 여러 행 채우기', () => {
+    const fill = (request: unknown) => ({ functionId: 'docx.table.fillRows', request });
+    const tableLines = async () => (await read()).split('\n').filter((line) => /^r\d+c0=/.test(line));
+    /** 머리글, 빈 행 하나, 합계로 된 표. */
+    beforeEach(async () => {
+      const cell = (text: string) => `<w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+      const rows = [['지점', '실적'], ['', ''], ['합계', '']].map((r) => `<w:tr>${r.map(cell).join('')}</w:tr>`).join('');
+      const parts = unzipMap(TABLE);
+      const body = new TextDecoder().decode(parts.get('word/document.xml')!);
+      const table = `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>${rows}</w:tbl>`;
+      parts.set('word/document.xml', new TextEncoder().encode(body.replace(/<w:tbl>[\s\S]*<\/w:tbl>/, table)));
+      office = await openOfficeDocument(zipParts([...parts].map(([name, data]) => ({ name, data }))), '표.docx', 'docx');
+      const doc: HostDocument = { kind: 'docx', fileName: '표.docx', office, revision: () => office.revision(), execute: (id, r) => office.execute(id, r) };
+      host.current = { ...host.current!, active: async () => doc };
+    });
+
+    it('빈 행부터 쓰고 모자란 행만 넣어 합계는 바로 아래에 남는다', async () => {
+      const before = office.contentDigest();
+      const result = await apply([
+        fill({ table: 0, row: 1, rows: [['가', 1], ['나', '2'], ['다', '3']] }),
+        { functionId: 'docx.table.setCellText', request: { table: 0, row: 4, col: 1, text: '6' } },
+      ]);
+      expect(result, result.text).toMatchObject({ error: false });
+      expect(await tableLines()).toEqual(['r0c0=지점 | r0c1=실적', 'r1c0=가 | r1c1=1', 'r2c0=나 | r2c1=2', 'r3c0=다 | r3c1=3', 'r4c0=합계 | r4c1=6']);
+      await office.execute('docx.history.undo', {});
+      expect(office.contentDigest()).toBe(before);
+    });
+
+    it('글자가 있는 행은 덮지 않고 민다', async () => {
+      expect((await apply([fill({ table: 0, row: 2, rows: [['가', '1']] })])).error).toBe(false);
+      expect(await tableLines()).toEqual(['r0c0=지점 | r0c1=실적', 'r1c0=(빈칸) | r1c1=(빈칸)', 'r2c0=가 | r2c1=1', 'r3c0=합계 | r3c1=(빈칸)']);
+    });
+
+    it('틀린 입력은 문서를 그대로 두고 이유를 알린다', async () => {
+      const before = office.contentDigest();
+      const bad = [{ table: 9, row: 0, rows: [['x']] }, { table: 0, row: 9, rows: [['x']] }, { table: 0, row: 1, rows: [['1', '2', '3']] }, { table: 0, row: 0, rows: [['x']] },
+        { table: 0, row: 1, rows: 'x' }, { table: 0, row: 1, rows: [['x']], count: 2 }, { table: 0, row: 1, rows: [['']] }];
+      for (const request of bad) expect(JSON.parse((await apply([fill(request)])).text).code).toBe('INVALID_REQUEST');
+      const good = fill({ table: 0, row: 1, rows: [['가']] });
+      expect((await apply([{ functionId: 'docx.table.insertRow', request: { table: 0 } }, good])).error).toBe(true);
+      const late = JSON.parse((await apply([good, { functionId: 'docx.table.setCellText', request: { table: 0, row: 9, col: 0, text: 'x' } }])).text);
+      expect(late).toMatchObject({ change: 1, documentUnchanged: true });
+      expect(late.hint).toContain('fillRows');
+      expect(office.contentDigest()).toBe(before);
+    });
+  });
+
   it('중간에 실패하면 문서를 그대로 두고 몇 번째 변경인지 알린다', async () => {
     const before = office.contentDigest();
     const result = await apply([

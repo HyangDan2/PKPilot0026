@@ -66,18 +66,15 @@ async function xlsxLines(doc: HostDocument, request: ReadRequest): Promise<strin
   return lines;
 }
 
-interface TableView {
+export interface TableView {
   readonly index: number;
   readonly rows: number;
   readonly cols: number;
   readonly cells: readonly { readonly row: number; readonly col: number; readonly coveredBy: unknown }[];
 }
 
-async function docxLines(doc: HostDocument): Promise<string[]> {
-  const { paragraphs } = await value<{ paragraphs: { index: number; text: string; style: string | null }[] }>(doc, 'docx.paragraph.list');
-  const lines = ['[본문 문단] P<번호>'];
-  for (const p of paragraphs) lines.push(`P${p.index}${p.style === null ? '' : ` (${p.style})`}: ${oneLine(p.text)}`);
-
+/** 본문 표의 모양과 셀 글자. 글자의 키는 `표:행:열`. */
+export async function docxTables(doc: HostDocument): Promise<{ tables: TableView[]; texts: Map<string, string> }> {
   const { tables } = await value<{ tables: TableView[] }>(doc, 'docx.render.inspect', { include: ['tables'] });
   const texts = new Map<string, string>();
   const paragraphOf = new Map<string, number>();
@@ -91,6 +88,15 @@ async function docxLines(doc: HostDocument): Promise<string[]> {
       paragraphOf.set(key, run.paragraphIndex);
     }
   }
+  return { tables, texts };
+}
+
+async function docxLines(doc: HostDocument): Promise<string[]> {
+  const { paragraphs } = await value<{ paragraphs: { index: number; text: string; style: string | null }[] }>(doc, 'docx.paragraph.list');
+  const lines = ['[본문 문단] P<번호>'];
+  for (const p of paragraphs) lines.push(`P${p.index}${p.style === null ? '' : ` (${p.style})`}: ${oneLine(p.text)}`);
+
+  const { tables, texts } = await docxTables(doc);
   for (const table of tables) {
     lines.push(`[표 ${table.index}] ${table.rows}행 × ${table.cols}열, r<행>c<열>은 0부터`);
     const rows = new Map<number, string[]>();
