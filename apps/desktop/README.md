@@ -97,7 +97,9 @@ apps/desktop/host/office-mcp-server-child.ts
 - 최종 사용자는 배포 아카이브를 압축 해제한 뒤 **repo checkout·tsx·npm 없이 Node.js(>=20.19.0) 만으로**
   `node hd2lab-office-mcp-module-2.0.0/cli/office-mcp-module.mjs install --sdk <frozen MCPilot0001 경로>` →
   `verify` → `uninstall` 을 실행한다. frozen `MCPilot0001` SDK 는 번들에 넣지 않는 승인된 별도 런타임 의존성이며
-  경로만 `<module dir>/local.json` 에 기록한다.
+  경로만 `<module dir>/local.json` 에 기록한다. `install`/`uninstall` 은 대상 경로의 모듈 소유권(매니페스트)을 확인한 뒤에만
+  동작하며, 비모듈 폴더·경로 오지정은 `MCP_TARGET_NOT_OWNED`/`MCP_TARGET_NOT_DIRECTORY`/`MCP_TARGET_PATH_UNSAFE` 로 거부하고
+  무관 파일은 보존한다(업데이트 실패 시 rollback).
 - 탐색 결과가 미설치(`MCP_MODULE_NOT_INSTALLED`) · 매니페스트 손상(`MCP_MODULE_MANIFEST_INVALID`) ·
   파일 손상(`MCP_MODULE_CORRUPT`) · Node 런타임 누락/미달(`MCP_RUNTIME_MISSING`/`MCP_RUNTIME_INCOMPATIBLE`) ·
   frozen SDK 누락/비호환(`MCP_SDK_MISSING`/`MCP_SDK_INCOMPATIBLE`)이면 `mcp_host_call` 이 그 구조화 코드·한국어

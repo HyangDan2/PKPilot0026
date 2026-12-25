@@ -1,10 +1,17 @@
 # R2.0 P1-1 잔여 교정 — 설치 가능한 제품 경계 (선택 모듈 독립 배포 아티팩트 · 기본 탐색 · 상태 코드)
 
-- 이슈: `HyangDan2/PKPilot0026#86` — 초설이 독립 delta QA / Acting PO [`#issuecomment-8038242056`](https://github.com/HyangDan2/PKPilot0026/issues/86#issuecomment-8038242056) 후속, 최종 잔여 지적 [`#issuecomment-8049794871`](https://github.com/HyangDan2/PKPilot0026/issues/86#issuecomment-8049794871)
-- 출발점(exact base): **`feat/r20-fix-integration` @ `6d8c37810fc775d4982ae2238a0602b60fe9910a`** (PR `#92` HEAD) → `feat/r20-fix-b-install-boundary` @ **`d5001fd361005936ffa41ac866b3c4b25c48375c`** (PR `#94` HEAD)
-- 브랜치: **`feat/r20-fix-b-dist-artifact`** → PR `#94` 를 base 로 하는 Draft PR (PR `#92`·PR `#94` 갱신 없음)
+- 이슈: `HyangDan2/PKPilot0026#86` — 초설이 독립 delta QA / Acting PO [`#issuecomment-8038242056`](https://github.com/HyangDan2/PKPilot0026/issues/86#issuecomment-8038242056) → [`#issuecomment-8049794871`](https://github.com/HyangDan2/PKPilot0026/issues/86#issuecomment-8049794871) → **최종 잔여 지적 [`#issuecomment-8057421726`](https://github.com/HyangDan2/PKPilot0026/issues/86#issuecomment-8057421726)**
+- 출발점(exact base): **`feat/r20-fix-integration` @ `6d8c37810fc775d4982ae2238a0602b60fe9910a`** (PR `#92` HEAD) → `feat/r20-fix-b-install-boundary` @ **`d5001fd361005936ffa41ac866b3c4b25c48375c`** (PR `#94` HEAD) → `feat/r20-fix-b-dist-artifact` @ **`433a96cdd35adbf16d570ac53ffaefb52bb1e086`** (PR `#96` HEAD)
+- 브랜치: **`feat/r20-fix-b-safe-target`** → PR `#96` 을 base 로 하는 Draft PR (PR `#92`·`#94`·`#96` 갱신 없음)
 - 소유: Pickle B (Integration + Workbench/Desktop)
-- 불변: `main@e3992cc` · `beta@0dcfe41` · R1.3 Pages · `.github/workflows` · frozen `MCPilot0001` 정본 · 소비자 레포 · PR `#92`/`#94`
+- 불변: `main@e3992cc` · `beta@0dcfe41` · R1.3 Pages · `.github/workflows` · frozen `MCPilot0001` 정본 · 소비자 레포 · PR `#92`/`#94`/`#96`
+
+> **최종 잔여 교정(`feat/r20-fix-b-safe-target`) — 설치/제거 경로 데이터 보존(소유권 검증)**
+> 초설이 delta QA `#issuecomment-8057421726`: standalone CLI 의 `runInstall`/`runUninstall` 이 대상 경로의 모듈 소유 확인 없이
+> `rmSync(targetDir, {recursive:true, force:true})` 를 실행해 합성 비모듈 폴더의 무관 파일(`keep.txt`)까지 삭제했다.
+> 이제 대상 경로는 **소유권 검증**을 통과해야만 설치·제거가 동작한다(2.5절 · 3절 `MCP_TARGET_*`). 비모듈 폴더·경로 오지정은
+> 안전한 오류 코드로 거부하고, 소유 모듈 폴더 안의 무관 파일은 업데이트·제거 시에도 보존하며, 업데이트 실패는 rollback 으로
+> 기존 설치본을 보존한다. 정상 설치/업데이트/검증/제거 흐름과 기존 오류 코드 7종은 그대로다.
 
 ## 1. 지적 사항과 닫는 방법
 
@@ -21,6 +28,7 @@
 | 문서가 개발 checkout 의 `npm run` 방식을 안내 | 아래 2절을 **압축 해제 후 `node` 단일 실행** 절차로 전환. 개발자용 `pack:mcp-module` 과 사용자용 배포 아티팩트를 분리 |
 | frozen SDK 의존성이 모호 | `frozen MCPilot0001 SDK` 는 **승인된 별도 런타임 의존성** — 번들·아카이브에 포함하지 않고(public repo 에 private 원본 금지) 설치 시 `--sdk` 로 경로만 기록한다. 미설치/비호환은 기존 `MCP_SDK_MISSING`/`MCP_SDK_INCOMPATIBLE` 유지 |
 | 실기 Tauri IPC 확인 경로 없음 | 6절에 Windows/macOS 실기 설치본 체크리스트(정확한 명령 포함)를 기록. 이 컨테이너(Linux)에서는 **NOT RUN** |
+| 설치/제거가 대상 경로를 무조건 `rmSync(recursive)` — 비모듈 폴더 데이터 손실 | `rmSync(targetDir, {recursive})` 제거, 매니페스트 기반 **소유권 검증** 후에만 업데이트·제거 허용, 무관 파일 보존, 실패 시 rollback(2.5절) |
 
 선택 모듈은 Office 설치본에 **강제 번들되지 않는다**. Office(`HD2Lab Office`)는 MCP 없이 R1.3 과 똑같이 동작하고,
 원할 때 선택 모듈을 별도로 설치·제거한다. private SDK(frozen `MCPilot0001`) 원본은 **복사·번들·공개하지 않는다** —
@@ -61,17 +69,41 @@ node hd2lab-office-mcp-module-2.0.0/cli/office-mcp-module.mjs uninstall
 ```
 
 - `install` 은 아카이브 안 CLI 옆(`../manifest.json`)의 모듈 번들을 기본으로 쓴다(`--bundle <dir>` 로 변경 가능).
-  번들의 매니페스트 모양과 파일 해시(호스트·자식·CLI 3개 + `bundleSha256`)를 먼저 검증하고, 스테이징 디렉터리에
-  복사한 뒤 대상 디렉터리를 통째로 교체한다(부분 설치 없음). `local.json`(기기별 `frozenSdkDir`·설치 시각)은
+  번들의 매니페스트 모양과 파일 해시(호스트·자식·CLI 3개 + `bundleSha256`)를 먼저 검증한다. 그다음 **대상 경로 소유권**을
+  검사해 없거나 빈 디렉터리이거나, 매니페스트로 이 모듈 소유가 확인된 모듈 폴더일 때만 스테이징 → 백업 스왑으로 교체한다
+  (부분 설치 없음, `rmSync(targetDir, {recursive})` 없음). `local.json`(기기별 `frozenSdkDir`·설치 시각)은
   번들 매니페스트에 없다 — 같은 아카이브를 여러 기기에 설치해도 경로가 박히지 않는다.
 - 설치 대상은 표준 경로 `<app_data_dir>/mcp-module` 이다. `--target <module dir>` 로 다른 위치를 지정할 수 있다.
+- **데이터 보존**: 비어 있지 않은 비모듈 폴더·파일·심볼릭 링크·루트·홈 디렉터리는 `MCP_TARGET_NOT_OWNED` ·
+  `MCP_TARGET_NOT_DIRECTORY` · `MCP_TARGET_PATH_UNSAFE` 로 거부하고 아무것도 쓰거나 지우지 않는다. 소유가 확인된 모듈
+  폴더 안의 무관 파일(`keep.txt` 등)은 업데이트·제거 시에도 보존한다. 손상된 설치(매니페스트 무효)의 자동 복구는 없다(수동 재설치).
 - `--sdk` 를 주지 않으면 `MCPILOT_DIR` 환경 변수를 기록하고, 그것도 없으면 SDK 경로 없이 설치된 채 경고
   (`MCP_SDK_MISSING`)만 남는다 — 이 상태로 호스트를 켜면 패널에 `MCP_SDK_MISSING` 이 정확히 표시된다.
 - 설치 후에는 **환경 변수·소스 checkout·tsx·npm 없이** Office 가 표준 경로에서 선택 모듈을 찾아 기동한다
   (호스트는 `node <app_data_dir>/mcp-module/host/office-mcp-host.mjs --module-dir <app_data_dir>/mcp-module`).
 - `verify` 는 설치가 없으면 `MCP_MODULE_NOT_INSTALLED`, 파일 변조는 `MCP_MODULE_CORRUPT`, 매니페스트 손상은
   `MCP_MODULE_MANIFEST_INVALID`, SDK 문제는 `MCP_SDK_MISSING`/`MCP_SDK_INCOMPATIBLE` 로 실패한다(종료 코드 1).
-- `uninstall` 은 설치 디렉터리만 지운다. 미설치면 `NOT INSTALLED` 를 출력하고 0 으로 끝난다.
+- `uninstall` 은 소유가 확인된 모듈 폴더에서 **매니페스트에 기록된 모듈 파일(+`manifest.json`·`local.json`)만** 지운다.
+  무관 파일은 보존하고, 비게 된 디렉터리만 위쪽으로 정리한다(대상 루트도 비었을 때만 삭제). 미설치·빈 디렉터리면
+  `NOT INSTALLED` 를 출력하고 0 으로 끝나고, 비모듈 폴더·경로 오지정은 install 과 같이 거부한다(종료 코드 1).
+
+### 2.5 설치/제거 대상 소유권 검증 (데이터 보존)
+
+| 대상 경로 상태 | `install` | `uninstall` |
+| --- | --- | --- |
+| 없음 · 빈 디렉터리 | 허용(새로 설치) | `NOT INSTALLED` (0) |
+| 비어 있지 않고 매니페스트로 이 모듈(`artifact=hd2lab-office-mcp-module`, `module.id=office`) 소유 확인 | 업데이트 허용 — 모듈 파일만 교체, 무관 파일은 스테이징으로 옮겨 보존 | 제거 허용 — 기록된 모듈 파일만 삭제, 무관 파일 보존, 빈 디렉터리만 정리 |
+| 비어 있지 않은 비모듈 폴더(매니페스트 없음/무효/다른 모듈) | 거부 `MCP_TARGET_NOT_OWNED` — 무변경 | 거부 `MCP_TARGET_NOT_OWNED` — 무변경 |
+| 파일 경로 | 거부 `MCP_TARGET_NOT_DIRECTORY` — 무변경 | 거부 `MCP_TARGET_NOT_DIRECTORY` — 무변경 |
+| 파일 시스템 루트 · 홈 디렉터리 · 심볼릭 링크 | 거부 `MCP_TARGET_PATH_UNSAFE` — 무변경 | 거부 `MCP_TARGET_PATH_UNSAFE` — 무변경 |
+| 손상된 설치(매니페스트 무효) | 거부(자동 `rmSync` 복구 없음) — 명시적 수동 정리 필요 | 거부 |
+
+- 업데이트 순서: 스테이징 생성(새 모듈 파일 + 무관 파일 복사) → 기존 대상을 `<target>.backup-<pid>` 로 rename → 스테이징 rename.
+  스테이징 생성·스왑·설치 후 검사 어느 단계에서 실패해도 기존 설치본은 백업에서 원위치로 되돌려진다(rollback).
+  스왑 후 검사 실패 시 stderr 에 `rollback: 완료` 를 남기고 종료 코드 1.
+- 제거는 관리 파일을 백업한 뒤 지우고, 실패하면 백업에서 복원한다.
+- 이 로직은 standalone CLI(`scripts/office-mcp-module-cli.ts`)와 개발용 installer(`scripts/office-mcp-module-installer.ts`)가
+  같은 모듈을 공유한다.
 
 ### 2.3 개발자용 — 번들·아카이브 재생성 (`pack:mcp-module`)
 
@@ -124,6 +156,9 @@ UI `McpPanel` 은 네이티브 호스트 줄(`mcp-host-status[data-code]`)과 �
 | `MCP_RUNTIME_INCOMPATIBLE` | Node 버전이 `runtime.node` 범위 밖 | Rust · Node · CLI(`process.versions.node`) | `requiredRange`, `actualVersion` |
 | `MCP_SDK_MISSING` | `frozenSdkDir` 미설정/경로 없음/필수 엔트리 누락/버전 읽기 실패 | Rust · Node · CLI | `reason`, `sdkDir`, `missing` |
 | `MCP_SDK_INCOMPATIBLE` | frozen SDK 버전이 `frozenSdk.compatibleRange` 밖 | Rust · Node · CLI | `requiredRange`, `actualVersion`, `sdkDir` |
+| `MCP_TARGET_NOT_OWNED` | (CLI `install`/`uninstall` 전용) 대상이 비어 있지 않은 비모듈 폴더(매니페스트 없음·무효·다른 모듈) | CLI `install`/`uninstall` | `targetDir`, `reason` |
+| `MCP_TARGET_NOT_DIRECTORY` | (CLI `install`/`uninstall` 전용) 대상 경로가 디렉터리가 아님(파일) | CLI `install`/`uninstall` | `targetDir`, `reason` |
+| `MCP_TARGET_PATH_UNSAFE` | (CLI `install`/`uninstall` 전용) 루트·홈 디렉터리·심볼릭 링크·확인 불가 경로 | CLI `install`/`uninstall` | `targetDir`, `reason` |
 
 검증 순서(양쪽 동일): 매니페스트 → 엔트리 존재 → Node 런타임 → 파일 해시 무결성 → frozen SDK(경로·엔트리·버전 범위).
 Rust 는 호스트를 **실행하기 전에** 이 검사를 마치고, 호스트 CLI(`office-mcp-host.mjs --module-dir <dir>`)도 시작 시
@@ -195,7 +230,7 @@ Rust 는 호스트를 **실행하기 전에** 이 검사를 마치고, 호스트
 | typecheck 전체 체인(desktop-host 포함) | `npm run typecheck` | PASS |
 | production build | `npm run build` | PASS |
 | 설치 경계 단위(오류 코드 7종 · 탐색 · 매니페스트 · 무결성 · semver · SDK) | `npx vitest run tests/core/r20-install-boundary.test.ts` | 13/13 PASS |
-| 독립 배포 아티팩트(pack 산출물 · tar.gz · sha256 · 격리 압축해제 · node 단독 CLI · 오류 코드) | `npx vitest run tests/core/r20-mcp-module-dist-artifact.test.ts` | 4/4 PASS |
+| 독립 배포 아티팩트(pack 산출물 · tar.gz · sha256 · 격리 압축해제 · node 단독 CLI · 오류 코드 · 비모듈 폴더 거부/보존 · 소유 모듈 업데이트/제거 보존 · rollback · 빈 디렉터리 정상 흐름) | `npx vitest run tests/core/r20-mcp-module-dist-artifact.test.ts` | 9/9 PASS |
 | 설치 아티팩트 통합(아카이브 압축해제 → node 단독 CLI install → verify → 기본 탐색 기동·등록·연결·정지·재기동 → uninstall, 손상·SDK·미설치) | `MCPILOT_DIR=… npx vitest run tests/core/r20-install-boundary-artifact.test.ts` | 4/4 PASS |
 | 컨트롤러 설치 경계 오류 표시 | `npx vitest run apps/workbench/src/lib/__tests__/r20-b-mcp-controller.test.ts` | 15/15 PASS |
 | UI E2E(미설치·SDK 비호환 표시, 설치 후 해제) | `npx playwright test tests/e2e/r20-install-boundary-ui.spec.ts --workers=1` | 별도 확인 |
@@ -233,4 +268,5 @@ Rust 는 호스트를 **실행하기 전에** 이 검사를 마치고, 호스트
 9. **오류 경계 확인** — `node ... cli/office-mcp-module.mjs uninstall` → 패널 새로고침 → `MCP_MODULE_NOT_INSTALLED`.
    `--sdk` 없이 설치 → `MCP_SDK_MISSING` 표시. 호환 범위 밖 SDK → `MCP_SDK_INCOMPATIBLE`.
    Node < 20.19.0 → `MCP_RUNTIME_INCOMPATIBLE`, PATH 에 node 없음 → `MCP_RUNTIME_MISSING`.
+   합성 비모듈 폴더(`keep.txt` 1개)에 `--target <폴더>` 로 `install`·`uninstall` → `MCP_TARGET_NOT_OWNED` 거부 + `keep.txt` 보존.
 10. **기록** — OS·설치본 파일명, 아카이브 sha256, 각 단계 명령 출력, 패널 스크린샷을 이슈 `#86` 에 첨부한다.

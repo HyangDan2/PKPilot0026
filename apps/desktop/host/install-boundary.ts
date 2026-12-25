@@ -25,8 +25,9 @@
  */
 
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join, parse, resolve } from 'node:path';
 
 /* ------------------------------------------------------------------------- */
 /* 상수 · 코드                                                                */
@@ -668,6 +669,167 @@ export function discoverInstalledModule(options: DiscoverModuleOptions = {}): Mo
       { searchedPaths, platform: options.platform ?? process.platform },
     ),
   };
+}
+
+/* ------------------------------------------------------------------------- */
+/* 설치/제거 대상 경로 소유권 검증 (데이터 보존)                                  */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * 초설이 delta QA(`#issuecomment-8057421726`) 지적: standalone CLI 의 `runInstall`/`runUninstall` 이
+ * 대상 경로의 모듈 소유 여부를 확인하지 않고 `rmSync(targetDir, {recursive:true, force:true})` 를 실행해
+ * 비모듈 폴더의 무관 파일(`keep.txt`)까지 삭제했다.
+ *
+ * 설치·제거는 **이 선택 모듈(Office MCP Module) 소유가 확인된 경로**에서만 허용한다:
+ *  - 대상 없음 / 빈 디렉터리 → 설치 허용(제거는 `NOT INSTALLED`).
+ *  - 비어 있지 않은 디렉터리 → 매니페스트(`artifact=hd2lab-office-mcp-module`, `module.id=office`,
+ *    스키마 유효)로 소유권이 확인될 때만 업데이트·제거 허용. 아니면 거부하고 무관 파일은 절대 건드리지 않는다.
+ *  - 루트·홈 디렉터리·심볼릭 링크·파일 경로 → 거부. 손상된 설치(매니페스트 무효)의 자동 복구(`rmSync`)는 없다.
+ */
+
+export const MCP_MODULE_ARTIFACT_ID = 'hd2lab-office-mcp-module';
+
+/** 설치/제거 대상 경로 거부 코드 — 호스트 탐색 경계 코드 7종과 분리(CLI install/uninstall 전용). */
+export type InstallTargetCode = 'MCP_TARGET_PATH_UNSAFE' | 'MCP_TARGET_NOT_DIRECTORY' | 'MCP_TARGET_NOT_OWNED';
+
+export interface InstallTargetError {
+  readonly code: InstallTargetCode;
+  readonly message: string;
+  readonly details?: Record<string, unknown>;
+}
+
+function targetError(code: InstallTargetCode, message: string, details?: Record<string, unknown>): InstallTargetError {
+  return { code, message, ...(details === undefined ? {} : { details }) };
+}
+
+export type InstallTargetInspection =
+  | { readonly kind: 'absent' }
+  | { readonly kind: 'empty' }
+  | { readonly kind: 'owned'; readonly manifest: McpModuleManifest; readonly managedFiles: readonly string[] }
+  | { readonly kind: 'rejected'; readonly error: InstallTargetError };
+
+/** 이 모듈이 소유한다고 기록하는 파일 상대 경로 — 매니페스트 파일 목록 + `manifest.json` + `local.json`. */
+export function moduleManagedRelativePaths(manifest: McpModuleManifest): string[] {
+  const paths = [MCP_MODULE_MANIFEST_FILE, MCP_MODULE_LOCAL_CONFIG_FILE, ...manifest.files.map((file) => file.path)];
+  return [...new Set(paths)];
+}
+
+/** 매니페스트가 이 선택 모듈(Office MCP Module)의 것인지. */
+export function isModuleOwnedManifest(manifest: McpModuleManifest): boolean {
+  return manifest.artifact === MCP_MODULE_ARTIFACT_ID && manifest.module.id === 'office';
+}
+
+/**
+ * 설치/제거 대상 경로를 검사한다: 경로 안전성 → 존재/디렉터리 여부 → 비어 있음 → 매니페스트 소유권.
+ * 쓰기·삭제는 하지 않는다(읽기 전용 검사).
+ */
+export function inspectInstallTarget(targetDir: string): InstallTargetInspection {
+  const resolved = resolve(targetDir);
+  const root = parse(resolved).root;
+  if (resolved === root) {
+    return {
+      kind: 'rejected',
+      error: targetError(
+        'MCP_TARGET_PATH_UNSAFE',
+        '설치/제거 대상 경로가 파일 시스템 루트입니다 — 선택 모듈 전용 디렉터리(예: <app_data_dir>/mcp-module)를 지정하세요.',
+        { targetDir: resolved, reason: 'filesystem-root' },
+      ),
+    };
+  }
+  let home = '';
+  try {
+    home = homedir();
+  } catch {
+    home = '';
+  }
+  if (home !== '' && resolve(home) === resolved) {
+    return {
+      kind: 'rejected',
+      error: targetError(
+        'MCP_TARGET_PATH_UNSAFE',
+        '설치/제거 대상 경로가 홈 디렉터리 자체입니다 — 선택 모듈 전용 디렉터리(예: <app_data_dir>/mcp-module)를 지정하세요.',
+        { targetDir: resolved, reason: 'home-directory' },
+      ),
+    };
+  }
+
+  let stat: ReturnType<typeof lstatSync>;
+  try {
+    stat = lstatSync(resolved);
+  } catch (error) {
+    const cause = (error as NodeJS.ErrnoException).code;
+    if (cause === 'ENOENT' || cause === 'ENOTDIR') return { kind: 'absent' };
+    return {
+      kind: 'rejected',
+      error: targetError(
+        'MCP_TARGET_PATH_UNSAFE',
+        '설치/제거 대상 경로를 확인하지 못했습니다 — 경로를 다시 확인하세요.',
+        { targetDir: resolved, reason: 'stat-failed', cause: cause ?? 'unknown' },
+      ),
+    };
+  }
+  if (stat.isSymbolicLink()) {
+    return {
+      kind: 'rejected',
+      error: targetError(
+        'MCP_TARGET_PATH_UNSAFE',
+        '설치/제거 대상 경로가 심볼릭 링크입니다 — 링크 너머의 파일을 건드리지 않도록 거부합니다. 실제 디렉터리 경로를 지정하세요.',
+        { targetDir: resolved, reason: 'symlink-target' },
+      ),
+    };
+  }
+  if (!stat.isDirectory()) {
+    return {
+      kind: 'rejected',
+      error: targetError(
+        'MCP_TARGET_NOT_DIRECTORY',
+        '설치/제거 대상 경로가 디렉터리가 아닙니다 — 파일은 건드리지 않습니다.',
+        { targetDir: resolved, reason: 'not-a-directory' },
+      ),
+    };
+  }
+
+  let entries: string[];
+  try {
+    entries = readdirSync(resolved);
+  } catch (error) {
+    return {
+      kind: 'rejected',
+      error: targetError(
+        'MCP_TARGET_PATH_UNSAFE',
+        '설치/제거 대상 디렉터리를 읽지 못했습니다 — 권한과 경로를 확인하세요.',
+        { targetDir: resolved, reason: 'unreadable-directory', cause: (error as NodeJS.ErrnoException).code ?? 'unknown' },
+      ),
+    };
+  }
+  if (entries.length === 0) return { kind: 'empty' };
+
+  const manifestResult = readModuleManifest(resolved);
+  if (!manifestResult.ok) {
+    const manifestExists = existsSync(join(resolved, MCP_MODULE_MANIFEST_FILE));
+    return {
+      kind: 'rejected',
+      error: targetError(
+        'MCP_TARGET_NOT_OWNED',
+        manifestExists
+          ? '대상 디렉터리의 manifest.json 이 이 선택 모듈(Office MCP Module) 설치본으로 확인되지 않습니다 — 자동 복구·삭제 없이 거부합니다. 무관한 파일은 보존됩니다.'
+          : '대상 디렉터리가 비어 있지 않고 이 선택 모듈(Office MCP Module) 설치본이 아닙니다 — 무관한 파일은 삭제하지 않습니다. 빈 디렉터리나 전용 경로를 지정하세요.',
+        { targetDir: resolved, reason: manifestExists ? 'manifest-invalid' : 'manifest-missing' },
+      ),
+    };
+  }
+  const manifest = manifestResult.manifest;
+  if (!isModuleOwnedManifest(manifest)) {
+    return {
+      kind: 'rejected',
+      error: targetError(
+        'MCP_TARGET_NOT_OWNED',
+        '대상 디렉터리의 manifest.json 이 이 선택 모듈(Office MCP Module)의 것이 아닙니다 — 무관한 파일은 삭제하지 않습니다.',
+        { targetDir: resolved, reason: 'foreign-manifest', artifact: manifest.artifact, moduleId: manifest.module.id },
+      ),
+    };
+  }
+  return { kind: 'owned', manifest, managedFiles: moduleManagedRelativePaths(manifest) };
 }
 
 /** 설치 경계 코드인지(UI 가 호스트 경계 오류로 표시). */

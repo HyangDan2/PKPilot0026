@@ -289,4 +289,221 @@ describe('R2.0 독립 배포 아티팩트 — pack 산출물 · tar.gz · sha256
     expect(brokenVerify.status).toBe(1);
     expect(brokenVerify.stderr).toContain('MCP_MODULE_MANIFEST_INVALID');
   }, 120_000);
+
+  function makeSdk(name: string, version: string): string {
+    const manifest = manifestOf(extractedBundle);
+    const sdkDir = join(root, name);
+    for (const relativeEntry of manifest.frozenSdk.requiredEntries) {
+      const destination = join(sdkDir, relativeEntry);
+      mkdirSync(dirname(destination), { recursive: true });
+      writeFileSync(
+        destination,
+        relativeEntry === 'packages/core/package.json'
+          ? JSON.stringify({ name: '@mcpilot/core', version })
+          : 'export {};\n',
+        'utf8',
+      );
+    }
+    return sdkDir;
+  }
+
+  it('합성 비모듈 폴더(keep.txt) — install·uninstall 모두 거부하고 원본을 보존한다(standalone CLI · 개발용 installer 일치)', () => {
+    const env = isolatedEnv('nonmodule');
+    const target = join(root, 'nonmodule-folder');
+    mkdirSync(target, { recursive: true });
+    writeFileSync(join(target, 'keep.txt'), 'precious-user-data\n', 'utf8');
+
+    const installed = runCli(env, ['install', '--target', target]);
+    expect(installed.status).toBe(1);
+    expect(installed.stderr).toContain('MCP_TARGET_NOT_OWNED');
+    expect(readdirSync(target)).toEqual(['keep.txt']);
+    expect(readFileSync(join(target, 'keep.txt'), 'utf8')).toBe('precious-user-data\n');
+
+    const uninstalled = runCli(env, ['uninstall', '--target', target]);
+    expect(uninstalled.status).toBe(1);
+    expect(uninstalled.stderr).toContain('MCP_TARGET_NOT_OWNED');
+    expect(readdirSync(target)).toEqual(['keep.txt']);
+    expect(readFileSync(join(target, 'keep.txt'), 'utf8')).toBe('precious-user-data\n');
+
+    // 기본 경로(<app_data_dir>/mcp-module)에 유관 파일이 있는 경우도 동일하게 거부·보존.
+    const defaultEnv = isolatedEnv('nonmodule-default');
+    const defaultTarget = targetDirFor(defaultEnv);
+    mkdirSync(defaultTarget, { recursive: true });
+    writeFileSync(join(defaultTarget, 'keep.txt'), 'default-keep\n', 'utf8');
+    const defaultInstall = runCli(defaultEnv, ['install']);
+    expect(defaultInstall.status).toBe(1);
+    expect(defaultInstall.stderr).toContain('MCP_TARGET_NOT_OWNED');
+    const defaultUninstall = runCli(defaultEnv, ['uninstall']);
+    expect(defaultUninstall.status).toBe(1);
+    expect(defaultUninstall.stderr).toContain('MCP_TARGET_NOT_OWNED');
+    expect(readdirSync(defaultTarget)).toEqual(['keep.txt']);
+    expect(readFileSync(join(defaultTarget, 'keep.txt'), 'utf8')).toBe('default-keep\n');
+
+    // 개발용 installer 도 같은 로직(공유 모듈)을 쓴다 — 같은 거부·보존.
+    const devInstall = runDevInstaller(['install', '--bundle', bundleDir, '--target', target]);
+    expect(devInstall.status).toBe(1);
+    expect(devInstall.stderr).toContain('MCP_TARGET_NOT_OWNED');
+    const devUninstall = runDevInstaller(['uninstall', '--target', target]);
+    expect(devUninstall.status).toBe(1);
+    expect(devUninstall.stderr).toContain('MCP_TARGET_NOT_OWNED');
+    expect(readdirSync(target)).toEqual(['keep.txt']);
+    expect(readFileSync(join(target, 'keep.txt'), 'utf8')).toBe('precious-user-data\n');
+  }, 120_000);
+
+  it('경로 오지정(파일 · 홈 · 심볼릭 링크 · 루트)은 install/uninstall 모두 거부하고 원본을 보존한다', () => {
+    const env = isolatedEnv('unsafe-path');
+
+    // 파일 경로.
+    const fileTarget = join(root, 'not-a-dir.txt');
+    writeFileSync(fileTarget, 'file-content\n', 'utf8');
+    const fileInstall = runCli(env, ['install', '--target', fileTarget]);
+    expect(fileInstall.status).toBe(1);
+    expect(fileInstall.stderr).toContain('MCP_TARGET_NOT_DIRECTORY');
+    const fileUninstall = runCli(env, ['uninstall', '--target', fileTarget]);
+    expect(fileUninstall.status).toBe(1);
+    expect(fileUninstall.stderr).toContain('MCP_TARGET_NOT_DIRECTORY');
+    expect(readFileSync(fileTarget, 'utf8')).toBe('file-content\n');
+
+    // 홈 디렉터리 자체(HOME 은 격리된 테스트 홈).
+    const homeDir = env['HOME']!;
+    mkdirSync(homeDir, { recursive: true });
+    writeFileSync(join(homeDir, 'keep.txt'), 'home-keep\n', 'utf8');
+    const homeInstall = runCli(env, ['install', '--target', homeDir]);
+    expect(homeInstall.status).toBe(1);
+    expect(homeInstall.stderr).toContain('MCP_TARGET_PATH_UNSAFE');
+    expect(homeInstall.stderr).toContain('home-directory');
+    const homeUninstall = runCli(env, ['uninstall', '--target', homeDir]);
+    expect(homeUninstall.status).toBe(1);
+    expect(homeUninstall.stderr).toContain('MCP_TARGET_PATH_UNSAFE');
+    expect(readFileSync(join(homeDir, 'keep.txt'), 'utf8')).toBe('home-keep\n');
+
+    // 심볼릭 링크.
+    const linkReal = join(root, 'symlink-real');
+    mkdirSync(linkReal, { recursive: true });
+    writeFileSync(join(linkReal, 'keep.txt'), 'link-keep\n', 'utf8');
+    const linkTarget = join(root, 'symlink-target');
+    spawnSync('ln', ['-s', linkReal, linkTarget]);
+    const linkInstall = runCli(env, ['install', '--target', linkTarget]);
+    expect(linkInstall.status).toBe(1);
+    expect(linkInstall.stderr).toContain('MCP_TARGET_PATH_UNSAFE');
+    expect(linkInstall.stderr).toContain('symlink-target');
+    expect(readFileSync(join(linkReal, 'keep.txt'), 'utf8')).toBe('link-keep\n');
+
+    // 파일 시스템 루트.
+    const rootInstall = runCli(env, ['install', '--target', '/']);
+    expect(rootInstall.status).toBe(1);
+    expect(rootInstall.stderr).toContain('MCP_TARGET_PATH_UNSAFE');
+    expect(rootInstall.stderr).toContain('filesystem-root');
+  }, 120_000);
+
+  it('소유 모듈 폴더 + keep.txt — 업데이트·제거 시 모듈 파일만 교체/삭제하고 무관 파일을 보존한다', () => {
+    const env = isolatedEnv('owned-preserve');
+    const sdk = makeSdk('owned-sdk', '0.1.0-alpha');
+    const target = targetDirFor(env);
+
+    const first = runCli(env, ['install', '--sdk', sdk]);
+    expect(first.status, first.stderr).toBe(0);
+    expect(first.stdout).toContain('INSTALLED hd2lab-office-mcp-module');
+    expect(runCli(env, ['verify']).status).toBe(0);
+
+    // 소유 모듈 폴더 안에 사용자 무관 파일(루트 + 하위 디렉터리 + 관리 디렉터리 내부).
+    writeFileSync(join(target, 'keep.txt'), 'user-keep\n', 'utf8');
+    mkdirSync(join(target, 'notes'), { recursive: true });
+    writeFileSync(join(target, 'notes', 'memo.txt'), 'note-keep\n', 'utf8');
+    writeFileSync(join(target, 'host', 'host-keep.txt'), 'host-keep\n', 'utf8');
+
+    // 업데이트(재설치) — 모듈 파일은 새로 교체, 무관 파일 3개는 보존.
+    const updated = runCli(env, ['install', '--sdk', sdk]);
+    expect(updated.status, updated.stderr).toBe(0);
+    expect(updated.stdout).toContain('INSTALLED hd2lab-office-mcp-module');
+    expect(updated.stdout).toContain('preservedUnrelatedFiles: 3');
+    expect(readFileSync(join(target, 'keep.txt'), 'utf8')).toBe('user-keep\n');
+    expect(readFileSync(join(target, 'notes', 'memo.txt'), 'utf8')).toBe('note-keep\n');
+    expect(readFileSync(join(target, 'host', 'host-keep.txt'), 'utf8')).toBe('host-keep\n');
+    expect(runCli(env, ['verify']).status).toBe(0);
+
+    // 제거 — 매니페스트에 기록된 모듈 파일 + manifest.json + local.json 만 삭제, 무관 파일 보존.
+    const removed = runCli(env, ['uninstall']);
+    expect(removed.status, removed.stderr).toBe(0);
+    expect(removed.stdout).toContain('UNINSTALLED hd2lab-office-mcp-module');
+    expect(removed.stdout).toContain('무관 파일 3개 보존');
+    expect(existsSync(join(target, 'manifest.json'))).toBe(false);
+    expect(existsSync(join(target, 'local.json'))).toBe(false);
+    expect(existsSync(join(target, 'cli', 'office-mcp-module.mjs'))).toBe(false);
+    expect(existsSync(join(target, 'host', 'office-mcp-host.mjs'))).toBe(false);
+    expect(existsSync(join(target, 'host', 'office-mcp-server-child.mjs'))).toBe(false);
+    expect(readFileSync(join(target, 'keep.txt'), 'utf8')).toBe('user-keep\n');
+    expect(readFileSync(join(target, 'notes', 'memo.txt'), 'utf8')).toBe('note-keep\n');
+    expect(readFileSync(join(target, 'host', 'host-keep.txt'), 'utf8')).toBe('host-keep\n');
+    // 빈 디렉터리(cli)는 정리되고, 무관 파일이 남은 디렉터리는 보존된다.
+    expect(existsSync(join(target, 'cli'))).toBe(false);
+    expect(existsSync(target)).toBe(true);
+    // 이제 manifest 가 없으니 재제거는 NOT INSTALLED 가 아니라 비모듈 폴더 거부.
+    const again = runCli(env, ['uninstall']);
+    expect(again.status).toBe(1);
+    expect(again.stderr).toContain('MCP_TARGET_NOT_OWNED');
+    expect(readFileSync(join(target, 'keep.txt'), 'utf8')).toBe('user-keep\n');
+  }, 120_000);
+
+  it('빈 디렉터리 / 미존재 경로 정상 install → verify → uninstall PASS (빈 디렉터리는 제거 후 함께 정리)', () => {
+    const env = isolatedEnv('empty-dir');
+    const sdk = makeSdk('empty-sdk', '0.1.0-alpha');
+    const emptyTarget = join(root, 'empty-target');
+    mkdirSync(emptyTarget, { recursive: true });
+
+    const installed = runCli(env, ['install', '--target', emptyTarget, '--sdk', sdk]);
+    expect(installed.status, installed.stderr).toBe(0);
+    expect(installed.stdout).toContain('INSTALLED hd2lab-office-mcp-module');
+    const verified = runCli(env, ['verify', '--target', emptyTarget]);
+    expect(verified.status, verified.stderr).toBe(0);
+    expect(verified.stdout).toContain('VERIFY OK hd2lab-office-mcp-module');
+    const removed = runCli(env, ['uninstall', '--target', emptyTarget]);
+    expect(removed.status, removed.stderr).toBe(0);
+    expect(removed.stdout).toContain('UNINSTALLED hd2lab-office-mcp-module');
+    expect(existsSync(emptyTarget)).toBe(false);
+
+    const absentTarget = join(root, 'absent-path', 'nested', 'mcp-module');
+    const installedAbsent = runCli(env, ['install', '--target', absentTarget, '--sdk', sdk]);
+    expect(installedAbsent.status, installedAbsent.stderr).toBe(0);
+    expect(runCli(env, ['verify', '--target', absentTarget]).status).toBe(0);
+    const removedAbsent = runCli(env, ['uninstall', '--target', absentTarget]);
+    expect(removedAbsent.status, removedAbsent.stderr).toBe(0);
+    expect(existsSync(absentTarget)).toBe(false);
+  }, 120_000);
+
+  it('업데이트 실패(스왑 후 검사 실패) 시 rollback — 기존 설치본과 무관 파일을 정확히 보존한다', () => {
+    const env = isolatedEnv('rollback');
+    const sdk = makeSdk('rollback-sdk', '0.1.0-alpha');
+    const target = targetDirFor(env);
+
+    const installed = runCli(env, ['install', '--sdk', sdk]);
+    expect(installed.status, installed.stderr).toBe(0);
+    writeFileSync(join(target, 'keep.txt'), 'rollback-keep\n', 'utf8');
+    const originalManifest = readFileSync(join(target, 'manifest.json'), 'utf8');
+    const originalHost = readFileSync(join(target, 'host', 'office-mcp-host.mjs'));
+
+    // 업데이트 번들: 파일은 그대로, 매니페스트 runtime.node 만 만족 불가(>=99.0.0) — 스왑 후 검사에서 실패한다.
+    const futureBundle = join(root, 'rollback-future-bundle');
+    copyDir(extractedBundle, futureBundle);
+    const futureManifest = manifestOf(futureBundle);
+    writeFileSync(
+      join(futureBundle, 'manifest.json'),
+      `${JSON.stringify({ ...futureManifest, runtime: { node: '>=99.0.0' } }, null, 2)}\n`,
+      'utf8',
+    );
+
+    const failed = runCli(env, ['install', '--sdk', sdk, '--bundle', futureBundle]);
+    expect(failed.status).toBe(1);
+    expect(failed.stderr).toContain('MCP_RUNTIME_INCOMPATIBLE');
+    expect(failed.stderr).toContain('rollback: 완료');
+
+    // 기존 설치본이 바이트 그대로 보존되고, 무관 파일도 남고, verify 가 통과한다.
+    expect(readFileSync(join(target, 'manifest.json'), 'utf8')).toBe(originalManifest);
+    expect(Buffer.compare(readFileSync(join(target, 'host', 'office-mcp-host.mjs')), originalHost)).toBe(0);
+    expect(readFileSync(join(target, 'keep.txt'), 'utf8')).toBe('rollback-keep\n');
+    expect(runCli(env, ['verify']).status).toBe(0);
+    // 백업·스테이징·실패 잔여물이 남지 않는다.
+    const leftovers = readdirSync(dirname(target)).filter((name) => name.startsWith('mcp-module.'));
+    expect(leftovers).toEqual([]);
+  }, 120_000);
 });
