@@ -1,0 +1,49 @@
+.agent-button,
+.agent-window {
+  position: fixed;
+  right: 20px;
+  bottom: 44px; /* 상태바 위 */
+  z-index: 60;
+}
+.agent-button {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 6px 20px rgb(29 25 43 / 28%);
+  cursor: pointer;
+}
+.agent-button:hover { background: var(--accent-hover); }
+.agent-window {
+  width: min(380px, calc(100vw - 24px));
+  height: min(600px, calc(100dvh - 100px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 16px 48px rgb(29 25 43 / 26%);
+  font-size: 13px;
+}
+.agent-window__bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.agent-window__state { flex: 1; min-width: 0; color: var(--text-secondary); text-align: right; font-size: 12px; }
+.agent-window__button { border: 0; border-radius: var(--radius-sm); padding: 6px 8px; background: none; color: var(--text-body); font: inherit; cursor: pointer; }
+.agent-window__button:hover { background: var(--surface-2); }
+.agent-window__files { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.agent-window__file { display: inline-flex; align-items: center; max-width: 100%; border-radius: 999px; padding: 2px 4px 2px 10px; background: var(--accent-soft); color: var(--accent-text); }
+.agent-window__file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-window__file > button { border: 0; padding: 4px 6px; background: none; color: inherit; cursor: pointer; }
+.agent-window__error { color: var(--danger); }
+.agent-window__empty { margin: auto; padding: 24px; color: var(--text-secondary); text-align: center; }
+.agent-window__chat { flex: 1; width: 100%; border: 0; }
+.agent-button[hidden],
+.agent-window[hidden] { display: none; }
+@media (max-width: 860px) {
+  .agent-button, .agent-window { right: 12px; }
+}

@@ -26,6 +26,6 @@
       "@pkpilot0026/office-mcp-module/types": ["../../packages/office-mcp-module/src/types.ts"]
     }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts"],
+  "include": ["src/**/*.ts", "src/**/*.tsx", "vite.config.ts", "vite.server.config.ts"],
   "exclude": ["dist", "node_modules"]
 }

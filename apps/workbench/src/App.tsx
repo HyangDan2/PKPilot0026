@@ -91,6 +91,7 @@ import { exportWorkbookInWorker, openWorkbookInWorker, workerEnabled } from './l
 import { cellInputText, formatBytes } from './lib/format';
 import { inspectorModelForSelection, xlsxEngineCapabilities } from './lib/inspect';
 import type { InspectContext, InspectTarget } from './lib/inspect';
+import type { DocumentHostRef } from './lib/document-host';
 import { applyOfficeEdit as applyOfficeDocumentEdit, runOfficeOpsWithDocument } from './lib/office-edit';
 import type { OfficeOp, RunOfficeOps } from './lib/office-edit';
 import { pageMetricsFromSection } from './lib/docx-pages';
@@ -360,7 +361,7 @@ function exportViewFrom(
   };
 }
 
-export function App(): React.JSX.Element {
+export function App({ hostRef }: { readonly hostRef?: DocumentHostRef } = {}): React.JSX.Element {
   const { theme, toggleTheme } = useTheme();
   const { mode, toggle: toggleMode } = useUiMode();
   const isMobile = useMediaQuery('(max-width: 860px)');
@@ -846,6 +847,77 @@ export function App(): React.JSX.Element {
     },
     [developer, officeDoc, readOfficeHistory, transaction],
   );
+
+  /** 화면의 문서를 앱 밖 기능(에이전트 창)에 넘긴다 — `hostRef`가 없으면 아무 일도 하지 않는다. */
+  useEffect(() => {
+    if (hostRef === undefined) return;
+    const refuse = (code: string, message: string) => ({ ok: false, results: [], error: { code, message } });
+    hostRef.current = {
+      active: async () => {
+        if (closed) return null;
+        if (officeDoc !== null) {
+          return {
+            kind: officeDoc.kind,
+            fileName,
+            office: officeDoc,
+            revision: () => officeDoc.revision(),
+            execute: (functionId, request) => officeDoc.execute(functionId, request),
+          };
+        }
+        const doc = await ensureXlsxDoc();
+        return {
+          kind: 'xlsx',
+          fileName,
+          revision: () => doc.revision.revision,
+          execute: (functionId, request) => doc.execute({ functionId, request }),
+        };
+      },
+      apply: async (ops, expectedRevision) => {
+        if (closed) return refuse('DOCUMENT_NOT_FOUND', '화면에 열린 문서가 없습니다.');
+        if (busy || saving) return refuse('DOCUMENT_BUSY', '문서가 다른 작업 중입니다. 잠시 뒤 다시 하세요.');
+        if (transaction !== null) return refuse('DOCUMENT_BUSY', '사용자가 연 트랜잭션이 끝나지 않았습니다.');
+        const stale = () => refuse('STALE_REVISION', '읽은 뒤에 문서가 바뀌었습니다. 다시 읽고 변경을 새로 만드세요.');
+        if (officeDoc !== null) {
+          // 사용자가 입력 중이던 글을 먼저 반영한다. 그러면 리비전이 바뀌어 아래에서 거부된다.
+          if (officeFlushRef.current !== null && !(await officeFlushRef.current())) {
+            return refuse('DOCUMENT_BUSY', '입력 중인 글을 반영하지 못했습니다.');
+          }
+          if (officeDoc.revision() !== expectedRevision) return stale();
+          officeBreakChainRef.current = true;
+          const outcome = await runOfficeOps(ops);
+          officeBreakChainRef.current = true;
+          return outcome;
+        }
+        const doc = await ensureXlsxDoc();
+        if (doc.revision.revision !== expectedRevision) return stale();
+        const outcome = await runOfficeOpsWithDocument(
+          {
+            kind: 'xlsx',
+            revision: () => doc.revision.revision,
+            execute: (functionId, request, history) =>
+              doc.execute({ functionId, request, ...(history === undefined ? {} : { history }) }),
+          },
+          ops,
+          { breakChain: true },
+        );
+        markXlsxBoundary();
+        syncXlsxFromDoc(doc);
+        void refreshXlsxHistory(doc);
+        setNotice(
+          outcome.ok
+            ? { kind: 'ok', text: '에이전트 편집 완료' }
+            : { kind: 'error', text: `에이전트 편집 실패: ${outcome.error?.message ?? '알 수 없는 오류'}` },
+        );
+        return outcome;
+      },
+    };
+    return () => {
+      hostRef.current = null;
+    };
+  }, [
+    busy, closed, ensureXlsxDoc, fileName, hostRef, markXlsxBoundary, officeDoc, refreshXlsxHistory, runOfficeOps, saving,
+    syncXlsxFromDoc, transaction,
+  ]);
 
   const undoAction = useCallback(async (): Promise<void> => {
     if (officeDoc === null) {
