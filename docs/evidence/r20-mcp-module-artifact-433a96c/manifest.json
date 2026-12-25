@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "artifact": "hd2lab-office-mcp-module",
+  "version": "2.0.0",
+  "module": {
+    "id": "office",
+    "name": "Office Standalone",
+    "version": "2.0.0",
+    "toolManifestVersion": "1.0.0",
+    "toolCount": 124,
+    "toolListDigest": "3e1a1373ac237578fe9afdb515e6fe841f132dab6703ec83ff613d2397ed108a"
+  },
+  "entryPoint": "host/office-mcp-host.mjs",
+  "childEntryPoint": "host/office-mcp-server-child.mjs",
+  "files": [
+    {
+      "path": "cli/office-mcp-module.mjs",
+      "sha256": "a3fc3a9ee483d982c231a31b618b2b479d5fc22745284af605e97260db7d08d7",
+      "bytes": 28095
+    },
+    {
+      "path": "host/office-mcp-host.mjs",
+      "sha256": "0f05f1b9cb530c17836963f9d3e8fdf557ef5a1ba274674d57ebce8c024ecf4d",
+      "bytes": 65423
+    },
+    {
+      "path": "host/office-mcp-server-child.mjs",
+      "sha256": "56ee1a87af4fcbc016be0e3ebb4c194371ff60cfa3087bf4d3f19ef3663c8484",
+      "bytes": 2475479
+    }
+  ],
+  "bundleSha256": "7e4109be18ccb473256e12b78c09cb3be699c2a6d4050c7c54c5f80abda6e0fe",
+  "runtime": {
+    "node": ">=20.19.0"
+  },
+  "frozenSdk": {
+    "name": "mcpilot0001",
+    "version": "0.1.0-alpha",
+    "compatibleRange": ">=0.1.0-alpha <0.2.0",
+    "requiredEntries": [
+      "packages/core/dist/index.js",
+      "packages/core/package.json",
+      "packages/transports/dist/index.js",
+      "node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js",
+      "node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js",
+      "node_modules/@modelcontextprotocol/sdk/dist/esm/client/streamableHttp.js"
+    ],
+    "mcpSdkVersion": "1.32.2"
+  },
+  "builtAt": "2026-12-25T05:03:47.267Z",
+  "sourceCommit": "433a96cdd35adbf16d570ac53ffaefb52bb1e086"
+}
