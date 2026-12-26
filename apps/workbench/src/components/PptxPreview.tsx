@@ -43,6 +43,8 @@ interface PptxPreviewProps {
   readonly onZOrder?: (shapeId: string, order: 'front' | 'back' | 'forward' | 'backward') => void;
   /** 문단 텍스트 커밋(blur) — 엔진 반영 성공 여부. */
   readonly onTextCommit?: (item: SlideItem, paragraphIndex: number, original: string, value: string) => Promise<boolean>;
+  /** 표 셀 텍스트 커밋 — `pptx.table.setCellText` 경유. 성공 여부. */
+  readonly onTableCellCommit?: (shapeId: string, row: number, col: number, value: string) => Promise<boolean>;
   /** Enter 문단 분할 — 캐럿 위치 기반 `pptx.paragraph.split` 경유(대기 편집이 있으면 한 트랜잭션). */
   readonly onSplit?: (
     item: SlideItem,
@@ -79,6 +81,403 @@ interface PptxParagraphEditing {
   readonly original: string;
   /** 분할·병합 뒤 캐럿 위치 — 새 문단은 0, 병합 뒤에는 왼쪽 문단 끝. */
   readonly caret?: number;
+}
+
+interface PptxTableCellEditing {
+  readonly shapeId: string;
+  readonly row: number;
+  readonly col: number;
+  readonly value: string;
+  readonly original: string;
+}
+
+const EMU_PER_INCH = 914_400;
+const CHART_PALETTE = [
+  '#4F81BD',
+  '#C0504D',
+  '#9BBB59',
+  '#8064A2',
+  '#4BACC6',
+  '#F79646',
+  '#2C4D75',
+  '#772C2A',
+] as const;
+
+interface SlideFillSpec {
+  readonly type: string;
+  readonly color?: { readonly resolvedHex?: string | null };
+  readonly stops?: ReadonlyArray<{ readonly position: number; readonly color?: { readonly resolvedHex?: string | null } }>;
+}
+
+interface RenderedChartSeries {
+  readonly name: string | null;
+  readonly categories: readonly string[];
+  readonly values: readonly number[];
+}
+
+interface RenderedChart {
+  readonly partName: string;
+  readonly chartType: 'bar' | 'col' | 'line' | 'pie' | 'area' | 'doughnut' | 'scatter' | 'other';
+  readonly chartTypeName: string | null;
+  readonly grouping: string | null;
+  readonly title: string | null;
+  readonly hasLegend: boolean;
+  readonly series: readonly RenderedChartSeries[];
+}
+
+interface RenderedTableCell {
+  readonly row: number;
+  readonly col: number;
+  readonly gridSpan?: number;
+  readonly rowSpan?: number;
+  readonly coveredBy?: { readonly row: number; readonly col: number } | null;
+  readonly fill?: SlideFillSpec | null;
+}
+
+interface RenderedTableMeta {
+  readonly firstRow?: boolean;
+  readonly bandRow?: boolean;
+  readonly cells?: readonly RenderedTableCell[];
+}
+
+function slideBackgroundCss(bg: SlideFillSpec | null | undefined): { style: React.CSSProperties; dark: boolean } {
+  if (bg === null || bg === undefined) return { style: {}, dark: false };
+  if (bg.type === 'solid' && bg.color?.resolvedHex) {
+    const hex = bg.color.resolvedHex;
+    return { style: { background: hex }, dark: isDarkHex(hex) };
+  }
+  if (bg.type === 'gradient' && bg.stops && bg.stops.length >= 2) {
+    const validStops = bg.stops
+      .filter((s) => typeof s.color?.resolvedHex === 'string')
+      .map((s) => `${s.color!.resolvedHex} ${Math.max(0, Math.min(100, s.position)).toFixed(1)}%`);
+    if (validStops.length >= 2) {
+      const firstHex = bg.stops[0]?.color?.resolvedHex ?? null;
+      return {
+        style: { background: `linear-gradient(180deg, ${validStops.join(', ')})` },
+        dark: firstHex !== null ? isDarkHex(firstHex) : false,
+      };
+    }
+  }
+  return { style: {}, dark: false };
+}
+
+function isDarkHex(hex: string): boolean {
+  const clean = hex.replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return false;
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum < 0.35;
+}
+
+function isNumericCellText(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed === '') return false;
+  return /^[+-]?(?:[$₩€£¥]\s*)?\d[\d,]*(?:\.\d+)?(?:\s*[%억만원건개명])?$/.test(trimmed);
+}
+
+function formatAxisTick(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (abs >= 1_000) return `${(value / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
+}
+
+function truncateLabel(text: string, maxLen = 10): string {
+  return text.length > maxLen ? `${text.slice(0, maxLen - 1)}…` : text;
+}
+
+function PptxChartSvg({ chart, shapeId }: { readonly chart: RenderedChart; readonly shapeId: string }): React.JSX.Element {
+  const W = 420;
+  const H = 260;
+  const hasTitle = chart.title !== null && chart.title.trim() !== '';
+  const showLegend = chart.hasLegend || chart.series.length > 1;
+  const topPad = hasTitle ? 32 : 14;
+  const bottomPad = showLegend ? 44 : 28;
+  const leftPad = chart.chartType === 'bar' ? 76 : 46;
+  const rightPad = 16;
+  const plotW = W - leftPad - rightPad;
+  const plotH = H - topPad - bottomPad;
+
+  const categories =
+    chart.series[0]?.categories && chart.series[0].categories.length > 0
+      ? chart.series[0].categories
+      : Array.from(
+          { length: Math.max(0, ...chart.series.map((s) => s.values.length)) },
+          (_, i) => `${i + 1}`,
+        );
+  const allValues = chart.series.flatMap((s) => s.values);
+  const maxVal = Math.max(0, ...allValues);
+  const minVal = Math.min(0, ...allValues);
+  const range = maxVal - minVal || 1;
+  const ticks = 4;
+
+  const renderLegend = (): React.JSX.Element | null => {
+    if (!showLegend) return null;
+    const legendItems =
+      chart.chartType === 'pie' || chart.chartType === 'doughnut'
+        ? categories.slice(0, 6).map((cat, idx) => ({
+            label: truncateLabel(cat || `항목 ${idx + 1}`, 12),
+            color: CHART_PALETTE[idx % CHART_PALETTE.length]!,
+          }))
+        : chart.series.slice(0, 6).map((s, idx) => ({
+            label: truncateLabel(s.name || `시리즈 ${idx + 1}`, 14),
+            color: CHART_PALETTE[idx % CHART_PALETTE.length]!,
+          }));
+    const itemW = Math.min(110, (W - 24) / Math.max(1, legendItems.length));
+    const startX = (W - itemW * legendItems.length) / 2;
+    return (
+      <g className="slide__chart-legend" transform={`translate(0, ${H - 16})`}>
+        {legendItems.map((entry, idx) => (
+          <g key={idx} transform={`translate(${startX + idx * itemW}, 0)`}>
+            <rect x={0} y={-8} width={8} height={8} rx={2} fill={entry.color} />
+            <text x={12} y={-1} fontSize={9.5} fill="#475569">
+              {entry.label}
+            </text>
+          </g>
+        ))}
+      </g>
+    );
+  };
+
+  const renderPie = (): React.JSX.Element => {
+    const first = chart.series[0];
+    const values = (first?.values ?? []).map((v) => Math.max(0, v));
+    const total = values.reduce((sum, v) => sum + v, 0) || 1;
+    const cx = W / 2;
+    const cy = topPad + plotH / 2;
+    const r = Math.min(plotW, plotH) * 0.44;
+    const innerR = chart.chartType === 'doughnut' ? r * 0.52 : 0;
+    let angle = -Math.PI / 2;
+    return (
+      <g>
+        {values.map((val, idx) => {
+          const slice = (val / total) * Math.PI * 2;
+          const startAngle = angle;
+          const endAngle = angle + slice;
+          angle = endAngle;
+          if (slice <= 0.001) return null;
+          const color = CHART_PALETTE[idx % CHART_PALETTE.length]!;
+          if (slice >= Math.PI * 2 - 0.001) {
+            return (
+              <g key={idx}>
+                <circle cx={cx} cy={cy} r={r} fill={color} />
+                {innerR > 0 ? <circle cx={cx} cy={cy} r={innerR} fill="#ffffff" /> : null}
+              </g>
+            );
+          }
+          const x1 = cx + r * Math.cos(startAngle);
+          const y1 = cy + r * Math.sin(startAngle);
+          const x2 = cx + r * Math.cos(endAngle);
+          const y2 = cy + r * Math.sin(endAngle);
+          const largeArc = slice > Math.PI ? 1 : 0;
+          const d =
+            innerR > 0
+              ? [
+                  `M ${x1.toFixed(2)} ${y1.toFixed(2)}`,
+                  `A ${r.toFixed(2)} ${r.toFixed(2)} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`,
+                  `L ${(cx + innerR * Math.cos(endAngle)).toFixed(2)} ${(cy + innerR * Math.sin(endAngle)).toFixed(2)}`,
+                  `A ${innerR.toFixed(2)} ${innerR.toFixed(2)} 0 ${largeArc} 0 ${(cx + innerR * Math.cos(startAngle)).toFixed(2)} ${(cy + innerR * Math.sin(startAngle)).toFixed(2)}`,
+                  'Z',
+                ].join(' ')
+              : `M ${cx.toFixed(2)} ${cy.toFixed(2)} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r.toFixed(2)} ${r.toFixed(2)} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+          const midAngle = (startAngle + endAngle) / 2;
+          const pct = Math.round((val / total) * 100);
+          const labelR = innerR > 0 ? (r + innerR) / 2 : r * 0.65;
+          return (
+            <g key={idx}>
+              <path d={d} fill={color} stroke="#ffffff" strokeWidth={1.2} />
+              {pct >= 8 ? (
+                <text
+                  x={cx + labelR * Math.cos(midAngle)}
+                  y={cy + labelR * Math.sin(midAngle) + 3}
+                  textAnchor="middle"
+                  fontSize={9.5}
+                  fontWeight={600}
+                  fill="#ffffff"
+                >
+                  {pct}%
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+      </g>
+    );
+  };
+
+  const renderHorizontalBar = (): React.JSX.Element => {
+    const catCount = Math.max(1, categories.length);
+    const serCount = Math.max(1, chart.series.length);
+    const bandH = plotH / catCount;
+    const groupH = bandH * 0.72;
+    const barH = Math.max(4, groupH / serCount - 1.5);
+    const zeroX = leftPad + ((0 - minVal) / range) * plotW;
+    return (
+      <g>
+        {Array.from({ length: ticks + 1 }, (_, i) => {
+          const val = minVal + (range * i) / ticks;
+          const x = leftPad + (plotW * i) / ticks;
+          return (
+            <g key={i}>
+              <line x1={x} y1={topPad} x2={x} y2={topPad + plotH} stroke="#e2e8f0" strokeWidth={1} />
+              <text x={x} y={topPad + plotH + 12} textAnchor="middle" fontSize={9} fill="#64748b">
+                {formatAxisTick(val)}
+              </text>
+            </g>
+          );
+        })}
+        <line x1={zeroX} y1={topPad} x2={zeroX} y2={topPad + plotH} stroke="#94a3b8" strokeWidth={1} />
+        {categories.map((cat, cIdx) => {
+          const yCenter = topPad + cIdx * bandH + bandH / 2;
+          const groupTop = yCenter - groupH / 2;
+          return (
+            <g key={cIdx}>
+              <text x={leftPad - 6} y={yCenter + 3} textAnchor="end" fontSize={9.5} fill="#334155">
+                {truncateLabel(cat, 10)}
+              </text>
+              {chart.series.map((ser, sIdx) => {
+                const v = ser.values[cIdx] ?? 0;
+                const valX = leftPad + ((v - minVal) / range) * plotW;
+                const x = Math.min(zeroX, valX);
+                const w = Math.max(1, Math.abs(valX - zeroX));
+                const y = groupTop + sIdx * (groupH / serCount);
+                return (
+                  <rect
+                    key={sIdx}
+                    x={x}
+                    y={y}
+                    width={w}
+                    height={barH}
+                    rx={2}
+                    fill={CHART_PALETTE[sIdx % CHART_PALETTE.length]}
+                  />
+                );
+              })}
+            </g>
+          );
+        })}
+      </g>
+    );
+  };
+
+  const renderVerticalAxisChart = (): React.JSX.Element => {
+    const catCount = Math.max(1, categories.length);
+    const serCount = Math.max(1, chart.series.length);
+    const bandW = plotW / catCount;
+    const zeroY = topPad + plotH - ((0 - minVal) / range) * plotH;
+    const yOf = (v: number): number => topPad + plotH - ((v - minVal) / range) * plotH;
+    const isLine = chart.chartType === 'line' || chart.chartType === 'area';
+
+    return (
+      <g>
+        {Array.from({ length: ticks + 1 }, (_, i) => {
+          const val = minVal + (range * i) / ticks;
+          const y = yOf(val);
+          return (
+            <g key={i}>
+              <line x1={leftPad} y1={y} x2={leftPad + plotW} y2={y} stroke="#e2e8f0" strokeWidth={1} />
+              <text x={leftPad - 6} y={y + 3} textAnchor="end" fontSize={9} fill="#64748b">
+                {formatAxisTick(val)}
+              </text>
+            </g>
+          );
+        })}
+        <line x1={leftPad} y1={zeroY} x2={leftPad + plotW} y2={zeroY} stroke="#94a3b8" strokeWidth={1} />
+        {categories.map((cat, cIdx) => (
+          <text
+            key={cIdx}
+            x={leftPad + cIdx * bandW + bandW / 2}
+            y={topPad + plotH + 13}
+            textAnchor="middle"
+            fontSize={9.5}
+            fill="#334155"
+          >
+            {truncateLabel(cat, 9)}
+          </text>
+        ))}
+        {isLine
+          ? chart.series.map((ser, sIdx) => {
+              const color = CHART_PALETTE[sIdx % CHART_PALETTE.length]!;
+              const pts = ser.values.map((v, cIdx) => ({
+                x: leftPad + cIdx * bandW + bandW / 2,
+                y: yOf(v),
+              }));
+              if (pts.length === 0) return null;
+              const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+              const areaPath =
+                chart.chartType === 'area' && pts.length > 0
+                  ? `M ${pts[0]!.x.toFixed(1)} ${zeroY.toFixed(1)} ` +
+                    pts.map((p) => `L ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ') +
+                    ` L ${pts[pts.length - 1]!.x.toFixed(1)} ${zeroY.toFixed(1)} Z`
+                  : null;
+              return (
+                <g key={sIdx}>
+                  {areaPath !== null ? <path d={areaPath} fill={color} fillOpacity={0.18} /> : null}
+                  <polyline fill="none" stroke={color} strokeWidth={2.2} strokeLinejoin="round" points={poly} />
+                  {pts.map((p, idx) => (
+                    <circle key={idx} cx={p.x} cy={p.y} r={3.2} fill="#ffffff" stroke={color} strokeWidth={2} />
+                  ))}
+                </g>
+              );
+            })
+          : categories.map((_, cIdx) => {
+              const groupW = bandW * 0.68;
+              const barW = Math.max(4, groupW / serCount - 2);
+              const groupLeft = leftPad + cIdx * bandW + (bandW - groupW) / 2;
+              return (
+                <g key={cIdx}>
+                  {chart.series.map((ser, sIdx) => {
+                    const v = ser.values[cIdx] ?? 0;
+                    const vy = yOf(v);
+                    const y = Math.min(zeroY, vy);
+                    const h = Math.max(1, Math.abs(vy - zeroY));
+                    const x = groupLeft + sIdx * (groupW / serCount);
+                    return (
+                      <rect
+                        key={sIdx}
+                        x={x}
+                        y={y}
+                        width={barW}
+                        height={h}
+                        rx={2}
+                        fill={CHART_PALETTE[sIdx % CHART_PALETTE.length]}
+                      />
+                    );
+                  })}
+                </g>
+              );
+            })}
+      </g>
+    );
+  };
+
+  return (
+    <svg
+      className="slide__chart-svg"
+      data-testid={`pptx-chart-svg-${shapeId}`}
+      data-chart-type={chart.chartType}
+      viewBox={`0 0 ${W} ${H}`}
+      width="100%"
+      height="100%"
+      preserveAspectRatio="xMidYMid meet"
+      role="img"
+      aria-label={chart.title ?? '차트'}
+    >
+      {hasTitle ? (
+        <text x={W / 2} y={18} textAnchor="middle" fontSize={12} fontWeight={600} fill="#1e293b">
+          {chart.title}
+        </text>
+      ) : null}
+      {chart.chartType === 'pie' || chart.chartType === 'doughnut'
+        ? renderPie()
+        : chart.chartType === 'bar'
+          ? renderHorizontalBar()
+          : renderVerticalAxisChart()}
+      {renderLegend()}
+    </svg>
+  );
 }
 
 /** 일반 모드의 도형 종류 표기 — 사용자 말. 내부 `elementKind` 값은 쓰지 않는다. */
@@ -137,6 +536,7 @@ export function PptxPreview({
   onDuplicateShape,
   onZOrder,
   onTextCommit,
+  onTableCellCommit,
   onSplit,
   onMerge,
   onPasteLines,
@@ -156,7 +556,9 @@ export function PptxPreview({
   const renderedShapes = pptxShapesById(render);
 
   const [draft, setDraft] = useState<{ shapeId: string; geometry: PptxGeometry } | null>(null);
+  const [dragging, setDragging] = useState<{ shapeId: string; kind: 'move' | 'resize' | 'rotate' } | null>(null);
   const [editing, setEditing] = useState<PptxParagraphEditing | null>(null);
+  const [cellEditing, setCellEditing] = useState<PptxTableCellEditing | null>(null);
   const dragRef = useRef<DragSession | null>(null);
   const lastGeometryRef = useRef<PptxGeometry | null>(null);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
@@ -166,6 +568,7 @@ export function PptxPreview({
   // 선택이 바뀌면 다른 도형의 인라인 편집은 닫는다.
   useEffect(() => {
     setEditing((current) => (current !== null && current.shapeId === selectedShapeId ? current : null));
+    setCellEditing((current) => (current !== null && current.shapeId === selectedShapeId ? current : null));
   }, [selectedShapeId]);
 
   // 툴바 '텍스트 편집' 요청 — 해당 도형의 첫 문단 인라인 편집을 연다(요청 nonce 1회 소비).
@@ -237,6 +640,7 @@ export function PptxPreview({
         }
         lastGeometryRef.current = next;
         setDraft({ shapeId: active.shapeId, geometry: next });
+        setDragging({ shapeId: active.shapeId, kind: active.kind });
       };
       const onUp = (): void => {
         window.removeEventListener('pointermove', onMove);
@@ -244,6 +648,7 @@ export function PptxPreview({
         window.removeEventListener('pointercancel', onUp);
         const active = dragRef.current;
         dragRef.current = null;
+        setDragging(null);
         if (active === null) return;
         if (!active.moved) {
           setDraft(null);
@@ -263,8 +668,9 @@ export function PptxPreview({
   );
 
   const beginMove = (event: React.PointerEvent<HTMLElement>, item: SlideItem): void => {
-    if (event.button !== 0 || editing !== null) return;
+    if (event.button !== 0 || editing !== null || cellEditing !== null) return;
     event.stopPropagation();
+    event.preventDefault();
     onSelectShape(item.shapeId);
     const startGeometry = geometryOf(item);
     dragRef.current = {
@@ -478,11 +884,37 @@ export function PptxPreview({
     [editing, onTextCommit],
   );
 
+  const commitCellEditing = useCallback(async (): Promise<void> => {
+    if (cellEditing === null || busyRef.current) return;
+    const { shapeId, row, col, value, original } = cellEditing;
+    if (value === original) {
+      setCellEditing(null);
+      return;
+    }
+    if (onTableCellCommit === undefined) {
+      setCellEditing(null);
+      return;
+    }
+    busyRef.current = true;
+    try {
+      const ok = await onTableCellCommit(shapeId, row, col, value);
+      if (ok) {
+        setCellEditing((current) =>
+          current !== null && current.shapeId === shapeId && current.row === row && current.col === col && current.value === value
+            ? null
+            : current,
+        );
+      }
+    } finally {
+      busyRef.current = false;
+    }
+  }, [cellEditing, onTableCellCommit]);
+
   // 선택 도형 키보드 조작 — 입력 포커스가 아닐 때만(Delete/Backspace·Ctrl+D·Ctrl+]·[).
   useEffect(() => {
     if (selectedShapeId === null) return;
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (editing !== null) return;
+      if (editing !== null || cellEditing !== null) return;
       if (event.defaultPrevented) return;
       if (isEditableTarget(event.target)) return;
       if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -510,28 +942,82 @@ export function PptxPreview({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editing, onDeleteShape, onDuplicateShape, onZOrder, selectedShapeId]);
+  }, [cellEditing, editing, onDeleteShape, onDuplicateShape, onZOrder, selectedShapeId]);
 
-  const selectedItem = selectedShapeId === null ? null : preview.items.find((item) => item.shapeId === selectedShapeId) ?? null;
-  /** 실렌더된 그림은 미지원 집계에서 뺀다 — 남은 항목만 명시한다. */
-  const readyPictureCount = preview.items.filter((item) => item.kind === 'picture' && pictures?.get(item.shapeId)?.status === 'ready').length;
+  const renderSlide = render?.slides.find((s) => s.slideIndex === slidePosition) ?? render?.slides[0] ?? null;
+  const slideBg = slideBackgroundCss((renderSlide as { background?: SlideFillSpec | null } | null)?.background);
+
+  // preview.items에 없지만 render.inspect에서 placeholder 상속 등으로 resolved 좌표를 얻은 도형을 보완한다.
+  const displayedItems: readonly SlideItem[] = (() => {
+    if (renderedShapes.size === 0) return preview.items;
+    const existingIds = new Set(preview.items.map((it) => it.shapeId));
+    const extras: SlideItem[] = [];
+    for (const rShape of renderedShapes.values()) {
+      if (existingIds.has(rShape.shapeId)) continue;
+      const resolved = rShape.transform?.resolved;
+      if (resolved === null || resolved === undefined) continue;
+      const paragraphs = rShape.text?.paragraphs ?? [];
+      const text = paragraphs.map((p) => p.text).join('\n');
+      const kind: SlideItem['kind'] =
+        rShape.elementKind === 'picture'
+          ? 'picture'
+          : rShape.elementKind === 'graphicFrame'
+            ? rShape.table !== null
+              ? 'table'
+              : 'chart'
+            : rShape.elementKind === 'connector'
+              ? 'connector'
+              : rShape.elementKind === 'group'
+                ? 'group'
+                : text.trim() === ''
+                  ? 'shape'
+                  : 'text';
+      extras.push({
+        shapeId: rShape.shapeId,
+        kind,
+        name: rShape.name,
+        x: resolved.x / EMU_PER_INCH,
+        y: resolved.y / EMU_PER_INCH,
+        width: resolved.cx / EMU_PER_INCH,
+        height: resolved.cy / EMU_PER_INCH,
+        rotation: resolved.rotation,
+        paragraphCount: paragraphs.length,
+        text,
+        paragraphs: paragraphs.map((p) => ({ text: p.text, runs: p.runs.map((r) => r.text) })),
+        placeholder: true,
+      });
+    }
+    return extras.length === 0 ? preview.items : [...preview.items, ...extras];
+  })();
+
+  const selectedItem = selectedShapeId === null ? null : displayedItems.find((item) => item.shapeId === selectedShapeId) ?? null;
+  /** 실렌더된 그림·차트는 미지원 집계에서 뺀다 — 남은 항목만 명시한다. */
+  const readyPictureCount = displayedItems.filter((item) => item.kind === 'picture' && pictures?.get(item.shapeId)?.status === 'ready').length;
+  const renderedChartCount = displayedItems.filter((item) => {
+    if (item.kind !== 'chart') return false;
+    const rChart = (renderedShapes.get(item.shapeId) as { chart?: RenderedChart | null } | undefined)?.chart;
+    return rChart !== null && rChart !== undefined && rChart.series.some((s) => s.values.length > 0);
+  }).length;
   const unsupportedSummary = preview.unsupported
-    .map((entry) =>
-      entry.label === '그림 이미지' ? { label: entry.label, count: Math.max(0, entry.count - readyPictureCount) } : entry,
-    )
+    .map((entry) => {
+      if (entry.label === '그림 이미지') return { label: entry.label, count: Math.max(0, entry.count - readyPictureCount) };
+      if (entry.label === '차트·SmartArt') return { label: entry.label, count: Math.max(0, entry.count - renderedChartCount) };
+      return entry;
+    })
     .filter((entry) => entry.count > 0);
 
   return (
     <div className="slide-stage" data-testid="pptx-preview">
       <div
         className="slide"
-        style={{ width: `${width}px`, height: `${height}px` }}
+        style={{ width: `${width}px`, height: `${height}px`, ...slideBg.style }}
         data-slide-width={preview.widthIn.toFixed(2)}
         data-slide-height={preview.heightIn.toFixed(2)}
         data-slide-position={slidePosition}
+        data-dark-bg={slideBg.dark ? 'true' : undefined}
       >
-        {preview.items.length === 0 ? <p className="slide__empty">이 슬라이드에 배치할 수 있는 도형이 없습니다.</p> : null}
-        {preview.items.map((item, index) => {
+        {displayedItems.length === 0 ? <p className="slide__empty">이 슬라이드에 배치할 수 있는 도형이 없습니다.</p> : null}
+        {displayedItems.map((item, index) => {
           const geometry = geometryOf(item);
           const style: React.CSSProperties = {
             left: `${(geometry.x / preview.widthIn) * 100}%`,
@@ -541,13 +1027,25 @@ export function PptxPreview({
             ...(geometry.rotation === 0 ? {} : { transform: `rotate(${geometry.rotation}deg)` }),
           };
           const selected = item.shapeId === selectedShapeId;
-          const className = `slide__item slide__item--${item.kind}${selected ? ' slide__item--selected' : ''}`;
+          const isDraggingThis = dragging !== null && dragging.shapeId === item.shapeId;
+          const renderedShape = renderedShapes.get(item.shapeId);
+          const renderedChart = (renderedShape as { chart?: RenderedChart | null } | undefined)?.chart ?? null;
+          const hasRenderedChart =
+            item.kind === 'chart' && renderedChart !== null && renderedChart.series.some((s) => s.values.length > 0);
+          const className = `slide__item slide__item--${item.kind}${selected ? ' slide__item--selected' : ''}${
+            isDraggingThis ? ' slide__item--dragging' : ''
+          }${hasRenderedChart ? ' slide__item--chart-rendered' : ''}`;
           const friendly = FRIENDLY_KIND[item.kind] ?? '요소';
           // 일반 모드: "도형 3" 수준의 사용자 말. 개발자 모드: 엔진 이름·종류 그대로.
           const label = developer ? `${item.name ?? item.shapeId} · ${item.kind}` : `${friendly} ${index + 1}`;
           const editingThis = editing !== null && editing.shapeId === item.shapeId;
-          const renderedShape = renderedShapes.get(item.shapeId);
           const resolvedGeometry = renderedShape?.transform?.resolved ?? null;
+          const renderedTable = (renderedShape?.table ?? null) as RenderedTableMeta | null;
+          const renderedTableCellMap = (() => {
+            const map = new Map<string, RenderedTableCell>();
+            for (const c of renderedTable?.cells ?? []) map.set(`${c.row}:${c.col}`, c);
+            return map;
+          })();
           const renderedParagraphs = renderedShape?.text?.paragraphs;
           const paragraphViews: readonly { readonly text: string; readonly runs: readonly PptxTextRun[]; readonly alignment: string | null }[] =
             renderedParagraphs !== undefined && renderedParagraphs.length > 0
@@ -589,15 +1087,98 @@ export function PptxPreview({
               {item.kind === 'table' && item.table !== undefined ? (
                 <table className="slide__table">
                   <tbody>
-                    {item.table.cells.map((row, rowIndex) => (
-                      <tr key={rowIndex}>
-                        {row.map((cell, column) => (
-                          <td key={column} data-row={rowIndex} data-col={column}>
-                            {cell}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
+                    {item.table.cells.map((row, rowIndex) => {
+                      const isHeaderRow = rowIndex === 0 && renderedTable?.firstRow !== false;
+                      return (
+                        <tr key={rowIndex} className={isHeaderRow ? 'slide__table-row--header' : undefined}>
+                          {row.map((cell, column) => {
+                            const cellMeta = renderedTableCellMap.get(`${rowIndex}:${column}`);
+                            if (cellMeta?.coveredBy != null) return null;
+                            const colSpan = cellMeta?.gridSpan && cellMeta.gridSpan > 1 ? cellMeta.gridSpan : undefined;
+                            const rowSpan = cellMeta?.rowSpan && cellMeta.rowSpan > 1 ? cellMeta.rowSpan : undefined;
+                            const fillHex = cellMeta?.fill?.type === 'solid' ? cellMeta.fill.color?.resolvedHex ?? null : null;
+                            const numeric = !isHeaderRow && isNumericCellText(cell);
+                            const editingThisCell =
+                              cellEditing !== null &&
+                              cellEditing.shapeId === item.shapeId &&
+                              cellEditing.row === rowIndex &&
+                              cellEditing.col === column;
+                            return (
+                              <td
+                                key={column}
+                                colSpan={colSpan}
+                                rowSpan={rowSpan}
+                                className={numeric ? 'slide__table-cell--num' : undefined}
+                                style={
+                                  fillHex !== null
+                                    ? { backgroundColor: fillHex, color: isDarkHex(fillHex) ? '#ffffff' : undefined }
+                                    : undefined
+                                }
+                                data-row={rowIndex}
+                                data-col={column}
+                                data-editing={editingThisCell ? 'true' : undefined}
+                                onDoubleClick={(event) => {
+                                  event.stopPropagation();
+                                  onSelectShape(item.shapeId);
+                                  onBoundary?.();
+                                  setEditing(null);
+                                  setCellEditing({
+                                    shapeId: item.shapeId,
+                                    row: rowIndex,
+                                    col: column,
+                                    value: cell,
+                                    original: cell,
+                                  });
+                                }}
+                              >
+                                {editingThisCell && cellEditing !== null ? (
+                                  <textarea
+                                    className="pptx-inline-editor"
+                                    data-testid="pptx-table-cell-editor"
+                                    aria-label={`표 ${rowIndex + 1}행 ${column + 1}열 편집`}
+                                    autoFocus
+                                    rows={Math.max(1, cellEditing.value.split('\n').length)}
+                                    value={cellEditing.value}
+                                    onPointerDown={(event) => event.stopPropagation()}
+                                    onClick={(event) => event.stopPropagation()}
+                                    onDoubleClick={(event) => event.stopPropagation()}
+                                    onChange={(event) => {
+                                      const nextValue = event.target.value;
+                                      setCellEditing((current) =>
+                                        current === null || current.shapeId !== item.shapeId ? current : { ...current, value: nextValue },
+                                      );
+                                    }}
+                                    onCompositionStart={ime.onCompositionStart}
+                                    onCompositionEnd={ime.onCompositionEnd}
+                                    onBlur={() => {
+                                      if (!ime.canCommitOnBlur()) return;
+                                      void commitCellEditing();
+                                    }}
+                                    onKeyDown={(event) => {
+                                      if (ime.shouldIgnoreKey(event)) {
+                                        if (event.key === 'Enter') event.preventDefault();
+                                        return;
+                                      }
+                                      if (event.key === 'Escape') {
+                                        event.preventDefault();
+                                        setCellEditing(null);
+                                        return;
+                                      }
+                                      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                                        event.preventDefault();
+                                        void commitCellEditing();
+                                      }
+                                    }}
+                                  />
+                                ) : (
+                                  cell
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               ) : null}
@@ -609,7 +1190,13 @@ export function PptxPreview({
                   shapeId={item.shapeId}
                 />
               ) : null}
-              {item.kind === 'chart' ? <span className="slide__badge">차트 · 미리보기 미지원</span> : null}
+              {item.kind === 'chart' ? (
+                hasRenderedChart && renderedChart !== null ? (
+                  <PptxChartSvg chart={renderedChart} shapeId={item.shapeId} />
+                ) : (
+                  <span className="slide__badge">차트 · 미리보기 미지원</span>
+                )
+              ) : null}
               {item.kind === 'group' ? (
                 <span className="slide__badge" data-testid={`pptx-group-badge-${item.shapeId}`}>
                   {resolvedGeometry !== null ? '그룹' : '그룹 · 개별 배치 미지원'}
@@ -667,6 +1254,11 @@ export function PptxPreview({
                             if (event.key === 'Escape') {
                               event.preventDefault();
                               setEditing(null);
+                              return;
+                            }
+                            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                              event.preventDefault();
+                              void commitEditing();
                               return;
                             }
                             if (event.key === 'Enter') {
@@ -776,6 +1368,11 @@ export function PptxPreview({
                     title="회전"
                     onPointerDown={(event) => beginRotate(event, item)}
                   />
+                  {isDraggingThis ? (
+                    <span className="pptx-drag-hud" data-testid="pptx-drag-hud" aria-hidden="true">
+                      {geometry.x.toFixed(2)}″, {geometry.y.toFixed(2)}″ · {geometry.width.toFixed(2)}×{geometry.height.toFixed(2)}″
+                    </span>
+                  ) : null}
                 </>
               ) : null}
             </div>
@@ -813,7 +1410,7 @@ export function PptxPreview({
         </div>
       ) : null}
       <p className="preview__note" data-testid="pptx-preview-note">
-        {preview.items.length}개 요소 배치 · {preview.widthIn.toFixed(2)}″ × {preview.heightIn.toFixed(2)}″
+        {displayedItems.length}개 요소 배치 · {preview.widthIn.toFixed(2)}″ × {preview.heightIn.toFixed(2)}″
         {preview.withoutGeometry === 0 ? '' : ` · 위치 미지정 ${preview.withoutGeometry}개(보존)`}
         {unsupportedSummary.length === 0
           ? ''

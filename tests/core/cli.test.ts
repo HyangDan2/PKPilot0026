@@ -360,7 +360,7 @@ describe('hd2lab-office CLI — WO-0005A (함수 인벤토리·스키마 export�
     };
     expect(parsed.format).toBe('pptx');
     expect(parsed.manifestDigest).toMatch(/^[0-9a-f]{64}$/);
-    expect(parsed.functions).toHaveLength(51);
+    expect(parsed.functions).toHaveLength(52);
     const setText = parsed.functions.find((entry) => entry.functionId === 'pptx.text.set')!;
     expect(setText.inputSchemaId).toBe('pptx.text.set/input@1');
     expect(setText.outputKind).toBe('execution-result');
@@ -374,11 +374,11 @@ describe('hd2lab-office CLI — WO-0005A (함수 인벤토리·스키마 export�
     expect(code).toBe(0);
     const parsed = JSON.parse(stdout) as { ok: boolean; out: string; digest: string; formats: Record<string, { count: number }>; validation: { pptx: boolean; docx: boolean } };
     expect(parsed.validation).toEqual({ pptx: true, docx: true });
-    expect(parsed.formats['pptx']!.count).toBe(51);
-    expect(parsed.formats['docx']!.count).toBe(42);
+    expect(parsed.formats['pptx']!.count).toBe(52);
+    expect(parsed.formats['docx']!.count).toBe(43);
     const written = JSON.parse(await readFile(out, 'utf8')) as { documents: Array<{ format: string; functions: unknown[] }> };
     expect(written.documents.map((entry) => entry.format)).toEqual(['docx', 'pptx']);
-    expect(written.documents[1]!.functions).toHaveLength(51);
+    expect(written.documents[1]!.functions).toHaveLength(52);
   });
 
   it('schema가 함수 스키마와 요청 검증 결과를 낸다', async () => {
@@ -411,7 +411,7 @@ describe('hd2lab-office CLI — WO-0005A (함수 인벤토리·스키마 export�
     const { code, stdout } = await runCli(['tools']);
     expect(code).toBe(0);
     const parsed = JSON.parse(stdout) as { toolCount: number; tools: Array<{ name: string; annotations: { destructive: boolean } }> };
-    expect(parsed.toolCount).toBe(93);
+    expect(parsed.toolCount).toBe(95);
     expect(parsed.tools.find((tool) => tool.name === 'pptx.text.set')!.annotations.destructive).toBe(true);
     expect(parsed.tools.find((tool) => tool.name === 'pptx.slide.inspect')!.annotations.destructive).toBe(false);
   });

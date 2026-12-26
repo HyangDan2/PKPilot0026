@@ -1859,18 +1859,80 @@ button {
   white-space: pre-wrap;
 }
 
-.slide__table {
+.slide[data-dark-bg='true'] .slide__item {
+  color: #f8fafc;
+}
+
+.slide__item--dragging {
+  user-select: none;
+  opacity: 0.92;
+  box-shadow: 0 4px 16px rgb(37 99 235 / 22%);
+}
+
+.pptx-drag-hud {
+  position: absolute;
+  left: 0;
+  bottom: -24px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgb(15 23 42 / 88%);
+  color: #f8fafc;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.slide__item--chart-rendered {
+  align-items: stretch;
+  justify-content: stretch;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, #cbd5e1 75%, transparent);
+  border-radius: 4px;
+  background: rgb(255 255 255 / 94%);
+}
+
+.slide__chart-svg {
+  display: block;
   width: 100%;
   height: 100%;
+  pointer-events: none;
+}
+
+.slide__table {
+  width: 100%;
+  height: auto;
+  max-height: 100%;
   border-collapse: collapse;
-  font-size: 9px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  background: #ffffff;
+  color: #1e293b;
 }
 
 .slide__table td {
   border: 1px solid #cbd5e1;
-  padding: 1px 3px;
-  vertical-align: top;
+  padding: 4px 6px;
+  vertical-align: middle;
   white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.slide__table tr.slide__table-row--header td {
+  background: #1e3a5f;
+  color: #ffffff;
+  font-weight: 650;
+  border-color: #1e3a5f;
+}
+
+.slide__table tbody tr:not(.slide__table-row--header):nth-child(even) td {
+  background: #f8fafc;
+}
+
+.slide__table td.slide__table-cell--num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .preview__note {
@@ -1999,16 +2061,23 @@ button {
 
 .docx-table {
   width: 100%;
-  margin: 8px 0 14px;
+  margin: 10px 0 16px;
   border-collapse: collapse;
   font-size: 12px;
+  line-height: 1.45;
 }
 
 .docx-table td {
-  border: 1px solid #94a3b8;
-  padding: 4px 6px;
-  vertical-align: top;
+  border: 1px solid #cbd5e1;
+  padding: 6px 8px;
+  vertical-align: middle;
   white-space: pre-wrap;
+}
+
+.docx-table tbody tr:first-child td {
+  background: #f1f5f9;
+  font-weight: 600;
+  color: #0f172a;
 }
 
 .docx-table td:hover {
@@ -3422,9 +3491,9 @@ kbd {
   position: relative;
   padding: 0;
   border-radius: 2px;
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--border) 85%, #94a3b8);
   background: #ffffff;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 12%);
+  box-shadow: 0 2px 6px rgb(15 23 42 / 6%), 0 10px 28px rgb(15 23 42 / 10%);
   overflow: visible;
 }
 
@@ -3436,8 +3505,47 @@ kbd {
   right: var(--m-right, 48px);
   bottom: var(--m-bottom, 44px);
   left: var(--m-left, 48px);
-  border: 1px dashed color-mix(in srgb, #7a5ae0 26%, transparent);
+  border: 1px dashed color-mix(in srgb, #7a5ae0 20%, transparent);
   pointer-events: none;
+}
+
+.docx-page-header,
+.docx-page-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  color: #94a3b8;
+  font-size: 10px;
+  z-index: 1;
+}
+
+.docx-page-header {
+  top: 0;
+  align-items: flex-end;
+  padding-bottom: 8px !important;
+}
+
+.docx-page-header__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 70%;
+}
+
+.docx-page-footer {
+  bottom: 0;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 8px !important;
+}
+
+.docx-page-footer__page {
+  font-variant-numeric: tabular-nums;
 }
 
 .docx-page-margins {
@@ -3985,4 +4093,97 @@ kbd {
   font-size: 10.5px;
   line-height: 1.4;
   white-space: nowrap;
+}
+
+/* ── 인쇄 전용(@media print) — A4 문서 본문만 깔끔하게 PDF 출력 ─────── */
+
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+
+  html,
+  body,
+  #root,
+  .app,
+  .workspace,
+  .office,
+  .office__workspace,
+  .office__body,
+  .office__preview,
+  .docx-stage,
+  .docx-pages,
+  .slide-stage {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+  }
+
+  .header,
+  .menubar,
+  .toolbar,
+  .status,
+  .panel--rail,
+  .panel--context,
+  .panel--command,
+  .office__runs,
+  .office__footer,
+  .pptx-toolbar,
+  .pptx-slide-counter,
+  .pptx-handle,
+  .pptx-rotate,
+  .pptx-drag-hud,
+  .preview__note,
+  .save-alert,
+  .docx-page-badge,
+  .agent-button,
+  .agent-window,
+  aside,
+  nav,
+  [role='toolbar'] {
+    display: none !important;
+  }
+
+  .docx-page.docx-page-sheet {
+    width: 210mm !important;
+    min-height: 297mm !important;
+    margin: 0 auto !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .docx-page.docx-page-sheet:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  .docx-page-sheet::after {
+    display: none !important;
+  }
+
+  .docx-page-header,
+  .docx-page-footer {
+    color: #64748b !important;
+  }
+
+  .slide {
+    margin: 0 auto !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }

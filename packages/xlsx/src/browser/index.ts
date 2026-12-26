@@ -33,6 +33,7 @@ export { StyleWriter, isDateFormat, readStylesheet } from './styles.js';
 export type { Stylesheet } from './styles.js';
 export {
   FormulaSyntaxError,
+  SUPPORTED_FUNCTIONS,
   createSheetContext,
   evaluateCell,
   evaluateFormula,
@@ -186,3 +187,13 @@ export type {
   XlsxObjectInventory,
   XlsxTableInfo,
 } from './objects.js';
+export { summarizeSheetNative } from './summary.js';
+export type {
+  NativeCategoryBreakdown,
+  NativeCategoryGroup,
+  NativeCategoryNumericSum,
+  NativeColumnSummary,
+  NativeSheetSummary,
+  NativeSheetSummaryOptions,
+  NativeTotalRowSummary,
+} from './summary.js';

@@ -49,7 +49,7 @@ import type { BorderLineStyle } from './components/RangeBar';
 import { Icon } from './components/Icon';
 import type { IconName } from './components/Icon';
 import { StructureMenu } from './components/StructureMenu';
-import type { XlsxGridSelectionKind, XlsxImageAnchor } from './components/Preview';
+import type { ParsedXlsxChart, XlsxChartAnchor, XlsxGridSelectionKind, XlsxImageAnchor } from './components/Preview';
 import { SaveAlert } from './components/SaveAlert';
 import { Header } from './components/Header';
 import { StatusBar } from './components/StatusBar';
@@ -91,6 +91,7 @@ import { exportWorkbookInWorker, openWorkbookInWorker, workerEnabled } from './l
 import { cellInputText, formatBytes } from './lib/format';
 import { inspectorModelForSelection, xlsxEngineCapabilities } from './lib/inspect';
 import type { InspectContext, InspectTarget } from './lib/inspect';
+import type { DocumentHostRef } from './lib/document-host';
 import { applyOfficeEdit as applyOfficeDocumentEdit, runOfficeOpsWithDocument } from './lib/office-edit';
 import type { OfficeOp, RunOfficeOps } from './lib/office-edit';
 import { pageMetricsFromSection } from './lib/docx-pages';
@@ -302,6 +303,151 @@ const GATES_B3: readonly GateView[] = [
   { id: 'B313', label: '검증·미지원 명확화', state: 'PASS' },
 ];
 
+function readWorkbookPartBytes(pkg: WorkbookPackage, partName: string): Uint8Array | null {
+  const normalized = partName.replace(/^\/+/, '');
+  if (pkg.removed.includes(normalized)) return null;
+  const patched = pkg.patched.get(normalized);
+  if (patched !== undefined) return patched;
+  const created = pkg.created.get(normalized);
+  if (created !== undefined) return created;
+  const entry = pkg.entries.find((item) => item.name.replace(/^\/+/, '') === normalized);
+  return entry?.data ?? null;
+}
+
+function readRangeValuesFromWorkbook(workbook: Workbook, formulaRef: string): (string | number)[] {
+  const bang = formulaRef.lastIndexOf('!');
+  if (bang < 0) return [];
+  const rawSheet = formulaRef.slice(0, bang).trim().replace(/^'+|'+$/g, '').replace(/''/g, "'");
+  const rawRange = formulaRef.slice(bang + 1).replace(/\$/g, '').trim();
+  const targetSheet = workbook.sheets.find((s) => s.name === rawSheet);
+  if (targetSheet === undefined) return [];
+  try {
+    const parsed = parseRange(rawRange);
+    const out: (string | number)[] = [];
+    for (let r = parsed.from.row; r <= parsed.to.row; r += 1) {
+      for (let c = parsed.from.column; c <= parsed.to.column; c += 1) {
+        const val = targetSheet.rows[r]?.[c]?.value;
+        if (val === null || val === undefined) out.push('');
+        else if (isFormula(val)) {
+          const res = val.result;
+          out.push(typeof res === 'number' || typeof res === 'string' ? res : '');
+        } else if (typeof val === 'boolean') {
+          out.push(val ? 'TRUE' : 'FALSE');
+        } else {
+          out.push(val);
+        }
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function parseOoxmlChartXml(xmlText: string, workbook: Workbook, fallbackTitle: string): ParsedXlsxChart | null {
+  if (typeof DOMParser === 'undefined') return null;
+  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length > 0) return null;
+
+  const byLocal = (parent: Document | Element, name: string): Element[] => {
+    const all = parent.getElementsByTagName('*');
+    const out: Element[] = [];
+    for (let i = 0; i < all.length; i += 1) {
+      const el = all[i]!;
+      if (el.localName === name) out.push(el);
+    }
+    return out;
+  };
+  const firstLocal = (parent: Document | Element, name: string): Element | undefined => byLocal(parent, name)[0];
+
+  const barChartEl = firstLocal(doc, 'barChart') ?? firstLocal(doc, 'bar3DChart');
+  const lineChartEl = firstLocal(doc, 'lineChart') ?? firstLocal(doc, 'line3DChart');
+  const areaChartEl = firstLocal(doc, 'areaChart') ?? firstLocal(doc, 'area3DChart');
+  const pieChartEl = firstLocal(doc, 'pieChart') ?? firstLocal(doc, 'pie3DChart');
+  const doughnutEl = firstLocal(doc, 'doughnutChart');
+
+  let kind: ParsedXlsxChart['kind'] = 'col';
+  let plotContainer: Element | undefined = barChartEl;
+  if (barChartEl !== undefined) {
+    const dir = firstLocal(barChartEl, 'barDir')?.getAttribute('val');
+    kind = dir === 'bar' ? 'bar' : 'col';
+    plotContainer = barChartEl;
+  } else if (lineChartEl !== undefined) {
+    kind = 'line';
+    plotContainer = lineChartEl;
+  } else if (areaChartEl !== undefined) {
+    kind = 'area';
+    plotContainer = areaChartEl;
+  } else if (doughnutEl !== undefined) {
+    kind = 'doughnut';
+    plotContainer = doughnutEl;
+  } else if (pieChartEl !== undefined) {
+    kind = 'pie';
+    plotContainer = pieChartEl;
+  }
+  if (plotContainer === undefined) return null;
+
+  const titleEl = firstLocal(doc, 'title');
+  let title = '';
+  if (titleEl !== undefined) {
+    const tNodes = byLocal(titleEl, 't');
+    title = tNodes.map((n) => n.textContent ?? '').join('').trim();
+    if (title === '') {
+      const vNodes = byLocal(titleEl, 'v');
+      title = vNodes.map((n) => n.textContent ?? '').join('').trim();
+    }
+  }
+  if (title === '') title = fallbackTitle;
+
+  const readCachePoints = (container: Element | undefined): string[] => {
+    if (container === undefined) return [];
+    const pts = byLocal(container, 'pt');
+    if (pts.length === 0) return [];
+    const pairs = pts
+      .map((pt, fallbackIdx) => {
+        const idxAttr = pt.getAttribute('idx');
+        const idx = idxAttr !== null ? Number.parseInt(idxAttr, 10) : fallbackIdx;
+        const text = firstLocal(pt, 'v')?.textContent?.trim() ?? '';
+        return { idx: Number.isFinite(idx) ? idx : fallbackIdx, text };
+      })
+      .sort((a, b) => a.idx - b.idx);
+    return pairs.map((p) => p.text);
+  };
+
+  const serElements = byLocal(plotContainer, 'ser');
+  const series = serElements
+    .map((ser, sIdx) => {
+      const txEl = firstLocal(ser, 'tx');
+      const serName =
+        firstLocal(txEl ?? ser, 'v')?.textContent?.trim() ||
+        `계열 ${sIdx + 1}`;
+
+      const catEl = firstLocal(ser, 'cat');
+      let categories = readCachePoints(catEl);
+      if (categories.length === 0 && catEl !== undefined) {
+        const ref = firstLocal(catEl, 'f')?.textContent?.trim();
+        if (ref !== undefined && ref !== '') {
+          categories = readRangeValuesFromWorkbook(workbook, ref).map((v) => String(v));
+        }
+      }
+
+      const valEl = firstLocal(ser, 'val');
+      let rawVals = readCachePoints(valEl).map((t) => Number(t));
+      if (rawVals.length === 0 && valEl !== undefined) {
+        const ref = firstLocal(valEl, 'f')?.textContent?.trim();
+        if (ref !== undefined && ref !== '') {
+          rawVals = readRangeValuesFromWorkbook(workbook, ref).map((v) => Number(v));
+        }
+      }
+      const values = rawVals.map((n) => (Number.isFinite(n) ? n : 0));
+      return { name: serName, categories, values };
+    })
+    .filter((s) => s.values.length > 0);
+
+  if (series.length === 0) return null;
+  return { kind, title, series };
+}
+
 function countFormulas(workbook: Workbook): number {
   let count = 0;
   for (const sheet of workbook.sheets) {
@@ -360,7 +506,7 @@ function exportViewFrom(
   };
 }
 
-export function App(): React.JSX.Element {
+export function App({ hostRef }: { readonly hostRef?: DocumentHostRef } = {}): React.JSX.Element {
   const { theme, toggleTheme } = useTheme();
   const { mode, toggle: toggleMode } = useUiMode();
   const isMobile = useMediaQuery('(max-width: 860px)');
@@ -847,6 +993,79 @@ export function App(): React.JSX.Element {
     [developer, officeDoc, readOfficeHistory, transaction],
   );
 
+  /** 화면의 문서를 앱 밖 기능(에이전트 창)에 넘긴다 — `hostRef`가 없으면 아무 일도 하지 않는다. */
+  useEffect(() => {
+    if (hostRef === undefined) return;
+    const refuse = (code: string, message: string) => ({ ok: false, results: [], error: { code, message } });
+    hostRef.current = {
+      active: async () => {
+        if (closed) return null;
+        if (officeDoc !== null) {
+          return {
+            kind: officeDoc.kind,
+            fileName,
+            office: officeDoc,
+            revision: () => officeDoc.revision(),
+            execute: (functionId, request) => officeDoc.execute(functionId, request),
+            ...(officeDoc.readMediaPart === undefined ? {} : { readMediaPart: (partName: string) => officeDoc.readMediaPart!(partName) }),
+          };
+        }
+        const doc = await ensureXlsxDoc();
+        return {
+          kind: 'xlsx',
+          fileName,
+          revision: () => doc.revision.revision,
+          execute: (functionId, request) => doc.execute({ functionId, request }),
+          readMediaPart: (partName: string) => doc.readMediaPart(partName),
+        };
+      },
+      apply: async (ops, expectedRevision) => {
+        if (closed) return refuse('DOCUMENT_NOT_FOUND', '화면에 열린 문서가 없습니다.');
+        if (busy || saving) return refuse('DOCUMENT_BUSY', '문서가 다른 작업 중입니다. 잠시 뒤 다시 하세요.');
+        if (transaction !== null) return refuse('DOCUMENT_BUSY', '사용자가 연 트랜잭션이 끝나지 않았습니다.');
+        const stale = () => refuse('STALE_REVISION', '읽은 뒤에 문서가 바뀌었습니다. 다시 읽고 변경을 새로 만드세요.');
+        if (officeDoc !== null) {
+          // 사용자가 입력 중이던 글을 먼저 반영한다. 그러면 리비전이 바뀌어 아래에서 거부된다.
+          if (officeFlushRef.current !== null && !(await officeFlushRef.current())) {
+            return refuse('DOCUMENT_BUSY', '입력 중인 글을 반영하지 못했습니다.');
+          }
+          if (officeDoc.revision() !== expectedRevision) return stale();
+          officeBreakChainRef.current = true;
+          const outcome = await runOfficeOps(ops);
+          officeBreakChainRef.current = true;
+          return outcome;
+        }
+        const doc = await ensureXlsxDoc();
+        if (doc.revision.revision !== expectedRevision) return stale();
+        const outcome = await runOfficeOpsWithDocument(
+          {
+            kind: 'xlsx',
+            revision: () => doc.revision.revision,
+            execute: (functionId, request, history) =>
+              doc.execute({ functionId, request, ...(history === undefined ? {} : { history }) }),
+          },
+          ops,
+          { breakChain: true },
+        );
+        markXlsxBoundary();
+        syncXlsxFromDoc(doc);
+        void refreshXlsxHistory(doc);
+        setNotice(
+          outcome.ok
+            ? { kind: 'ok', text: '에이전트 편집 완료' }
+            : { kind: 'error', text: `에이전트 편집 실패: ${outcome.error?.message ?? '알 수 없는 오류'}` },
+        );
+        return outcome;
+      },
+    };
+    return () => {
+      hostRef.current = null;
+    };
+  }, [
+    busy, closed, ensureXlsxDoc, fileName, hostRef, markXlsxBoundary, officeDoc, refreshXlsxHistory, runOfficeOps, saving,
+    syncXlsxFromDoc, transaction,
+  ]);
+
   const undoAction = useCallback(async (): Promise<void> => {
     if (officeDoc === null) {
       try {
@@ -1288,16 +1507,17 @@ export function App(): React.JSX.Element {
     [markXlsxBoundary],
   );
 
-  /** R1.1 B3 — Ctrl+V TSV 붙여넣기. 선택 셀부터 행렬 크기만큼 `xlsx.range.set`으로 쓴다. */
+  /** R1.1 B3 — Ctrl+V TSV 붙여넣기 및 드래그 채우기. 지정 셀(기본: 선택 셀)부터 행렬 크기만큼 `xlsx.range.set`으로 쓴다. */
   const pasteXlsxMatrix = useCallback(
-    (matrix: string[][]) => {
+    (matrix: string[][], origin?: Selection) => {
       if (sheet === undefined) return;
       const rows = matrix.length;
       const cols = matrix.reduce((max, row) => Math.max(max, row.length), 0);
       if (rows === 0 || cols === 0) return;
+      const anchor = origin ?? selection;
       const targetSheet = sheet.name;
-      const fromRef = cellAddress(selection.row, selection.column);
-      const toRef = cellAddress(selection.row + rows - 1, selection.column + cols - 1);
+      const fromRef = cellAddress(anchor.row, anchor.column);
+      const toRef = cellAddress(anchor.row + rows - 1, anchor.column + cols - 1);
       const rangeRef = rows === 1 && cols === 1 ? fromRef : `${fromRef}:${toRef}`;
       const values = matrix.map((row) =>
         Array.from({ length: cols }, (_, column) => xlsxCellValueFromInput(row[column] ?? '')),
@@ -1323,7 +1543,7 @@ export function App(): React.JSX.Element {
         }
       })();
     },
-    [ensureXlsxDoc, refreshXlsxHistory, selection.column, selection.row, sheet, syncXlsxFromDoc, takeXlsxHistory],
+    [ensureXlsxDoc, refreshXlsxHistory, selection, sheet, syncXlsxFromDoc, takeXlsxHistory],
   );
 
   const commitCell = useCallback(
@@ -2878,23 +3098,26 @@ export function App(): React.JSX.Element {
     }
   }, [officeDoc, pkg]);
 
-  /** 현재 시트의 그림 그리기 앵커 — A 엔진 `xlsx.sheet.read` drawings[] + `readMediaPart`로 만든 슬롯. */
+  /** 현재 시트의 그림·차트 그리기 앵커 — A 엔진 `xlsx.sheet.read` drawings[] + `readMediaPart` + 차트 XML 파싱. */
   const xlsxSheetHasDrawings = useMemo(() => {
     if (xlsxObjects === null || pkg === null) return false;
     const part = pkg.sheetParts[sheetIndex]?.partName;
-    return xlsxObjects.objects.some((entry) => entry.kind === 'drawing' && entry.sheetPart === part);
+    return xlsxObjects.objects.some(
+      (entry) => (entry.kind === 'drawing' || entry.kind === 'chart') && entry.sheetPart === part,
+    );
   }, [pkg, sheetIndex, xlsxObjects]);
   const [xlsxDrawings, setXlsxDrawings] = useState<{
     readonly sheetName: string;
     readonly anchors: readonly XlsxImageAnchor[];
+    readonly charts: readonly XlsxChartAnchor[];
     readonly unsupported: number;
   } | null>(null);
 
   /**
-   * R1.3 FINAL B — XLSX 시트 그림 실렌더링.
+   * R1.3 FINAL B + P1 #6 — XLSX 시트 그림·차트 실렌더링.
    * `xlsx.sheet.read`의 additive `drawings[]`(앵커·도형·renderable)를 읽고, renderable 그림마다
-   * `readMediaPart(targetPartName)`로 data URL을 받아 Preview의 셀 앵커 그림 슬롯에 넘긴다.
-   * 읽기 전용 — 문서·리비전·저장 결과에 영향 0. 미지원 도형은 개수로 집계해 명시 표시한다.
+   * `readMediaPart(targetPartName)`로 data URL을 받고, 차트(`xl/charts/chart*.xml`)는 패키지 파트를
+   * 파싱해 인라인 SVG 차트로 Preview에 넘긴다. 읽기 전용 — 문서·리비전·저장 결과에 영향 0.
    */
   useEffect(() => {
     if (officeDoc !== null || pkg === null || sheet === undefined) {
@@ -2903,7 +3126,7 @@ export function App(): React.JSX.Element {
     }
     const sheetName = sheet.name;
     if (!xlsxSheetHasDrawings) {
-      setXlsxDrawings({ sheetName, anchors: [], unsupported: 0 });
+      setXlsxDrawings({ sheetName, anchors: [], charts: [], unsupported: 0 });
       return;
     }
     let cancelled = false;
@@ -2918,7 +3141,10 @@ export function App(): React.JSX.Element {
         if (cancelled) return;
         const drawings = result.ok ? result.value.drawings ?? [] : [];
         const anchors: XlsxImageAnchor[] = [];
+        const charts: XlsxChartAnchor[] = [];
+        const renderedChartParts = new Set<string>();
         const mediaCache = new Map<string, { readonly src: string } | null>();
+        const decoder = new TextDecoder('utf-8');
         let unsupported = 0;
         for (const drawing of drawings) {
           for (const shape of drawing.shapes) {
@@ -2982,19 +3208,88 @@ export function App(): React.JSX.Element {
                   placed = true;
                 }
               }
+            } else if (shape.kind === 'chart' && shape.targetPartName !== null) {
+              const partBytes = readWorkbookPartBytes(pkg, shape.targetPartName);
+              if (partBytes !== null) {
+                const parsedChart = parseOoxmlChartXml(
+                  decoder.decode(partBytes),
+                  workbook,
+                  shape.name ?? shape.description ?? '차트',
+                );
+                if (parsedChart !== null) {
+                  const id = `${drawing.partName}:chart:${charts.length}`;
+                  renderedChartParts.add(shape.targetPartName.replace(/^\/+/, ''));
+                  if (drawing.kind === 'twoCellAnchor' && drawing.from !== undefined && drawing.to !== undefined) {
+                    charts.push({
+                      id,
+                      chart: parsedChart,
+                      fromColumn: drawing.from.col,
+                      fromRow: drawing.from.row,
+                      fromColumnOffsetPx: drawing.from.colOff / EMU_PER_PX,
+                      fromRowOffsetPx: drawing.from.rowOff / EMU_PER_PX,
+                      toColumn: drawing.to.col,
+                      toRow: drawing.to.row,
+                      toColumnOffsetPx: drawing.to.colOff / EMU_PER_PX,
+                      toRowOffsetPx: drawing.to.rowOff / EMU_PER_PX,
+                    });
+                    placed = true;
+                  } else if (drawing.kind === 'oneCellAnchor' && drawing.from !== undefined && drawing.ext !== undefined) {
+                    charts.push({
+                      id,
+                      chart: parsedChart,
+                      fromColumn: drawing.from.col,
+                      fromRow: drawing.from.row,
+                      fromColumnOffsetPx: drawing.from.colOff / EMU_PER_PX,
+                      fromRowOffsetPx: drawing.from.rowOff / EMU_PER_PX,
+                      widthPx: drawing.ext.cx / EMU_PER_PX,
+                      heightPx: drawing.ext.cy / EMU_PER_PX,
+                    });
+                    placed = true;
+                  } else if (drawing.kind === 'absoluteAnchor' && drawing.pos !== undefined && drawing.ext !== undefined) {
+                    charts.push({
+                      id,
+                      chart: parsedChart,
+                      absoluteX: drawing.pos.x / EMU_PER_PX,
+                      absoluteY: drawing.pos.y / EMU_PER_PX,
+                      widthPx: drawing.ext.cx / EMU_PER_PX,
+                      heightPx: drawing.ext.cy / EMU_PER_PX,
+                    });
+                    placed = true;
+                  } else {
+                    charts.push({ id, chart: parsedChart });
+                    placed = true;
+                  }
+                }
+              }
             }
             if (!placed) unsupported += 1;
           }
         }
-        if (!cancelled) setXlsxDrawings({ sheetName, anchors, unsupported });
+        // 앵커 목록에 없지만 시트에 연결된 차트 파트도 갤러리 카드로 표시한다.
+        const currentSheetPart = pkg.sheetParts[sheetIndex]?.partName;
+        if (xlsxObjects !== null && currentSheetPart !== undefined) {
+          for (const entry of xlsxObjects.objects) {
+            if (entry.kind !== 'chart' || entry.sheetPart !== currentSheetPart) continue;
+            const normPart = entry.partName.replace(/^\/+/, '');
+            if (renderedChartParts.has(normPart)) continue;
+            const partBytes = readWorkbookPartBytes(pkg, normPart);
+            if (partBytes === null) continue;
+            const parsedChart = parseOoxmlChartXml(decoder.decode(partBytes), workbook, '차트');
+            if (parsedChart !== null) {
+              renderedChartParts.add(normPart);
+              charts.push({ id: `part:${normPart}`, chart: parsedChart });
+            }
+          }
+        }
+        if (!cancelled) setXlsxDrawings({ sheetName, anchors, charts, unsupported });
       } catch {
-        if (!cancelled) setXlsxDrawings({ sheetName, anchors: [], unsupported: 0 });
+        if (!cancelled) setXlsxDrawings({ sheetName, anchors: [], charts: [], unsupported: 0 });
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [ensureXlsxDoc, officeDoc, pkg, sheet, xlsxSheetHasDrawings]);
+  }, [ensureXlsxDoc, officeDoc, pkg, sheet, sheetIndex, workbook, xlsxObjects, xlsxSheetHasDrawings]);
 
   const historyState: HistoryState = officeDoc === null ? xlsxHistory : (officeHistory ?? emptyHistory());
   const historyLabel =
@@ -4387,7 +4682,7 @@ export function App(): React.JSX.Element {
             onColInsert={() => xlsxStructureShift('cols', 'insert')}
             onColDelete={() => xlsxStructureShift('cols', 'delete')}
             unsupportedImages={xlsxDrawings?.unsupported ?? 0}
-            {...(xlsxDrawings === null ? {} : { imageAnchors: xlsxDrawings.anchors })}
+            {...(xlsxDrawings === null ? {} : { imageAnchors: xlsxDrawings.anchors, chartAnchors: xlsxDrawings.charts })}
             dragging={dragging}
             onDragOver={(event) => {
               event.preventDefault();
