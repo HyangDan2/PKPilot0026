@@ -43,6 +43,8 @@ interface PptxPreviewProps {
   readonly onZOrder?: (shapeId: string, order: 'front' | 'back' | 'forward' | 'backward') => void;
   /** 문단 텍스트 커밋(blur) — 엔진 반영 성공 여부. */
   readonly onTextCommit?: (item: SlideItem, paragraphIndex: number, original: string, value: string) => Promise<boolean>;
+  /** 표 셀 텍스트 커밋 — `pptx.table.setCellText` 경유. 성공 여부. */
+  readonly onTableCellCommit?: (shapeId: string, row: number, col: number, value: string) => Promise<boolean>;
   /** Enter 문단 분할 — 캐럿 위치 기반 `pptx.paragraph.split` 경유(대기 편집이 있으면 한 트랜잭션). */
   readonly onSplit?: (
     item: SlideItem,
@@ -79,6 +81,14 @@ interface PptxParagraphEditing {
   readonly original: string;
   /** 분할·병합 뒤 캐럿 위치 — 새 문단은 0, 병합 뒤에는 왼쪽 문단 끝. */
   readonly caret?: number;
+}
+
+interface PptxTableCellEditing {
+  readonly shapeId: string;
+  readonly row: number;
+  readonly col: number;
+  readonly value: string;
+  readonly original: string;
 }
 
 /** 일반 모드의 도형 종류 표기 — 사용자 말. 내부 `elementKind` 값은 쓰지 않는다. */
@@ -137,6 +147,7 @@ export function PptxPreview({
   onDuplicateShape,
   onZOrder,
   onTextCommit,
+  onTableCellCommit,
   onSplit,
   onMerge,
   onPasteLines,
@@ -157,6 +168,7 @@ export function PptxPreview({
 
   const [draft, setDraft] = useState<{ shapeId: string; geometry: PptxGeometry } | null>(null);
   const [editing, setEditing] = useState<PptxParagraphEditing | null>(null);
+  const [cellEditing, setCellEditing] = useState<PptxTableCellEditing | null>(null);
   const dragRef = useRef<DragSession | null>(null);
   const lastGeometryRef = useRef<PptxGeometry | null>(null);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
@@ -166,6 +178,7 @@ export function PptxPreview({
   // 선택이 바뀌면 다른 도형의 인라인 편집은 닫는다.
   useEffect(() => {
     setEditing((current) => (current !== null && current.shapeId === selectedShapeId ? current : null));
+    setCellEditing((current) => (current !== null && current.shapeId === selectedShapeId ? current : null));
   }, [selectedShapeId]);
 
   // 툴바 '텍스트 편집' 요청 — 해당 도형의 첫 문단 인라인 편집을 연다(요청 nonce 1회 소비).
@@ -263,7 +276,7 @@ export function PptxPreview({
   );
 
   const beginMove = (event: React.PointerEvent<HTMLElement>, item: SlideItem): void => {
-    if (event.button !== 0 || editing !== null) return;
+    if (event.button !== 0 || editing !== null || cellEditing !== null) return;
     event.stopPropagation();
     onSelectShape(item.shapeId);
     const startGeometry = geometryOf(item);
@@ -478,11 +491,37 @@ export function PptxPreview({
     [editing, onTextCommit],
   );
 
+  const commitCellEditing = useCallback(async (): Promise<void> => {
+    if (cellEditing === null || busyRef.current) return;
+    const { shapeId, row, col, value, original } = cellEditing;
+    if (value === original) {
+      setCellEditing(null);
+      return;
+    }
+    if (onTableCellCommit === undefined) {
+      setCellEditing(null);
+      return;
+    }
+    busyRef.current = true;
+    try {
+      const ok = await onTableCellCommit(shapeId, row, col, value);
+      if (ok) {
+        setCellEditing((current) =>
+          current !== null && current.shapeId === shapeId && current.row === row && current.col === col && current.value === value
+            ? null
+            : current,
+        );
+      }
+    } finally {
+      busyRef.current = false;
+    }
+  }, [cellEditing, onTableCellCommit]);
+
   // 선택 도형 키보드 조작 — 입력 포커스가 아닐 때만(Delete/Backspace·Ctrl+D·Ctrl+]·[).
   useEffect(() => {
     if (selectedShapeId === null) return;
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (editing !== null) return;
+      if (editing !== null || cellEditing !== null) return;
       if (event.defaultPrevented) return;
       if (isEditableTarget(event.target)) return;
       if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -510,7 +549,7 @@ export function PptxPreview({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editing, onDeleteShape, onDuplicateShape, onZOrder, selectedShapeId]);
+  }, [cellEditing, editing, onDeleteShape, onDuplicateShape, onZOrder, selectedShapeId]);
 
   const selectedItem = selectedShapeId === null ? null : preview.items.find((item) => item.shapeId === selectedShapeId) ?? null;
   /** 실렌더된 그림은 미지원 집계에서 뺀다 — 남은 항목만 명시한다. */
@@ -591,11 +630,77 @@ export function PptxPreview({
                   <tbody>
                     {item.table.cells.map((row, rowIndex) => (
                       <tr key={rowIndex}>
-                        {row.map((cell, column) => (
-                          <td key={column} data-row={rowIndex} data-col={column}>
-                            {cell}
-                          </td>
-                        ))}
+                        {row.map((cell, column) => {
+                          const editingThisCell =
+                            cellEditing !== null &&
+                            cellEditing.shapeId === item.shapeId &&
+                            cellEditing.row === rowIndex &&
+                            cellEditing.col === column;
+                          return (
+                            <td
+                              key={column}
+                              data-row={rowIndex}
+                              data-col={column}
+                              data-editing={editingThisCell ? 'true' : undefined}
+                              onDoubleClick={(event) => {
+                                event.stopPropagation();
+                                onSelectShape(item.shapeId);
+                                onBoundary?.();
+                                setEditing(null);
+                                setCellEditing({
+                                  shapeId: item.shapeId,
+                                  row: rowIndex,
+                                  col: column,
+                                  value: cell,
+                                  original: cell,
+                                });
+                              }}
+                            >
+                              {editingThisCell && cellEditing !== null ? (
+                                <textarea
+                                  className="pptx-inline-editor"
+                                  data-testid="pptx-table-cell-editor"
+                                  aria-label={`표 ${rowIndex + 1}행 ${column + 1}열 편집`}
+                                  autoFocus
+                                  rows={Math.max(1, cellEditing.value.split('\n').length)}
+                                  value={cellEditing.value}
+                                  onPointerDown={(event) => event.stopPropagation()}
+                                  onClick={(event) => event.stopPropagation()}
+                                  onDoubleClick={(event) => event.stopPropagation()}
+                                  onChange={(event) => {
+                                    const nextValue = event.target.value;
+                                    setCellEditing((current) =>
+                                      current === null || current.shapeId !== item.shapeId ? current : { ...current, value: nextValue },
+                                    );
+                                  }}
+                                  onCompositionStart={ime.onCompositionStart}
+                                  onCompositionEnd={ime.onCompositionEnd}
+                                  onBlur={() => {
+                                    if (!ime.canCommitOnBlur()) return;
+                                    void commitCellEditing();
+                                  }}
+                                  onKeyDown={(event) => {
+                                    if (ime.shouldIgnoreKey(event)) {
+                                      if (event.key === 'Enter') event.preventDefault();
+                                      return;
+                                    }
+                                    if (event.key === 'Escape') {
+                                      event.preventDefault();
+                                      setCellEditing(null);
+                                      return;
+                                    }
+                                    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                                      event.preventDefault();
+                                      void commitCellEditing();
+                                    }
+                                  }}
+                                />
+                              ) : (
+                                cell
+                              )}
+                            </td>
+                          );
+                        })}
                       </tr>
                     ))}
                   </tbody>
@@ -667,6 +772,11 @@ export function PptxPreview({
                             if (event.key === 'Escape') {
                               event.preventDefault();
                               setEditing(null);
+                              return;
+                            }
+                            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                              event.preventDefault();
+                              void commitEditing();
                               return;
                             }
                             if (event.key === 'Enter') {

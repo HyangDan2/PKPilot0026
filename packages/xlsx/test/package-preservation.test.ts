@@ -199,12 +199,12 @@ describe('패키지 내용 저장 (B201·B203·B204)', () => {
 
   it('미지원 수식은 결과를 만들어 내지 않는다(캐시 없이 저장)', async () => {
     const { workbook, pkg } = await freshState();
-    const edited = setCellInput(workbook, '메모', 'C4', '=VLOOKUP(1,A1:B2,2,FALSE)').workbook;
+    const edited = setCellInput(workbook, '메모', 'C4', '=XIRR(A1:A2,B1:B2)').workbook;
     const report = await exportWorkbookPackage(pkg, edited);
     expect(report.verified).toBe(true);
     const reopened = await readXlsxBrowser(report.bytes);
     const cell = reopened.sheets.find((sheet) => sheet.name === '메모')?.rows[3]?.[2];
-    expect(cell?.value).toEqual({ formula: 'VLOOKUP(1,A1:B2,2,FALSE)' });
+    expect(cell?.value).toEqual({ formula: 'XIRR(A1:A2,B1:B2)' });
   });
 
   it('구조가 어긋난 모델은 저장을 거부한다', async () => {

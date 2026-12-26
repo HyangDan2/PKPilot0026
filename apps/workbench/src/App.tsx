@@ -862,6 +862,7 @@ export function App({ hostRef }: { readonly hostRef?: DocumentHostRef } = {}): R
             office: officeDoc,
             revision: () => officeDoc.revision(),
             execute: (functionId, request) => officeDoc.execute(functionId, request),
+            ...(officeDoc.readMediaPart === undefined ? {} : { readMediaPart: (partName: string) => officeDoc.readMediaPart!(partName) }),
           };
         }
         const doc = await ensureXlsxDoc();
@@ -870,6 +871,7 @@ export function App({ hostRef }: { readonly hostRef?: DocumentHostRef } = {}): R
           fileName,
           revision: () => doc.revision.revision,
           execute: (functionId, request) => doc.execute({ functionId, request }),
+          readMediaPart: (partName: string) => doc.readMediaPart(partName),
         };
       },
       apply: async (ops, expectedRevision) => {

@@ -517,7 +517,37 @@ export function OfficeDocumentView({
     [onOfficeOps, slidePosition],
   );
 
+  const commitPptxTableCell = useCallback(
+    async (shapeId: string, row: number, col: number, value: string): Promise<boolean> => {
+      if (onOfficeOps === undefined) return false;
+      const outcome = await onOfficeOps([
+        {
+          functionId: 'pptx.table.setCellText',
+          request: { slideIndex: slidePosition, shapeId, row, col, text: value },
+          label: '표 셀 편집',
+        },
+      ]);
+      return outcome.ok;
+    },
+    [onOfficeOps, slidePosition],
+  );
+
   /* ── R1.1 M-1 / B2 — DOCX 본문 인라인 편집 핸들러 ──────────────────── */
+
+  const commitDocxTableCell = useCallback(
+    async (table: number, row: number, col: number, value: string): Promise<boolean> => {
+      if (onOfficeOps === undefined) return false;
+      const outcome = await onOfficeOps([
+        {
+          functionId: 'docx.table.setCellText',
+          request: { table, row, col, text: value },
+          label: '표 셀 편집',
+        },
+      ]);
+      return outcome.ok;
+    },
+    [onOfficeOps],
+  );
 
   const commitDocxText = useCallback(
     async (index: number, before: string, after: string): Promise<boolean> => {
@@ -651,6 +681,7 @@ export function OfficeDocumentView({
               onDuplicateShape={duplicatePptxShape}
               onZOrder={zOrderPptxShape}
               onTextCommit={commitPptxText}
+              onTableCellCommit={commitPptxTableCell}
               onSplit={splitPptxParagraph}
               onMerge={mergePptxParagraph}
               onPasteLines={pastePptxLines}
@@ -668,6 +699,7 @@ export function OfficeDocumentView({
               canSplitMerge={canSplitMerge}
               onBoundary={onOfficeBoundary}
               onTextCommit={commitDocxText}
+              onTableCellCommit={commitDocxTableCell}
               onSplit={splitDocxParagraph}
               onMerge={mergeDocxParagraph}
               {...(docxPage === undefined ? {} : { page: docxPage })}

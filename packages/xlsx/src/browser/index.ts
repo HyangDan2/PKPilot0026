@@ -33,6 +33,7 @@ export { StyleWriter, isDateFormat, readStylesheet } from './styles.js';
 export type { Stylesheet } from './styles.js';
 export {
   FormulaSyntaxError,
+  SUPPORTED_FUNCTIONS,
   createSheetContext,
   evaluateCell,
   evaluateFormula,

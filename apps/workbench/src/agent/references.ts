@@ -8,7 +8,14 @@ export async function openReference(fileName: string, bytes: Uint8Array): Promis
   const { format } = probeFormat(bytes, fileName);
   if (format === 'docx' || format === 'pptx') {
     const office = await openOfficeDocument(bytes, fileName, format);
-    return { kind: format, fileName, office, revision: () => office.revision(), execute: (id, request) => office.execute(id, request) };
+    return {
+      kind: format,
+      fileName,
+      office,
+      revision: () => office.revision(),
+      execute: (id, request) => office.execute(id, request),
+      ...(office.readMediaPart === undefined ? {} : { readMediaPart: (partName: string) => office.readMediaPart!(partName) }),
+    };
   }
   if (format !== 'xlsx') throw new Error('XLSX, DOCX, PPTX 파일만 붙일 수 있습니다.');
   const { XlsxDocument } = await import('@pkpilot0026/xlsx/session');
@@ -17,5 +24,6 @@ export async function openReference(fileName: string, bytes: Uint8Array): Promis
     kind: 'xlsx', fileName,
     revision: () => doc.revision.revision,
     execute: (functionId, request) => doc.execute({ functionId, request }),
+    readMediaPart: (partName: string) => doc.readMediaPart(partName),
   };
 }

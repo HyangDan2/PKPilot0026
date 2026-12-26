@@ -5,7 +5,7 @@
  * (GitHub Pages·데스크톱 진입점) 아무 일도 하지 않는다. 변경은 App의 편집 경로를 지나므로
  * 화면 갱신·실행 취소·저장 표시가 사용자의 편집과 똑같이 동작한다.
  */
-import type { ExecutionResult } from '@pkpilot0026/contracts';
+import type { ExecutionResult, RasterMediaPartView } from '@pkpilot0026/contracts';
 
 import type { OfficeDocument } from './office';
 import type { OfficeOp, OfficeOpsOutcome } from './office-edit';
@@ -15,6 +15,8 @@ export interface HostDocument {
   readonly fileName: string;
   revision(): string;
   execute(functionId: string, request: unknown): Promise<ExecutionResult<unknown>>;
+  /** 읽기 전용 래스터 미디어 파트 조회(XLSX·DOCX·PPTX 공통). */
+  readMediaPart?(partName: string): Promise<ExecutionResult<RasterMediaPartView>>;
   /** PPTX·DOCX의 화면 모델 — 표 셀 글자를 읽는 데 쓴다. */
   readonly office?: OfficeDocument;
 }

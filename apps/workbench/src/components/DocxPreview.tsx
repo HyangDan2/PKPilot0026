@@ -39,6 +39,8 @@ interface DocxPreviewProps {
   readonly onBoundary?: () => void;
   /** 문단 텍스트 커밋 — `docx.text.edit` 경유. 성공 여부. */
   readonly onTextCommit?: (index: number, before: string, after: string) => Promise<boolean>;
+  /** 표 셀 텍스트 커밋 — `docx.table.setCellText` 경유. 성공 여부. */
+  readonly onTableCellCommit?: (table: number, row: number, col: number, value: string) => Promise<boolean>;
   /** Enter 문단 분할 — `docx.paragraph.split` 경유. */
   readonly onSplit?: (index: number, offset: number, expectedText: string) => Promise<DocxSplitResult>;
   /** 문단 선두 Backspace 병합 — `docx.paragraph.merge` 경유(왼쪽 문단 index). */
@@ -71,6 +73,14 @@ interface ParagraphEditing {
   readonly caret?: number;
 }
 
+interface TableCellEditing {
+  readonly table: number;
+  readonly row: number;
+  readonly col: number;
+  readonly value: string;
+  readonly original: string;
+}
+
 /**
  * DOCX 문서 프리뷰 — B307 + R1.1 M-1/B2 본문 인라인 편집.
  *
@@ -93,6 +103,7 @@ export function DocxPreview({
   canSplitMerge = true,
   onBoundary,
   onTextCommit,
+  onTableCellCommit,
   onSplit,
   onMerge,
   page,
@@ -116,6 +127,7 @@ export function DocxPreview({
   /** R1.3 Final B — drawing 런 ↔ images[] 연결(명시 필드 우선, 순서 1:1 확인 시만). */
   const drawingImages = useMemo(() => docxDrawingImageMatches(render), [render]);
   const [editing, setEditing] = useState<ParagraphEditing | null>(null);
+  const [cellEditing, setCellEditing] = useState<TableCellEditing | null>(null);
   const editorRef = useRef<HTMLTextAreaElement | null>(null);
   const pagesRef = useRef<HTMLDivElement | null>(null);
   const busyRef = useRef(false);
@@ -128,7 +140,7 @@ export function DocxPreview({
   // 블록 높이 측정 — 페이지 나눔은 근사다(블록을 쪼개지 않는다). 인라인 편집 중에는
   // 다시 나누지 않는다(편집 중 textarea가 다른 페이지로 옮겨 가면 포커스가 끊긴다).
   useLayoutEffect(() => {
-    if (editing !== null) return;
+    if (editing !== null || cellEditing !== null) return;
     const root = pagesRef.current;
     if (root === null) return;
     const next: Record<string, number> = {};
@@ -248,6 +260,11 @@ export function DocxPreview({
       setEditing(null);
       return;
     }
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      handleEditorBlur();
+      return;
+    }
     if (event.key === 'Enter') {
       event.preventDefault();
       void handleSplit(element.selectionStart);
@@ -277,6 +294,34 @@ export function DocxPreview({
       const ok = await commitText(index, original, value);
       if (ok) {
         setEditing((current) => (current !== null && current.index === index && current.value === value ? null : current));
+      }
+    })();
+  };
+
+  const commitCellEditing = (): void => {
+    if (cellEditing === null || busyRef.current) return;
+    const { table, row, col, value, original } = cellEditing;
+    if (value === original) {
+      setCellEditing(null);
+      return;
+    }
+    if (onTableCellCommit === undefined) {
+      setCellEditing(null);
+      return;
+    }
+    busyRef.current = true;
+    void (async () => {
+      try {
+        const ok = await onTableCellCommit(table, row, col, value);
+        if (ok) {
+          setCellEditing((current) =>
+            current !== null && current.table === table && current.row === row && current.col === col && current.value === value
+              ? null
+              : current,
+          );
+        }
+      } finally {
+        busyRef.current = false;
       }
     })();
   };
@@ -318,6 +363,7 @@ export function DocxPreview({
             event.stopPropagation();
             onSelectBlock?.({ kind: 'paragraph', index: block.index, style: block.style, text: block.text });
             onBoundary?.();
+            setCellEditing(null);
             setEditing({ index: block.index, value: block.text, original: block.text });
           }}
           title={explicitBreak ? `문단 ${block.index + 1} · 페이지 나누기` : `문단 ${block.index + 1}`}
@@ -413,25 +459,91 @@ export function DocxPreview({
         <tbody>
           {block.table.cells.map((row, rowIndex) => (
             <tr key={rowIndex} data-row={rowIndex + 1}>
-              {row.map((cell, column) => (
-                <td
-                  key={column}
-                  data-cell={`${rowIndex}:${column}`}
-                  onClick={() =>
-                    onSelectBlock?.({
-                      kind: 'table',
-                      index: block.index,
-                      rows: block.table.rows,
-                      cols: block.table.cols,
-                      row: rowIndex,
-                      col: column,
-                    })
-                  }
-                  title={`표 ${block.index + 1} · ${rowIndex + 1}행 ${column + 1}열`}
-                >
-                  {cell}
-                </td>
-              ))}
+              {row.map((cell, column) => {
+                const editingThisCell =
+                  cellEditing !== null &&
+                  cellEditing.table === block.index &&
+                  cellEditing.row === rowIndex &&
+                  cellEditing.col === column;
+                return (
+                  <td
+                    key={column}
+                    data-cell={`${rowIndex}:${column}`}
+                    data-editing={editingThisCell ? 'true' : undefined}
+                    onClick={() =>
+                      onSelectBlock?.({
+                        kind: 'table',
+                        index: block.index,
+                        rows: block.table.rows,
+                        cols: block.table.cols,
+                        row: rowIndex,
+                        col: column,
+                      })
+                    }
+                    onDoubleClick={(event) => {
+                      event.stopPropagation();
+                      onSelectBlock?.({
+                        kind: 'table',
+                        index: block.index,
+                        rows: block.table.rows,
+                        cols: block.table.cols,
+                        row: rowIndex,
+                        col: column,
+                      });
+                      onBoundary?.();
+                      setEditing(null);
+                      setCellEditing({
+                        table: block.index,
+                        row: rowIndex,
+                        col: column,
+                        value: cell,
+                        original: cell,
+                      });
+                    }}
+                    title={`표 ${block.index + 1} · ${rowIndex + 1}행 ${column + 1}열`}
+                  >
+                    {editingThisCell && cellEditing !== null ? (
+                      <textarea
+                        className="docx-inline-editor"
+                        data-testid="docx-table-cell-editor"
+                        aria-label={`표 ${block.index + 1} ${rowIndex + 1}행 ${column + 1}열 편집`}
+                        autoFocus
+                        rows={Math.max(1, cellEditing.value.split('\n').length)}
+                        value={cellEditing.value}
+                        onClick={(event) => event.stopPropagation()}
+                        onDoubleClick={(event) => event.stopPropagation()}
+                        onChange={(event) => {
+                          const nextValue = event.target.value;
+                          setCellEditing((current) => (current === null ? current : { ...current, value: nextValue }));
+                        }}
+                        onCompositionStart={ime.onCompositionStart}
+                        onCompositionEnd={ime.onCompositionEnd}
+                        onBlur={() => {
+                          if (!ime.canCommitOnBlur()) return;
+                          commitCellEditing();
+                        }}
+                        onKeyDown={(event) => {
+                          if (ime.shouldIgnoreKey(event)) {
+                            if (event.key === 'Enter') event.preventDefault();
+                            return;
+                          }
+                          if (event.key === 'Escape') {
+                            event.preventDefault();
+                            setCellEditing(null);
+                            return;
+                          }
+                          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                            event.preventDefault();
+                            commitCellEditing();
+                          }
+                        }}
+                      />
+                    ) : (
+                      cell
+                    )}
+                  </td>
+                );
+              })}
             </tr>
           ))}
         </tbody>

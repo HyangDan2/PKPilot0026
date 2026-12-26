@@ -9,6 +9,11 @@ const LARGE_SHEET_ROW_HINT = 500;
 const MAX_SUMMARY_COLS = 30;
 const MAX_SUM_ROWS = 10;
 const MAX_SAMPLE_TEXTS = 3;
+const MAX_DISTINCT_TRACK = 64;
+const MAX_CATEGORY_CARDINALITY = 30;
+const MAX_GROUP_CATS = 2;
+const MAX_GROUP_NUMS = 4;
+const MAX_GROUP_ITEMS = 15;
 const TOTAL_LABEL_RE = /^(합계|총계|소계|계|누계|total|grand\s*total|subtotal|sum)\b/i;
 const AGG_FORMULA_RE = /\b(SUM|SUBTOTAL|AVERAGE|SUMIF|SUMIFS|COUNT|COUNTIF|COUNTIFS|MAX|MIN)\s*\(/i;
 
@@ -60,13 +65,25 @@ function drawingLines(drawings: readonly SheetDrawingAnchorView[] | undefined): 
   if (drawings === undefined || drawings.length === 0) return [];
   const lines: string[] = [];
   for (const anchor of drawings) {
-    const pos = anchor.from === undefined ? '' : ` @${columnName(anchor.from.col)}${anchor.from.row + 1}`;
+    let pos = '';
+    if (anchor.from !== undefined) {
+      const fromAddr = `${columnName(anchor.from.col)}${anchor.from.row + 1}`;
+      const toAddr = anchor.to !== undefined ? `:${columnName(anchor.to.col)}${anchor.to.row + 1}` : '';
+      pos = ` @${fromAddr}${toAddr}`;
+    } else if (anchor.pos !== undefined) {
+      pos = ` pos=(${Math.round(anchor.pos.x / 9525)},${Math.round(anchor.pos.y / 9525)})px`;
+    }
+    const dim =
+      anchor.ext !== undefined
+        ? ` ${Math.round(anchor.ext.cx / 9525)}×${Math.round(anchor.ext.cy / 9525)}px`
+        : '';
     for (const shape of anchor.shapes) {
       const part = shape.targetPartName === null ? '' : ` part=${shape.targetPartName}`;
-      const mime = shape.rasterMimeType === null ? '' : ` ${shape.rasterMimeType}`;
+      const mimeType = shape.rasterMimeType ?? shape.contentType;
+      const mime = mimeType === null ? '' : ` ${mimeType}`;
       const size = shape.byteLength === null ? '' : ` ${shape.byteLength}B`;
       const name = shape.name === null || shape.name === '' ? '' : ` "${oneLine(shape.name)}"`;
-      lines.push(`${shape.kind}${name}${pos}${part}${mime}${size}`);
+      lines.push(`${shape.kind}${name}${pos}${dim}${part}${mime}${size}`);
     }
   }
   return lines.length === 0 ? [] : ['[이미지/도형]', ...lines];
@@ -131,43 +148,89 @@ function summarizeSheet(
 
   const dataStart = headerRowIndex >= 0 ? headerRowIndex + 1 : 0;
   const sumRowSet = new Set(sumRows.map((entry) => entry.rowNumber));
-  const colStats: string[] = [];
-  for (let c = 0; c < Math.min(colCount, MAX_SUMMARY_COLS); c += 1) {
-    let numCount = 0;
-    let sum = 0;
-    let min = Number.POSITIVE_INFINITY;
-    let max = Number.NEGATIVE_INFINITY;
-    let empty = 0;
-    const samples: string[] = [];
-    const seenSamples = new Set<string>();
-    for (let r = dataStart; r < rowCount; r += 1) {
-      if (sumRowSet.has(firstRow + r)) continue;
-      const cell = view.rows[r]?.[c];
+  const summaryCols = Math.min(colCount, MAX_SUMMARY_COLS);
+
+  const numCounts = new Int32Array(summaryCols);
+  const sums = new Float64Array(summaryCols);
+  const mins = new Float64Array(summaryCols).fill(Number.POSITIVE_INFINITY);
+  const maxs = new Float64Array(summaryCols).fill(Number.NEGATIVE_INFINITY);
+  const empties = new Int32Array(summaryCols);
+  const textCounts = new Int32Array(summaryCols);
+  const samples: string[][] = Array.from({ length: summaryCols }, () => []);
+  const seenSamples: Set<string>[] = Array.from({ length: summaryCols }, () => new Set<string>());
+  const distinctCounts: (Map<string, number> | null)[] = Array.from({ length: summaryCols }, () => new Map<string, number>());
+
+  let dataRows = 0;
+  for (let r = dataStart; r < rowCount; r += 1) {
+    if (sumRowSet.has(firstRow + r)) continue;
+    dataRows += 1;
+    const row = view.rows[r];
+    for (let c = 0; c < summaryCols; c += 1) {
+      const cell = row?.[c];
       if (cell === undefined || cell.kind === 'empty') {
-        empty += 1;
+        empties[c] = (empties[c] ?? 0) + 1;
         continue;
       }
       const num = numericOf(cell);
       if (num !== null) {
-        numCount += 1;
-        sum += num;
-        if (num < min) min = num;
-        if (num > max) max = num;
-      } else if (samples.length < MAX_SAMPLE_TEXTS) {
-        const text = cellText(cell);
-        if (text !== '' && !seenSamples.has(text)) {
-          seenSamples.add(text);
-          samples.push(text.slice(0, 40));
+        numCounts[c] = (numCounts[c] ?? 0) + 1;
+        sums[c] = (sums[c] ?? 0) + num;
+        if (num < mins[c]!) mins[c] = num;
+        if (num > maxs[c]!) maxs[c] = num;
+      } else {
+        const text = cellText(cell).trim();
+        if (text !== '') {
+          textCounts[c] = (textCounts[c] ?? 0) + 1;
+          const colSamples = samples[c]!;
+          if (colSamples.length < MAX_SAMPLE_TEXTS && !seenSamples[c]!.has(text)) {
+            seenSamples[c]!.add(text);
+            colSamples.push(text.slice(0, 40));
+          }
+          const distinct = distinctCounts[c];
+          if (distinct !== null && distinct !== undefined) {
+            const prev = distinct.get(text);
+            if (prev !== undefined) {
+              distinct.set(text, prev + 1);
+            } else if (distinct.size < MAX_DISTINCT_TRACK) {
+              distinct.set(text, 1);
+            } else {
+              distinctCounts[c] = null;
+            }
+          }
         }
       }
     }
+  }
+
+  const colPrefixes: string[] = [];
+  const colStats: string[] = [];
+  const categoryCols: number[] = [];
+  const numericCols: number[] = [];
+
+  for (let c = 0; c < summaryCols; c += 1) {
     const colLabel = columnName(firstColumn + c);
     const header = headerRow[c] !== undefined ? cellText(headerRow[c]!).slice(0, 24) : '';
     const prefix = header === '' ? colLabel : `${colLabel}(${header})`;
-    if (numCount > 0) {
-      colStats.push(`${prefix}: 숫자 ${numCount}개, 합계=${formatNum(sum)}, 평균=${formatNum(sum / numCount)}, 최소=${formatNum(min)}, 최대=${formatNum(max)}, 빈칸=${empty}`);
-    } else if (samples.length > 0) {
-      colStats.push(`${prefix}: 텍스트 예=[${samples.join(', ')}], 빈칸=${empty}`);
+    colPrefixes.push(prefix);
+    const nCount = numCounts[c]!;
+    const empty = empties[c]!;
+    if (nCount > 0) {
+      if (numericCols.length < MAX_GROUP_NUMS) numericCols.push(c);
+      colStats.push(`${prefix}: 숫자 ${nCount}개, 합계=${formatNum(sums[c]!)}, 평균=${formatNum(sums[c]! / nCount)}, 최소=${formatNum(mins[c]!)}, 최대=${formatNum(maxs[c]!)}, 빈칸=${empty}`);
+    } else if (samples[c]!.length > 0) {
+      const distinct = distinctCounts[c];
+      const distinctTag = distinct !== null && distinct !== undefined ? `, 고유=${distinct.size}개` : '';
+      colStats.push(`${prefix}: 텍스트 예=[${samples[c]!.join(', ')}]${distinctTag}, 빈칸=${empty}`);
+      if (
+        categoryCols.length < MAX_GROUP_CATS &&
+        distinct !== null &&
+        distinct !== undefined &&
+        distinct.size >= 2 &&
+        distinct.size <= MAX_CATEGORY_CARDINALITY &&
+        (dataRows > distinct.size || distinct.size <= 10)
+      ) {
+        categoryCols.push(c);
+      }
     }
   }
   if (colStats.length > 0) {
@@ -175,6 +238,43 @@ function summarizeSheet(
     for (const stat of colStats) lines.push(`  - ${stat}`);
   }
   if (colCount > MAX_SUMMARY_COLS) lines.push(`  - (${colCount - MAX_SUMMARY_COLS}개 열 생략)`);
+
+  if (categoryCols.length > 0 && numericCols.length > 0) {
+    for (const catCol of categoryCols) {
+      const groups = new Map<string, { count: number; sums: Float64Array }>();
+      for (let r = dataStart; r < rowCount; r += 1) {
+        if (sumRowSet.has(firstRow + r)) continue;
+        const row = view.rows[r];
+        const catCell = row?.[catCol];
+        if (catCell === undefined || catCell.kind === 'empty') continue;
+        const key = cellText(catCell).trim();
+        if (key === '') continue;
+        let bucket = groups.get(key);
+        if (bucket === undefined) {
+          bucket = { count: 0, sums: new Float64Array(numericCols.length) };
+          groups.set(key, bucket);
+        }
+        bucket.count += 1;
+        for (let i = 0; i < numericCols.length; i += 1) {
+          const valCell = row?.[numericCols[i]!];
+          if (valCell === undefined || valCell.kind === 'empty') continue;
+          const num = numericOf(valCell);
+          if (num !== null) bucket.sums[i] = (bucket.sums[i] ?? 0) + num;
+        }
+      }
+      if (groups.size > 0) {
+        const sorted = [...groups.entries()].sort((a, b) => (b[1].sums[0]! - a[1].sums[0]!) || (b[1].count - a[1].count));
+        lines.push(`범주별 집계 — ${colPrefixes[catCol]} (고유 ${groups.size}개):`);
+        for (const [key, bucket] of sorted.slice(0, MAX_GROUP_ITEMS)) {
+          const metrics = numericCols.map((numCol, i) => `${colPrefixes[numCol]}=${formatNum(bucket.sums[i]!)}`).join(', ');
+          lines.push(`  - ${key.slice(0, 40)} (${bucket.count}건): ${metrics}`);
+        }
+        if (sorted.length > MAX_GROUP_ITEMS) {
+          lines.push(`  - (외 ${sorted.length - MAX_GROUP_ITEMS}개 범주 생략)`);
+        }
+      }
+    }
+  }
 
   if (sumRows.length > 0) {
     lines.push('감지된 합계/집계 행:');
@@ -290,12 +390,15 @@ async function docxLines(doc: HostDocument, mode: ReadRequest['mode']): Promise<
     for (const cells of rows.values()) lines.push(cells.join(' | '));
   }
   if (tokens.length > 0) lines.push(`[채울 칸] ${tokens.map((token) => `{{${token.key}}}×${token.count}`).join(', ')}`);
+  lines.push(...mediaSummaryLines(doc));
   return lines;
 }
 
 async function pptxLines(doc: HostDocument, mode: ReadRequest['mode']): Promise<string[]> {
   const office = doc.office!;
   const slides = office.slides();
+  const tokenResult = await doc.execute('pptx.template.inspect', {});
+  const tokens = tokenResult.ok ? ((tokenResult.value as { tokens?: { key: string; count: number }[] }).tokens ?? []) : [];
   if (mode === 'summary') {
     const lines = [`[PPTX 요약] 슬라이드 ${slides.length}장`];
     for (const slide of slides) {
@@ -310,17 +413,47 @@ async function pptxLines(doc: HostDocument, mode: ReadRequest['mode']): Promise<
       ].join(', ');
       lines.push(`[슬라이드 ${slide.position}] ${extra}${title === '' ? '' : ` — ${title.slice(0, 80)}`}`);
     }
+    if (tokens.length > 0) lines.push(`[채울 칸] ${tokens.map((token) => `{{${token.key}}}×${token.count}`).join(', ')}`);
     lines.push(...mediaSummaryLines(doc));
     return lines;
+  }
+  const refByShape = new Map<string, string>();
+  for (const obj of office.objects()) {
+    if (obj.ref === undefined) continue;
+    const loc = obj.object.locator as { slideIndex?: unknown; shapeId?: unknown };
+    if (typeof loc.slideIndex === 'number' && typeof loc.shapeId === 'string') {
+      refByShape.set(`${loc.slideIndex}:${loc.shapeId}`, obj.ref);
+    }
   }
   const lines: string[] = [];
   for (const slide of slides) {
     lines.push(`[슬라이드 ${slide.position}]`);
+    const slideRuns = office.runs(slide.index);
     for (const shape of office.shapes(slide.index)) {
       const tableTag = shape.table === null ? '' : ` 표(${shape.table.rows}×${shape.table.cols})`;
-      lines.push(`shapeId=${shape.shapeId} ${shape.elementKind}${tableTag} "${shape.name ?? ''}": ${oneLine(shape.text)}`);
+      const ref = refByShape.get(`${slide.position}:${shape.shapeId}`);
+      const refTag = ref === undefined ? '' : ` ref=${ref}`;
+      lines.push(`shapeId=${shape.shapeId}${refTag} ${shape.elementKind}${tableTag} "${shape.name ?? ''}": ${oneLine(shape.text)}`);
+      if (shape.table !== null) {
+        const cellTexts = new Map<string, string>();
+        for (const run of slideRuns) {
+          if (run.shapeId !== shape.shapeId || run.cell == null) continue;
+          const key = `${run.cell.row}:${run.cell.col}`;
+          cellTexts.set(key, `${cellTexts.get(key) ?? ''}${run.text}`);
+        }
+        for (let r = 0; r < shape.table.rows; r += 1) {
+          const rowCells: string[] = [];
+          for (let c = 0; c < shape.table.cols; c += 1) {
+            const cellStr = oneLine(cellTexts.get(`${r}:${c}`) ?? '');
+            rowCells.push(`r${r}c${c}=${cellStr === '' ? '(빈칸)' : cellStr}`);
+          }
+          lines.push(`  ${rowCells.join(' | ')}`);
+        }
+      }
     }
   }
+  if (tokens.length > 0) lines.push(`[채울 칸] ${tokens.map((token) => `{{${token.key}}}×${token.count}`).join(', ')}`);
+  lines.push(...mediaSummaryLines(doc));
   return lines;
 }
 

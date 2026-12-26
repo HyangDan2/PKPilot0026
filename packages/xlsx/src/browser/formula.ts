@@ -18,7 +18,7 @@ export type FormulaValue = number | string | boolean | null;
 export interface FormulaResult {
   readonly ok: boolean;
   readonly value: FormulaValue;
-  readonly error?: 'unsupported' | 'circular' | 'div0' | 'bad-ref' | 'syntax';
+  readonly error?: 'unsupported' | 'circular' | 'div0' | 'bad-ref' | 'syntax' | 'na' | 'value';
   readonly message?: string;
 }
 
@@ -45,6 +45,25 @@ export const SUPPORTED_FUNCTIONS = [
   'PRODUCT',
   'ABS',
   'ROUND',
+  'ROUNDUP',
+  'ROUNDDOWN',
+  'IF',
+  'IFERROR',
+  'SUMIF',
+  'COUNTIF',
+  'AVERAGEIF',
+  'CONCAT',
+  'CONCATENATE',
+  'LEFT',
+  'RIGHT',
+  'MID',
+  'LEN',
+  'TRIM',
+  'UPPER',
+  'LOWER',
+  'VLOOKUP',
+  'INDEX',
+  'MATCH',
 ] as const;
 
 export function tokenizeFormula(input: string): Token[] {
@@ -353,6 +372,162 @@ function numbersOf(values: readonly FormulaValue[]): number[] {
   return out;
 }
 
+function toBoolean(value: FormulaValue): boolean {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  if (typeof value === 'string') {
+    const upper = value.trim().toUpperCase();
+    if (upper === 'TRUE') return true;
+    if (upper === 'FALSE' || upper === '') return false;
+    const numeric = Number(upper);
+    return Number.isFinite(numeric) ? numeric !== 0 : true;
+  }
+  return false;
+}
+
+function wildcardToRegExp(pattern: string): RegExp {
+  let regex = '^';
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i]!;
+    if (ch === '~' && i + 1 < pattern.length) {
+      const next = pattern[i + 1]!;
+      if (next === '*' || next === '?' || next === '~') {
+        regex += next.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        i += 1;
+        continue;
+      }
+    }
+    if (ch === '*') regex += '.*';
+    else if (ch === '?') regex += '.';
+    else regex += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  regex += '$';
+  return new RegExp(regex, 'i');
+}
+
+function hasWildcard(pattern: string): boolean {
+  for (let i = 0; i < pattern.length; i += 1) {
+    if (pattern[i] === '~') {
+      i += 1;
+      continue;
+    }
+    if (pattern[i] === '*' || pattern[i] === '?') return true;
+  }
+  return false;
+}
+
+function matchesExactValue(cellValue: FormulaValue, target: FormulaValue): boolean {
+  if (typeof target === 'number') {
+    return typeof cellValue === 'number' && cellValue === target;
+  }
+  if (typeof target === 'boolean') {
+    return cellValue === target;
+  }
+  if (target === null) {
+    return cellValue === null || cellValue === '';
+  }
+  if (hasWildcard(target)) {
+    return typeof cellValue === 'string' && wildcardToRegExp(target).test(cellValue);
+  }
+  return typeof cellValue === 'string' && cellValue.toLowerCase() === target.toLowerCase();
+}
+
+function matchesCriteria(cellValue: FormulaValue, criteria: FormulaValue): boolean {
+  if (criteria === null) return cellValue === null || cellValue === '';
+  if (typeof criteria === 'number') {
+    if (typeof cellValue === 'number') return cellValue === criteria;
+    if (typeof cellValue === 'string' && cellValue.trim() !== '') {
+      const n = Number(cellValue.trim());
+      return Number.isFinite(n) && n === criteria;
+    }
+    return false;
+  }
+  if (typeof criteria === 'boolean') return cellValue === criteria;
+
+  const opMatch = /^(>=|<=|<>|>|<|=)(.*)$/.exec(criteria);
+  if (opMatch !== null) {
+    const op = opMatch[1]!;
+    const raw = opMatch[2]!;
+    if (raw === '') {
+      const isEmpty = cellValue === null || cellValue === '';
+      if (op === '=') return isEmpty;
+      if (op === '<>') return !isEmpty;
+      return false;
+    }
+    const trimmed = raw.trim();
+    const numTarget = trimmed !== '' ? Number(trimmed) : Number.NaN;
+    if (Number.isFinite(numTarget)) {
+      if (typeof cellValue !== 'number') return op === '<>';
+      switch (op) {
+        case '=':
+          return cellValue === numTarget;
+        case '<>':
+          return cellValue !== numTarget;
+        case '>':
+          return cellValue > numTarget;
+        case '<':
+          return cellValue < numTarget;
+        case '>=':
+          return cellValue >= numTarget;
+        case '<=':
+          return cellValue <= numTarget;
+      }
+    }
+    const cellText = toText(cellValue).toLowerCase();
+    const targetText = raw.toLowerCase();
+    switch (op) {
+      case '=':
+        return hasWildcard(raw) ? wildcardToRegExp(raw).test(toText(cellValue)) : cellText === targetText;
+      case '<>':
+        return hasWildcard(raw) ? !wildcardToRegExp(raw).test(toText(cellValue)) : cellText !== targetText;
+      case '>':
+        return cellText > targetText;
+      case '<':
+        return cellText < targetText;
+      case '>=':
+        return cellText >= targetText;
+      case '<=':
+        return cellText <= targetText;
+    }
+  }
+
+  if (hasWildcard(criteria)) {
+    return typeof cellValue === 'string' && wildcardToRegExp(criteria).test(cellValue);
+  }
+  const trimmed = criteria.trim();
+  if (trimmed !== '') {
+    const numCriteria = Number(trimmed);
+    if (Number.isFinite(numCriteria) && typeof cellValue === 'number') {
+      return cellValue === numCriteria;
+    }
+  }
+  return toText(cellValue).toLowerCase() === criteria.toLowerCase();
+}
+
+function compareCI(left: FormulaValue, right: FormulaValue): number {
+  if (typeof left === 'number' && typeof right === 'number') return left === right ? 0 : left < right ? -1 : 1;
+  if (typeof left === 'boolean' && typeof right === 'boolean') return left === right ? 0 : left ? 1 : -1;
+  const l = toText(left).toLowerCase();
+  const r = toText(right).toLowerCase();
+  return l === r ? 0 : l < r ? -1 : 1;
+}
+
+function roundAwayFromZero(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  const scaled = Number((Math.abs(value) * factor).toPrecision(15));
+  const result = (value < 0 ? -1 : 1) * Math.ceil(scaled) / factor;
+  return result === 0 ? 0 : result;
+}
+
+function roundTowardZero(value: number, digits: number): number {
+  const factor = 10 ** digits;
+  const scaled = Number((Math.abs(value) * factor).toPrecision(15));
+  const result = (value < 0 ? -1 : 1) * Math.floor(scaled) / factor;
+  return result === 0 ? 0 : result;
+}
+
+const EXCEL_ERROR_RE = /^#(DIV\/0!|N\/A|VALUE!|REF!|NAME\?|NUM!|NULL!)$/;
+
 class Evaluator {
   readonly #context: EvaluationContext;
 
@@ -428,6 +603,199 @@ class Evaluator {
 
   #call(node: Extract<Node, { kind: 'call' }>): FormulaValue {
     const name = node.name;
+
+    // 지연 평가가 필요한 논리·오류 처리 함수
+    if (name === 'IF') {
+      if (node.args.length < 2 || node.args.length > 3) {
+        throw new FormulaSyntaxError('IF 함수는 2~3개의 인자가 필요합니다.');
+      }
+      const cond = toBoolean(this.#scalar(node.args[0]!));
+      if (cond) return this.#scalar(node.args[1]!);
+      return node.args.length >= 3 ? this.#scalar(node.args[2]!) : false;
+    }
+
+    if (name === 'IFERROR') {
+      if (node.args.length !== 2) {
+        throw new FormulaSyntaxError('IFERROR 함수는 2개의 인자가 필요합니다.');
+      }
+      try {
+        const result = this.#scalar(node.args[0]!);
+        if (typeof result === 'string' && EXCEL_ERROR_RE.test(result)) {
+          return this.#scalar(node.args[1]!);
+        }
+        return result;
+      } catch (cause) {
+        if (cause instanceof FormulaUnsupportedError || cause instanceof FormulaCircularError) {
+          throw cause;
+        }
+        return this.#scalar(node.args[1]!);
+      }
+    }
+
+    // 범위 구조를 직접 해석해야 하는 조건부 집계·조회 함수
+    if (name === 'SUMIF' || name === 'COUNTIF' || name === 'AVERAGEIF') {
+      const minArgs = name === 'COUNTIF' ? 2 : 2;
+      const maxArgs = name === 'COUNTIF' ? 2 : 3;
+      if (node.args.length < minArgs || node.args.length > maxArgs) {
+        throw new FormulaSyntaxError(`${name} 함수의 인자 수가 올바르지 않습니다.`);
+      }
+      const rangeVal = this.evaluate(node.args[0]!);
+      if (rangeVal.kind !== 'range') {
+        throw new FormulaValueError(`${name}의 첫 번째 인자는 범위여야 합니다.`);
+      }
+      const criteria = this.#scalar(node.args[1]!);
+      const sumRange =
+        node.args.length >= 3 ? this.evaluate(node.args[2]!) : rangeVal;
+      if (sumRange.kind !== 'range') {
+        throw new FormulaValueError(`${name}의 세 번째 인자는 범위여야 합니다.`);
+      }
+      const rowSpan = rangeVal.to.row - rangeVal.from.row;
+      const colSpan = rangeVal.to.column - rangeVal.from.column;
+      let matchCount = 0;
+      let numCount = 0;
+      let sum = 0;
+      for (let dr = 0; dr <= rowSpan; dr += 1) {
+        for (let dc = 0; dc <= colSpan; dc += 1) {
+          const cellVal = this.#context.cellValue(rangeVal.from.row + dr, rangeVal.from.column + dc);
+          if (!matchesCriteria(cellVal, criteria)) continue;
+          matchCount += 1;
+          if (name !== 'COUNTIF') {
+            const targetVal = this.#context.cellValue(sumRange.from.row + dr, sumRange.from.column + dc);
+            if (typeof targetVal === 'number') {
+              sum += targetVal;
+              numCount += 1;
+            }
+          }
+        }
+      }
+      if (name === 'COUNTIF') return matchCount;
+      if (name === 'SUMIF') return sum;
+      if (numCount === 0) throw new FormulaDivideError();
+      return sum / numCount;
+    }
+
+    if (name === 'VLOOKUP') {
+      if (node.args.length < 3 || node.args.length > 4) {
+        throw new FormulaSyntaxError('VLOOKUP 함수는 3~4개의 인자가 필요합니다.');
+      }
+      const lookup = this.#scalar(node.args[0]!);
+      const table = this.evaluate(node.args[1]!);
+      if (table.kind !== 'range') {
+        throw new FormulaValueError('VLOOKUP의 두 번째 인자는 범위여야 합니다.');
+      }
+      const colIndex = Math.trunc(toNumber(this.#scalar(node.args[2]!)));
+      const width = table.to.column - table.from.column + 1;
+      if (colIndex < 1 || colIndex > width) {
+        throw new FormulaValueError('VLOOKUP 열 번호가 범위를 벗어났습니다.');
+      }
+      const rangeLookup = node.args.length >= 4 ? toBoolean(this.#scalar(node.args[3]!)) : true;
+      const targetCol = table.from.column + colIndex - 1;
+      if (!rangeLookup) {
+        for (let r = table.from.row; r <= table.to.row; r += 1) {
+          const key = this.#context.cellValue(r, table.from.column);
+          if (matchesExactValue(key, lookup)) {
+            return this.#context.cellValue(r, targetCol);
+          }
+        }
+        throw new FormulaNaError();
+      }
+      let bestRow = -1;
+      for (let r = table.from.row; r <= table.to.row; r += 1) {
+        const key = this.#context.cellValue(r, table.from.column);
+        if (key === null || typeof key !== typeof lookup) continue;
+        const cmp = compareCI(key, lookup);
+        if (cmp === 0) return this.#context.cellValue(r, targetCol);
+        if (cmp < 0) bestRow = r;
+        else break;
+      }
+      if (bestRow >= 0) return this.#context.cellValue(bestRow, targetCol);
+      throw new FormulaNaError();
+    }
+
+    if (name === 'MATCH') {
+      if (node.args.length < 2 || node.args.length > 3) {
+        throw new FormulaSyntaxError('MATCH 함수는 2~3개의 인자가 필요합니다.');
+      }
+      const lookup = this.#scalar(node.args[0]!);
+      const range = this.evaluate(node.args[1]!);
+      if (range.kind !== 'range') {
+        throw new FormulaValueError('MATCH의 두 번째 인자는 범위여야 합니다.');
+      }
+      const rows = range.to.row - range.from.row + 1;
+      const cols = range.to.column - range.from.column + 1;
+      if (rows > 1 && cols > 1) {
+        throw new FormulaNaError();
+      }
+      const matchType = node.args.length >= 3 ? Math.trunc(toNumber(this.#scalar(node.args[2]!))) : 1;
+      const cells: FormulaValue[] = [];
+      if (rows === 1) {
+        for (let c = range.from.column; c <= range.to.column; c += 1) {
+          cells.push(this.#context.cellValue(range.from.row, c));
+        }
+      } else {
+        for (let r = range.from.row; r <= range.to.row; r += 1) {
+          cells.push(this.#context.cellValue(r, range.from.column));
+        }
+      }
+      if (matchType === 0) {
+        for (let i = 0; i < cells.length; i += 1) {
+          if (matchesExactValue(cells[i]!, lookup)) return i + 1;
+        }
+        throw new FormulaNaError();
+      }
+      if (matchType > 0) {
+        let best = -1;
+        for (let i = 0; i < cells.length; i += 1) {
+          const val = cells[i]!;
+          if (val === null || typeof val !== typeof lookup) continue;
+          const cmp = compareCI(val, lookup);
+          if (cmp <= 0) best = i;
+          else break;
+        }
+        if (best >= 0) return best + 1;
+        throw new FormulaNaError();
+      }
+      let best = -1;
+      for (let i = 0; i < cells.length; i += 1) {
+        const val = cells[i]!;
+        if (val === null || typeof val !== typeof lookup) continue;
+        const cmp = compareCI(val, lookup);
+        if (cmp >= 0) best = i;
+        else break;
+      }
+      if (best >= 0) return best + 1;
+      throw new FormulaNaError();
+    }
+
+    if (name === 'INDEX') {
+      if (node.args.length < 2 || node.args.length > 3) {
+        throw new FormulaSyntaxError('INDEX 함수는 2~3개의 인자가 필요합니다.');
+      }
+      const range = this.evaluate(node.args[0]!);
+      if (range.kind !== 'range') {
+        throw new FormulaValueError('INDEX의 첫 번째 인자는 범위여야 합니다.');
+      }
+      const rows = range.to.row - range.from.row + 1;
+      const cols = range.to.column - range.from.column + 1;
+      let rowNum = Math.trunc(toNumber(this.#scalar(node.args[1]!)));
+      let colNum = node.args.length >= 3 ? Math.trunc(toNumber(this.#scalar(node.args[2]!))) : 0;
+      if (node.args.length === 2) {
+        if (rows === 1) {
+          colNum = rowNum;
+          rowNum = 1;
+        } else {
+          colNum = 1;
+        }
+      } else {
+        if (rowNum === 0) rowNum = 1;
+        if (colNum === 0) colNum = 1;
+      }
+      if (rowNum < 1 || rowNum > rows || colNum < 1 || colNum > cols) {
+        throw new FormulaValueError('INDEX 위치가 범위를 벗어났습니다.');
+      }
+      return this.#context.cellValue(range.from.row + rowNum - 1, range.from.column + colNum - 1);
+    }
+
     const rangesAndScalars = node.args.map((arg) => this.evaluate(arg));
     const values = flatten(rangesAndScalars, this.#context);
     const numbers = numbersOf(values);
@@ -454,8 +822,49 @@ class Evaluator {
         const value = toNumber(values[0] ?? 0);
         const digits = Math.trunc(toNumber(values[1] ?? 0));
         const factor = 10 ** digits;
-        return Math.round(value * factor) / factor;
+        const result = Math.round(value * factor) / factor;
+        return result === 0 ? 0 : result;
       }
+      case 'ROUNDUP': {
+        const value = toNumber(values[0] ?? 0);
+        const digits = Math.trunc(toNumber(values[1] ?? 0));
+        return roundAwayFromZero(value, digits);
+      }
+      case 'ROUNDDOWN': {
+        const value = toNumber(values[0] ?? 0);
+        const digits = Math.trunc(toNumber(values[1] ?? 0));
+        return roundTowardZero(value, digits);
+      }
+      case 'CONCAT':
+      case 'CONCATENATE':
+        return values.map((v) => toText(v)).join('');
+      case 'LEFT': {
+        const text = toText(values[0] ?? '');
+        const count = values.length >= 2 ? Math.trunc(toNumber(values[1] ?? 1)) : 1;
+        if (count < 0) throw new FormulaValueError('LEFT 길이는 0 이상이어야 합니다.');
+        return text.slice(0, count);
+      }
+      case 'RIGHT': {
+        const text = toText(values[0] ?? '');
+        const count = values.length >= 2 ? Math.trunc(toNumber(values[1] ?? 1)) : 1;
+        if (count < 0) throw new FormulaValueError('RIGHT 길이는 0 이상이어야 합니다.');
+        return count === 0 ? '' : text.slice(-count);
+      }
+      case 'MID': {
+        const text = toText(values[0] ?? '');
+        const start = Math.trunc(toNumber(values[1] ?? 1));
+        const count = Math.trunc(toNumber(values[2] ?? 0));
+        if (start < 1 || count < 0) throw new FormulaValueError('MID 인자가 올바르지 않습니다.');
+        return text.slice(start - 1, start - 1 + count);
+      }
+      case 'LEN':
+        return toText(values[0] ?? '').length;
+      case 'TRIM':
+        return toText(values[0] ?? '').trim().replace(/ {2,}/g, ' ');
+      case 'UPPER':
+        return toText(values[0] ?? '').toUpperCase();
+      case 'LOWER':
+        return toText(values[0] ?? '').toLowerCase();
       default:
         throw new FormulaUnsupportedError(name);
     }
@@ -478,6 +887,20 @@ class FormulaDivideError extends Error {
   }
 }
 
+class FormulaNaError extends Error {
+  constructor() {
+    super('#N/A');
+    this.name = 'FormulaNaError';
+  }
+}
+
+class FormulaValueError extends Error {
+  constructor(message = '#VALUE!') {
+    super(message);
+    this.name = 'FormulaValueError';
+  }
+}
+
 function compare(left: FormulaValue, right: FormulaValue): number {
   if (typeof left === 'number' && typeof right === 'number') return left === right ? 0 : left < right ? -1 : 1;
   const leftText = toText(left);
@@ -497,6 +920,12 @@ export function evaluateFormula(formula: string, context: EvaluationContext): Fo
   } catch (cause) {
     if (cause instanceof FormulaDivideError) {
       return { ok: false, value: null, error: 'div0', message: cause.message };
+    }
+    if (cause instanceof FormulaNaError) {
+      return { ok: false, value: null, error: 'na', message: cause.message };
+    }
+    if (cause instanceof FormulaValueError) {
+      return { ok: false, value: null, error: 'value', message: cause.message };
     }
     if (cause instanceof FormulaUnsupportedError) {
       return { ok: false, value: null, error: 'unsupported', message: cause.message };

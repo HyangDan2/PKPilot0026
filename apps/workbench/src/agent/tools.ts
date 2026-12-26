@@ -8,6 +8,19 @@ import type { OfficeToolManifestEntry } from '@pkpilot0026/office-mcp-module/reg
 import { buildOfficeToolManifests } from '@pkpilot0026/office-mcp-module/registry';
 
 import type { DocumentHostRef, HostDocument } from '../lib/document-host';
+import {
+  ActuatorError,
+  OFFICE_MEDIA_COPY,
+  OFFICE_MEDIA_COPY_SCHEMA,
+  PPTX_TABLE_FILL_ROWS,
+  PPTX_TABLE_FILL_ROWS_SCHEMA,
+  XLSX_RANGE_FILL,
+  XLSX_RANGE_FILL_SCHEMA,
+  expandOfficeMediaCopy,
+  expandPptxTableFillRows,
+  expandXlsxRangeFill,
+  normalizePptxTemplateFill,
+} from './actuators';
 import { FILL_ROWS, FILL_ROWS_SCHEMA, FillRowsError, expandFillRows } from './fill-rows';
 import { ReadError, readDocument } from './read';
 
@@ -48,6 +61,13 @@ function signature(tool: OfficeToolManifestEntry): string {
   const optional = Object.keys((schema['properties'] as Schema | undefined) ?? {}).filter((key) => !required.includes(key));
   return `${tool.functionId} {${[...required, ...optional.map((key) => `${key}?`)].join(', ')}} ${tool.title.ko}`;
 }
+
+const SYNTHETIC_ACTUATORS: ReadonlyMap<string, { readonly title: string; readonly schema: Schema }> = new Map([
+  [FILL_ROWS, { title: '표의 여러 행 채우기', schema: FILL_ROWS_SCHEMA as Schema }],
+  [XLSX_RANGE_FILL, { title: '시트 2D 범위 채우기(수식 재계산 포함)', schema: XLSX_RANGE_FILL_SCHEMA as Schema }],
+  [PPTX_TABLE_FILL_ROWS, { title: 'PPTX 표 여러 행 채우기', schema: PPTX_TABLE_FILL_ROWS_SCHEMA as Schema }],
+  [OFFICE_MEDIA_COPY, { title: '참고 파일 이미지를 화면 문서 그림으로 복사', schema: OFFICE_MEDIA_COPY_SCHEMA as Schema }],
+]);
 
 const DOCUMENT_ID = { type: 'string', description: `office_document_list가 알려준 ID. 화면의 문서는 "${SCREEN}".` };
 
@@ -97,6 +117,9 @@ export const TOOLS: readonly PageTool[] = [
       `예: {"functionId":"${FILL_ROWS}","request":{"table":0,"row":1,"rows":[["가","1"],["나","2"]]}}`,
       '함수(이름 {입력, 선택?} 뜻):',
       `${FILL_ROWS} {table, row, rows} 표의 row행부터 여러 행 채우기`,
+      `${XLSX_RANGE_FILL} {sheet, startCell, values} 시트 2D 범위 채우기(=수식 자동 재계산)`,
+      `${PPTX_TABLE_FILL_ROWS} {ref?, startRow?, rows} PPTX 표 여러 행 채우기`,
+      `${OFFICE_MEDIA_COPY} {sourceDocumentId, sourcePartName, targetRef?, targetPartName?} 참고 파일 이미지 복사`,
       ...[...CHANGES.values()].map(signature),
     ].join('\n'),
     inputSchema: {
@@ -114,7 +137,10 @@ export const TOOLS: readonly PageTool[] = [
             type: 'object',
             additionalProperties: false,
             required: ['functionId', 'request'],
-            properties: { functionId: { type: 'string', enum: [FILL_ROWS, ...CHANGES.keys()] }, request: { type: 'object' } },
+            properties: {
+              functionId: { type: 'string', enum: [...SYNTHETIC_ACTUATORS.keys(), ...CHANGES.keys()] },
+              request: { type: 'object' },
+            },
           },
         },
       },
@@ -146,17 +172,26 @@ export function detectEmptyValues(changes: readonly { functionId?: unknown; requ
   changes.forEach((change, index) => {
     const functionId = String(change?.functionId ?? '');
     const req = (change?.request ?? {}) as Record<string, unknown>;
-    if (functionId === 'docx.template.fill' && req['values'] !== null && typeof req['values'] === 'object') {
+    if ((functionId === 'docx.template.fill' || functionId === 'pptx.template.fill') && req['values'] !== null && typeof req['values'] === 'object') {
       for (const [key, val] of Object.entries(req['values'] as Record<string, unknown>)) {
         if (typeof val === 'string' && val.trim() === '') warnings.push({ change: index, functionId, field: `values.${key}` });
       }
-    } else if (functionId === 'docx.table.setCellText' && typeof req['text'] === 'string' && req['text'].trim() === '') {
+    } else if ((functionId === 'docx.table.setCellText' || functionId === 'pptx.table.setCellText') && typeof req['text'] === 'string' && req['text'].trim() === '') {
       warnings.push({ change: index, functionId, field: 'text' });
-    } else if (functionId === FILL_ROWS && Array.isArray(req['rows'])) {
+    } else if ((functionId === FILL_ROWS || functionId === PPTX_TABLE_FILL_ROWS) && Array.isArray(req['rows'])) {
       (req['rows'] as unknown[]).forEach((row, r) => {
         if (!Array.isArray(row)) return;
         row.forEach((cell, c) => {
           if (typeof cell === 'string' && cell.trim() === '') warnings.push({ change: index, functionId, field: `rows[${r}][${c}]` });
+        });
+      });
+    } else if (functionId === XLSX_RANGE_FILL && Array.isArray(req['values'])) {
+      (req['values'] as unknown[]).forEach((row, r) => {
+        if (!Array.isArray(row)) return;
+        row.forEach((cell, c) => {
+          if (cell === null || (typeof cell === 'string' && cell.trim() === '')) {
+            warnings.push({ change: index, functionId, field: `values[${r}][${c}]` });
+          }
         });
       });
     } else if ((functionId === 'pptx.text.replace' || functionId === 'pptx.shape.setText') && typeof req['text'] === 'string' && req['text'].trim() === '') {
@@ -214,11 +249,24 @@ export async function callTool(
 
   if (name === 'office_function_describe') {
     const ids = Array.isArray(args['functionIds']) ? args['functionIds'].map(String) : [];
-    const unknown = ids.filter((id) => id !== FILL_ROWS && !CHANGES.has(id));
+    const unknown = ids.filter((id) => !SYNTHETIC_ACTUATORS.has(id) && !CHANGES.has(id));
     if (ids.length === 0 || unknown.length > 0) return fail('FUNCTION_NOT_FOUND', `쓸 수 없는 함수: ${unknown.join(', ')}`);
-    return text(JSON.stringify(ids.map((id) => id === FILL_ROWS
-      ? { functionId: id, title: '표의 여러 행 채우기', request: FILL_ROWS_SCHEMA }
-      : { functionId: id, title: CHANGES.get(id)!.title.ko, request: requestSchema(CHANGES.get(id)!) })));
+    return text(JSON.stringify(ids.map((id) => {
+      const synthetic = SYNTHETIC_ACTUATORS.get(id);
+      if (synthetic !== undefined) return { functionId: id, title: synthetic.title, request: synthetic.schema };
+      const tool = CHANGES.get(id)!;
+      let reqSchema = requestSchema(tool);
+      if (id === 'pptx.template.fill' && reqSchema['properties'] !== undefined) {
+        reqSchema = {
+          ...reqSchema,
+          properties: {
+            ...(reqSchema['properties'] as Schema),
+            slideNumber: { type: 'integer', minimum: 1, description: 'slideIndex 별칭(1부터).' },
+          },
+        };
+      }
+      return { functionId: id, title: tool.title.ko, request: reqSchema };
+    })));
   }
 
   if (name === 'office_document_applyChanges') {
@@ -242,7 +290,8 @@ export async function callTool(
     let resized = false;
     for (const [index, change] of (changes as { functionId?: unknown; request?: unknown }[]).entries()) {
       const functionId = String(change?.functionId);
-      if (functionId === FILL_ROWS && doc.kind === 'docx') {
+      if (functionId === FILL_ROWS) {
+        if (doc.kind !== 'docx') return fail('INVALID_REQUEST', `${doc.kind} 문서에 ${functionId}를 쓸 수 없습니다.`, { change: index, documentUnchanged: true });
         // 펼칠 때 지금 문서의 행 번호를 본다. 앞 변경이 표 모양을 바꾸면 그 번호가 틀려진다.
         if (resized) return fail('INVALID_REQUEST', `${FILL_ROWS}는 행·열을 바꾸는 다른 변경보다 앞에 한 번만 씁니다.`, { change: index, documentUnchanged: true });
         try {
@@ -257,11 +306,59 @@ export async function callTool(
         resized = true;
         continue;
       }
+      if (functionId === XLSX_RANGE_FILL) {
+        if (doc.kind !== 'xlsx') return fail('INVALID_REQUEST', `${doc.kind} 문서에 ${functionId}를 쓸 수 없습니다.`, { change: index, documentUnchanged: true });
+        try {
+          for (const op of expandXlsxRangeFill(change.request)) {
+            ops.push({ ...op, label: '에이전트 편집' });
+            from.push(index);
+          }
+        } catch (cause) {
+          if (cause instanceof ActuatorError) return fail(cause.code, cause.message, { change: index, documentUnchanged: true });
+          throw cause;
+        }
+        continue;
+      }
+      if (functionId === PPTX_TABLE_FILL_ROWS) {
+        if (doc.kind !== 'pptx') return fail('INVALID_REQUEST', `${doc.kind} 문서에 ${functionId}를 쓸 수 없습니다.`, { change: index, documentUnchanged: true });
+        try {
+          for (const op of expandPptxTableFillRows(doc, change.request)) {
+            ops.push({ ...op, label: '에이전트 편집' });
+            from.push(index);
+          }
+        } catch (cause) {
+          if (cause instanceof ActuatorError) return fail(cause.code, cause.message, { change: index, documentUnchanged: true });
+          throw cause;
+        }
+        continue;
+      }
+      if (functionId === OFFICE_MEDIA_COPY) {
+        try {
+          const resolveSource = (id: string): HostDocument | null => (id === SCREEN ? doc : (references.documents.get(id) ?? null));
+          for (const op of await expandOfficeMediaCopy(doc, change.request, resolveSource)) {
+            ops.push({ ...op, label: '에이전트 편집' });
+            from.push(index);
+          }
+        } catch (cause) {
+          if (cause instanceof ActuatorError) return fail(cause.code, cause.message, { change: index, documentUnchanged: true });
+          throw cause;
+        }
+        continue;
+      }
       const tool = CHANGES.get(functionId);
       if (tool === undefined) return fail('PERMISSION_DENIED', `쓸 수 없는 함수입니다: ${functionId}`, { change: index });
       if (tool.format !== doc.kind) return fail('INVALID_REQUEST', `${doc.kind} 문서에 ${functionId}를 쓸 수 없습니다.`, { change: index });
       if (/^docx\.table\.insert/.test(functionId)) resized = true;
-      ops.push({ functionId, request: change.request, label: '에이전트 편집' });
+      let normalizedRequest = change.request;
+      if (functionId === 'pptx.template.fill' || functionId === 'docx.template.fill') {
+        try {
+          normalizedRequest = normalizePptxTemplateFill(change.request);
+        } catch (cause) {
+          if (cause instanceof ActuatorError) return fail(cause.code, cause.message, { change: index, documentUnchanged: true });
+          throw cause;
+        }
+      }
+      ops.push({ functionId, request: normalizedRequest, label: '에이전트 편집' });
       from.push(index);
     }
     if (ops.length === 0) return fail('INVALID_REQUEST', '바꿀 내용이 없습니다.');
