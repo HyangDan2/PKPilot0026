@@ -14,7 +14,7 @@ const MAX_CATEGORY_CARDINALITY = 30;
 const MAX_GROUP_CATS = 2;
 const MAX_GROUP_NUMS = 4;
 const MAX_GROUP_ITEMS = 15;
-const TOTAL_LABEL_RE = /^(합계|총계|소계|계|누계|total|grand\s*total|subtotal|sum)\b/i;
+const TOTAL_LABEL_RE = /^(?:(?:합계|총계|소계|계|누계)(?:$|[\s:：(\[])|(?:total|grand\s*total|subtotal|sum)\b)/i;
 const AGG_FORMULA_RE = /\b(SUM|SUBTOTAL|AVERAGE|SUMIF|SUMIFS|COUNT|COUNTIF|COUNTIFS|MAX|MIN)\s*\(/i;
 
 export class ReadError extends Error {}
