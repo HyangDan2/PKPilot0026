@@ -338,13 +338,13 @@ export interface TableView {
   readonly cells: readonly TableCellView[];
 }
 
-interface ResolvedCellSpan {
+export interface ResolvedCellSpan {
   readonly rowSpan: number;
   readonly colSpan: number;
   readonly coveredBy: { readonly row: number; readonly col: number } | null;
 }
 
-function resolveDocxTableSpans(table: TableView): Map<string, ResolvedCellSpan> {
+export function resolveDocxTableSpans(table: TableView): Map<string, ResolvedCellSpan> {
   const byRow = new Map<number, TableCellView[]>();
   for (const cell of table.cells) {
     const list = byRow.get(cell.row);

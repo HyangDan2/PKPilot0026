@@ -78,10 +78,13 @@ export const OFFICE_MEDIA_COPY_SCHEMA = {
   properties: {
     sourceDocumentId: { type: 'string', minLength: 1, description: '원본 문서 ID(ref1, ref2 또는 screen).' },
     sourcePartName: { type: 'string', minLength: 1, description: '원본 미디어 파트 경로(예: xl/media/image1.png).' },
-    targetRef: { type: 'string', description: '대상 그림의 ref(pkref1:...) 또는 shapeId(PPTX).' },
-    targetPartName: { type: 'string', description: '대상 미디어 파트 경로(예: word/media/image1.png 또는 ppt/media/image1.png).' },
-    slideIndex: { type: 'integer', minimum: 1, description: 'PPTX 슬라이드 번호(1부터, shapeId와 함께 사용).' },
+    targetRef: { type: 'string', description: '대상 그림 ref 또는 shapeId(PPTX).' },
+    targetPartName: { type: 'string', description: '대상 미디어 파트 경로(교체 시).' },
+    slideIndex: { type: 'integer', minimum: 1, description: 'PPTX 슬라이드 번호(1부터).' },
     shapeId: { type: 'string', description: 'PPTX 그림 도형 ID.' },
+    sheet: { type: 'string', minLength: 1, description: 'XLSX 대상 시트 이름.' },
+    cell: { type: 'string', description: 'XLSX 앵커 셀/범위(예: F2 또는 F2:L15).' },
+    insert: { type: 'boolean', description: 'true면 기존 그림 교체 대신 새 그림 삽입.' },
   },
 } as const;
 
@@ -271,7 +274,7 @@ function resolvePptxShapeTarget(
   );
 }
 
-export function expandPptxTableFillRows(doc: HostDocument, request: unknown): EngineOp[] {
+export async function expandPptxTableFillRows(doc: HostDocument, request: unknown): Promise<EngineOp[]> {
   const req = (request ?? {}) as Record<string, unknown>;
   const { ref, slideIndex, slideNumber, shapeId, table, startRow, rows, ...rest } = req;
   if (
@@ -303,8 +306,50 @@ export function expandPptxTableFillRows(doc: HostDocument, request: unknown): En
   }
   const widest = Math.max(...(rows as unknown[][]).map((cells) => cells.length));
   if (widest > shape.table.cols) {
-    throw new ActuatorError(`표는 ${shape.table.cols}열인데 ${widest}칸을 적었습니다.`);
+    throw new ActuatorError(`표는 ${shape.table.cols}열인데 ${widest}칸을 적었습니다. ${shape.table.cols}열에 맞춰 입력하세요.`);
   }
+
+  // 병합(hMerge/vMerge/coveredBy) 메타데이터 조회
+  const coveredByRow = new Map<number, Set<number>>();
+  const inspectRes = await doc.execute('pptx.render.inspect', { slideIndex: target.slideIndex, include: ['table'] });
+  if (inspectRes.ok) {
+    const inspectVal = inspectRes.value as {
+      slides?: Array<{
+        shapes?: Array<{
+          shapeId?: string;
+          table?: {
+            cells?: Array<{
+              row: number;
+              col: number;
+              hMerge?: boolean;
+              vMerge?: 'restart' | 'continue' | null;
+              coveredBy?: { row: number; col: number } | null;
+            }>;
+          } | null;
+        }>;
+      }>;
+    };
+    const inspectedShape = inspectVal.slides?.[0]?.shapes?.find((s) => s.shapeId === target.shapeId);
+    for (const cell of inspectedShape?.table?.cells ?? []) {
+      if (cell.coveredBy != null || cell.hMerge === true || cell.vMerge === 'continue') {
+        let set = coveredByRow.get(cell.row);
+        if (set === undefined) {
+          set = new Set<number>();
+          coveredByRow.set(cell.row, set);
+        }
+        set.add(cell.col);
+      }
+    }
+  }
+
+  const writableColsFor = (r: number): { writable: number[]; covered: ReadonlySet<number> } => {
+    const covered = coveredByRow.get(r) ?? new Set<number>();
+    const writable: number[] = [];
+    for (let c = 0; c < shape.table!.cols; c += 1) {
+      if (!covered.has(c)) writable.push(c);
+    }
+    return { writable, covered };
+  };
 
   const baseTarget: Record<string, unknown> = {
     slideIndex: target.slideIndex,
@@ -314,8 +359,8 @@ export function expandPptxTableFillRows(doc: HostDocument, request: unknown): En
 
   const ops: EngineOp[] = [];
   const needed = rowStart + rows.length - shape.table.rows;
+  const templateRow = Math.min(rowStart, shape.table.rows - 1);
   if (needed > 0) {
-    const templateRow = Math.min(rowStart, shape.table.rows - 1);
     for (let i = 0; i < needed; i += 1) {
       ops.push({
         functionId: 'pptx.table.insertRow',
@@ -328,13 +373,31 @@ export function expandPptxTableFillRows(doc: HostDocument, request: unknown): En
     }
   }
 
+  const templateSlot = writableColsFor(templateRow);
   (rows as (string | number)[][]).forEach((cells, r) => {
+    const targetRow = rowStart + r;
+    const slot = targetRow < shape.table!.rows ? writableColsFor(targetRow) : templateSlot;
+    if (cells.length === slot.writable.length) {
+      cells.forEach((cell, i) => {
+        ops.push({
+          functionId: 'pptx.table.setCellText',
+          request: {
+            ...baseTarget,
+            row: targetRow,
+            col: slot.writable[i]!,
+            text: String(cell),
+          },
+        });
+      });
+      return;
+    }
     cells.forEach((cell, col) => {
+      if (slot.covered.has(col)) return;
       ops.push({
         functionId: 'pptx.table.setCellText',
         request: {
           ...baseTarget,
-          row: rowStart + r,
+          row: targetRow,
           col,
           text: String(cell),
         },
@@ -353,24 +416,52 @@ function mimeMatchesPart(sourceMime: string, targetMime: string | null | undefin
   return norm(sourceMime) === norm(targetMime);
 }
 
+function normalizeRasterMime(mime: string): 'image/png' | 'image/jpeg' | undefined {
+  const lower = mime.toLowerCase();
+  if (lower === 'image/png') return 'image/png';
+  if (lower === 'image/jpeg' || lower === 'image/jpg') return 'image/jpeg';
+  return undefined;
+}
+
+function parseCellOrRange(cellSpec: string): { fromCol: number; fromRow: number; toCol?: number; toRow?: number } {
+  const parts = cellSpec.trim().split(':');
+  const from = parseA1(parts[0]!);
+  if (parts.length === 1) {
+    return { fromCol: from.col, fromRow: from.row };
+  }
+  if (parts.length === 2) {
+    const to = parseA1(parts[1]!);
+    return {
+      fromCol: Math.min(from.col, to.col),
+      fromRow: Math.min(from.row, to.row),
+      toCol: Math.max(from.col, to.col),
+      toRow: Math.max(from.row, to.row),
+    };
+  }
+  throw new ActuatorError(`cell 주소 형식이 올바르지 않습니다: ${cellSpec}`);
+}
+
 export async function expandOfficeMediaCopy(
   screenDoc: HostDocument,
   request: unknown,
   resolveSourceDoc: (id: string) => HostDocument | null,
 ): Promise<EngineOp[]> {
-  if (screenDoc.kind !== 'pptx' && screenDoc.kind !== 'docx') {
-    throw new ActuatorError(`${screenDoc.kind} 문서에는 ${OFFICE_MEDIA_COPY}를 쓸 수 없습니다(PPTX·DOCX만 지원).`);
+  if (screenDoc.kind !== 'pptx' && screenDoc.kind !== 'docx' && screenDoc.kind !== 'xlsx') {
+    throw new ActuatorError(`${screenDoc.kind} 문서에는 ${OFFICE_MEDIA_COPY}를 쓸 수 없습니다.`);
   }
   const req = (request ?? {}) as Record<string, unknown>;
-  const { sourceDocumentId, sourcePartName, targetRef, targetPartName, slideIndex, shapeId, ...rest } = req;
+  const { sourceDocumentId, sourcePartName, targetRef, targetPartName, slideIndex, shapeId, sheet, cell, insert, ...rest } = req;
   if (
     Object.keys(rest).length > 0 ||
     typeof sourceDocumentId !== 'string' ||
     sourceDocumentId.trim() === '' ||
     typeof sourcePartName !== 'string' ||
-    sourcePartName.trim() === ''
+    sourcePartName.trim() === '' ||
+    (insert !== undefined && typeof insert !== 'boolean') ||
+    (sheet !== undefined && (typeof sheet !== 'string' || sheet.trim() === '')) ||
+    (cell !== undefined && (typeof cell !== 'string' || cell.trim() === ''))
   ) {
-    throw new ActuatorError('입력은 {sourceDocumentId, sourcePartName, targetRef? | targetPartName?}이어야 합니다.');
+    throw new ActuatorError('입력은 {sourceDocumentId, sourcePartName, targetRef?, targetPartName?, sheet?, cell?, insert?}이어야 합니다.');
   }
 
   const sourceDoc = resolveSourceDoc(sourceDocumentId.trim());
@@ -389,123 +480,249 @@ export async function expandOfficeMediaCopy(
     );
   }
   const media = mediaResult.value;
+  const rasterMime = normalizeRasterMime(media.mimeType);
+  const forceInsert = insert === true;
 
-  if (screenDoc.kind === 'docx') {
-    let resolvedPartName = typeof targetPartName === 'string' && targetPartName.trim() !== '' ? targetPartName.trim() : null;
-    let targetMime: string | null = null;
+  /* ── XLSX 대상 ────────────────────────────────────────────────────── */
+  if (screenDoc.kind === 'xlsx') {
+    if (!forceInsert && typeof targetPartName === 'string' && targetPartName.trim() !== '') {
+      return [
+        {
+          functionId: 'xlsx.image.replace',
+          request: {
+            partName: targetPartName.trim(),
+            dataBase64: media.dataBase64,
+            ...(rasterMime === undefined ? {} : { mimeType: rasterMime }),
+          },
+        },
+      ];
+    }
 
-    if (resolvedPartName === null && typeof targetRef === 'string' && targetRef.trim() !== '') {
-      const refStr = targetRef.trim();
-      const inspectResult = await screenDoc.execute('docx.render.inspect', { include: ['images'] });
-      if (inspectResult.ok) {
-        const images = (inspectResult.value as { images?: { targetPartName?: string | null; contentType?: string | null; docPr?: { name?: string } }[] }).images ?? [];
-        const match = images.find((img) => img.targetPartName === refStr || img.docPr?.name === refStr);
-        if (match?.targetPartName) {
-          resolvedPartName = match.targetPartName;
-          targetMime = match.contentType ?? null;
+    if (!forceInsert && typeof targetRef === 'string' && targetRef.trim() !== '' && targetRef.trim().startsWith('xl/media/')) {
+      return [
+        {
+          functionId: 'xlsx.image.replace',
+          request: {
+            partName: targetRef.trim(),
+            dataBase64: media.dataBase64,
+            ...(rasterMime === undefined ? {} : { mimeType: rasterMime }),
+          },
+        },
+      ];
+    }
+
+    let targetSheet = typeof sheet === 'string' && sheet.trim() !== '' ? sheet.trim() : null;
+    if (targetSheet === null) {
+      const listRes = await screenDoc.execute('xlsx.sheet.list', {});
+      if (!listRes.ok) {
+        throw new ActuatorError(`시트 목록 조회 실패: ${listRes.error.message}`, listRes.error.code);
+      }
+      const sheets = (listRes.value as { sheets?: { sheet: string }[] }).sheets ?? [];
+      if (sheets.length === 0) throw new ActuatorError('대상 XLSX 문서에 시트가 없습니다.', 'TARGET_NOT_FOUND');
+      targetSheet = sheets[0]!.sheet;
+    }
+
+    // 명시적 insert/sheet/cell이 없고 기존 시트에 그림이 1개 있으면 교체, 아니면 삽입
+    if (!forceInsert && sheet === undefined && cell === undefined && targetRef === undefined && targetPartName === undefined) {
+      const readRes = await screenDoc.execute('xlsx.sheet.read', { sheet: targetSheet });
+      if (readRes.ok) {
+        const drawings = (readRes.value as { drawings?: { shapes: { kind: string; targetPartName: string | null }[] }[] }).drawings ?? [];
+        const pics = drawings.flatMap((d) => d.shapes).filter((s) => s.kind === 'picture' && s.targetPartName !== null);
+        if (pics.length === 1) {
+          return [
+            {
+              functionId: 'xlsx.image.replace',
+              request: {
+                partName: pics[0]!.targetPartName!,
+                dataBase64: media.dataBase64,
+                ...(rasterMime === undefined ? {} : { mimeType: rasterMime }),
+              },
+            },
+          ];
         }
       }
-      if (resolvedPartName === null && refStr.startsWith('word/media/')) {
-        resolvedPartName = refStr;
-      }
     }
 
-    if (resolvedPartName === null) {
-      throw new ActuatorError('DOCX 대상 그림의 targetPartName(예: word/media/image1.png)을 지정하세요.');
-    }
-
-    // 대상 파트의 MIME 호환성 사전 검사
-    const targetInspect = await screenDoc.execute('docx.render.inspect', { include: ['images'] });
-    if (targetInspect.ok && targetMime === null) {
-      const images = (targetInspect.value as { images?: { targetPartName?: string | null; contentType?: string | null }[] }).images ?? [];
-      targetMime = images.find((img) => img.targetPartName === resolvedPartName)?.contentType ?? null;
-    }
-    if (!mimeMatchesPart(media.mimeType, targetMime)) {
-      throw new ActuatorError(
-        `이미지 형식이 일치하지 않습니다(원본 ${media.mimeType}, 대상 ${targetMime}).`,
-        'UNSUPPORTED_FEATURE',
-      );
-    }
-
+    const anchor = typeof cell === 'string' && cell.trim() !== '' ? parseCellOrRange(cell) : {};
     return [
       {
-        functionId: 'docx.image.replace',
+        functionId: 'xlsx.image.insert',
         request: {
-          partName: resolvedPartName,
+          sheet: targetSheet,
           dataBase64: media.dataBase64,
+          ...(rasterMime === undefined ? {} : { mimeType: rasterMime }),
+          ...anchor,
         },
       },
     ];
   }
 
-  // PPTX 대상
-  let targetSlideIndex: number | undefined;
-  let targetShapeId: string | undefined;
-  let targetMime: string | null = null;
+  /* ── DOCX 대상 ────────────────────────────────────────────────────── */
+  if (screenDoc.kind === 'docx') {
+    if (!forceInsert) {
+      let resolvedPartName = typeof targetPartName === 'string' && targetPartName.trim() !== '' ? targetPartName.trim() : null;
+      let targetMime: string | null = null;
+      const explicitTarget = resolvedPartName !== null || (typeof targetRef === 'string' && targetRef.trim() !== '');
 
-  if (
-    (typeof targetRef === 'string' && targetRef.trim() !== '') ||
-    (typeof shapeId === 'string' && shapeId.trim() !== '')
-  ) {
-    const target = resolvePptxShapeTarget(screenDoc, { ref: targetRef, slideIndex, shapeId }, 'picture');
-    targetSlideIndex = target.slideIndex;
-    targetShapeId = target.shapeId;
-  } else if (typeof targetPartName === 'string' && targetPartName.trim() !== '') {
-    const partNeedle = targetPartName.trim();
-    const office = screenDoc.office;
-    if (office === undefined) throw new ActuatorError('PPTX 문서 모델이 없습니다.');
-    for (const slide of office.slides()) {
-      const inspectRes = await screenDoc.execute('pptx.render.inspect', { slideIndex: slide.position });
-      if (!inspectRes.ok) continue;
-      const slidesView = (inspectRes.value as { slides?: { slideIndex: number; shapes: { shapeId: string; picture?: { targetPartName?: string | null; contentType?: string | null } | null }[] }[] }).slides ?? [];
-      for (const s of slidesView) {
-        for (const sh of s.shapes) {
-          if (sh.picture?.targetPartName === partNeedle) {
-            targetSlideIndex = s.slideIndex;
-            targetShapeId = sh.shapeId;
-            targetMime = sh.picture.contentType ?? null;
-            break;
+      const inspectResult = await screenDoc.execute('docx.render.inspect', { include: ['images'] });
+      const images = inspectResult.ok
+        ? ((inspectResult.value as { images?: { targetPartName?: string | null; contentType?: string | null; docPr?: { name?: string } }[] }).images ?? [])
+        : [];
+
+      if (resolvedPartName === null && typeof targetRef === 'string' && targetRef.trim() !== '') {
+        const refStr = targetRef.trim();
+        const match = images.find((img) => img.targetPartName === refStr || img.docPr?.name === refStr);
+        if (match?.targetPartName) {
+          resolvedPartName = match.targetPartName;
+          targetMime = match.contentType ?? null;
+        } else if (refStr.startsWith('word/media/')) {
+          resolvedPartName = refStr;
+        }
+      } else if (resolvedPartName === null && !explicitTarget) {
+        const renderablePics = images.filter((img) => typeof img.targetPartName === 'string' && img.targetPartName.startsWith('word/media/'));
+        const uniqueTargets = new Set(renderablePics.map((img) => img.targetPartName!));
+        if (uniqueTargets.size === 1) {
+          resolvedPartName = renderablePics[0]!.targetPartName!;
+          targetMime = renderablePics[0]!.contentType ?? null;
+        }
+      }
+
+      if (resolvedPartName !== null) {
+        if (targetMime === null) {
+          targetMime = images.find((img) => img.targetPartName === resolvedPartName)?.contentType ?? null;
+        }
+        if (mimeMatchesPart(media.mimeType, targetMime)) {
+          return [
+            {
+              functionId: 'docx.image.replace',
+              request: {
+                partName: resolvedPartName,
+                dataBase64: media.dataBase64,
+              },
+            },
+          ];
+        }
+        if (explicitTarget) {
+          throw new ActuatorError(
+            `이미지 형식이 일치하지 않습니다(원본 ${media.mimeType}, 대상 ${targetMime}).`,
+            'UNSUPPORTED_FEATURE',
+          );
+        }
+      }
+    }
+
+    // 기존 그림이 없거나 insert=true인 경우 새 인라인 그림으로 삽입
+    return [
+      {
+        functionId: 'docx.image.insert',
+        request: {
+          dataBase64: media.dataBase64,
+          ...(rasterMime === undefined ? {} : { mimeType: rasterMime }),
+        },
+      },
+    ];
+  }
+
+  /* ── PPTX 대상 ────────────────────────────────────────────────────── */
+  const targetSlideNum = isPosInt(slideIndex) ? slideIndex : 1;
+  if (!forceInsert) {
+    let targetSlideIndex: number | undefined;
+    let targetShapeId: string | undefined;
+    let targetMime: string | null = null;
+    const explicitTarget =
+      (typeof targetRef === 'string' && targetRef.trim() !== '') ||
+      (typeof shapeId === 'string' && shapeId.trim() !== '') ||
+      (typeof targetPartName === 'string' && targetPartName.trim() !== '');
+
+    if (
+      (typeof targetRef === 'string' && targetRef.trim() !== '') ||
+      (typeof shapeId === 'string' && shapeId.trim() !== '')
+    ) {
+      const target = resolvePptxShapeTarget(screenDoc, { ref: targetRef, slideIndex, shapeId }, 'picture');
+      targetSlideIndex = target.slideIndex;
+      targetShapeId = target.shapeId;
+    } else if (typeof targetPartName === 'string' && targetPartName.trim() !== '') {
+      const partNeedle = targetPartName.trim();
+      const office = screenDoc.office;
+      if (office === undefined) throw new ActuatorError('PPTX 문서 모델이 없습니다.');
+      for (const slide of office.slides()) {
+        const inspectRes = await screenDoc.execute('pptx.render.inspect', { slideIndex: slide.position });
+        if (!inspectRes.ok) continue;
+        const slidesView = (inspectRes.value as { slides?: { slideIndex: number; shapes: { shapeId: string; picture?: { targetPartName?: string | null; contentType?: string | null } | null }[] }[] }).slides ?? [];
+        for (const s of slidesView) {
+          for (const sh of s.shapes) {
+            if (sh.picture?.targetPartName === partNeedle) {
+              targetSlideIndex = s.slideIndex;
+              targetShapeId = sh.shapeId;
+              targetMime = sh.picture.contentType ?? null;
+              break;
+            }
           }
+          if (targetShapeId !== undefined) break;
         }
         if (targetShapeId !== undefined) break;
       }
-      if (targetShapeId !== undefined) break;
-    }
-    if (targetSlideIndex === undefined || targetShapeId === undefined) {
-      throw new ActuatorError(`PPTX에서 미디어 파트 "${partNeedle}"를 참조하는 그림 도형을 찾지 못했습니다.`, 'TARGET_NOT_FOUND');
-    }
-  } else {
-    throw new ActuatorError('PPTX 대상 그림의 targetRef, targetPartName, 또는 slideIndex+shapeId를 지정하세요.');
-  }
-
-  if (targetMime === null && targetSlideIndex !== undefined && targetShapeId !== undefined) {
-    const inspectRes = await screenDoc.execute('pptx.render.inspect', { slideIndex: targetSlideIndex });
-    if (inspectRes.ok) {
-      const slidesView = (inspectRes.value as { slides?: { shapes: { shapeId: string; picture?: { contentType?: string | null } | null }[] }[] }).slides ?? [];
-      for (const s of slidesView) {
-        const found = s.shapes.find((sh) => sh.shapeId === targetShapeId);
-        if (found?.picture?.contentType) {
-          targetMime = found.picture.contentType;
-          break;
+      if (targetSlideIndex === undefined || targetShapeId === undefined) {
+        throw new ActuatorError(`PPTX에서 미디어 파트 "${partNeedle}"를 참조하는 그림 도형을 찾지 못했습니다.`, 'TARGET_NOT_FOUND');
+      }
+    } else {
+      // 명시적 대상이 없으면 지정 슬라이드(기본 1)에 기존 그림 도형이 1개 있을 때만 교체
+      const inspectRes = await screenDoc.execute('pptx.render.inspect', { slideIndex: targetSlideNum });
+      if (inspectRes.ok) {
+        const slidesView = (inspectRes.value as { slides?: { slideIndex: number; shapes: { shapeId: string; picture?: { targetPartName?: string | null; contentType?: string | null } | null }[] }[] }).slides ?? [];
+        const pics = slidesView.flatMap((s) => s.shapes.filter((sh) => sh.picture?.targetPartName != null).map((sh) => ({ slideIndex: s.slideIndex, shapeId: sh.shapeId, contentType: sh.picture?.contentType ?? null })));
+        if (pics.length === 1) {
+          targetSlideIndex = pics[0]!.slideIndex;
+          targetShapeId = pics[0]!.shapeId;
+          targetMime = pics[0]!.contentType;
         }
+      }
+    }
+
+    if (targetSlideIndex !== undefined && targetShapeId !== undefined) {
+      if (targetMime === null) {
+        const inspectRes = await screenDoc.execute('pptx.render.inspect', { slideIndex: targetSlideIndex });
+        if (inspectRes.ok) {
+          const slidesView = (inspectRes.value as { slides?: { shapes: { shapeId: string; picture?: { contentType?: string | null } | null }[] }[] }).slides ?? [];
+          for (const s of slidesView) {
+            const found = s.shapes.find((sh) => sh.shapeId === targetShapeId);
+            if (found?.picture?.contentType) {
+              targetMime = found.picture.contentType;
+              break;
+            }
+          }
+        }
+      }
+
+      if (mimeMatchesPart(media.mimeType, targetMime)) {
+        return [
+          {
+            functionId: 'pptx.image.replace',
+            request: {
+              slideIndex: targetSlideIndex,
+              shapeId: targetShapeId,
+              dataBase64: media.dataBase64,
+            },
+          },
+        ];
+      }
+      if (explicitTarget) {
+        throw new ActuatorError(
+          `이미지 형식이 일치하지 않습니다(원본 ${media.mimeType}, 대상 ${targetMime}).`,
+          'UNSUPPORTED_FEATURE',
+        );
       }
     }
   }
 
-  if (!mimeMatchesPart(media.mimeType, targetMime)) {
-    throw new ActuatorError(
-      `이미지 형식이 일치하지 않습니다(원본 ${media.mimeType}, 대상 ${targetMime}).`,
-      'UNSUPPORTED_FEATURE',
-    );
-  }
-
+  // 기존 그림 도형이 없거나 insert=true인 경우 슬라이드에 새 그림 도형 삽입
   return [
     {
-      functionId: 'pptx.image.replace',
+      functionId: 'pptx.image.insert',
       request: {
-        slideIndex: targetSlideIndex,
-        shapeId: targetShapeId,
+        slideIndex: targetSlideNum,
         dataBase64: media.dataBase64,
+        ...(rasterMime === undefined ? {} : { mimeType: rasterMime }),
       },
     },
   ];

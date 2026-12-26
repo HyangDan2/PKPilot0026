@@ -138,6 +138,7 @@ import {
   REF_CHECK_INPUT_SCHEMA,
   CAPABILITY_INVENTORY_INPUT_SCHEMA,
   IMAGE_REPLACE_INPUT_SCHEMA,
+  IMAGE_INSERT_INPUT_SCHEMA,
   IMAGE_SET_ALT_TEXT_INPUT_SCHEMA,
   NOTES_INSPECT_INPUT_SCHEMA,
   NOTES_SET_TEXT_INPUT_SCHEMA,
@@ -1242,6 +1243,28 @@ export class PptxDocument implements DocumentSession {
     return this.run('pptx.image.replace', request);
   }
 
+  insertImage(request: {
+    slideIndex: number;
+    dataBase64: string;
+    mimeType?: 'image/png' | 'image/jpeg';
+    x?: number;
+    y?: number;
+    cx?: number;
+    cy?: number;
+    name?: string;
+    description?: string;
+  }): ExecutionResult<{
+    slideIndex: number;
+    partName: string;
+    shapeId: string;
+    relId: string;
+    mimeType: string;
+    bytesAfter: number;
+    ref: string;
+  }> {
+    return this.run('pptx.image.insert', request);
+  }
+
   /* ── R1.1 Contract v1.1.0 신규 6함수 ───────────────────────────────── */
 
   /** 문단 문자 범위 편집 — 혼합 서식 보존(런 분할/병합). */
@@ -2217,6 +2240,105 @@ export class PptxDocument implements DocumentSession {
     };
   }
 
+  private applyInsertImage(request: {
+    slideIndex: number;
+    dataBase64: string;
+    mimeType?: 'image/png' | 'image/jpeg';
+    x?: number;
+    y?: number;
+    cx?: number;
+    cy?: number;
+    name?: string;
+    description?: string;
+  }): {
+    slideIndex: number;
+    partName: string;
+    shapeId: string;
+    relId: string;
+    mimeType: string;
+    bytesAfter: number;
+    ref: string;
+  } {
+    const slide = this.slideAt(request.slideIndex);
+    const bytes = decodeBase64(request.dataBase64);
+    if (bytes.length === 0) {
+      throw new PackageError('INVALID_REQUEST', '이미지 바이트가 비어 있다');
+    }
+    const isPng =
+      bytes.length >= 8 &&
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a;
+    const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    if (!isPng && !isJpeg) {
+      throw new PackageError('UNSUPPORTED_VALUE', 'PNG 또는 JPEG 래스터 이미지만 지원한다');
+    }
+    const detectedMime: 'image/png' | 'image/jpeg' = isPng ? 'image/png' : 'image/jpeg';
+    const ext = isPng ? 'png' : 'jpeg';
+    if (request.mimeType !== undefined && request.mimeType !== detectedMime) {
+      throw new PackageError('INVALID_REQUEST', `mimeType(${request.mimeType})이 실제 이미지 바이트(${detectedMime})와 다르다`);
+    }
+    assertImageMatchesContentType(bytes, detectedMime);
+
+    let mediaIndex = 1;
+    while (this.pkg.has(`ppt/media/image${mediaIndex}.${ext}`)) mediaIndex += 1;
+    const mediaPartName = `ppt/media/image${mediaIndex}.${ext}`;
+    this.pkg.registerDefault(ext, detectedMime);
+    this.pkg.setPart(mediaPartName, bytes);
+
+    const rel = this.pkg.addRelationship(slide.partName, {
+      type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image',
+      target: `../media/image${mediaIndex}.${ext}`,
+    });
+
+    const slideXml = this.pkg.xml(slide.partName);
+    let maxId = 1;
+    for (const match of slideXml.matchAll(/\bid="(\d+)"/g)) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxId) maxId = n;
+    }
+    const shapeId = String(maxId + 1);
+    const x = request.x ?? 5_029_200;
+    const y = request.y ?? 1_828_800;
+    const cx = request.cx ?? 3_657_600;
+    const cy = request.cy ?? 2_743_200;
+    const esc = (s: string) =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+    const picName = esc((request.name?.trim() || `Picture ${shapeId}`).slice(0, 128));
+    const picDescr = esc((request.description ?? '').slice(0, 1024));
+    const picXml =
+      '<p:pic>' +
+      `<p:nvPicPr><p:cNvPr id="${shapeId}" name="${picName}" descr="${picDescr}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>` +
+      `<p:blipFill><a:blip r:embed="${esc(rel.id)}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
+      `<p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
+      '</p:pic>';
+
+    const closeTree = slideXml.lastIndexOf('</p:spTree>');
+    if (closeTree < 0) {
+      throw new PackageError('INVALID_PACKAGE', `${slide.partName}에 </p:spTree>가 없다`, { partName: slide.partName });
+    }
+    const nextSlideXml = `${slideXml.slice(0, closeTree)}${picXml}${slideXml.slice(closeTree)}`;
+    this.pkg.setXml(slide.partName, nextSlideXml);
+    return {
+      slideIndex: slide.position,
+      partName: mediaPartName,
+      shapeId,
+      relId: rel.id,
+      mimeType: detectedMime,
+      bytesAfter: bytes.length,
+      ref: objectRef('pptx', {
+        partName: slide.partName,
+        kind: 'shape',
+        locator: { slideIndex: slide.position, shapeId },
+      }),
+    };
+  }
+
   /* ---------------------------------------------------------------- */
   /* A301 — 레이아웃 / 마스터 / 테마                                    */
   /* ---------------------------------------------------------------- */
@@ -3114,6 +3236,21 @@ export class PptxDocument implements DocumentSession {
       ),
       operation('pptx.image.replace', IMAGE_REPLACE_INPUT_SCHEMA, (request) =>
         this.applyReplaceImage(request as ReplaceImageRequest),
+      ),
+      operation('pptx.image.insert', IMAGE_INSERT_INPUT_SCHEMA, (request) =>
+        this.applyInsertImage(
+          request as {
+            slideIndex: number;
+            dataBase64: string;
+            mimeType?: 'image/png' | 'image/jpeg';
+            x?: number;
+            y?: number;
+            cx?: number;
+            cy?: number;
+            name?: string;
+            description?: string;
+          },
+        ),
       ),
       operation('pptx.layout.inspect', LAYOUT_INSPECT_INPUT_SCHEMA, (request) =>
         this.layoutInspect(request as LayoutInspectRequest),

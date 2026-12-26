@@ -125,6 +125,7 @@ import {
   DOCX_HEADER_FOOTER_SET_TEXT_INPUT_SCHEMA,
   DOCX_IMAGE_INSPECT_INPUT_SCHEMA,
   DOCX_IMAGE_REPLACE_INPUT_SCHEMA,
+  DOCX_IMAGE_INSERT_INPUT_SCHEMA,
   DOCX_PARAGRAPH_INSERT_INPUT_SCHEMA,
   DOCX_PARAGRAPH_LIST_INPUT_SCHEMA,
   DOCX_SECTION_INSPECT_INPUT_SCHEMA,
@@ -599,6 +600,7 @@ export class DocxDocument implements DocumentSession {
         parts: pkg.parts,
         save: () => pkg.save(),
         validate: () => this.store.validate(),
+        afterRestore: () => pkg.reindex(),
       },
       bytes,
       identity,
@@ -936,6 +938,18 @@ export class DocxDocument implements DocumentSession {
 
   replaceImage(request: ReplaceImageRequest): ExecutionResult<{ partName: string; bytesBefore: number; bytesAfter: number }> {
     return this.run('docx.image.replace', request);
+  }
+
+  insertImage(request: {
+    dataBase64: string;
+    mimeType?: 'image/png' | 'image/jpeg';
+    widthEmu?: number;
+    heightEmu?: number;
+    name?: string;
+    description?: string;
+    index?: number;
+  }): ExecutionResult<{ partName: string; relId: string; mimeType: string; bytesAfter: number }> {
+    return this.run('docx.image.insert', request);
   }
 
   createHeaderFooter(request: HeaderFooterCreateRequest): ExecutionResult<HeaderFooterCreateValue> {
@@ -1514,6 +1528,110 @@ export class DocxDocument implements DocumentSession {
     const before = this.pkg.parts.get(request.partName)!.length;
     this.pkg.setPart(request.partName, bytes);
     return { partName: request.partName, bytesBefore: before, bytesAfter: bytes.length };
+  }
+
+  private applyInsertImage(request: {
+    dataBase64: string;
+    mimeType?: 'image/png' | 'image/jpeg';
+    widthEmu?: number;
+    heightEmu?: number;
+    name?: string;
+    description?: string;
+    index?: number;
+  }): { partName: string; relId: string; mimeType: string; bytesAfter: number } {
+    const bytes = decodeBase64(request.dataBase64);
+    if (bytes.length === 0) {
+      throw new PackageError('INVALID_REQUEST', '이미지 바이트가 비어 있다');
+    }
+    const isPng =
+      bytes.length >= 8 &&
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a;
+    const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    if (!isPng && !isJpeg) {
+      throw new PackageError('UNSUPPORTED_VALUE', 'PNG 또는 JPEG 래스터 이미지만 지원한다');
+    }
+    const detectedMime: 'image/png' | 'image/jpeg' = isPng ? 'image/png' : 'image/jpeg';
+    const ext = isPng ? 'png' : 'jpeg';
+    if (request.mimeType !== undefined && request.mimeType !== detectedMime) {
+      throw new PackageError('INVALID_REQUEST', `mimeType(${request.mimeType})이 실제 이미지 바이트(${detectedMime})와 다르다`);
+    }
+    assertImageMatchesContentType(bytes, detectedMime);
+
+    let mediaIndex = 1;
+    while (this.pkg.has(`word/media/image${mediaIndex}.${ext}`)) mediaIndex += 1;
+    const mediaPartName = `word/media/image${mediaIndex}.${ext}`;
+    this.pkg.registerDefault(ext, detectedMime);
+    this.pkg.setPart(mediaPartName, bytes);
+
+    const rel = this.pkg.addRelationship(this.bodyPartName, {
+      type: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image',
+      target: `media/image${mediaIndex}.${ext}`,
+    });
+
+    let xml = this.pkg.xml(this.bodyPartName);
+    if (!/<w:document\b[^>]*\bxmlns:wp=/.test(xml)) {
+      xml = xml.replace(/<w:document\b/, '<w:document xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"');
+    }
+    if (!/<w:document\b[^>]*\bxmlns:r=/.test(xml)) {
+      xml = xml.replace(/<w:document\b/, '<w:document xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"');
+    }
+    let maxId = 1;
+    for (const match of xml.matchAll(/\bid="(\d+)"/g)) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxId) maxId = n;
+    }
+    const docPrId = maxId + 1;
+    const cx = request.widthEmu ?? 4_572_000;
+    const cy = request.heightEmu ?? 2_743_200;
+    const esc = (s: string) =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+    const picName = esc((request.name?.trim() || `Picture ${docPrId}`).slice(0, 128));
+    const picDescr = esc((request.description ?? '').slice(0, 1024));
+    const drawingParagraph =
+      '<w:p><w:r><w:drawing>' +
+      '<wp:inline distT="0" distB="0" distL="0" distR="0">' +
+      `<wp:extent cx="${cx}" cy="${cy}"/>` +
+      `<wp:docPr id="${docPrId}" name="${picName}" descr="${picDescr}"/>` +
+      '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+      '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+      '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+      `<pic:nvPicPr><pic:cNvPr id="${docPrId}" name="${picName}"/><pic:cNvPicPr/></pic:nvPicPr>` +
+      `<pic:blipFill><a:blip r:embed="${esc(rel.id)}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+      `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>` +
+      '</pic:pic>' +
+      '</a:graphicData></a:graphic>' +
+      '</wp:inline></w:drawing></w:r></w:p>';
+
+    const body = docxBodyRange(xml);
+    if (body === null) throw new PackageError('INVALID_PACKAGE', 'word/document.xml에 w:body가 없다', { partName: this.bodyPartName });
+    let insertAt = body.innerEnd;
+    if (request.index !== undefined) {
+      const paragraphs = listBodyParagraphs(xml);
+      if (request.index < 0 || request.index > paragraphs.length) {
+        throw new PackageError('TARGET_NOT_FOUND', `문단 ${request.index}번이 없다(총 ${paragraphs.length}개)`, {
+          partName: this.bodyPartName,
+        });
+      }
+      if (request.index < paragraphs.length) {
+        insertAt = paragraphs[request.index]!.range.start;
+      } else {
+        const sectPr = directChildren(xml, body).find((child) => child.name === 'w:sectPr');
+        if (sectPr) insertAt = sectPr.start;
+      }
+    } else {
+      const sectPr = directChildren(xml, body).find((child) => child.name === 'w:sectPr');
+      if (sectPr) insertAt = sectPr.start;
+    }
+    const nextXml = `${xml.slice(0, insertAt)}${drawingParagraph}${xml.slice(insertAt)}`;
+    this.pkg.setXml(this.bodyPartName, nextXml);
+    return { partName: mediaPartName, relId: rel.id, mimeType: detectedMime, bytesAfter: bytes.length };
   }
 
   /* ---------------------------------------------------------------- */
@@ -2362,6 +2480,24 @@ export class DocxDocument implements DocumentSession {
         inputSchema: DOCX_IMAGE_REPLACE_INPUT_SCHEMA,
         unsupported: () => this.unsupportedFeatures(),
         run: (request) => this.applyReplaceImage(request as ReplaceImageRequest),
+      },
+      {
+        functionId: 'docx.image.insert',
+        functionVersion: FUNCTION_VERSION,
+        inputSchema: DOCX_IMAGE_INSERT_INPUT_SCHEMA,
+        unsupported: () => this.unsupportedFeatures(),
+        run: (request) =>
+          this.applyInsertImage(
+            request as {
+              dataBase64: string;
+              mimeType?: 'image/png' | 'image/jpeg';
+              widthEmu?: number;
+              heightEmu?: number;
+              name?: string;
+              description?: string;
+              index?: number;
+            },
+          ),
       },
       {
         functionId: 'docx.headerFooter.create',

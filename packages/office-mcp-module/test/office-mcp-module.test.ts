@@ -195,20 +195,20 @@ describe('Office MCP Module registry — 단일 정본', () => {
   const manifests: FormatFunctionManifest[] = [PPTX_MANIFEST, DOCX_MANIFEST, XLSX_MANIFEST];
   const entries = buildOfficeToolManifests(manifests);
 
-  it('엔진 118함수 + 생명주기 6도구 = 124, 이름 유일·MCPilot0001 패턴 일치·1:1 투영', () => {
+  it('엔진 122함수 + 생명주기 6도구 = 128, 이름 유일·MCPilot0001 패턴 일치·1:1 투영', () => {
     const list = officeToolListJson(manifests);
-    expect(list.count).toBe(124);
-    expect(list.engineCount).toBe(118);
+    expect(list.count).toBe(128);
+    expect(list.engineCount).toBe(122);
     expect(list.lifecycleCount).toBe(6);
-    expect(list.tools).toHaveLength(124);
-    expect(new Set(entries.map((entry) => entry.name)).size).toBe(124);
+    expect(list.tools).toHaveLength(128);
+    expect(new Set(entries.map((entry) => entry.name)).size).toBe(128);
     for (const entry of entries) {
       expect(entry.name, entry.name).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
     }
     const engineEntries = entries.filter((entry) => entry.kind === 'engine');
     const functionIds = engineEntries.map((entry) => entry.functionId!);
-    expect(functionIds).toHaveLength(118);
-    expect(new Set(functionIds.map(toOfficeToolName)).size).toBe(118);
+    expect(functionIds).toHaveLength(122);
+    expect(new Set(functionIds.map(toOfficeToolName)).size).toBe(122);
     // 투영은 점→밑줄 기계적 규칙 하나뿐이다 — 역매핑도 유일하다.
     expect(toOfficeToolName('pptx.text.set')).toBe('pptx_text_set');
     expect(engineEntries.find((entry) => entry.name === 'pptx_text_set')?.functionId).toBe('pptx.text.set');

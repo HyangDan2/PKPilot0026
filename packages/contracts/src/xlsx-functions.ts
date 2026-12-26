@@ -300,6 +300,35 @@ export const XLSX_STYLES_COMPACT_INPUT_SCHEMA: JsonSchema = {
   },
 };
 
+export const XLSX_IMAGE_REPLACE_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'XlsxImageReplaceRequest',
+  required: ['partName', 'dataBase64'],
+  additionalProperties: false,
+  properties: {
+    partName: { type: 'string', minLength: 1, maxLength: 256 },
+    dataBase64: { type: 'string', minLength: 1, maxLength: 48_000_000 },
+    mimeType: { type: 'string', enum: ['image/png', 'image/jpeg'] },
+  },
+};
+
+export const XLSX_IMAGE_INSERT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'XlsxImageInsertRequest',
+  required: ['sheet', 'dataBase64'],
+  additionalProperties: false,
+  properties: {
+    sheet: SHEET_NAME,
+    dataBase64: { type: 'string', minLength: 1, maxLength: 48_000_000 },
+    mimeType: { type: 'string', enum: ['image/png', 'image/jpeg'] },
+    fromCol: { type: 'integer', minimum: 0, maximum: 16383 },
+    fromRow: { type: 'integer', minimum: 0, maximum: 1048575 },
+    toCol: { type: 'integer', minimum: 0, maximum: 16383 },
+    toRow: { type: 'integer', minimum: 0, maximum: 1048575 },
+    name: { type: 'string', minLength: 1, maxLength: 128 },
+  },
+};
+
 export const XLSX_TRANSACTION_APPLY_INPUT_SCHEMA: JsonSchema = {
   type: 'object',
   title: 'XlsxTransactionApplyRequest',
@@ -616,6 +645,31 @@ const BATCH_RESULT_OUTPUT: JsonSchema = {
   additionalProperties: true,
 };
 
+const IMAGE_REPLACE_OUTPUT: JsonSchema = {
+  type: 'object',
+  title: 'XlsxImageReplaceValue',
+  required: ['partName', 'bytesBefore', 'bytesAfter', 'mimeType'],
+  properties: {
+    partName: { type: 'string' },
+    bytesBefore: { type: 'integer', minimum: 0 },
+    bytesAfter: { type: 'integer', minimum: 0 },
+    mimeType: { type: 'string' },
+  },
+};
+
+const IMAGE_INSERT_OUTPUT: JsonSchema = {
+  type: 'object',
+  title: 'XlsxImageInsertValue',
+  required: ['sheet', 'partName', 'drawingPartName', 'mimeType', 'bytesAfter'],
+  properties: {
+    sheet: { type: 'string' },
+    partName: { type: 'string' },
+    drawingPartName: { type: 'string' },
+    mimeType: { type: 'string' },
+    bytesAfter: { type: 'integer', minimum: 0 },
+  },
+};
+
 /* ── 카탈로그 ────────────────────────────────────────────────────────── */
 
 const NAMESPACE = 'pkpilot.core.xlsx';
@@ -675,6 +729,8 @@ export const XLSX_FUNCTIONS: FunctionRegistryEntry[] = [
   entry('xlsx.rows.delete', '행 삭제', 'Delete rows', 'xlsx.rows.delete/input@1', out('xlsx.rows.delete/input@1'), R13_EVIDENCE),
   entry('xlsx.cols.insert', '열 삽입', 'Insert columns', 'xlsx.cols.insert/input@1', out('xlsx.cols.insert/input@1'), R13_EVIDENCE),
   entry('xlsx.cols.delete', '열 삭제', 'Delete columns', 'xlsx.cols.delete/input@1', out('xlsx.cols.delete/input@1'), R13_EVIDENCE),
+  entry('xlsx.image.replace', '그림 데이터 교체', 'Replace image data', 'xlsx.image.replace/input@1', out('xlsx.image.replace/input@1'), R13_EVIDENCE),
+  entry('xlsx.image.insert', '시트 그림 삽입', 'Insert sheet image', 'xlsx.image.insert/input@1', out('xlsx.image.insert/input@1'), R13_EVIDENCE),
 ];
 
 /** 20함수 입력 스키마 레지스트리 — `buildFormatManifest`의 `inputSchemas`에 그대로 넘긴다. */
@@ -704,6 +760,8 @@ export const XLSX_INPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'xlsx.rows.delete/input@1': XLSX_ROWS_DELETE_INPUT_SCHEMA,
   'xlsx.cols.insert/input@1': XLSX_COLS_INSERT_INPUT_SCHEMA,
   'xlsx.cols.delete/input@1': XLSX_COLS_DELETE_INPUT_SCHEMA,
+  'xlsx.image.replace/input@1': XLSX_IMAGE_REPLACE_INPUT_SCHEMA,
+  'xlsx.image.insert/input@1': XLSX_IMAGE_INSERT_INPUT_SCHEMA,
 };
 
 /** 20함수 출력 스키마 레지스트리(값 스키마 — manifest가 `materialized: true`로 표시). */
@@ -738,6 +796,8 @@ export const XLSX_OUTPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'xlsx.rows.delete/output@1': STRUCTURE_SHIFT_OUTPUT,
   'xlsx.cols.insert/output@1': STRUCTURE_SHIFT_OUTPUT,
   'xlsx.cols.delete/output@1': STRUCTURE_SHIFT_OUTPUT,
+  'xlsx.image.replace/output@1': IMAGE_REPLACE_OUTPUT,
+  'xlsx.image.insert/output@1': IMAGE_INSERT_OUTPUT,
 };
 
 /** 카탈로그에서 파생한 XLSX 함수 ID 목록(20개). */

@@ -322,7 +322,7 @@ export async function callTool(
       if (functionId === PPTX_TABLE_FILL_ROWS) {
         if (doc.kind !== 'pptx') return fail('INVALID_REQUEST', `${doc.kind} 문서에 ${functionId}를 쓸 수 없습니다.`, { change: index, documentUnchanged: true });
         try {
-          for (const op of expandPptxTableFillRows(doc, change.request)) {
+          for (const op of await expandPptxTableFillRows(doc, change.request)) {
             ops.push({ ...op, label: '에이전트 편집' });
             from.push(index);
           }

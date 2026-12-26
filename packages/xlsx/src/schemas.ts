@@ -85,6 +85,8 @@ export const ROWS_INSERT_INPUT_SCHEMA: InputSchema = strictInput('xlsx.rows.inse
 export const ROWS_DELETE_INPUT_SCHEMA: InputSchema = strictInput('xlsx.rows.delete/input@1');
 export const COLS_INSERT_INPUT_SCHEMA: InputSchema = strictInput('xlsx.cols.insert/input@1');
 export const COLS_DELETE_INPUT_SCHEMA: InputSchema = strictInput('xlsx.cols.delete/input@1');
+export const IMAGE_REPLACE_INPUT_SCHEMA: InputSchema = strictInput('xlsx.image.replace/input@1');
+export const IMAGE_INSERT_INPUT_SCHEMA: InputSchema = strictInput('xlsx.image.insert/input@1');
 
 const R10_XLSX_FUNCTION_IDS = ['xlsx.sheet.list', 'xlsx.sheet.read', 'xlsx.cell.set'] as const;
 
