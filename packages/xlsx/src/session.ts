@@ -116,6 +116,11 @@ import {
 } from './browser/structure-shift.js';
 import { planStructureShiftXml, type StructureShiftSpec } from './browser/structure-shift-xml.js';
 import { readSheetDrawings } from './browser/sheet-drawings.js';
+import {
+  summarizeSheetNative,
+  type NativeSheetSummary,
+  type NativeSheetSummaryOptions,
+} from './browser/summary.js';
 import type { SheetDrawingAnchorView } from '@pkpilot0026/contracts';
 import {
   XLSX_FUNCTIONS,
@@ -582,6 +587,13 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
   /** 현재 모델(불변) — 워크벤치가 화면을 그릴 때 쓴다. */
   model(): Workbook {
     return this.#model.current;
+  }
+
+  /** 단일 패스 네이티브 시트 요약 — 캐시된 모델에서 즉시 계산한다. 시트가 없으면 `null`. */
+  summarizeSheet(sheetName: string, options?: NativeSheetSummaryOptions): NativeSheetSummary | null {
+    const sheet = this.#model.current.sheets.find((entry) => entry.name === sheetName);
+    if (sheet === undefined) return null;
+    return summarizeSheetNative(sheet, options);
   }
 
   /** 현재 리비전의 바이트. */

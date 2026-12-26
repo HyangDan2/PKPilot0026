@@ -169,6 +169,7 @@ import {
   RENDER_INSPECT_INPUT_SCHEMA,
 } from './schemas.js';
 import { pptxRenderInspect, type PptxRenderInspectRequest, type PptxRenderInspectValue } from './render-inspect.js';
+import { resolvePlaceholderGeometryForRecord } from './placeholder-geometry.js';
 import {
   addSlide,
   appendTextBox,
@@ -976,8 +977,56 @@ export class PptxDocument implements DocumentSession {
     return this.shapeViewsOf(slide.position, slide.partName);
   }
 
+  private slideSizeEmu(): { cx: number; cy: number } {
+    const presXml = this.pkg.xml(PPTX_PRESENTATION_PART);
+    const sldSz = findElement(presXml, 'p:sldSz');
+    return {
+      cx: Number(sldSz?.attrs['cx'] ?? 0),
+      cy: Number(sldSz?.attrs['cy'] ?? 0),
+    };
+  }
+
   private shapeViewsOf(slideIndex: number, partName: string): PptxShapeView[] {
-    return this.shapeRecordsOf(partName).map((record) => toShapeView(slideIndex, record));
+    const records = this.shapeRecordsOf(partName);
+    const needsPlaceholderFallback = records.some(
+      (record) => record.geometry === null && record.placeholderType !== null,
+    );
+    if (!needsPlaceholderFallback) {
+      return records.map((record) => toShapeView(slideIndex, record));
+    }
+    const layoutRel = this.pkg.relationshipsOf(partName).find((rel) => rel.type.endsWith('/slideLayout'));
+    const layoutPartName = layoutRel ? resolveTarget(partName, layoutRel) : null;
+    const layoutPlaceholders =
+      layoutPartName !== null && this.pkg.has(layoutPartName)
+        ? scanPptxShapes(this.pkg.xml(layoutPartName), layoutPartName).filter(
+            (shape) => shape.placeholderType !== null,
+          )
+        : [];
+    const masterRel =
+      layoutPartName !== null
+        ? this.pkg.relationshipsOf(layoutPartName).find((rel) => rel.type.endsWith('/slideMaster'))
+        : undefined;
+    const masterPartName = masterRel && layoutPartName !== null ? resolveTarget(layoutPartName, masterRel) : null;
+    const masterPlaceholders =
+      masterPartName !== null && this.pkg.has(masterPartName)
+        ? scanPptxShapes(this.pkg.xml(masterPartName), masterPartName).filter(
+            (shape) => shape.placeholderType !== null,
+          )
+        : [];
+    const slideSize = this.slideSizeEmu();
+    return records.map((record) => {
+      if (record.geometry !== null || record.placeholderType === null) {
+        return toShapeView(slideIndex, record);
+      }
+      const resolved = resolvePlaceholderGeometryForRecord(
+        record,
+        layoutPlaceholders,
+        masterPlaceholders,
+        slideSize,
+      );
+      if (resolved === null) return toShapeView(slideIndex, record);
+      return toShapeView(slideIndex, { ...record, geometry: resolved.geometry });
+    });
   }
 
   private shapeRecordsOf(partName: string): ShapeRecord[] {

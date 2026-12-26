@@ -181,19 +181,28 @@ export function Explorer({
   }
 
   const developer = mode === 'developer';
+  const formatLabel = developer
+    ? format
+    : format === 'XLSX'
+      ? '스프레드시트'
+      : format === 'PPTX'
+        ? '프레젠테이션'
+        : format === 'DOCX'
+          ? '문서'
+          : format;
 
   return (
-    <section className="panel panel--explorer" aria-label="탐색기" data-testid="pane-explorer" ref={panelRef} data-mode={mode}>
+    <section className="panel panel--explorer" aria-label="문서 구조" data-testid="pane-explorer" ref={panelRef} data-mode={mode}>
       <div className="panel__head">
         <span>문서 구조</span>
         <span className="panel__actions">
-          <span className="panel__count">{format}</span>
+          <span className="panel__count">{formatLabel}</span>
           <button
             type="button"
             className="icon-btn icon-btn--xs panel__collapse"
             onClick={onCollapse}
-            aria-label="탐색기 접기"
-            title="탐색기 접기"
+            aria-label="문서 구조 접기"
+            title="문서 구조 접기"
             data-testid="panel-collapse-explorer"
           >
             <Icon name="chevron-left" size={15} />
@@ -293,7 +302,7 @@ export function Explorer({
         )}
 
         <ul className="tree">
-          <li className="tree__group">파일</li>
+          <li className="tree__group">{developer ? '파일' : '문서 정보'}</li>
           <li>
             <span className="tree__item tree__item--static" data-testid="explorer-file">
               <span className={`tree__dot${dirty ? ' tree__dot--dirty' : ''}`} aria-hidden="true" />
@@ -304,7 +313,7 @@ export function Explorer({
           <li>
             <span className="tree__item tree__item--static">
               <span className="tree__dot" aria-hidden="true" />
-              {fileInfo === null ? '새 문서' : `${formatBytes(fileInfo.bytes)} · 열기`}
+              {fileInfo === null ? '새 문서' : developer ? `${formatBytes(fileInfo.bytes)} · 열기` : `크기 ${formatBytes(fileInfo.bytes)}`}
               {developer ? <span className="tree__meta">{fileInfo === null ? '—' : 'OPC'}</span> : null}
             </span>
           </li>

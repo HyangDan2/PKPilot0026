@@ -187,3 +187,13 @@ export type {
   XlsxObjectInventory,
   XlsxTableInfo,
 } from './objects.js';
+export { summarizeSheetNative } from './summary.js';
+export type {
+  NativeCategoryBreakdown,
+  NativeCategoryGroup,
+  NativeCategoryNumericSum,
+  NativeColumnSummary,
+  NativeSheetSummary,
+  NativeSheetSummaryOptions,
+  NativeTotalRowSummary,
+} from './summary.js';

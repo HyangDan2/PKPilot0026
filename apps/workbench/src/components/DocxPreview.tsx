@@ -595,6 +595,14 @@ export function DocxPreview({
               } as React.CSSProperties
             }
           >
+            <header
+              className="docx-page-header"
+              data-testid={`docx-page-header-${pageIndex}`}
+              style={{ height: `${marginTop}px`, padding: `0 ${marginRight}px 0 ${marginLeft}px` }}
+              aria-hidden="true"
+            >
+              <span className="docx-page-header__label">{partLabel}</span>
+            </header>
             <div
               className="docx-page-margins"
               data-testid={`docx-margins-${pageIndex}`}
@@ -610,6 +618,16 @@ export function DocxPreview({
                 return block === undefined ? null : renderBlock(block);
               })}
             </div>
+            <footer
+              className="docx-page-footer"
+              data-testid={`docx-page-footer-${pageIndex}`}
+              style={{ height: `${marginBottom}px`, padding: `0 ${marginRight}px 0 ${marginLeft}px` }}
+              aria-hidden="true"
+            >
+              <span className="docx-page-footer__page">
+                {pageIndex + 1} / {pageCount}
+              </span>
+            </footer>
             <span className="docx-page-badge" aria-hidden="true">
               {pageIndex + 1} / {pageCount}
             </span>

@@ -1,8 +1,8 @@
 .agent-button,
 .agent-window {
   position: fixed;
-  right: 20px;
-  bottom: 44px; /* 상태바 위 */
+  right: 18px;
+  bottom: 52px; /* 하단 상태바·안내 텍스트와 겹치지 않도록 여유 오프셋 */
   z-index: 60;
 }
 .agent-button {
@@ -20,7 +20,7 @@
 .agent-button:hover { background: var(--accent-hover); }
 .agent-window {
   width: min(380px, calc(100vw - 24px));
-  height: min(600px, calc(100dvh - 100px));
+  height: min(600px, calc(100dvh - 110px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -45,5 +45,8 @@
 .agent-button[hidden],
 .agent-window[hidden] { display: none; }
 @media (max-width: 860px) {
-  .agent-button, .agent-window { right: 12px; }
+  .agent-button, .agent-window { right: 12px; bottom: 56px; }
+}
+@media print {
+  .agent-button, .agent-window { display: none !important; }
 }

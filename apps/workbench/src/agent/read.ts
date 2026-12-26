@@ -321,11 +321,82 @@ async function xlsxLines(doc: HostDocument, request: ReadRequest): Promise<strin
   return lines;
 }
 
+export interface TableCellView {
+  readonly row: number;
+  readonly col: number;
+  readonly gridSpan?: number;
+  readonly rowSpan?: number;
+  readonly vMerge?: 'restart' | 'continue' | null;
+  readonly hMerge?: boolean;
+  readonly coveredBy: { readonly row: number; readonly col: number } | null;
+}
+
 export interface TableView {
   readonly index: number;
   readonly rows: number;
   readonly cols: number;
-  readonly cells: readonly { readonly row: number; readonly col: number; readonly coveredBy: unknown }[];
+  readonly cells: readonly TableCellView[];
+}
+
+interface ResolvedCellSpan {
+  readonly rowSpan: number;
+  readonly colSpan: number;
+  readonly coveredBy: { readonly row: number; readonly col: number } | null;
+}
+
+function resolveDocxTableSpans(table: TableView): Map<string, ResolvedCellSpan> {
+  const byRow = new Map<number, TableCellView[]>();
+  for (const cell of table.cells) {
+    const list = byRow.get(cell.row);
+    if (list === undefined) byRow.set(cell.row, [cell]);
+    else list.push(cell);
+  }
+  const activeVOrigin = new Map<number, { row: number; col: number; key: string }>();
+  const rowSpans = new Map<string, number>();
+  const colSpans = new Map<string, number>();
+  const coveredMap = new Map<string, { row: number; col: number } | null>();
+
+  const sortedRows = [...byRow.keys()].sort((a, b) => a - b);
+  for (const r of sortedRows) {
+    const rowCells = [...(byRow.get(r) ?? [])].sort((a, b) => a.col - b.col);
+    let gridCol = 0;
+    let prevOrigin: { row: number; col: number } | null = null;
+    for (const cell of rowCells) {
+      const key = `${cell.row}:${cell.col}`;
+      const colSpan = Math.max(1, cell.gridSpan ?? 1);
+      colSpans.set(key, colSpan);
+      if (cell.vMerge === 'continue') {
+        const vOrigin = activeVOrigin.get(gridCol) ?? (cell.coveredBy ?? { row: Math.max(0, cell.row - 1), col: cell.col });
+        coveredMap.set(key, { row: vOrigin.row, col: vOrigin.col });
+        const originKey = `${vOrigin.row}:${vOrigin.col}`;
+        rowSpans.set(originKey, (rowSpans.get(originKey) ?? 1) + 1);
+      } else if (cell.hMerge === true) {
+        const hOrigin = prevOrigin ?? cell.coveredBy ?? { row: cell.row, col: Math.max(0, cell.col - 1) };
+        coveredMap.set(key, { row: hOrigin.row, col: hOrigin.col });
+      } else if (cell.coveredBy != null) {
+        coveredMap.set(key, { row: cell.coveredBy.row, col: cell.coveredBy.col });
+      } else {
+        coveredMap.set(key, null);
+        rowSpans.set(key, Math.max(1, cell.rowSpan ?? 1));
+        prevOrigin = { row: cell.row, col: cell.col };
+        for (let offset = 0; offset < colSpan; offset += 1) {
+          activeVOrigin.set(gridCol + offset, { row: cell.row, col: cell.col, key });
+        }
+      }
+      gridCol += colSpan;
+    }
+  }
+
+  const out = new Map<string, ResolvedCellSpan>();
+  for (const cell of table.cells) {
+    const key = `${cell.row}:${cell.col}`;
+    out.set(key, {
+      rowSpan: rowSpans.get(key) ?? 1,
+      colSpan: colSpans.get(key) ?? 1,
+      coveredBy: coveredMap.get(key) ?? null,
+    });
+  }
+  return out;
 }
 
 /** 본문 표의 모양과 셀 글자. 글자의 키는 `표:행:열`. */
@@ -381,11 +452,25 @@ async function docxLines(doc: HostDocument, mode: ReadRequest['mode']): Promise<
 
   for (const table of tables) {
     lines.push(`[표 ${table.index}] ${table.rows}행 × ${table.cols}열, r<행>c<열>은 0부터`);
+    const spans = resolveDocxTableSpans(table);
     const rows = new Map<number, string[]>();
     for (const cell of table.cells) {
-      if (cell.coveredBy != null) continue;
+      const span = spans.get(`${cell.row}:${cell.col}`);
+      if (span?.coveredBy != null) {
+        rows.set(cell.row, [
+          ...(rows.get(cell.row) ?? []),
+          `r${cell.row}c${cell.col}[병합됨←r${span.coveredBy.row}c${span.coveredBy.col}]`,
+        ]);
+        continue;
+      }
+      const rowSpan = span?.rowSpan ?? 1;
+      const colSpan = span?.colSpan ?? 1;
+      const spanTag = rowSpan > 1 || colSpan > 1 ? `[병합 ${rowSpan}×${colSpan}]` : '';
       const text = oneLine(texts.get(`${table.index}:${cell.row}:${cell.col}`) ?? '');
-      rows.set(cell.row, [...(rows.get(cell.row) ?? []), `r${cell.row}c${cell.col}=${text === '' ? '(빈칸)' : text}`]);
+      rows.set(cell.row, [
+        ...(rows.get(cell.row) ?? []),
+        `r${cell.row}c${cell.col}${spanTag}=${text === '' ? '(빈칸)' : text}`,
+      ]);
     }
     for (const cells of rows.values()) lines.push(cells.join(' | '));
   }
@@ -429,7 +514,34 @@ async function pptxLines(doc: HostDocument, mode: ReadRequest['mode']): Promise<
   for (const slide of slides) {
     lines.push(`[슬라이드 ${slide.position}]`);
     const slideRuns = office.runs(slide.index);
-    for (const shape of office.shapes(slide.index)) {
+    const shapes = office.shapes(slide.index);
+    const hasTables = shapes.some((shape) => shape.table !== null);
+    const pptxTableCellsByShape = new Map<string, Map<string, TableCellView>>();
+    if (hasTables) {
+      const inspectRes = await doc.execute('pptx.render.inspect', {
+        slideIndex: slide.position,
+        include: ['table'],
+      });
+      if (inspectRes.ok) {
+        const inspectVal = inspectRes.value as {
+          slides?: Array<{
+            shapes?: Array<{
+              shapeId?: string;
+              table?: { cells?: TableCellView[] } | null;
+            }>;
+          }>;
+        };
+        for (const inspectedShape of inspectVal.slides?.[0]?.shapes ?? []) {
+          if (inspectedShape.shapeId === undefined || inspectedShape.table?.cells === undefined) continue;
+          const map = new Map<string, TableCellView>();
+          for (const cell of inspectedShape.table.cells) {
+            map.set(`${cell.row}:${cell.col}`, cell);
+          }
+          pptxTableCellsByShape.set(inspectedShape.shapeId, map);
+        }
+      }
+    }
+    for (const shape of shapes) {
       const tableTag = shape.table === null ? '' : ` 표(${shape.table.rows}×${shape.table.cols})`;
       const ref = refByShape.get(`${slide.position}:${shape.shapeId}`);
       const refTag = ref === undefined ? '' : ` ref=${ref}`;
@@ -441,11 +553,20 @@ async function pptxLines(doc: HostDocument, mode: ReadRequest['mode']): Promise<
           const key = `${run.cell.row}:${run.cell.col}`;
           cellTexts.set(key, `${cellTexts.get(key) ?? ''}${run.text}`);
         }
+        const metaMap = pptxTableCellsByShape.get(shape.shapeId);
         for (let r = 0; r < shape.table.rows; r += 1) {
           const rowCells: string[] = [];
           for (let c = 0; c < shape.table.cols; c += 1) {
+            const meta = metaMap?.get(`${r}:${c}`);
+            if (meta?.coveredBy != null) {
+              rowCells.push(`r${r}c${c}[병합됨←r${meta.coveredBy.row}c${meta.coveredBy.col}]`);
+              continue;
+            }
+            const rowSpan = Math.max(1, meta?.rowSpan ?? 1);
+            const colSpan = Math.max(1, meta?.gridSpan ?? 1);
+            const spanTag = rowSpan > 1 || colSpan > 1 ? `[병합 ${rowSpan}×${colSpan}]` : '';
             const cellStr = oneLine(cellTexts.get(`${r}:${c}`) ?? '');
-            rowCells.push(`r${r}c${c}=${cellStr === '' ? '(빈칸)' : cellStr}`);
+            rowCells.push(`r${r}c${c}${spanTag}=${cellStr === '' ? '(빈칸)' : cellStr}`);
           }
           lines.push(`  ${rowCells.join(' | ')}`);
         }
