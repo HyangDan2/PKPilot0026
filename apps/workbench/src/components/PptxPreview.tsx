@@ -535,7 +535,7 @@ function shapeFillAndLineStyle(
 ): React.CSSProperties {
   if (renderedShape === undefined) return {};
   const out: React.CSSProperties = {};
-  if (kind === 'shape') {
+  if (kind === 'shape' || kind === 'text') {
     const fill = renderedShape.fill;
     if (fill?.type === 'solid' && fill.color?.resolvedHex) {
       const hex = fill.color.resolvedHex.startsWith('#') ? fill.color.resolvedHex : `#${fill.color.resolvedHex}`;
@@ -546,15 +546,17 @@ function shapeFillAndLineStyle(
         .filter((s) => Boolean(s.color?.resolvedHex))
         .map((s) => {
           const hex = s.color.resolvedHex!.startsWith('#') ? s.color.resolvedHex! : `#${s.color.resolvedHex!}`;
-          const pct = Math.max(0, Math.min(100, Math.round(s.position / 1000)));
+          const pct = Math.max(0, Math.min(100, s.position)).toFixed(1);
           return `${hex} ${pct}%`;
         });
       if (stops.length >= 2) {
         out.backgroundImage = `linear-gradient(180deg, ${stops.join(', ')})`;
+        const firstHex = fill.stops[0]?.color?.resolvedHex;
+        if (firstHex && isDarkHex(firstHex)) out.color = '#ffffff';
       }
     }
   }
-  if (kind === 'shape' || kind === 'picture') {
+  if (kind === 'shape' || kind === 'text' || kind === 'picture') {
     const line = renderedShape.line;
     if (line?.fill?.type === 'solid' && line.fill.color?.resolvedHex) {
       const hex = line.fill.color.resolvedHex.startsWith('#') ? line.fill.color.resolvedHex : `#${line.fill.color.resolvedHex}`;
