@@ -18,7 +18,7 @@ import {
   runVisualCss,
   runVisualDataAttrs,
 } from '../lib/render-inspect';
-import type { PptxRenderInspectValue, PptxTextRun } from '../lib/render-inspect';
+import type { PptxRenderInspectValue, PptxRenderShape, PptxTextRun } from '../lib/render-inspect';
 import { isEditableTarget } from '../lib/shortcuts';
 import type { UiMode } from '../lib/ui-mode';
 import { useImeGuard } from '../lib/use-ime-guard';
@@ -523,6 +523,50 @@ interface DragSession {
  *  - 더블클릭(또는 선택 후 Enter) 인라인 텍스트 편집 → `pptx.text.edit` / `pptx.paragraph.*`
  *  - 인라인 편집 입력칸에 한글 IME 조합 가드(Q7) — 조합 중 Enter/Esc/단축키를 양보한다
  */
+function cssBorderStyleForDash(dash: string | undefined): 'solid' | 'dashed' | 'dotted' {
+  if (!dash || dash === 'solid') return 'solid';
+  if (/dot/i.test(dash) && !/dash/i.test(dash)) return 'dotted';
+  return 'dashed';
+}
+
+function shapeFillAndLineStyle(
+  renderedShape: PptxRenderShape | undefined,
+  kind: SlidePreview['items'][number]['kind'],
+): React.CSSProperties {
+  if (renderedShape === undefined) return {};
+  const out: React.CSSProperties = {};
+  if (kind === 'shape') {
+    const fill = renderedShape.fill;
+    if (fill?.type === 'solid' && fill.color?.resolvedHex) {
+      const hex = fill.color.resolvedHex.startsWith('#') ? fill.color.resolvedHex : `#${fill.color.resolvedHex}`;
+      out.backgroundColor = hex;
+      if (isDarkHex(hex)) out.color = '#ffffff';
+    } else if (fill?.type === 'gradient' && Array.isArray(fill.stops) && fill.stops.length >= 2) {
+      const stops = fill.stops
+        .filter((s) => Boolean(s.color?.resolvedHex))
+        .map((s) => {
+          const hex = s.color.resolvedHex!.startsWith('#') ? s.color.resolvedHex! : `#${s.color.resolvedHex!}`;
+          const pct = Math.max(0, Math.min(100, Math.round(s.position / 1000)));
+          return `${hex} ${pct}%`;
+        });
+      if (stops.length >= 2) {
+        out.backgroundImage = `linear-gradient(180deg, ${stops.join(', ')})`;
+      }
+    }
+  }
+  if (kind === 'shape' || kind === 'picture') {
+    const line = renderedShape.line;
+    if (line?.fill?.type === 'solid' && line.fill.color?.resolvedHex) {
+      const hex = line.fill.color.resolvedHex.startsWith('#') ? line.fill.color.resolvedHex : `#${line.fill.color.resolvedHex}`;
+      const widthPx = line.width !== undefined && line.width > 0 ? Math.max(1, Math.min(8, Math.round(line.width / 9525))) : 1;
+      out.borderColor = hex;
+      out.borderStyle = cssBorderStyleForDash(line.dash);
+      out.borderWidth = `${widthPx}px`;
+    }
+  }
+  return out;
+}
+
 export function PptxPreview({
   preview,
   zoom,
@@ -1019,22 +1063,25 @@ export function PptxPreview({
         {displayedItems.length === 0 ? <p className="slide__empty">이 슬라이드에 배치할 수 있는 도형이 없습니다.</p> : null}
         {displayedItems.map((item, index) => {
           const geometry = geometryOf(item);
+          const renderedShape = renderedShapes.get(item.shapeId);
+          const shapeVisual = shapeFillAndLineStyle(renderedShape, item.kind);
           const style: React.CSSProperties = {
             left: `${(geometry.x / preview.widthIn) * 100}%`,
             top: `${(geometry.y / preview.heightIn) * 100}%`,
             width: `${Math.max((geometry.width / preview.widthIn) * 100, 0.6)}%`,
             height: `${Math.max((geometry.height / preview.heightIn) * 100, 0.6)}%`,
+            ...shapeVisual,
             ...(geometry.rotation === 0 ? {} : { transform: `rotate(${geometry.rotation}deg)` }),
           };
           const selected = item.shapeId === selectedShapeId;
           const isDraggingThis = dragging !== null && dragging.shapeId === item.shapeId;
-          const renderedShape = renderedShapes.get(item.shapeId);
           const renderedChart = (renderedShape as { chart?: RenderedChart | null } | undefined)?.chart ?? null;
           const hasRenderedChart =
             item.kind === 'chart' && renderedChart !== null && renderedChart.series.some((s) => s.values.length > 0);
+          const isPictureReady = item.kind === 'picture' && pictures?.get(item.shapeId)?.status === 'ready';
           const className = `slide__item slide__item--${item.kind}${selected ? ' slide__item--selected' : ''}${
             isDraggingThis ? ' slide__item--dragging' : ''
-          }${hasRenderedChart ? ' slide__item--chart-rendered' : ''}`;
+          }${hasRenderedChart ? ' slide__item--chart-rendered' : ''}${isPictureReady ? ' slide__item--picture-ready' : ''}`;
           const friendly = FRIENDLY_KIND[item.kind] ?? '요소';
           // 일반 모드: "도형 3" 수준의 사용자 말. 개발자 모드: 엔진 이름·종류 그대로.
           const label = developer ? `${item.name ?? item.shapeId} · ${item.kind}` : `${friendly} ${index + 1}`;

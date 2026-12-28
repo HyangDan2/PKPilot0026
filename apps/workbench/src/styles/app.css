@@ -1823,6 +1823,11 @@ button {
   text-align: center;
 }
 
+.slide__item--picture-ready {
+  border-color: transparent;
+  background: transparent;
+}
+
 .slide__item--connector {
   border: 0;
   padding: 0;
