@@ -262,9 +262,9 @@ function buildArtifactMcpTools(artifactStore: ArtifactStore): OfficeToolDefiniti
       title: 'Create Session Artifact',
       description:
         'Create a new DOCX, XLSX, or PPTX artifact in one call from structured content and optional engine ops, stored in the session artifact pool. ' +
-        'For PPTX use content.slides[{title, subtitle?, bullets?, blocks?:[{heading?,text}], table?:{headers,rows}}]. ' +
+        'For PPTX use content.slides[{title?, headline?, subtitle?, summary?, chart?:{type,title?,labels,series}, conclusion?, bullets?, blocks?:[{heading?,text}], table?:{headers,rows}}]. ' +
         'For XLSX use content.sheets[{name, headers?, rows}]. ' +
-        'For DOCX use content.{title?, sections?:[{heading,body}], paragraphs?:[string], tables?:[{headers,rows}]}.',
+        'For DOCX use content.{title?, headline?, subtitle?, summary?, chart?:{type,title?,labels,series}, conclusion?, sections?:[{heading,body}], paragraphs?:[string], tables?:[{headers,rows}]}.',
       inputSchema: {
         type: 'object',
         additionalProperties: false,
@@ -278,17 +278,77 @@ function buildArtifactMcpTools(artifactStore: ArtifactStore): OfficeToolDefiniti
           content: {
             type: 'object',
             description:
-              'Format-specific structured content: slides (pptx), sheets (xlsx), or sections/paragraphs/tables (docx).',
+              'Format-specific structured content: slides (pptx), sheets (xlsx), or executive/standard fields (docx: headline, subtitle, summary, chart, conclusion, sections, paragraphs, tables).',
             properties: {
               title: { type: 'string', description: 'DOCX document title' },
+              headline: { type: 'string', description: 'DOCX executive 1-page headline banner text' },
+              subtitle: { type: 'string', description: 'DOCX executive 1-page subtitle' },
+              summary: {
+                type: 'array',
+                description: 'DOCX executive summary bullet points',
+                items: { type: 'string' },
+              },
+              conclusion: { type: 'string', description: 'DOCX executive conclusion callout banner text' },
+              chart: {
+                type: 'object',
+                description: 'DOCX embedded chart specification (renders crisp PNG chart + data table)',
+                required: ['type', 'labels', 'series'],
+                properties: {
+                  type: { type: 'string', enum: ['bar', 'col', 'line', 'pie'] },
+                  title: { type: 'string' },
+                  labels: { type: 'array', items: { type: 'string' } },
+                  series: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      required: ['name', 'values'],
+                      properties: {
+                        name: { type: 'string' },
+                        values: { type: 'array', items: { type: 'number' } },
+                      },
+                    },
+                  },
+                },
+              },
               slides: {
                 type: 'array',
-                description: 'PPTX slides (use 1 item for a 1-page summary)',
+                description: 'PPTX slides (use 1 item for a 1-page executive summary with optional chart)',
                 items: {
                   type: 'object',
                   properties: {
                     title: { type: 'string' },
+                    headline: { type: 'string', description: 'Executive 1-page header title' },
                     subtitle: { type: 'string' },
+                    summary: {
+                      type: 'array',
+                      description: 'Executive summary bullet points for left summary card',
+                      items: { type: 'string' },
+                    },
+                    conclusion: {
+                      type: 'string',
+                      description: 'Bottom conclusion callout banner text',
+                    },
+                    chart: {
+                      type: 'object',
+                      description: 'Native OOXML chart specification for right column',
+                      required: ['type', 'labels', 'series'],
+                      properties: {
+                        type: { type: 'string', enum: ['bar', 'col', 'line', 'pie'] },
+                        title: { type: 'string' },
+                        labels: { type: 'array', items: { type: 'string' } },
+                        series: {
+                          type: 'array',
+                          items: {
+                            type: 'object',
+                            required: ['name', 'values'],
+                            properties: {
+                              name: { type: 'string' },
+                              values: { type: 'array', items: { type: 'number' } },
+                            },
+                          },
+                        },
+                      },
+                    },
                     bullets: { type: 'array', items: { type: 'string' } },
                     blocks: {
                       type: 'array',

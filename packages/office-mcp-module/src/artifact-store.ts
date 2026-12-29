@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
 
 import type { DocumentSession } from '@pkpilot0026/contracts';
 import { DocxDocument } from '@pkpilot0026/docx';
@@ -14,10 +15,13 @@ import { PptxDocument } from '@pkpilot0026/pptx';
 import { createWorkbook, writeXlsxBrowser, type Cell, type Workbook } from '@pkpilot0026/xlsx';
 import { XlsxDocument } from '@pkpilot0026/xlsx/session';
 import {
+  BorderStyle,
   Document,
   HeadingLevel,
+  ImageRun,
   Packer,
   Paragraph,
+  ShadingType,
   Table,
   TableCell,
   TableRow,
@@ -1075,13 +1079,214 @@ function readPptxArtifact(
 /* High-Leverage Structured Builders                                          */
 /* -------------------------------------------------------------------------- */
 
+export interface ArtifactChartSpec {
+  type: 'bar' | 'col' | 'line' | 'pie';
+  title?: string;
+  labels: string[];
+  series: Array<{ name: string; values: number[] }>;
+}
+
+const CHART_PALETTE_HEX = ['2563EB', '10B981', 'F59E0B', '8B5CF6', 'EF4444'] as const;
+
 interface PptxSlideContentSpec {
   title?: string;
   subtitle?: string;
+  headline?: string;
+  summary?: string[];
+  conclusion?: string;
+  chart?: ArtifactChartSpec;
   bullets?: string[];
   blocks?: Array<{ heading?: string; text: string }>;
   table?: { headers: string[]; rows: string[][] };
   notes?: string;
+}
+
+function isValidChartSpec(chart: ArtifactChartSpec | undefined): chart is ArtifactChartSpec {
+  return Boolean(
+    chart &&
+      Array.isArray(chart.labels) &&
+      chart.labels.length > 0 &&
+      Array.isArray(chart.series) &&
+      chart.series.length > 0,
+  );
+}
+
+function collectExecutiveSummaryItems(spec: PptxSlideContentSpec): string[] {
+  const items: string[] = [];
+  if (Array.isArray(spec.summary)) {
+    for (const s of spec.summary) {
+      if (String(s).trim().length > 0) items.push(String(s));
+    }
+  }
+  if (Array.isArray(spec.bullets)) {
+    for (const b of spec.bullets) {
+      if (String(b).trim().length > 0) items.push(String(b));
+    }
+  }
+  if (Array.isArray(spec.blocks)) {
+    for (const blk of spec.blocks) {
+      const text = String(blk.text ?? '').trim();
+      if (!text && !blk.heading) continue;
+      items.push(blk.heading ? `${blk.heading}: ${text}` : text);
+    }
+  }
+  return items;
+}
+
+function renderExecutivePptxSlide(deck: PptxGenJS, spec: PptxSlideContentSpec): void {
+  const slide = deck.addSlide();
+  const hasChart = isValidChartSpec(spec.chart);
+
+  // 1. Top Header Band (0..0.95) + Accent Stripe (0.95..1.00)
+  slide.addShape(deck.ShapeType.rect, {
+    x: 0,
+    y: 0,
+    w: 10,
+    h: 0.95,
+    fill: { color: '0F172A' },
+    line: { color: '0F172A', width: 0 },
+  });
+  slide.addShape(deck.ShapeType.rect, {
+    x: 0,
+    y: 0.95,
+    w: 10,
+    h: 0.05,
+    fill: { color: '6366F1' },
+    line: { color: '6366F1', width: 0 },
+  });
+
+  const headerText = spec.headline ?? spec.title ?? 'Executive Summary';
+  slide.addText(headerText, {
+    x: 0.45,
+    y: 0.14,
+    w: 9.1,
+    h: 0.42,
+    fontSize: 18,
+    bold: true,
+    color: 'FFFFFF',
+    valign: 'middle',
+  });
+
+  if (spec.subtitle) {
+    slide.addText(spec.subtitle, {
+      x: 0.45,
+      y: 0.56,
+      w: 9.1,
+      h: 0.28,
+      fontSize: 11,
+      color: 'CBD5E1',
+      valign: 'middle',
+    });
+  }
+
+  // 2. Left Column — Summary Card (or full width if no chart)
+  const summaryW = hasChart ? 4.5 : 9.2;
+  slide.addShape(deck.ShapeType.rect, {
+    x: 0.4,
+    y: 1.15,
+    w: summaryW,
+    h: 3.15,
+    fill: { color: 'F8FAFC' },
+    line: { color: 'CBD5E1', width: 1 },
+  });
+  slide.addText('핵심 요약', {
+    x: 0.56,
+    y: 1.24,
+    w: summaryW - 0.32,
+    h: 0.32,
+    fontSize: 13,
+    bold: true,
+    color: '1E3A8A',
+    valign: 'middle',
+  });
+
+  const summaryItems = collectExecutiveSummaryItems(spec);
+  if (summaryItems.length > 0) {
+    const fontSize = summaryItems.length > 5 ? 10 : 11;
+    slide.addText(
+      summaryItems.map((item) => ({
+        text: item,
+        options: {
+          bullet: true,
+          fontSize,
+          color: '1E293B',
+          breakLine: true,
+          paraSpaceAfter: 4,
+        },
+      })),
+      {
+        x: 0.56,
+        y: 1.6,
+        w: summaryW - 0.32,
+        h: 2.58,
+        valign: 'top',
+        lineSpacingMultiple: 1.2,
+      },
+    );
+  }
+
+  // 3. Right Column — Real OOXML Chart
+  if (hasChart && spec.chart) {
+    const chart = spec.chart;
+    const chartType =
+      chart.type === 'line'
+        ? deck.ChartType.line
+        : chart.type === 'pie'
+          ? deck.ChartType.pie
+          : deck.ChartType.bar;
+
+    const chartData = chart.series.map((s) => ({
+      name: s.name,
+      labels: chart.labels.map(String),
+      values: chart.labels.map((_, idx) => Number(s.values[idx] ?? 0)),
+    }));
+
+    const chartOpts: PptxGenJS.IChartOpts = {
+      x: 5.1,
+      y: 1.15,
+      w: 4.5,
+      h: 3.15,
+      showTitle: Boolean(chart.title),
+      ...(chart.title ? { title: chart.title, titleFontSize: 11, titleColor: '0F172A' } : {}),
+      showLegend: chart.series.length > 1 || chart.type === 'pie',
+      legendPos: 'b',
+      legendFontSize: 9,
+      chartColors: [...CHART_PALETTE_HEX],
+      valAxisHidden: false,
+      catAxisLabelFontSize: 9,
+      valAxisLabelFontSize: 9,
+      dataLabelFontSize: 8,
+      ...(chart.type === 'bar' || chart.type === 'col'
+        ? { barDir: chart.type === 'bar' ? 'bar' : 'col' }
+        : {}),
+    };
+
+    slide.addChart(chartType, chartData, chartOpts);
+  }
+
+  // 4. Bottom Band — Conclusion Banner
+  if (spec.conclusion) {
+    slide.addText(
+      [
+        { text: '결론  ', options: { bold: true, fontSize: 11.5, color: '3730A3' } },
+        { text: String(spec.conclusion), options: { fontSize: 11.5, color: '1E293B' } },
+      ],
+      {
+        x: 0.4,
+        y: 4.45,
+        w: 9.2,
+        h: 0.92,
+        fill: { color: 'EEF2FF' },
+        line: { color: '6366F1', width: 1.5 },
+        margin: [6, 12, 6, 12],
+        valign: 'middle',
+      },
+    );
+  }
+
+  if (spec.notes) {
+    slide.addNotes(spec.notes);
+  }
 }
 
 async function buildPptxFromContent(
@@ -1100,6 +1305,17 @@ async function buildPptxFromContent(
       : [{ title: title ?? 'Presentation', subtitle: 'Generated by HD2Lab Office MCP' }];
 
   for (const spec of slides) {
+    const isExecutiveLayout = Boolean(
+      spec.chart ||
+        spec.headline ||
+        spec.conclusion ||
+        (Array.isArray(spec.summary) && spec.summary.length > 0),
+    );
+    if (isExecutiveLayout) {
+      renderExecutivePptxSlide(deck, spec);
+      continue;
+    }
+
     const slide = deck.addSlide();
     let cursorY = 0.35;
 
@@ -1265,13 +1481,442 @@ interface DocxTableSpec {
   rows: string[][];
 }
 
+const CHART_PALETTE_RGB: ReadonlyArray<readonly [number, number, number]> = [
+  [37, 99, 235], // #2563EB
+  [16, 185, 129], // #10B981
+  [245, 158, 11], // #F59E0B
+  [139, 92, 246], // #8B5CF6
+  [239, 68, 68], // #EF4444
+];
+
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    crc = CRC32_TABLE[(crc ^ bytes[i]!) & 0xff]! ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function makePngChunk(type: string, data: Uint8Array): Uint8Array {
+  const chunk = new Uint8Array(12 + data.length);
+  const view = new DataView(chunk.buffer);
+  view.setUint32(0, data.length, false);
+  chunk[4] = type.charCodeAt(0);
+  chunk[5] = type.charCodeAt(1);
+  chunk[6] = type.charCodeAt(2);
+  chunk[7] = type.charCodeAt(3);
+  chunk.set(data, 8);
+  const crcVal = crc32(chunk.subarray(4, 8 + data.length));
+  view.setUint32(8 + data.length, crcVal, false);
+  return chunk;
+}
+
+function encodeRgbaPng(width: number, height: number, rgba: Uint8Array): Buffer {
+  const stride = width * 4;
+  const raw = new Uint8Array(height * (1 + stride));
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * (1 + stride);
+    raw[rowStart] = 0; // filter: None
+    raw.set(rgba.subarray(y * stride, (y + 1) * stride), rowStart + 1);
+  }
+  const compressed = deflateSync(raw);
+
+  const ihdr = new Uint8Array(13);
+  const ihdrView = new DataView(ihdr.buffer);
+  ihdrView.setUint32(0, width, false);
+  ihdrView.setUint32(4, height, false);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // RGBA
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const sig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const ihdrChunk = makePngChunk('IHDR', ihdr);
+  const idatChunk = makePngChunk('IDAT', compressed);
+  const iendChunk = makePngChunk('IEND', new Uint8Array(0));
+
+  return Buffer.concat([sig, ihdrChunk, idatChunk, iendChunk]);
+}
+
+const MINI_GLYPHS: Record<string, readonly string[]> = {
+  '0': ['111', '101', '101', '101', '111'],
+  '1': ['010', '110', '010', '010', '111'],
+  '2': ['111', '001', '111', '100', '111'],
+  '3': ['111', '001', '111', '001', '111'],
+  '4': ['101', '101', '111', '001', '001'],
+  '5': ['111', '100', '111', '001', '111'],
+  '6': ['111', '100', '111', '101', '111'],
+  '7': ['111', '001', '001', '001', '001'],
+  '8': ['111', '101', '111', '101', '111'],
+  '9': ['111', '101', '111', '001', '111'],
+  '.': ['000', '000', '000', '000', '010'],
+  '-': ['000', '000', '111', '000', '000'],
+  '%': ['101', '001', '010', '100', '101'],
+  'K': ['101', '101', '110', '101', '101'],
+  'M': ['101', '111', '111', '101', '101'],
+};
+
+function formatCompactAxisNum(val: number): string {
+  const abs = Math.abs(val);
+  if (abs >= 1_000_000) return `${(val / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (abs >= 1_000) return `${(val / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+  if (Number.isInteger(val)) return String(val);
+  return val.toFixed(1);
+}
+
+function renderChartToPngBuffer(chart: ArtifactChartSpec): Buffer {
+  const width = 640;
+  const height = 300;
+  const rgba = new Uint8Array(width * height * 4);
+
+  const setPixel = (x: number, y: number, r: number, g: number, b: number, a = 255): void => {
+    const ix = Math.round(x);
+    const iy = Math.round(y);
+    if (ix < 0 || ix >= width || iy < 0 || iy >= height) return;
+    const idx = (iy * width + ix) * 4;
+    rgba[idx] = r;
+    rgba[idx + 1] = g;
+    rgba[idx + 2] = b;
+    rgba[idx + 3] = a;
+  };
+
+  const fillRect = (x: number, y: number, w: number, h: number, r: number, g: number, b: number): void => {
+    const x0 = Math.max(0, Math.floor(x));
+    const y0 = Math.max(0, Math.floor(y));
+    const x1 = Math.min(width, Math.ceil(x + w));
+    const y1 = Math.min(height, Math.ceil(y + h));
+    for (let py = y0; py < y1; py++) {
+      for (let px = x0; px < x1; px++) {
+        const idx = (py * width + px) * 4;
+        rgba[idx] = r;
+        rgba[idx + 1] = g;
+        rgba[idx + 2] = b;
+        rgba[idx + 3] = 255;
+      }
+    }
+  };
+
+  const drawThickLine = (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    r: number,
+    g: number,
+    b: number,
+    radius = 1.5,
+  ): void => {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) * 2));
+    const rInt = Math.ceil(radius);
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const cx = x0 + dx * t;
+      const cy = y0 + dy * t;
+      for (let oy = -rInt; oy <= rInt; oy++) {
+        for (let ox = -rInt; ox <= rInt; ox++) {
+          if (ox * ox + oy * oy <= radius * radius) {
+            setPixel(cx + ox, cy + oy, r, g, b);
+          }
+        }
+      }
+    }
+  };
+
+  const drawCircle = (cx: number, cy: number, radius: number, r: number, g: number, b: number): void => {
+    const rInt = Math.ceil(radius);
+    for (let oy = -rInt; oy <= rInt; oy++) {
+      for (let ox = -rInt; ox <= rInt; ox++) {
+        if (ox * ox + oy * oy <= radius * radius) {
+          setPixel(cx + ox, cy + oy, r, g, b);
+        }
+      }
+    }
+  };
+
+  const drawMiniText = (x: number, y: number, text: string, r: number, g: number, b: number, scale = 1): void => {
+    let cursorX = Math.round(x);
+    for (const ch of text) {
+      const glyph = MINI_GLYPHS[ch];
+      if (glyph) {
+        for (let gy = 0; gy < glyph.length; gy++) {
+          const row = glyph[gy]!;
+          for (let gx = 0; gx < row.length; gx++) {
+            if (row[gx] === '1') {
+              fillRect(cursorX + gx * scale, y + gy * scale, scale, scale, r, g, b);
+            }
+          }
+        }
+      }
+      cursorX += 4 * scale;
+    }
+  };
+
+  // White background + subtle outer border
+  fillRect(0, 0, width, height, 255, 255, 255);
+  fillRect(0, 0, width, 1, 203, 213, 225);
+  fillRect(0, height - 1, width, 1, 203, 213, 225);
+  fillRect(0, 0, 1, height, 203, 213, 225);
+  fillRect(width - 1, 0, 1, height, 203, 213, 225);
+
+  const labels = chart.labels;
+  const series = chart.series;
+  const allValues = series.flatMap((s) => labels.map((_, idx) => Number(s.values[idx] ?? 0)));
+  const maxVal = Math.max(1, ...allValues);
+  const minVal = Math.min(0, ...allValues);
+  const valRange = Math.max(1e-6, maxVal - minVal);
+
+  // Legend strip at top-right
+  const legendCount = chart.type === 'pie' ? labels.length : series.length;
+  for (let i = 0; i < Math.min(legendCount, 5); i++) {
+    const [r, g, b] = CHART_PALETTE_RGB[i % CHART_PALETTE_RGB.length]!;
+    fillRect(width - 16 - i * 24, 12, 14, 10, r, g, b);
+  }
+
+  const plotLeft = 62;
+  const plotRight = width - 28;
+  const plotTop = 34;
+  const plotBottom = height - 34;
+  const plotW = plotRight - plotLeft;
+  const plotH = plotBottom - plotTop;
+
+  if (chart.type === 'pie') {
+    const firstSeries = series[0];
+    const values = labels.map((_, idx) => Math.max(0, Number(firstSeries?.values[idx] ?? 0)));
+    const total = values.reduce((a, b) => a + b, 0) || 1;
+    const cx = Math.floor(width / 2);
+    const cy = Math.floor((plotTop + plotBottom) / 2);
+    const radius = Math.floor(Math.min(plotW, plotH) * 0.44);
+
+    const cumulativeAngles: number[] = [];
+    let acc = -Math.PI / 2;
+    for (const v of values) {
+      acc += (v / total) * Math.PI * 2;
+      cumulativeAngles.push(acc);
+    }
+
+    for (let py = cy - radius; py <= cy + radius; py++) {
+      for (let px = cx - radius; px <= cx + radius; px++) {
+        const dx = px - cx;
+        const dy = py - cy;
+        if (dx * dx + dy * dy > radius * radius) continue;
+        let angle = Math.atan2(dy, dx);
+        if (angle < -Math.PI / 2) angle += Math.PI * 2;
+        let sliceIdx = cumulativeAngles.findIndex((endA) => angle <= endA);
+        if (sliceIdx < 0) sliceIdx = values.length - 1;
+        const [r, g, b] = CHART_PALETTE_RGB[sliceIdx % CHART_PALETTE_RGB.length]!;
+        setPixel(px, py, r, g, b);
+      }
+    }
+    // White inner donut ring for modern executive look
+    drawCircle(cx, cy, Math.floor(radius * 0.42), 255, 255, 255);
+    return encodeRgbaPng(width, height, rgba);
+  }
+
+  // Gridlines + axis labels (4 intervals)
+  const ticks = 4;
+  for (let t = 0; t <= ticks; t++) {
+    const frac = t / ticks;
+    if (chart.type === 'bar') {
+      const gx = plotLeft + frac * plotW;
+      fillRect(gx, plotTop, 1, plotH, 226, 232, 240);
+      const val = minVal + frac * valRange;
+      drawMiniText(gx - 8, plotBottom + 8, formatCompactAxisNum(val), 100, 116, 139, 1);
+    } else {
+      const gy = plotBottom - frac * plotH;
+      fillRect(plotLeft, gy, plotW, 1, 226, 232, 240);
+      const val = minVal + frac * valRange;
+      const lbl = formatCompactAxisNum(val);
+      drawMiniText(Math.max(6, plotLeft - lbl.length * 4 - 6), gy - 2, lbl, 100, 116, 139, 1);
+    }
+  }
+
+  // Axes
+  fillRect(plotLeft, plotTop, 1, plotH, 100, 116, 139);
+  fillRect(plotLeft, plotBottom, plotW, 1, 100, 116, 139);
+
+  if (chart.type === 'bar') {
+    const catCount = labels.length;
+    const serCount = series.length;
+    const groupH = plotH / Math.max(1, catCount);
+    const barH = Math.max(4, Math.min(26, (groupH * 0.72) / Math.max(1, serCount)));
+    const zeroX = plotLeft + ((0 - minVal) / valRange) * plotW;
+
+    for (let c = 0; c < catCount; c++) {
+      const groupTop = plotTop + c * groupH + (groupH - barH * serCount) / 2;
+      for (let s = 0; s < serCount; s++) {
+        const val = Number(series[s]!.values[c] ?? 0);
+        const valX = plotLeft + ((val - minVal) / valRange) * plotW;
+        const bx = Math.min(zeroX, valX);
+        const bw = Math.max(2, Math.abs(valX - zeroX));
+        const by = groupTop + s * barH;
+        const [r, g, b] = CHART_PALETTE_RGB[s % CHART_PALETTE_RGB.length]!;
+        fillRect(bx, by, bw, Math.max(2, barH - 2), r, g, b);
+      }
+    }
+  } else if (chart.type === 'col') {
+    const catCount = labels.length;
+    const serCount = series.length;
+    const groupW = plotW / Math.max(1, catCount);
+    const barW = Math.max(6, Math.min(44, (groupW * 0.7) / Math.max(1, serCount)));
+    const zeroY = plotBottom - ((0 - minVal) / valRange) * plotH;
+
+    for (let c = 0; c < catCount; c++) {
+      const groupLeft = plotLeft + c * groupW + (groupW - barW * serCount) / 2;
+      for (let s = 0; s < serCount; s++) {
+        const val = Number(series[s]!.values[c] ?? 0);
+        const valY = plotBottom - ((val - minVal) / valRange) * plotH;
+        const by = Math.min(zeroY, valY);
+        const bh = Math.max(2, Math.abs(zeroY - valY));
+        const bx = groupLeft + s * barW;
+        const [r, g, b] = CHART_PALETTE_RGB[s % CHART_PALETTE_RGB.length]!;
+        fillRect(bx, by, Math.max(3, barW - 3), bh, r, g, b);
+      }
+    }
+  } else if (chart.type === 'line') {
+    const catCount = labels.length;
+    const stepX = catCount > 1 ? plotW / (catCount - 1) : 0;
+    for (let s = 0; s < series.length; s++) {
+      const [r, g, b] = CHART_PALETTE_RGB[s % CHART_PALETTE_RGB.length]!;
+      const pts: Array<{ x: number; y: number }> = [];
+      for (let c = 0; c < catCount; c++) {
+        const val = Number(series[s]!.values[c] ?? 0);
+        const px = catCount > 1 ? plotLeft + c * stepX : plotLeft + plotW / 2;
+        const py = plotBottom - ((val - minVal) / valRange) * plotH;
+        pts.push({ x: px, y: py });
+      }
+      for (let i = 0; i < pts.length - 1; i++) {
+        drawThickLine(pts[i]!.x, pts[i]!.y, pts[i + 1]!.x, pts[i + 1]!.y, r, g, b, 1.8);
+      }
+      for (const pt of pts) {
+        drawCircle(pt.x, pt.y, 4, r, g, b);
+      }
+    }
+  }
+
+  return encodeRgbaPng(width, height, rgba);
+}
+
+function buildStyledDocxTable(headers: string[], rows: string[][]): Table {
+  const allRows = headers.length > 0 ? [headers, ...rows] : rows;
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: allRows.map(
+      (row, rowIdx) =>
+        new TableRow({
+          children: row.map(
+            (cell) =>
+              new TableCell({
+                shading: {
+                  type: ShadingType.CLEAR,
+                  color: 'auto',
+                  fill: rowIdx === 0 ? '1E3A8A' : rowIdx % 2 === 1 ? 'FFFFFF' : 'F8FAFC',
+                },
+                margins: { top: 80, bottom: 80, left: 120, right: 120 },
+                children: [
+                  new Paragraph({
+                    children: [
+                      new TextRun({
+                        text: cell,
+                        bold: rowIdx === 0,
+                        size: 19,
+                        color: rowIdx === 0 ? 'FFFFFF' : '1E293B',
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+          ),
+        }),
+    ),
+  });
+}
+
 async function buildDocxFromContent(
   title: string | undefined,
   content: Record<string, unknown> | undefined,
 ): Promise<Uint8Array> {
   const children: Array<Paragraph | Table> = [];
 
-  if (title) {
+  const headline = typeof content?.headline === 'string' ? content.headline : undefined;
+  const subtitle = typeof content?.subtitle === 'string' ? content.subtitle : undefined;
+  const summary = Array.isArray(content?.summary) ? content.summary.map(String) : [];
+  const conclusion = typeof content?.conclusion === 'string' ? content.conclusion : undefined;
+  const chartSpec = content?.chart as ArtifactChartSpec | undefined;
+  const hasChart = isValidChartSpec(chartSpec);
+  const isExecutiveLayout = Boolean(headline || subtitle || summary.length > 0 || conclusion || hasChart);
+
+  if (isExecutiveLayout) {
+    const bannerTitle = headline ?? (typeof content?.title === 'string' ? content.title : undefined) ?? title ?? 'Executive Summary';
+    const bannerParagraphs: Paragraph[] = [
+      new Paragraph({
+        children: [new TextRun({ text: bannerTitle, bold: true, size: 32, color: 'FFFFFF' })],
+      }),
+    ];
+    if (subtitle) {
+      bannerParagraphs.push(
+        new Paragraph({
+          spacing: { before: 60 },
+          children: [new TextRun({ text: subtitle, size: 20, color: 'CBD5E1' })],
+        }),
+      );
+    }
+
+    children.push(
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            children: [
+              new TableCell({
+                shading: { type: ShadingType.CLEAR, color: 'auto', fill: '0F172A' },
+                margins: { top: 180, bottom: 180, left: 220, right: 220 },
+                borders: {
+                  top: { style: BorderStyle.NONE, size: 0, color: '0F172A' },
+                  left: { style: BorderStyle.NONE, size: 0, color: '0F172A' },
+                  right: { style: BorderStyle.NONE, size: 0, color: '0F172A' },
+                  bottom: { style: BorderStyle.SINGLE, size: 18, color: '6366F1' },
+                },
+                children: bannerParagraphs,
+              }),
+            ],
+          }),
+        ],
+      }),
+    );
+
+    if (summary.length > 0) {
+      children.push(
+        new Paragraph({
+          spacing: { before: 200, after: 80 },
+          children: [new TextRun({ text: '핵심 요약', bold: true, size: 24, color: '1E3A8A' })],
+        }),
+      );
+      for (const item of summary) {
+        children.push(
+          new Paragraph({
+            bullet: { level: 0 },
+            spacing: { after: 60 },
+            children: [new TextRun({ text: item, size: 20, color: '1E293B' })],
+          }),
+        );
+      }
+    }
+  } else if (title) {
     children.push(
       new Paragraph({
         heading: HeadingLevel.TITLE,
@@ -1326,27 +1971,100 @@ async function buildDocxFromContent(
       }
     }
     if (allRows.length > 0) {
-      children.push(
-        new Table({
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          rows: allRows.map(
-            (row, rowIdx) =>
-              new TableRow({
-                children: row.map(
-                  (cell) =>
-                    new TableCell({
-                      children: [
-                        new Paragraph({
-                          children: [new TextRun({ text: cell, ...(rowIdx === 0 ? { bold: true } : {}) })],
-                        }),
-                      ],
-                    }),
-                ),
-              }),
+      if (isExecutiveLayout && Array.isArray(tbl.headers) && tbl.headers.length > 0) {
+        children.push(
+          buildStyledDocxTable(
+            tbl.headers.map(String),
+            Array.isArray(tbl.rows) ? tbl.rows.map((r) => r.map(String)) : [],
           ),
-        }),
-      );
+        );
+      } else {
+        children.push(
+          new Table({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            rows: allRows.map(
+              (row, rowIdx) =>
+                new TableRow({
+                  children: row.map(
+                    (cell) =>
+                      new TableCell({
+                        children: [
+                          new Paragraph({
+                            children: [new TextRun({ text: cell, ...(rowIdx === 0 ? { bold: true } : {}) })],
+                          }),
+                        ],
+                      }),
+                  ),
+                }),
+            ),
+          }),
+        );
+      }
     }
+  }
+
+  if (hasChart && chartSpec) {
+    const chartHeading = chartSpec.title ? `핵심 차트 — ${chartSpec.title}` : '핵심 차트';
+    children.push(
+      new Paragraph({
+        spacing: { before: 200, after: 80 },
+        children: [new TextRun({ text: chartHeading, bold: true, size: 24, color: '1E3A8A' })],
+      }),
+    );
+
+    const pngBuffer = renderChartToPngBuffer(chartSpec);
+    children.push(
+      new Paragraph({
+        spacing: { after: 100 },
+        children: [
+          new ImageRun({
+            data: pngBuffer,
+            transformation: { width: 520, height: 244 },
+            type: 'png',
+          }),
+        ],
+      }),
+    );
+
+    const dataHeaders = ['항목', ...chartSpec.series.map((s) => s.name)];
+    const dataRows = chartSpec.labels.map((lbl, idx) => [
+      String(lbl),
+      ...chartSpec.series.map((s) => String(s.values[idx] ?? 0)),
+    ]);
+    children.push(buildStyledDocxTable(dataHeaders, dataRows));
+  }
+
+  if (conclusion) {
+    children.push(new Paragraph({ spacing: { before: 160 }, children: [] }));
+    children.push(
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            children: [
+              new TableCell({
+                shading: { type: ShadingType.CLEAR, color: 'auto', fill: 'EEF2FF' },
+                margins: { top: 140, bottom: 140, left: 200, right: 200 },
+                borders: {
+                  top: { style: BorderStyle.SINGLE, size: 4, color: 'C7D2FE' },
+                  right: { style: BorderStyle.SINGLE, size: 4, color: 'C7D2FE' },
+                  bottom: { style: BorderStyle.SINGLE, size: 4, color: 'C7D2FE' },
+                  left: { style: BorderStyle.SINGLE, size: 24, color: '4F46E5' },
+                },
+                children: [
+                  new Paragraph({
+                    children: [
+                      new TextRun({ text: '결론  ', bold: true, size: 22, color: '3730A3' }),
+                      new TextRun({ text: conclusion, size: 21, color: '1E293B' }),
+                    ],
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }),
+    );
   }
 
   if (children.length === 0) {

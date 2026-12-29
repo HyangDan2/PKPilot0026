@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { unzipMap } from '@pkpilot0026/opc';
 import { createWorkbook, writeXlsxBrowser, type Cell } from '@pkpilot0026/xlsx';
 import { Document, HeadingLevel, Packer, PageBreak, Paragraph, TextRun } from 'docx';
 import PptxGenJS from 'pptxgenjs';
@@ -449,5 +450,96 @@ describe('ArtifactStore & Office Artifact MCP Tools', () => {
     // Delete via REST
     const delRes = await fetch(`${baseUrl}/artifacts/sessions/${session}/${srcId}`, { method: 'DELETE' });
     expect(delRes.status).toBe(200);
+  });
+
+  it('creates executive 1-page PPTX with headline, summary, col chart (ppt/charts/chart1.xml), and conclusion', async () => {
+    const store = new ArtifactStore({ cleanupIntervalMs: 0 });
+    const created = await store.createArtifact({
+      sessionId: 'exec-pptx-sess',
+      format: 'pptx',
+      filename: 'exec-summary.pptx',
+      title: '2026 Q4 실적 요약',
+      content: {
+        slides: [
+          {
+            headline: '2026 Q4 경영 실적 및 성장 요약',
+            subtitle: '매출·영업이익 핵심 지표 (단위: 억원)',
+            summary: [
+              '전년 동기 대비 매출 24.5% 성장 달성',
+              '영업이익률 18.2%로 목표치 초과',
+              '해외 법인 매출 비중 42% 돌파',
+            ],
+            chart: {
+              type: 'col',
+              title: '분기별 매출 추이',
+              labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+              series: [
+                { name: '매출', values: [120, 145, 168, 210] },
+                { name: '영업이익', values: [18, 24, 29, 38] },
+              ],
+            },
+            conclusion: 'Q4 사상 최대 실적 달성 및 2027년 25% 성장 기반 확보',
+          },
+        ],
+      },
+    });
+
+    const record = store.get('exec-pptx-sess', created.artifact.artifactId);
+    const parts = unzipMap(record.bytes);
+    expect(parts.has('ppt/slides/slide1.xml')).toBe(true);
+    expect(parts.has('ppt/charts/chart1.xml')).toBe(true);
+
+    const slideXml = new TextDecoder().decode(parts.get('ppt/slides/slide1.xml'));
+    expect(slideXml).toContain('2026 Q4 경영 실적 및 성장 요약');
+    expect(slideXml).toContain('핵심 요약');
+    expect(slideXml).toContain('결론');
+
+    store.dispose();
+  });
+
+  it('creates executive 1-page DOCX with headline, summary, col chart (word/media/image*.png), and conclusion', async () => {
+    const store = new ArtifactStore({ cleanupIntervalMs: 0 });
+    const created = await store.createArtifact({
+      sessionId: 'exec-docx-sess',
+      format: 'docx',
+      filename: 'exec-report.docx',
+      title: '2026 Q4 경영 보고서',
+      content: {
+        headline: '2026 Q4 경영 실적 보고서',
+        subtitle: '핵심 성과 요약 및 분기별 추이',
+        summary: [
+          '매출 210억원 달성 (YoY +24.5%)',
+          '영업이익 38억원 (이익률 18.1%)',
+        ],
+        chart: {
+          type: 'col',
+          title: '분기별 매출 및 이익',
+          labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+          series: [
+            { name: '매출', values: [120, 145, 168, 210] },
+            { name: '영업이익', values: [18, 24, 29, 38] },
+          ],
+        },
+        conclusion: '핵심 사업부 성장세 지속으로 차기 분기 목표 상향 조정 권고',
+      },
+    });
+
+    const record = store.get('exec-docx-sess', created.artifact.artifactId);
+    const parts = unzipMap(record.bytes);
+    expect(parts.has('word/document.xml')).toBe(true);
+
+    const mediaPngKeys = Array.from(parts.keys()).filter((k) => /^word\/media\/image\d+\.png$/i.test(k));
+    expect(mediaPngKeys.length).toBeGreaterThanOrEqual(1);
+
+    const pngBytes = parts.get(mediaPngKeys[0]!)!;
+    // Verify PNG magic signature
+    expect(Array.from(pngBytes.subarray(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+    const docXml = new TextDecoder().decode(parts.get('word/document.xml'));
+    expect(docXml).toContain('2026 Q4 경영 실적 보고서');
+    expect(docXml).toContain('핵심 요약');
+    expect(docXml).toContain('결론');
+
+    store.dispose();
   });
 });
