@@ -16,6 +16,40 @@ export type LinkState =
 
 const RETRY_MS = [1000, 3000, 10_000, 30_000];
 
+let cachedCsrfToken: string | null = null;
+
+async function fetchCsrfToken(agentUrl: URL, forceRefresh = false): Promise<string> {
+  if (!forceRefresh && cachedCsrfToken !== null) return cachedCsrfToken;
+  if (forceRefresh) cachedCsrfToken = null;
+  try {
+    const sessionUrl = new URL('/auth/session', agentUrl);
+    const res = await fetch(sessionUrl, {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) {
+      cachedCsrfToken = '';
+      return '';
+    }
+    const data = (await res.json()) as { csrf?: unknown; csrf_token?: unknown; csrfToken?: unknown } | null;
+    const token =
+      typeof data?.csrf === 'string' && data.csrf
+        ? data.csrf
+        : typeof data?.csrf_token === 'string' && data.csrf_token
+          ? data.csrf_token
+          : typeof data?.csrfToken === 'string' && data.csrfToken
+            ? data.csrfToken
+            : '';
+    cachedCsrfToken = token;
+    return token;
+  } catch {
+    cachedCsrfToken = '';
+    return '';
+  }
+}
+
 export function openLink(
   agentUrl: URL,
   host: DocumentHostRef,
@@ -39,12 +73,22 @@ export function openLink(
   const connect = async (): Promise<void> => {
     onState({ kind: 'connecting' });
     try {
-      const response = await fetch(new URL('v1/page', agentUrl), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(pageId === undefined ? {} : { page_id: pageId }),
-        signal: AbortSignal.timeout(10_000),
-      });
+      const postPage = async (forceCsrfRefresh: boolean): Promise<Response> => {
+        const headers: Record<string, string> = { 'content-type': 'application/json' };
+        const csrf = await fetchCsrfToken(agentUrl, forceCsrfRefresh);
+        if (csrf) headers['X-CSRF-Token'] = csrf;
+        return fetch(new URL('v1/page', agentUrl), {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers,
+          body: JSON.stringify(pageId === undefined ? {} : { page_id: pageId }),
+          signal: AbortSignal.timeout(10_000),
+        });
+      };
+      let response = await postPage(false);
+      if (response.status === 403) {
+        response = await postPage(true);
+      }
       if (!response.ok) throw new Error(response.status === 401 ? '로그인이 필요합니다.' : `에이전트 응답 오류(${response.status})`);
       const page = (await response.json()) as { page_id: string; ticket: string };
       if (stopped) return;
