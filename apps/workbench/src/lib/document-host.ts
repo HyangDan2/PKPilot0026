@@ -26,6 +26,10 @@ export interface DocumentHost {
   active(): Promise<HostDocument | null>;
   /** 변경 목록을 순서대로, 전부 아니면 전무로 적용한다. 실행 취소 1단계가 된다. */
   apply(ops: readonly OfficeOp[], expectedRevision: string): Promise<OfficeOpsOutcome>;
+  /** 현재 열린 문서의 직렬화된 바이트를 내보낸다. 열린 문서가 없으면 null. */
+  exportActiveBytes?(): Promise<{ fileName: string; bytes: Uint8Array } | null>;
+  /** 바이트 배열로 전달된 문서를 워크벤치 캔버스에 연다. */
+  openBytes?(fileName: string, bytes: Uint8Array): Promise<void>;
 }
 
 export interface DocumentHostRef {

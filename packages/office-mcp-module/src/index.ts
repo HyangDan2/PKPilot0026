@@ -19,6 +19,22 @@
 
 export { createOfficeMcpModule } from './module.js';
 export {
+  ArtifactStore,
+  DEFAULT_ARTIFACT_TTL_MS,
+  MAX_ARTIFACT_UPLOAD_BYTES,
+  inferArtifactKind,
+  type ApplyArtifactChangesInput,
+  type ArtifactKind,
+  type ArtifactMetadata,
+  type ArtifactOperation,
+  type ArtifactRecord,
+  type ArtifactRole,
+  type ArtifactStoreOptions,
+  type CopyArtifactMediaInput,
+  type CreateArtifactInput,
+  type ReadArtifactOptions,
+} from './artifact-store.js';
+export {
   createOfficeMcpHttpServer,
   type OfficeMcpHttpServer,
   type OfficeMcpHttpServerOptions,
