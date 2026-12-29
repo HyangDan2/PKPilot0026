@@ -19,6 +19,11 @@
 
 export { createOfficeMcpModule } from './module.js';
 export {
+  createOfficeMcpHttpServer,
+  type OfficeMcpHttpServer,
+  type OfficeMcpHttpServerOptions,
+} from './http-server.js';
+export {
   buildOfficeToolManifests,
   officeToolListJson,
   officeErrorCodes,
