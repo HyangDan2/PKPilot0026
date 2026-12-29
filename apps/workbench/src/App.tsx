@@ -4646,6 +4646,7 @@ export function App({ hostRef }: { readonly hostRef?: DocumentHostRef } = {}): R
           onExpand={() => setPanels((current) => ({ ...current, left: 'open' }))}
           drawerOpen={isMobile && pane === 'explorer'}
           onCloseDrawer={closeDrawer}
+          {...(hostRef === undefined ? {} : { hostRef })}
           {...(sheetActions === undefined || closed ? {} : { sheetActions })}
         />
         <div

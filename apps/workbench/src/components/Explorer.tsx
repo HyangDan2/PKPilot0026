@@ -1,11 +1,14 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { FileInfo } from '../App';
+import { useArtifactSession } from '../agent/artifact-session';
+import type { DocumentHostRef } from '../lib/document-host';
 import { formatBytes } from '../lib/format';
 import type { OutlineItem } from '../lib/outline';
 import type { TreeNode } from '../lib/tree';
 import type { UiMode } from '../lib/ui-mode';
 import { useFocusTrap } from '../lib/use-focus-trap';
+import { ArtifactExplorer } from './ArtifactExplorer';
 import { Icon } from './Icon';
 
 export interface SheetActions {
@@ -38,6 +41,8 @@ interface ExplorerProps {
   /** 모바일 드로어로 열린 상태 — Esc·포커스 트랩이 켜진다. */
   readonly drawerOpen: boolean;
   readonly onCloseDrawer: () => void;
+  /** 서버 모드에서만 전달되는 문서 호스트 참조 — 있으면 멀티 아티팩트 탐색기를 활성화한다. */
+  readonly hostRef?: DocumentHostRef;
 }
 
 const KIND_ICON: Readonly<Record<string, string>> = {
@@ -146,12 +151,28 @@ export function Explorer({
   onExpand,
   drawerOpen,
   onCloseDrawer,
+  hostRef,
 }: ExplorerProps): React.JSX.Element {
   const [collapsedNodes, setCollapsedNodes] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState('');
+  const artifactSession = useArtifactSession(hostRef);
+  const [activeTab, setActiveTab] = useState<'artifacts' | 'structure'>(() =>
+    artifactSession.artifacts.length > 0 ? 'artifacts' : 'structure',
+  );
+  const userSelectedTabRef = useRef(false);
+  const prevCountRef = useRef(artifactSession.artifacts.length);
   const panelRef = useRef<HTMLElement>(null);
   useFocusTrap(panelRef, drawerOpen, onCloseDrawer);
+
+  useEffect(() => {
+    const prevCount = prevCountRef.current;
+    const nextCount = artifactSession.artifacts.length;
+    prevCountRef.current = nextCount;
+    if (prevCount === 0 && nextCount > 0 && !userSelectedTabRef.current) {
+      setActiveTab('artifacts');
+    }
+  }, [artifactSession.artifacts.length]);
 
   const toggle = (id: string): void => {
     setCollapsedNodes((current) => {
@@ -180,6 +201,7 @@ export function Explorer({
     );
   }
 
+  const showArtifactsTab = artifactSession.enabled && activeTab === 'artifacts';
   const developer = mode === 'developer';
   const formatLabel = developer
     ? format
@@ -192,11 +214,19 @@ export function Explorer({
           : format;
 
   return (
-    <section className="panel panel--explorer" aria-label="문서 구조" data-testid="pane-explorer" ref={panelRef} data-mode={mode}>
+    <section
+      className="panel panel--explorer"
+      aria-label={artifactSession.enabled ? '탐색기' : '문서 구조'}
+      data-testid="pane-explorer"
+      ref={panelRef}
+      data-mode={mode}
+    >
       <div className="panel__head">
-        <span>문서 구조</span>
+        <span>{artifactSession.enabled ? (showArtifactsTab ? '멀티 아티팩트' : '문서 구조') : '문서 구조'}</span>
         <span className="panel__actions">
-          <span className="panel__count">{formatLabel}</span>
+          <span className="panel__count">
+            {showArtifactsTab ? `${artifactSession.artifacts.length}개` : formatLabel}
+          </span>
           <button
             type="button"
             className="icon-btn icon-btn--xs panel__collapse"
@@ -219,105 +249,146 @@ export function Explorer({
           </button>
         </span>
       </div>
+      {artifactSession.enabled ? (
+        <div className="explorer-tabs" role="tablist" aria-label="탐색기 보기 전환">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'artifacts'}
+            className={`explorer-tabs__btn${activeTab === 'artifacts' ? ' explorer-tabs__btn--active' : ''}`}
+            onClick={() => {
+              userSelectedTabRef.current = true;
+              setActiveTab('artifacts');
+            }}
+            data-testid="explorer-tab-artifacts"
+          >
+            <span>아티팩트</span>
+            <span className="explorer-tabs__count">{artifactSession.artifacts.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'structure'}
+            className={`explorer-tabs__btn${activeTab === 'structure' ? ' explorer-tabs__btn--active' : ''}`}
+            onClick={() => {
+              userSelectedTabRef.current = true;
+              setActiveTab('structure');
+            }}
+            data-testid="explorer-tab-structure"
+          >
+            <span>문서 구조</span>
+          </button>
+        </div>
+      ) : null}
       <div className="panel__body">
-        {developer ? (
-          <NodeList nodes={tree} depth={0} selectedId={selectedId} collapsed={collapsedNodes} onToggle={toggle} onSelect={onSelect} />
+        {showArtifactsTab ? (
+          <ArtifactExplorer
+            session={artifactSession}
+            activeFileName={fileName === '문서 없음' ? null : fileName}
+            onOpened={drawerOpen ? onCloseDrawer : undefined}
+          />
         ) : (
-          <ul className="outline" data-testid="document-outline">
-            {outline.map((item, index) => (
-              <li key={item.id}>
+          <>
+            {developer ? (
+              <NodeList nodes={tree} depth={0} selectedId={selectedId} collapsed={collapsedNodes} onToggle={toggle} onSelect={onSelect} />
+            ) : (
+              <ul className="outline" data-testid="document-outline">
+                {outline.map((item, index) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className="outline__item"
+                      aria-current={item.active ? 'true' : 'false'}
+                      onClick={() => onOutlineSelect(index)}
+                      data-testid={`outline-item-${index}`}
+                    >
+                      <Icon name={format === 'PPTX' ? 'slide' : format === 'DOCX' ? 'page' : 'sheet'} size={15} />
+                      <span className="outline__label">{item.label}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {sheetActions === undefined ? null : (
+              <div className="tree-actions" data-testid="sheet-actions">
+                <button type="button" className="btn btn--tiny" onClick={sheetActions.onAdd} data-testid="tree-add-sheet">
+                  시트 추가
+                </button>
+                <button type="button" className="btn btn--tiny" onClick={sheetActions.onDuplicate} data-testid="tree-duplicate-sheet">
+                  복제
+                </button>
                 <button
                   type="button"
-                  className="outline__item"
-                  aria-current={item.active ? 'true' : 'false'}
-                  onClick={() => onOutlineSelect(index)}
-                  data-testid={`outline-item-${index}`}
+                  className="btn btn--tiny"
+                  onClick={() => {
+                    setRenameValue(activeSheetName ?? '');
+                    setRenaming((open) => !open);
+                  }}
+                  data-testid="tree-rename-sheet"
                 >
-                  <Icon name={format === 'PPTX' ? 'slide' : format === 'DOCX' ? 'page' : 'sheet'} size={15} />
-                  <span className="outline__label">{item.label}</span>
+                  이름 변경
                 </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {sheetActions === undefined ? null : (
-          <div className="tree-actions" data-testid="sheet-actions">
-            <button type="button" className="btn btn--tiny" onClick={sheetActions.onAdd} data-testid="tree-add-sheet">
-              시트 추가
-            </button>
-            <button type="button" className="btn btn--tiny" onClick={sheetActions.onDuplicate} data-testid="tree-duplicate-sheet">
-              복제
-            </button>
-            <button
-              type="button"
-              className="btn btn--tiny"
-              onClick={() => {
-                setRenameValue(activeSheetName ?? '');
-                setRenaming((open) => !open);
-              }}
-              data-testid="tree-rename-sheet"
-            >
-              이름 변경
-            </button>
-            <button type="button" className="btn btn--tiny" onClick={sheetActions.onDelete} data-testid="tree-delete-sheet">
-              삭제
-            </button>
-            {sheetActions.onCompactStyles === undefined ? null : (
-              <button
-                type="button"
-                className="btn btn--tiny"
-                onClick={sheetActions.onCompactStyles}
-                data-testid="tree-compact-styles"
-                title="미사용 스타일을 정리하고 시트의 스타일 참조를 재매핑합니다."
-              >
-                스타일 정리
-              </button>
+                <button type="button" className="btn btn--tiny" onClick={sheetActions.onDelete} data-testid="tree-delete-sheet">
+                  삭제
+                </button>
+                {sheetActions.onCompactStyles === undefined ? null : (
+                  <button
+                    type="button"
+                    className="btn btn--tiny"
+                    onClick={sheetActions.onCompactStyles}
+                    data-testid="tree-compact-styles"
+                    title="미사용 스타일을 정리하고 시트의 스타일 참조를 재매핑합니다."
+                  >
+                    스타일 정리
+                  </button>
+                )}
+                {renaming ? (
+                  <form
+                    className="tree-rename"
+                    data-testid="tree-rename-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (renameValue.trim() === '') return;
+                      sheetActions.onRename(renameValue.trim());
+                      setRenaming(false);
+                    }}
+                  >
+                    <input
+                      className="field__input field__input--tiny"
+                      data-testid="tree-rename-input"
+                      value={renameValue}
+                      onChange={(event) => setRenameValue(event.target.value)}
+                      aria-label="새 시트 이름"
+                      autoFocus
+                    />
+                    <button type="submit" className="btn btn--tiny" data-testid="tree-rename-apply">
+                      확인
+                    </button>
+                  </form>
+                ) : null}
+              </div>
             )}
-            {renaming ? (
-              <form
-                className="tree-rename"
-                data-testid="tree-rename-form"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  if (renameValue.trim() === '') return;
-                  sheetActions.onRename(renameValue.trim());
-                  setRenaming(false);
-                }}
-              >
-                <input
-                  className="field__input field__input--tiny"
-                  data-testid="tree-rename-input"
-                  value={renameValue}
-                  onChange={(event) => setRenameValue(event.target.value)}
-                  aria-label="새 시트 이름"
-                  autoFocus
-                />
-                <button type="submit" className="btn btn--tiny" data-testid="tree-rename-apply">
-                  확인
-                </button>
-              </form>
-            ) : null}
-          </div>
-        )}
 
-        <ul className="tree">
-          <li className="tree__group">{developer ? '파일' : '문서 정보'}</li>
-          <li>
-            <span className="tree__item tree__item--static" data-testid="explorer-file">
-              <span className={`tree__dot${dirty ? ' tree__dot--dirty' : ''}`} aria-hidden="true" />
-              {fileName}
-              <span className="tree__meta">{dirty ? '편집됨' : '저장됨'}</span>
-            </span>
-          </li>
-          <li>
-            <span className="tree__item tree__item--static">
-              <span className="tree__dot" aria-hidden="true" />
-              {fileInfo === null ? '새 문서' : developer ? `${formatBytes(fileInfo.bytes)} · 열기` : `크기 ${formatBytes(fileInfo.bytes)}`}
-              {developer ? <span className="tree__meta">{fileInfo === null ? '—' : 'OPC'}</span> : null}
-            </span>
-          </li>
-        </ul>
+            <ul className="tree">
+              <li className="tree__group">{developer ? '파일' : '문서 정보'}</li>
+              <li>
+                <span className="tree__item tree__item--static" data-testid="explorer-file">
+                  <span className={`tree__dot${dirty ? ' tree__dot--dirty' : ''}`} aria-hidden="true" />
+                  {fileName}
+                  <span className="tree__meta">{dirty ? '편집됨' : '저장됨'}</span>
+                </span>
+              </li>
+              <li>
+                <span className="tree__item tree__item--static">
+                  <span className="tree__dot" aria-hidden="true" />
+                  {fileInfo === null ? '새 문서' : developer ? `${formatBytes(fileInfo.bytes)} · 열기` : `크기 ${formatBytes(fileInfo.bytes)}`}
+                  {developer ? <span className="tree__meta">{fileInfo === null ? '—' : 'OPC'}</span> : null}
+                </span>
+              </li>
+            </ul>
+          </>
+        )}
       </div>
     </section>
   );
