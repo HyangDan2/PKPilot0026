@@ -3,14 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 
 import type { DocumentHostRef } from '../lib/document-host';
 import './agent.css';
-import type { ArtifactRole } from './artifact-client';
-import { useArtifactSession } from './artifact-session';
-
-const ROLE_LABEL: Readonly<Record<ArtifactRole, string>> = {
-  source: '입력',
-  target: '대상',
-  output: '산출물',
-};
+import { isArtifactUnsaved, useArtifactSession } from './artifact-session';
 
 function AgentWindow({
   host,
@@ -29,18 +22,6 @@ function AgentWindow({
     [agentUrl.href, session.sessionId],
   );
   const inputRef = useRef<HTMLInputElement>(null);
-
-  const counts = useMemo(() => {
-    let source = 0;
-    let target = 0;
-    let output = 0;
-    for (const item of session.artifacts) {
-      if (item.role === 'source') source += 1;
-      else if (item.role === 'target') target += 1;
-      else output += 1;
-    }
-    return { source, target, output };
-  }, [session.artifacts]);
 
   const handleAttachFiles = (list: FileList | null): void => {
     void session.uploadFiles(list);
@@ -124,25 +105,17 @@ function AgentWindow({
             아티팩트 {session.artifacts.length}개
             {session.artifacts.length > 0 ? (
               <span className="agent-strip__breakdown">
-                {' '}
-                (입력 {counts.source} · 대상 {counts.target} · 산출물 {counts.output})
+                {session.unsavedCount > 0 ? ` · 저장 안 됨 ${session.unsavedCount}개` : ' · 모두 저장됨'}
               </span>
             ) : null}
           </span>
-          <button
-            type="button"
-            className="agent-strip__add"
-            disabled={session.busy}
-            onClick={() => inputRef.current?.click()}
-          >
-            + 파일
-          </button>
         </div>
 
         {session.artifacts.length > 0 ? (
           <div className="agent-strip__chips" role="list" aria-label="세션 아티팩트 바로 열기">
             {session.artifacts.map((artifact) => {
               const isActive = session.activeFileName !== null && session.activeFileName === artifact.name;
+              const unsaved = isArtifactUnsaved(artifact, session.savedRevisions);
               return (
                 <button
                   key={artifact.artifactId}
@@ -150,17 +123,16 @@ function AgentWindow({
                   role="listitem"
                   className={`agent-chip${isActive ? ' agent-chip--active' : ''}`}
                   data-role={artifact.role}
+                  data-unsaved={unsaved ? 'true' : 'false'}
                   disabled={session.busy}
                   onClick={() => void session.openInCanvas(artifact)}
-                  title={`${artifact.name} (${ROLE_LABEL[artifact.role]}) — 클릭하여 캔버스에서 열기`}
+                  title={`${artifact.name} (${unsaved ? '저장 안 됨' : '저장됨'}) — 클릭하여 캔버스에서 열기`}
                 >
                   <span className={`agent-chip__kind agent-chip__kind--${artifact.kind}`}>
                     {artifact.kind.toUpperCase()}
                   </span>
                   <span className="agent-chip__name">{artifact.name}</span>
-                  <span className={`agent-chip__role agent-chip__role--${artifact.role}`}>
-                    {ROLE_LABEL[artifact.role]}
-                  </span>
+                  {unsaved ? <span className="agent-chip__unsaved-dot" aria-label="저장 안 됨" /> : null}
                 </button>
               );
             })}

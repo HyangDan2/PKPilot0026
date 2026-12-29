@@ -2106,6 +2106,11 @@ button {
   margin-left: 8px;
 }
 
+/* 우측 하단 플로팅 에이전트 버튼과 겹치지 않도록 여백 확보 */
+.office__runs .panel__head {
+  padding-right: 84px;
+}
+
 /* B312 — 되돌리기 상태 */
 .undo-state--active {
   color: var(--accent-text);
@@ -2732,20 +2737,36 @@ button {
 }
 
 .toolbar .segmented {
-  height: 26px;
+  height: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  border-radius: 6px;
 }
 
 .toolbar .segmented__btn {
-  height: 26px;
-  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 8px;
   font-size: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .segmented__btn--value {
-  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  min-width: fit-content;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
   color: var(--text-body);
   font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 
 .segmented__btn--on {
@@ -3042,11 +3063,14 @@ kbd {
   }
 
   .toolbar .segmented__btn {
-    padding: 0 4px;
+    padding: 0 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .segmented__btn--value {
-    min-width: 36px;
+    min-width: fit-content;
+    padding: 0 8px;
   }
 
   .toolbar__spacer {
@@ -4429,38 +4453,27 @@ kbd {
   border-top: 1px solid var(--border-soft);
 }
 
-.artifact-card__role {
+.artifact-card__save-state {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   height: 20px;
   padding: 0 7px;
   border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text-body);
   font-size: 10.5px;
   font-weight: 600;
-  cursor: pointer;
+  white-space: nowrap;
+  cursor: default;
 }
 
-.artifact-card__role--source {
-  background: var(--info-soft);
-  border-color: transparent;
-  color: var(--info);
-}
-
-.artifact-card__role--target {
+.artifact-card__save-state--unsaved {
   background: var(--warn-soft);
-  border-color: transparent;
   color: var(--warn);
 }
 
-.artifact-card__role--output {
-  background: var(--accent-soft);
-  border-color: transparent;
-  color: var(--accent-text);
-  cursor: default;
+.artifact-card__save-state--saved {
+  background: var(--ok-soft);
+  color: var(--ok);
 }
 
 .artifact-card__op {
@@ -4521,7 +4534,7 @@ kbd {
     min-height: 40px;
   }
 
-  .artifact-card__role,
+  .artifact-card__save-state,
   .artifact-card__op {
     min-height: 32px;
     padding: 0 10px;

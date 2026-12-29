@@ -21,6 +21,7 @@ import {
 } from './artifact-client';
 
 export const ARTIFACT_SESSION_STORAGE_KEY = 'hd2.office.artifactSessionId';
+export const ARTIFACT_SAVED_REVS_STORAGE_KEY = 'hd2.office.artifactSavedRevs';
 const POLL_INTERVAL_MS = 4000;
 
 export interface ArtifactSessionState {
@@ -28,12 +29,15 @@ export interface ArtifactSessionState {
   readonly sessionId: string;
   readonly artifacts: readonly OfficeArtifact[];
   readonly activeFileName: string | null;
+  readonly savedRevisions: Readonly<Record<string, number>>;
+  readonly unsavedCount: number;
   readonly busy: boolean;
   readonly offline: boolean;
   readonly error: string;
 }
 
 export interface ArtifactSessionHandle extends ArtifactSessionState {
+  readonly isUnsaved: (artifact: OfficeArtifact) => boolean;
   readonly refresh: (allowAutoSync?: boolean) => Promise<void>;
   readonly uploadFiles: (files: readonly File[] | FileList | null) => Promise<void>;
   readonly syncActive: () => Promise<void>;
@@ -67,6 +71,64 @@ function readOrCreateSessionId(): string {
     // private browsing / restricted storage fallback
   }
   return generateSessionId();
+}
+
+function readSavedRevisions(): Record<string, number> {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      const raw = window.sessionStorage.getItem(ARTIFACT_SAVED_REVS_STORAGE_KEY);
+      if (raw !== null && raw.trim() !== '') {
+        const parsed: unknown = JSON.parse(raw);
+        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const out: Record<string, number> = {};
+          for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+            if (typeof value === 'number' && Number.isFinite(value)) {
+              out[key] = value;
+            }
+          }
+          return out;
+        }
+      }
+    }
+  } catch {
+    // private browsing / restricted storage fallback
+  }
+  return {};
+}
+
+function writeSavedRevisions(map: Readonly<Record<string, number>>): void {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.setItem(ARTIFACT_SAVED_REVS_STORAGE_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // private browsing / restricted storage fallback
+  }
+}
+
+export function isArtifactUnsaved(
+  artifact: OfficeArtifact,
+  savedRevisions?: Readonly<Record<string, number>>,
+): boolean {
+  const map = savedRevisions ?? getSavedRevisions();
+  const savedRev = map[artifact.artifactId];
+  if (savedRev === undefined) {
+    return artifact.role === 'output' || artifact.revision > 0;
+  }
+  return artifact.revision > savedRev;
+}
+
+function countUnsavedArtifacts(
+  artifacts: readonly OfficeArtifact[],
+  savedRevisions: Readonly<Record<string, number>>,
+): number {
+  let count = 0;
+  for (const artifact of artifacts) {
+    if (isArtifactUnsaved(artifact, savedRevisions)) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 export function isArtifactApiUnavailableError(cause: unknown): boolean {
@@ -116,12 +178,15 @@ const DISABLED_SNAPSHOT: ArtifactSessionState = {
   sessionId: '',
   artifacts: [],
   activeFileName: null,
+  savedRevisions: {},
+  unsavedCount: 0,
   busy: false,
   offline: false,
   error: '',
 };
 
 let cachedSessionId: string | null = null;
+let cachedSavedRevisions: Record<string, number> | null = null;
 let state: ArtifactSessionState = DISABLED_SNAPSHOT;
 
 let activeHostRef: DocumentHostRef | null = null;
@@ -141,6 +206,29 @@ function getOrInitSessionId(): string {
   return cachedSessionId;
 }
 
+function getSavedRevisions(): Record<string, number> {
+  if (cachedSavedRevisions === null) {
+    cachedSavedRevisions = readSavedRevisions();
+  }
+  return cachedSavedRevisions;
+}
+
+function markArtifactsSaved(items: readonly OfficeArtifact[]): Record<string, number> {
+  const next: Record<string, number> = { ...getSavedRevisions() };
+  let changed = false;
+  for (const item of items) {
+    if (next[item.artifactId] !== item.revision) {
+      next[item.artifactId] = item.revision;
+      changed = true;
+    }
+  }
+  if (changed) {
+    cachedSavedRevisions = next;
+    writeSavedRevisions(next);
+  }
+  return next;
+}
+
 function emit(): void {
   for (const listener of listeners) {
     listener();
@@ -148,15 +236,23 @@ function emit(): void {
 }
 
 function setState(patch: Partial<ArtifactSessionState>): void {
+  const artifacts = patch.artifacts ?? state.artifacts;
+  const savedRevisions = patch.savedRevisions ?? state.savedRevisions;
+  const unsavedCount = countUnsavedArtifacts(artifacts, savedRevisions);
   const next: ArtifactSessionState = {
     ...state,
     ...patch,
+    artifacts,
+    savedRevisions,
+    unsavedCount,
   };
   if (
     next.enabled === state.enabled &&
     next.sessionId === state.sessionId &&
     next.artifacts === state.artifacts &&
     next.activeFileName === state.activeFileName &&
+    next.savedRevisions === state.savedRevisions &&
+    next.unsavedCount === state.unsavedCount &&
     next.busy === state.busy &&
     next.offline === state.offline &&
     next.error === state.error
@@ -169,8 +265,9 @@ function setState(patch: Partial<ArtifactSessionState>): void {
 
 function ensureEnabled(): string {
   const sid = getOrInitSessionId();
-  if (!state.enabled || state.sessionId !== sid) {
-    setState({ enabled: true, sessionId: sid });
+  const savedRevisions = getSavedRevisions();
+  if (!state.enabled || state.sessionId !== sid || state.savedRevisions !== savedRevisions) {
+    setState({ enabled: true, sessionId: sid, savedRevisions });
   }
   return sid;
 }
@@ -199,10 +296,12 @@ export async function refreshArtifactSession(allowAutoSync = false): Promise<voi
         const active = await activeHostRef?.current?.exportActiveBytes?.();
         if (active !== null && active !== undefined) {
           const uploaded = await uploadArtifact(sid, active.fileName, 'source', active.bytes);
+          const savedRevisions = markArtifactsSaved([uploaded]);
           setState({
             offline: false,
             error: '',
             artifacts: [uploaded],
+            savedRevisions,
             activeFileName: active.fileName,
           });
           return;
@@ -239,8 +338,9 @@ export async function uploadArtifactFiles(files: readonly File[] | FileList | nu
     for (const file of picked) {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const uploaded = await uploadArtifact(sid, file.name, 'source', bytes);
+      const savedRevisions = markArtifactsSaved([uploaded]);
       const filtered = state.artifacts.filter((item) => item.artifactId !== uploaded.artifactId);
-      setState({ artifacts: [...filtered, uploaded], offline: false });
+      setState({ artifacts: [...filtered, uploaded], savedRevisions, offline: false });
     }
   } catch (cause) {
     if (isArtifactApiUnavailableError(cause)) {
@@ -263,9 +363,11 @@ export async function syncActiveDocumentToSession(): Promise<void> {
       return;
     }
     const uploaded = await uploadArtifact(sid, active.fileName, 'source', active.bytes);
+    const savedRevisions = markArtifactsSaved([uploaded]);
     const filtered = state.artifacts.filter((item) => item.artifactId !== uploaded.artifactId);
     setState({
       artifacts: [...filtered, uploaded],
+      savedRevisions,
       activeFileName: active.fileName,
       offline: false,
     });
@@ -318,6 +420,8 @@ export async function downloadArtifactOne(artifact: OfficeArtifact): Promise<voi
   try {
     const bytes = await downloadArtifact(sid, artifact.artifactId);
     triggerBrowserDownload(bytes, artifact.name);
+    const savedRevisions = markArtifactsSaved([artifact]);
+    setState({ savedRevisions });
   } catch (cause) {
     setState({ error: cause instanceof Error ? cause.message : String(cause) });
   }
@@ -342,6 +446,8 @@ export async function downloadAllArtifactsZip(): Promise<void> {
     }
     const zipped = zipSync(entries);
     triggerBrowserDownload(zipped, 'hd2-office-artifacts.zip', 'application/zip');
+    const savedRevisions = markArtifactsSaved(list);
+    setState({ savedRevisions });
   } catch (cause) {
     setState({ error: cause instanceof Error ? cause.message : String(cause) });
   } finally {
@@ -409,6 +515,7 @@ function getSnapshot(): ArtifactSessionState {
 const NOOP_ASYNC = async (): Promise<void> => {};
 const NOOP_OPEN = async (): Promise<boolean> => false;
 const NOOP = (): void => {};
+const NOOP_IS_UNSAVED = (artifact: OfficeArtifact): boolean => isArtifactUnsaved(artifact, {});
 
 /**
  * 테스트 격리를 위해 모듈 싱글턴 상태를 초기화한다.
@@ -424,8 +531,16 @@ export function resetArtifactSessionStoreForTest(): void {
   autoSynced = false;
   refreshInFlight = null;
   cachedSessionId = null;
+  cachedSavedRevisions = null;
   state = DISABLED_SNAPSHOT;
   emit();
+}
+
+export function setArtifactHostRefForTest(hostRef: DocumentHostRef | null): void {
+  activeHostRef = hostRef;
+  if (hostRef !== null) {
+    ensureEnabled();
+  }
 }
 
 export interface UseArtifactSessionOptions {
@@ -479,6 +594,7 @@ export function useArtifactSession(
   if (!enabled) {
     return {
       ...DISABLED_SNAPSHOT,
+      isUnsaved: NOOP_IS_UNSAVED,
       refresh: NOOP_ASYNC,
       uploadFiles: NOOP_ASYNC,
       syncActive: NOOP_ASYNC,
@@ -495,6 +611,7 @@ export function useArtifactSession(
 
   return {
     ...currentSnapshot,
+    isUnsaved: (artifact: OfficeArtifact) => isArtifactUnsaved(artifact, currentSnapshot.savedRevisions),
     refresh: refreshArtifactSession,
     uploadFiles: uploadArtifactFiles,
     syncActive: syncActiveDocumentToSession,

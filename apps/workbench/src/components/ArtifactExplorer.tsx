@@ -1,22 +1,17 @@
 import { useRef, useState, type DragEvent } from 'react';
 
-import type { ArtifactRole, OfficeArtifact } from '../agent/artifact-client';
-import type { ArtifactSessionHandle } from '../agent/artifact-session';
+import type { OfficeArtifact } from '../agent/artifact-client';
+import { isArtifactUnsaved, type ArtifactSessionHandle } from '../agent/artifact-session';
 import { formatBytes } from '../lib/format';
 
-type RoleFilter = 'all' | ArtifactRole;
+type ArtifactFilter = 'all' | 'unsaved' | 'xlsx' | 'docx' | 'pptx';
 
-const ROLE_LABEL: Readonly<Record<ArtifactRole, string>> = {
-  source: '입력',
-  target: '대상',
-  output: '산출물',
-};
-
-const FILTER_OPTIONS: readonly { readonly id: RoleFilter; readonly label: string }[] = [
+const FILTER_OPTIONS: readonly { readonly id: ArtifactFilter; readonly label: string }[] = [
   { id: 'all', label: '전체' },
-  { id: 'source', label: '입력' },
-  { id: 'target', label: '대상' },
-  { id: 'output', label: '산출물' },
+  { id: 'unsaved', label: '저장 안 됨' },
+  { id: 'xlsx', label: 'XLSX' },
+  { id: 'docx', label: 'DOCX' },
+  { id: 'pptx', label: 'PPTX' },
 ];
 
 const ACCEPTED_EXT = /\.(xlsx|docx|pptx)$/i;
@@ -42,14 +37,18 @@ export function ArtifactExplorer({
   activeFileName,
   onOpened,
 }: ArtifactExplorerProps): React.JSX.Element {
-  const [filter, setFilter] = useState<RoleFilter>('all');
+  const [filter, setFilter] = useState<ArtifactFilter>('all');
   const [dragOver, setDragOver] = useState(false);
   const dragDepthRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const currentFileName = activeFileName ?? session.activeFileName;
   const visibleArtifacts =
-    filter === 'all' ? session.artifacts : session.artifacts.filter((item) => item.role === filter);
+    filter === 'all'
+      ? session.artifacts
+      : filter === 'unsaved'
+        ? session.artifacts.filter((item) => isArtifactUnsaved(item, session.savedRevisions))
+        : session.artifacts.filter((item) => item.kind === filter);
 
   const handleDragEnter = (event: DragEvent<HTMLDivElement>): void => {
     event.preventDefault();
@@ -102,12 +101,6 @@ export function ArtifactExplorer({
       onDrop={handleDrop}
     >
       <div className="artifact-explorer__head">
-        <div className="artifact-explorer__title-row">
-          <span className="artifact-explorer__title">멀티 아티팩트</span>
-          <span className="artifact-explorer__badge" data-testid="artifact-count">
-            {session.artifacts.length}
-          </span>
-        </div>
         <div className="artifact-explorer__actions">
           <button
             type="button"
@@ -169,7 +162,7 @@ export function ArtifactExplorer({
       </div>
 
       {session.artifacts.length > 0 ? (
-        <div className="artifact-explorer__filters" role="tablist" aria-label="아티팩트 역할 필터">
+        <div className="artifact-explorer__filters" role="tablist" aria-label="아티팩트 필터">
           {FILTER_OPTIONS.map((option) => (
             <button
               key={option.id}
@@ -180,7 +173,9 @@ export function ArtifactExplorer({
               onClick={() => setFilter(option.id)}
               data-testid={`artifact-filter-${option.id}`}
             >
-              {option.label}
+              {option.id === 'unsaved' && session.unsavedCount > 0
+                ? `${option.label} ${session.unsavedCount}`
+                : option.label}
             </button>
           ))}
         </div>
@@ -206,17 +201,19 @@ export function ArtifactExplorer({
         </div>
       ) : visibleArtifacts.length === 0 ? (
         <div className="artifact-explorer__empty" data-testid="artifact-empty-filtered">
-          <p className="artifact-explorer__empty-text">선택한 역할의 아티팩트가 없습니다.</p>
+          <p className="artifact-explorer__empty-text">선택한 조건의 아티팩트가 없습니다.</p>
         </div>
       ) : (
         <ul className="artifact-explorer__list" data-testid="artifact-list">
           {visibleArtifacts.map((artifact) => {
             const isActive = currentFileName !== null && currentFileName === artifact.name;
+            const unsaved = isArtifactUnsaved(artifact, session.savedRevisions);
             return (
               <li
                 key={artifact.artifactId}
                 className={`artifact-card${isActive ? ' artifact-card--active' : ''}`}
                 data-role={artifact.role}
+                data-unsaved={unsaved ? 'true' : 'false'}
                 data-testid={`artifact-card-${artifact.artifactId}`}
               >
                 <button
@@ -238,24 +235,21 @@ export function ArtifactExplorer({
                   </span>
                 </button>
                 <div className="artifact-card__ops">
-                  {artifact.role === 'output' ? (
+                  {unsaved ? (
                     <span
-                      className="artifact-card__role artifact-card__role--output"
-                      title="에이전트가 생성한 산출물"
+                      className="artifact-card__save-state artifact-card__save-state--unsaved"
+                      title="세션에만 있음 — 저장 버튼을 눌러 파일로 내려받으세요"
+                      data-testid={`artifact-save-state-${artifact.artifactId}`}
                     >
-                      {ROLE_LABEL.output}
+                      저장 안 됨
                     </span>
                   ) : (
-                    <button
-                      type="button"
-                      className={`artifact-card__role artifact-card__role--${artifact.role}`}
-                      disabled={session.busy}
-                      onClick={() => void session.toggleRole(artifact)}
-                      title="클릭하여 입력/대상 역할 전환"
-                      data-testid={`artifact-role-${artifact.artifactId}`}
+                    <span
+                      className="artifact-card__save-state artifact-card__save-state--saved"
+                      data-testid={`artifact-save-state-${artifact.artifactId}`}
                     >
-                      {ROLE_LABEL[artifact.role]}
-                    </button>
+                      저장됨
+                    </span>
                   )}
                   <button
                     type="button"
