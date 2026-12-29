@@ -217,7 +217,7 @@ function buildArtifactMcpTools(artifactStore: ArtifactStore): OfficeToolDefiniti
       name: 'office_artifact_read',
       title: 'Read Session Artifact',
       description:
-        'Fast native OOXML reader for XLSX, DOCX, and PPTX artifacts. Use mode="summary" (default) for compact structural overview, KPIs, and aggregates, or mode="content" for range/find/paginated content.',
+        'Fast native OOXML reader for XLSX, DOCX, and PPTX artifacts. Use mode="summary" (default) for compact structural overview, KPIs, and aggregates, mode="content" for range/find/paginated content, or groupBy for XLSX pivot aggregation by column.',
       inputSchema: {
         type: 'object',
         additionalProperties: false,
@@ -226,12 +226,17 @@ function buildArtifactMcpTools(artifactStore: ArtifactStore): OfficeToolDefiniti
           sessionId: { type: 'string' },
           artifactId: { type: 'string', minLength: 1 },
           mode: { type: 'string', enum: ['summary', 'content'], default: 'summary' },
-          sheet: { type: 'string', description: 'XLSX sheet name for mode="content".' },
+          sheet: { type: 'string', description: 'XLSX sheet name for mode="content" or groupBy.' },
           range: { type: 'string', description: 'XLSX A1 range (e.g. "A1:J50") for mode="content".' },
           find: { type: 'string', description: 'Case-insensitive substring search.' },
           offset: { type: 'integer', minimum: 0, description: 'Zero-based row/paragraph/slide offset.' },
           limit: { type: 'integer', minimum: 1, maximum: 500, description: 'Max items to return.' },
           slideIndex: { type: 'integer', minimum: 1, description: '1-based PPTX slide index.' },
+          groupBy: {
+            type: 'string',
+            description:
+              'XLSX column header name or column letter to group rows by (computes exact per-group sums/averages while excluding subtotal/total rows).',
+          },
         },
       },
       annotations: {
@@ -252,6 +257,7 @@ function buildArtifactMcpTools(artifactStore: ArtifactStore): OfficeToolDefiniti
           ...(typeof input.offset === 'number' ? { offset: input.offset } : {}),
           ...(typeof input.limit === 'number' ? { limit: input.limit } : {}),
           ...(typeof input.slideIndex === 'number' ? { slideIndex: input.slideIndex } : {}),
+          ...(typeof input.groupBy === 'string' ? { groupBy: input.groupBy } : {}),
         };
         const result = artifactStore.readArtifact(sid, artifactId, options);
         return okToolResult(result);

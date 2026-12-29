@@ -542,4 +542,194 @@ describe('ArtifactStore & Office Artifact MCP Tools', () => {
 
     store.dispose();
   });
+
+  it('aggregates 100,000-cell XLSX via groupBy="분기" with zero double-counting of mid-table 소계 and final 총계 in <1s', async () => {
+    const headers: Cell[] = [
+      { value: 'ID' },
+      { value: '분기' },
+      { value: '매출' },
+      { value: '비용' },
+      { value: '수량' },
+      { value: 'Region' },
+      { value: '이익' },
+      { value: 'Active' },
+      { value: '비고' },
+      { value: 'Count' },
+    ];
+    const rows: Cell[][] = [headers];
+    const quarters = ['Q1', 'Q2', 'Q3', 'Q4'] as const;
+    const perQuarterDataRows = [2499, 2499, 2498, 2498]; // sum = 9994; +1 header +4 소계 +1 총계 = 10,000 rows * 10 cols = 100,000 cells
+    const expectedRevenue: Record<string, number> = { Q1: 0, Q2: 0, Q3: 0, Q4: 0 };
+    const expectedCost: Record<string, number> = { Q1: 0, Q2: 0, Q3: 0, Q4: 0 };
+    let grandRevenue = 0;
+    let grandCost = 0;
+    let rowId = 1;
+
+    for (let qIdx = 0; qIdx < quarters.length; qIdx++) {
+      const q = quarters[qIdx]!;
+      const count = perQuarterDataRows[qIdx]!;
+      let qRev = 0;
+      let qCost = 0;
+      for (let i = 1; i <= count; i++) {
+        const rev = (qIdx + 1) * 1000 + i;
+        const cost = (qIdx + 1) * 400 + (i % 50);
+        qRev += rev;
+        qCost += cost;
+        rows.push([
+          { value: `ROW-${rowId++}` },
+          { value: q },
+          { value: rev },
+          { value: cost },
+          { value: i % 10 },
+          { value: `R-${i % 3}` },
+          { value: rev - cost },
+          { value: i % 2 === 0 },
+          { value: 'ok' },
+          { value: 1 },
+        ]);
+      }
+      expectedRevenue[q] = qRev;
+      expectedCost[q] = qCost;
+      grandRevenue += qRev;
+      grandCost += qCost;
+
+      // Mid-table subtotal row (must be skipped!)
+      rows.push([
+        { value: `${q} 소계` },
+        { value: q },
+        { value: qRev },
+        { value: qCost },
+        { value: 0 },
+        { value: 'ALL' },
+        { value: qRev - qCost },
+        { value: true },
+        { value: 'subtotal' },
+        { value: count },
+      ]);
+    }
+
+    // Final grand total row (must be skipped!)
+    rows.push([
+      { value: '총계' },
+      { value: 'ALL' },
+      { value: grandRevenue },
+      { value: grandCost },
+      { value: 0 },
+      { value: 'ALL' },
+      { value: grandRevenue - grandCost },
+      { value: true },
+      { value: 'grand total' },
+      { value: 9994 },
+    ]);
+
+    expect(rows.length).toBe(10000);
+
+    const wb = createWorkbook({
+      meta: { title: '100k GroupBy Benchmark' },
+      sheets: [{ name: 'Quarterly', rows }],
+    });
+    const bytes = writeXlsxBrowser(wb);
+
+    const store = new ArtifactStore({ cleanupIntervalMs: 0 });
+    const meta = store.upload('groupby-sess', 'quarterly-100k.xlsx', bytes, 'source');
+
+    const t0 = performance.now();
+    const res = store.readArtifact('groupby-sess', meta.artifactId, {
+      mode: 'summary',
+      groupBy: '분기',
+    });
+    const elapsedMs = performance.now() - t0;
+
+    expect(elapsedMs).toBeLessThan(1000);
+    expect(Buffer.byteLength(JSON.stringify(res))).toBeLessThan(8000);
+
+    const sheets = res.sheets as Array<{
+      name: string;
+      groupByColumn: string;
+      groupByHeader: string;
+      totalDataRows: number;
+      skippedTotalRows: number;
+      groupCount: number;
+      groups: Array<{
+        group: string;
+        rowCount: number;
+        totals: Record<string, number>;
+        averages: Record<string, number>;
+      }>;
+    }>;
+
+    expect(sheets).toHaveLength(1);
+    const sheet = sheets[0]!;
+    expect(sheet.name).toBe('Quarterly');
+    expect(sheet.groupByColumn).toBe('B');
+    expect(sheet.groupByHeader).toBe('분기');
+    expect(sheet.totalDataRows).toBe(9994);
+    expect(sheet.skippedTotalRows).toBe(5);
+    expect(sheet.groupCount).toBe(4);
+
+    for (let qIdx = 0; qIdx < quarters.length; qIdx++) {
+      const q = quarters[qIdx]!;
+      const g = sheet.groups.find((item) => item.group === q);
+      expect(g).toBeDefined();
+      expect(g!.rowCount).toBe(perQuarterDataRows[qIdx]);
+      expect(g!.totals['매출']).toBe(expectedRevenue[q]);
+      expect(g!.totals['비용']).toBe(expectedCost[q]);
+      expect(g!.averages['매출']).toBe(
+        Number((expectedRevenue[q]! / perQuarterDataRows[qIdx]!).toFixed(6)),
+      );
+    }
+
+    // Verify MCP tool endpoint passes groupBy through (including column letter "B")
+    const { mcpUrl } = await startTestServer();
+    const reqHeaders = { 'X-Office-Session': 'mcp-groupby-sess' };
+    const uploadRes = await callMcpTool(
+      mcpUrl,
+      'office_artifact_create',
+      {
+        format: 'xlsx',
+        filename: 'mini.xlsx',
+        content: {
+          sheets: [
+            {
+              name: 'Sales',
+              headers: ['Item', 'Region', 'Amount'],
+              rows: [
+                ['A1', 'East', 100],
+                ['A2', 'East', 200],
+                ['소계', 'East', 300],
+                ['B1', 'West', 50],
+              ],
+            },
+          ],
+        },
+      },
+      reqHeaders,
+    );
+    expect(uploadRes.isError).toBeUndefined();
+    const createdId = (uploadRes.structured.artifact as { artifactId: string }).artifactId;
+
+    const readRes = await callMcpTool(
+      mcpUrl,
+      'office_artifact_read',
+      {
+        artifactId: createdId,
+        mode: 'content',
+        groupBy: 'B',
+      },
+      reqHeaders,
+    );
+    expect(readRes.isError).toBeUndefined();
+    const mcpSheets = readRes.structured.sheets as Array<{
+      skippedTotalRows: number;
+      totalDataRows: number;
+      groups: Array<{ group: string; rowCount: number; totals: Record<string, number> }>;
+    }>;
+    expect(mcpSheets).toHaveLength(1);
+    expect(mcpSheets[0]!.skippedTotalRows).toBe(1);
+    expect(mcpSheets[0]!.totalDataRows).toBe(3);
+    expect(mcpSheets[0]!.groups.find((g) => g.group === 'East')?.totals['Amount']).toBe(300);
+    expect(mcpSheets[0]!.groups.find((g) => g.group === 'West')?.totals['Amount']).toBe(50);
+
+    store.dispose();
+  });
 });

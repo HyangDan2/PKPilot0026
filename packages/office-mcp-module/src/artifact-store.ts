@@ -65,6 +65,7 @@ export interface ReadArtifactOptions {
   readonly offset?: number;
   readonly limit?: number;
   readonly slideIndex?: number;
+  readonly groupBy?: string;
 }
 
 export interface ArtifactOperation {
@@ -507,6 +508,167 @@ function truncateCellForSummary(val: CellPrimitive): CellPrimitive {
   return val;
 }
 
+function readXlsxGroupBy(
+  parts: Map<string, Uint8Array>,
+  sheets: ReturnType<typeof resolveWorkbookSheets>,
+  sharedStrings: string[],
+  mode: 'summary' | 'content',
+  groupByRaw: string,
+  sheetFilter?: string,
+): Record<string, unknown> {
+  const groupByTrimmed = groupByRaw.trim();
+  const groupByLower = groupByTrimmed.toLowerCase();
+  const letterColIdx = /^[A-Za-z]{1,3}$/.test(groupByTrimmed)
+    ? colLettersToIndex(groupByTrimmed.toUpperCase())
+    : -1;
+
+  const targetSheets = sheetFilter
+    ? sheets.filter((s) => s.name === sheetFilter)
+    : sheets;
+  if (sheetFilter && targetSheets.length === 0) {
+    throw new OfficeModuleError('DOCUMENT_NOT_FOUND', `Worksheet not found: ${sheetFilter}`);
+  }
+
+  const sheetResults: Array<Record<string, unknown>> = [];
+
+  for (const sheet of targetSheets) {
+    const sheetBytes = parts.get(sheet.partPath);
+    if (!sheetBytes) continue;
+    const xml = partText(sheetBytes);
+
+    let headers: CellPrimitive[] = [];
+    let groupByColIdx = -1;
+    let totalDataRows = 0;
+    let skippedTotalRows = 0;
+    const groupsMap = new Map<
+      string,
+      { rowCount: number; sums: Map<number, number>; counts: Map<number, number> }
+    >();
+
+    scanWorksheetRows(xml, sharedStrings, (rowNum, cells) => {
+      if (rowNum === 1) {
+        headers = cells;
+        for (let c = 0; c < cells.length; c++) {
+          const h = cells[c];
+          if (h !== null && h !== undefined && String(h).trim().toLowerCase() === groupByLower) {
+            groupByColIdx = c;
+            break;
+          }
+        }
+        if (groupByColIdx === -1 && letterColIdx >= 0 && letterColIdx < 16384) {
+          groupByColIdx = letterColIdx;
+        }
+        if (groupByColIdx === -1) {
+          return false;
+        }
+        return true;
+      }
+
+      if (groupByColIdx === -1) return false;
+
+      const isTotalRow = cells.some(
+        (c) => typeof c === 'string' && TOTAL_ROW_RE.test(c.trim()),
+      );
+      if (isTotalRow) {
+        skippedTotalRows++;
+        return true;
+      }
+
+      const rawKey = cells[groupByColIdx];
+      if (rawKey === null || rawKey === undefined) return true;
+      const groupKey = String(rawKey).trim();
+      if (!groupKey) return true;
+
+      totalDataRows++;
+
+      let acc = groupsMap.get(groupKey);
+      if (!acc) {
+        if (groupsMap.size >= 50) return true;
+        acc = { rowCount: 0, sums: new Map(), counts: new Map() };
+        groupsMap.set(groupKey, acc);
+      }
+      acc.rowCount++;
+
+      const limitCols = Math.min(cells.length, 50);
+      for (let c = 0; c < limitCols; c++) {
+        const v = cells[c];
+        if (typeof v === 'number' && Number.isFinite(v)) {
+          acc.sums.set(c, (acc.sums.get(c) ?? 0) + v);
+          acc.counts.set(c, (acc.counts.get(c) ?? 0) + 1);
+        }
+      }
+      return true;
+    });
+
+    if (groupByColIdx === -1) continue;
+    if (!sheetFilter && totalDataRows === 0 && skippedTotalRows === 0) continue;
+
+    const colKeyFor = (colIdx: number): string => {
+      const h = headers[colIdx];
+      if (h !== null && h !== undefined) {
+        const trimmed = String(h).trim();
+        if (trimmed) return trimmed;
+      }
+      return colIndexToLetters(colIdx);
+    };
+
+    const groups: Array<{
+      group: string;
+      rowCount: number;
+      totals: Record<string, number>;
+      averages: Record<string, number>;
+    }> = [];
+
+    for (const [group, acc] of groupsMap.entries()) {
+      const totals: Record<string, number> = {};
+      const averages: Record<string, number> = {};
+      const sortedCols = [...acc.sums.keys()].sort((a, b) => a - b);
+      for (const c of sortedCols) {
+        const key = colKeyFor(c);
+        const sum = acc.sums.get(c)!;
+        const cnt = acc.counts.get(c)!;
+        totals[key] = Number(sum.toFixed(6));
+        averages[key] = Number((sum / cnt).toFixed(6));
+      }
+      groups.push({ group, rowCount: acc.rowCount, totals, averages });
+    }
+
+    const groupHeaderRaw = headers[groupByColIdx];
+    const groupByHeader =
+      groupHeaderRaw !== null && groupHeaderRaw !== undefined ? String(groupHeaderRaw).trim() : '';
+
+    sheetResults.push({
+      name: sheet.name,
+      groupByColumn: colIndexToLetters(groupByColIdx),
+      groupByHeader,
+      totalDataRows,
+      skippedTotalRows,
+      groupCount: groups.length,
+      groups,
+    });
+  }
+
+  const result: Record<string, unknown> = {
+    kind: 'xlsx',
+    mode,
+    groupBy: groupByTrimmed,
+    sheetCount: sheetResults.length,
+    sheets: sheetResults,
+  };
+
+  if (JSON.stringify(result).length > 7800) {
+    for (const s of sheetResults) {
+      const g = s.groups as unknown[];
+      if (g.length > 20) {
+        s.groups = g.slice(0, 20);
+        s.truncated = true;
+      }
+    }
+  }
+
+  return result;
+}
+
 function readXlsxArtifact(
   parts: Map<string, Uint8Array>,
   options: ReadArtifactOptions,
@@ -515,6 +677,11 @@ function readXlsxArtifact(
   const sheets = resolveWorkbookSheets(parts);
   const ssBytes = parts.get('xl/sharedStrings.xml');
   const sharedStrings = ssBytes ? parseSharedStringsFast(partText(ssBytes)) : [];
+
+  if (options.groupBy && options.groupBy.trim() !== '') {
+    return readXlsxGroupBy(parts, sheets, sharedStrings, mode, options.groupBy, options.sheet);
+  }
+
   const mediaParts = collectMediaParts(parts);
 
   if (mode === 'summary') {
