@@ -732,4 +732,126 @@ describe('ArtifactStore & Office Artifact MCP Tools', () => {
 
     store.dispose();
   });
+
+  it('preserves chart.unit in PPTX chart1.xml and DOCX chart heading/table, normalizes literal \\n, and reads PPTX charts directly', async () => {
+    const { server, mcpUrl } = await startTestServer();
+    const headers = { 'X-Office-Session': 'chart-unit-sess' };
+
+    const pptxRes = await callMcpTool(
+      mcpUrl,
+      'office_artifact_create',
+      {
+        format: 'pptx',
+        filename: 'quarterly-revenue.pptx',
+        content: {
+          slides: [
+            {
+              headline: '2026 분기별 매출\\n요약 보고',
+              subtitle: '단위: 원',
+              summary: ['1분기 대비 4분기 80% 성장\\n전사 목표 초과 달성'],
+              conclusion: '하반기 성장세 지속\\n연간 목표 달성 전망',
+              chart: {
+                type: 'col',
+                title: '분기별 매출',
+                unit: '원',
+                labels: ['2026 Q1', '2026 Q2', '2026 Q3', '2026 Q4'],
+                series: [
+                  { name: '매출액', values: [1000000, 1250000, 1500000, 1800000] },
+                  { name: '영업이익', values: [200000, 260000, 320000, 410000] },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      headers,
+    );
+    expect(pptxRes.isError).toBeUndefined();
+    const pptxId = (pptxRes.structured.artifact as { artifactId: string }).artifactId;
+
+    // Inspect raw ppt/charts/chart*.xml and ppt/slides/slide1.xml
+    const pptxRecord = server.artifactStore.get('chart-unit-sess', pptxId)!;
+    const pptxParts = unzipMap(pptxRecord.bytes);
+    const chartPartKey = Array.from(pptxParts.keys()).find((k) => /^ppt\/charts\/chart\d+\.xml$/i.test(k));
+    expect(chartPartKey).toBeDefined();
+    const chart1Xml = new TextDecoder().decode(pptxParts.get(chartPartKey!)!);
+    expect(chart1Xml).toContain('분기별 매출 (단위: 원)');
+
+    const slide1Xml = new TextDecoder().decode(pptxParts.get('ppt/slides/slide1.xml')!);
+    expect(slide1Xml).not.toContain('\\n');
+    expect(slide1Xml).toContain('2026 분기별 매출');
+    expect(slide1Xml).toContain('요약 보고');
+
+    // Read PPTX in summary mode -> charts array present
+    const readSummary = await callMcpTool(
+      mcpUrl,
+      'office_artifact_read',
+      { artifactId: pptxId, mode: 'summary' },
+      headers,
+    );
+    expect(readSummary.isError).toBeUndefined();
+    const summaryCharts = readSummary.structured.charts as Array<{
+      partName: string;
+      title: string | null;
+      categories: string[];
+      series: Array<{ name: string; values: number[] }>;
+    }>;
+    expect(summaryCharts).toHaveLength(1);
+    expect(summaryCharts[0]).toEqual({
+      partName: chartPartKey,
+      title: '분기별 매출 (단위: 원)',
+      categories: ['2026 Q1', '2026 Q2', '2026 Q3', '2026 Q4'],
+      series: [
+        { name: '매출액', values: [1000000, 1250000, 1500000, 1800000] },
+        { name: '영업이익', values: [200000, 260000, 320000, 410000] },
+      ],
+    });
+
+    // Read PPTX in content mode -> charts array present
+    const readContent = await callMcpTool(
+      mcpUrl,
+      'office_artifact_read',
+      { artifactId: pptxId, mode: 'content' },
+      headers,
+    );
+    expect(readContent.isError).toBeUndefined();
+    const contentCharts = readContent.structured.charts as typeof summaryCharts;
+    expect(contentCharts).toEqual(summaryCharts);
+
+    // Create DOCX with chart.unit and literal \n
+    const docxRes = await callMcpTool(
+      mcpUrl,
+      'office_artifact_create',
+      {
+        format: 'docx',
+        filename: 'quarterly-revenue.docx',
+        content: {
+          headline: '2026 분기별 매출 보고서',
+          summary: ['매출 성장\\n안정적 수익성 유지'],
+          chart: {
+            type: 'col',
+            title: '분기별 매출',
+            unit: '원',
+            labels: ['2026 Q1', '2026 Q2', '2026 Q3', '2026 Q4'],
+            series: [{ name: '매출액', values: [1000000, 1250000, 1500000, 1800000] }],
+          },
+        },
+      },
+      headers,
+    );
+    expect(docxRes.isError).toBeUndefined();
+    const docxId = (docxRes.structured.artifact as { artifactId: string }).artifactId;
+
+    const readDocx = await callMcpTool(
+      mcpUrl,
+      'office_artifact_read',
+      { artifactId: docxId, mode: 'content' },
+      headers,
+    );
+    expect(readDocx.isError).toBeUndefined();
+    const docxParagraphs = readDocx.structured.paragraphs as Array<{ text: string }>;
+    const docxTables = readDocx.structured.tables as string[][][];
+    expect(docxParagraphs.some((p) => p.text.includes('핵심 차트 — 분기별 매출 (단위: 원)'))).toBe(true);
+    expect(docxTables.some((t) => t[0]?.includes('매출액 (원)'))).toBe(true);
+  });
 });

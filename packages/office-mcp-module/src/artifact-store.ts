@@ -1175,6 +1175,94 @@ function extractPptxTextBlocks(xml: string): string[] {
   return blocks;
 }
 
+function extractTagContents(xmlSlice: string, tagName: string, maxItems = Infinity): string[] {
+  const openPrefix = `<${tagName}`;
+  const closeTag = `</${tagName}>`;
+  const results: string[] = [];
+  let pos = 0;
+  while (results.length < maxItems) {
+    const start = xmlSlice.indexOf(openPrefix, pos);
+    if (start < 0) break;
+    const nextChar = xmlSlice.charCodeAt(start + openPrefix.length);
+    if (nextChar !== 62 && nextChar > 32 && nextChar !== 47) {
+      pos = start + openPrefix.length;
+      continue;
+    }
+    const gt = xmlSlice.indexOf('>', start);
+    if (gt < 0) break;
+    if (xmlSlice.charCodeAt(gt - 1) === 47) {
+      pos = gt + 1;
+      continue;
+    }
+    const end = xmlSlice.indexOf(closeTag, gt + 1);
+    if (end < 0) break;
+    results.push(xmlSlice.slice(gt + 1, end));
+    pos = end + closeTag.length;
+  }
+  return results;
+}
+
+function extractPptxCharts(parts: Map<string, Uint8Array>): Array<{
+  partName: string;
+  title: string | null;
+  categories: string[];
+  series: Array<{ name: string; values: number[] }>;
+}> {
+  const chartEntries: Array<{ chartIndex: number; partName: string }> = [];
+  for (const name of parts.keys()) {
+    const m = /^ppt\/charts\/chart(\d+)\.xml$/i.exec(name);
+    if (m) {
+      chartEntries.push({ chartIndex: Number(m[1]), partName: name });
+    }
+  }
+  chartEntries.sort((a, b) => a.chartIndex - b.chartIndex);
+
+  return chartEntries.map((entry) => {
+    const xml = partText(parts.get(entry.partName)!);
+    const titleXml = extractTagContents(xml, 'c:title', 1)[0];
+    const rawTitle = titleXml
+      ? extractAllTextTags(titleXml, 'a:t').trim() || extractAllTextTags(titleXml, 'c:v').trim()
+      : '';
+    const title = rawTitle.length > 0 ? rawTitle : null;
+
+    const seriesBlocks = extractTagContents(xml, 'c:ser', 10);
+    let categories: string[] = [];
+    const series: Array<{ name: string; values: number[] }> = [];
+
+    for (const serXml of seriesBlocks) {
+      if (categories.length === 0) {
+        const catXml =
+          extractTagContents(serXml, 'c:cat', 1)[0] ??
+          extractTagContents(serXml, 'c:xVal', 1)[0] ??
+          '';
+        if (catXml) {
+          categories = extractTagContents(catXml, 'c:v', 50).map((raw) => decodeEntities(raw).trim());
+        }
+      }
+
+      const txXml = extractTagContents(serXml, 'c:tx', 1)[0] ?? '';
+      const name =
+        extractAllTextTags(txXml, 'c:v').trim() || extractAllTextTags(txXml, 'a:t').trim();
+      const valXml =
+        extractTagContents(serXml, 'c:val', 1)[0] ??
+        extractTagContents(serXml, 'c:yVal', 1)[0] ??
+        '';
+      const values = extractTagContents(valXml, 'c:v', 50).map((raw) => {
+        const n = Number(decodeEntities(raw).trim());
+        return Number.isFinite(n) ? n : 0;
+      });
+      series.push({ name, values });
+    }
+
+    return {
+      partName: entry.partName,
+      title,
+      categories,
+      series,
+    };
+  });
+}
+
 function readPptxArtifact(
   parts: Map<string, Uint8Array>,
   options: ReadArtifactOptions,
@@ -1188,6 +1276,7 @@ function readPptxArtifact(
   }
   slideEntries.sort((a, b) => a.slideIndex - b.slideIndex);
   const mediaParts = collectMediaParts(parts);
+  const charts = extractPptxCharts(parts);
   const mode = options.mode ?? 'summary';
 
   const parsedSlides = slideEntries.map((entry) => {
@@ -1214,6 +1303,7 @@ function readPptxArtifact(
           headers: t[0] ?? [],
         })),
       })),
+      charts,
       mediaParts,
     };
   }
@@ -1238,6 +1328,7 @@ function readPptxArtifact(
     mode: 'content',
     slideCount: parsedSlides.length,
     slides: filtered.slice(offset, offset + limit),
+    charts,
     mediaParts,
   };
 }
@@ -1249,8 +1340,21 @@ function readPptxArtifact(
 export interface ArtifactChartSpec {
   type: 'bar' | 'col' | 'line' | 'pie';
   title?: string;
+  unit?: string;
   labels: string[];
   series: Array<{ name: string; values: number[] }>;
+}
+
+function normalizeEscapedNewlines(text: string): string {
+  return text.replace(/\\n/g, '\n');
+}
+
+function formatChartTitleWithUnit(title: string | undefined, unit: string | undefined): string | undefined {
+  const trimmedTitle = title ? normalizeEscapedNewlines(title).trim() : '';
+  const trimmedUnit = unit ? normalizeEscapedNewlines(unit).trim() : '';
+  if (!trimmedUnit) return trimmedTitle || undefined;
+  if (trimmedTitle && trimmedTitle.includes(trimmedUnit)) return trimmedTitle;
+  return `${trimmedTitle || '차트'} (단위: ${trimmedUnit})`;
 }
 
 const CHART_PALETTE_HEX = ['2563EB', '10B981', 'F59E0B', '8B5CF6', 'EF4444'] as const;
@@ -1282,19 +1386,22 @@ function collectExecutiveSummaryItems(spec: PptxSlideContentSpec): string[] {
   const items: string[] = [];
   if (Array.isArray(spec.summary)) {
     for (const s of spec.summary) {
-      if (String(s).trim().length > 0) items.push(String(s));
+      const normalized = normalizeEscapedNewlines(String(s));
+      if (normalized.trim().length > 0) items.push(normalized);
     }
   }
   if (Array.isArray(spec.bullets)) {
     for (const b of spec.bullets) {
-      if (String(b).trim().length > 0) items.push(String(b));
+      const normalized = normalizeEscapedNewlines(String(b));
+      if (normalized.trim().length > 0) items.push(normalized);
     }
   }
   if (Array.isArray(spec.blocks)) {
     for (const blk of spec.blocks) {
-      const text = String(blk.text ?? '').trim();
-      if (!text && !blk.heading) continue;
-      items.push(blk.heading ? `${blk.heading}: ${text}` : text);
+      const heading = blk.heading ? normalizeEscapedNewlines(String(blk.heading)).trim() : '';
+      const text = normalizeEscapedNewlines(String(blk.text ?? '')).trim();
+      if (!text && !heading) continue;
+      items.push(heading ? `${heading}: ${text}` : text);
     }
   }
   return items;
@@ -1322,7 +1429,7 @@ function renderExecutivePptxSlide(deck: PptxGenJS, spec: PptxSlideContentSpec): 
     line: { color: '6366F1', width: 0 },
   });
 
-  const headerText = spec.headline ?? spec.title ?? 'Executive Summary';
+  const headerText = normalizeEscapedNewlines(spec.headline ?? spec.title ?? 'Executive Summary');
   slide.addText(headerText, {
     x: 0.45,
     y: 0.14,
@@ -1335,7 +1442,7 @@ function renderExecutivePptxSlide(deck: PptxGenJS, spec: PptxSlideContentSpec): 
   });
 
   if (spec.subtitle) {
-    slide.addText(spec.subtitle, {
+    slide.addText(normalizeEscapedNewlines(spec.subtitle), {
       x: 0.45,
       y: 0.56,
       w: 9.1,
@@ -1403,18 +1510,20 @@ function renderExecutivePptxSlide(deck: PptxGenJS, spec: PptxSlideContentSpec): 
           : deck.ChartType.bar;
 
     const chartData = chart.series.map((s) => ({
-      name: s.name,
-      labels: chart.labels.map(String),
+      name: normalizeEscapedNewlines(String(s.name)),
+      labels: chart.labels.map((l) => normalizeEscapedNewlines(String(l))),
       values: chart.labels.map((_, idx) => Number(s.values[idx] ?? 0)),
     }));
+
+    const displayedChartTitle = formatChartTitleWithUnit(chart.title, chart.unit);
 
     const chartOpts: PptxGenJS.IChartOpts = {
       x: 5.1,
       y: 1.15,
       w: 4.5,
       h: 3.15,
-      showTitle: Boolean(chart.title),
-      ...(chart.title ? { title: chart.title, titleFontSize: 11, titleColor: '0F172A' } : {}),
+      showTitle: Boolean(displayedChartTitle),
+      ...(displayedChartTitle ? { title: displayedChartTitle, titleFontSize: 11, titleColor: '0F172A' } : {}),
       showLegend: chart.series.length > 1 || chart.type === 'pie',
       legendPos: 'b',
       legendFontSize: 9,
@@ -1436,7 +1545,7 @@ function renderExecutivePptxSlide(deck: PptxGenJS, spec: PptxSlideContentSpec): 
     slide.addText(
       [
         { text: '결론  ', options: { bold: true, fontSize: 11.5, color: '3730A3' } },
-        { text: String(spec.conclusion), options: { fontSize: 11.5, color: '1E293B' } },
+        { text: normalizeEscapedNewlines(String(spec.conclusion)), options: { fontSize: 11.5, color: '1E293B' } },
       ],
       {
         x: 0.4,
@@ -1452,7 +1561,7 @@ function renderExecutivePptxSlide(deck: PptxGenJS, spec: PptxSlideContentSpec): 
   }
 
   if (spec.notes) {
-    slide.addNotes(spec.notes);
+    slide.addNotes(normalizeEscapedNewlines(spec.notes));
   }
 }
 
@@ -1487,7 +1596,7 @@ async function buildPptxFromContent(
     let cursorY = 0.35;
 
     if (spec.title) {
-      slide.addText(spec.title, {
+      slide.addText(normalizeEscapedNewlines(spec.title), {
         x: 0.5,
         y: cursorY,
         w: 9.0,
@@ -1500,7 +1609,7 @@ async function buildPptxFromContent(
     }
 
     if (spec.subtitle) {
-      slide.addText(spec.subtitle, {
+      slide.addText(normalizeEscapedNewlines(spec.subtitle), {
         x: 0.5,
         y: cursorY,
         w: 9.0,
@@ -1515,7 +1624,7 @@ async function buildPptxFromContent(
       const bulletHeight = Math.min(2.1, Math.max(0.75, spec.bullets.length * 0.34));
       slide.addText(
         spec.bullets.map((b) => ({
-          text: String(b),
+          text: normalizeEscapedNewlines(String(b)),
           options: { bullet: true, fontSize: 13, color: '1E293B', breakLine: true },
         })),
         {
@@ -1547,9 +1656,15 @@ async function buildPptxFromContent(
 
         const runs: Array<{ text: string; options?: Record<string, unknown> }> = [];
         if (block.heading) {
-          runs.push({ text: `${block.heading}\n`, options: { bold: true, fontSize: 12, color: '0F172A' } });
+          runs.push({
+            text: `${normalizeEscapedNewlines(String(block.heading))}\n`,
+            options: { bold: true, fontSize: 12, color: '0F172A' },
+          });
         }
-        runs.push({ text: String(block.text ?? ''), options: { fontSize: 11, color: '334155' } });
+        runs.push({
+          text: normalizeEscapedNewlines(String(block.text ?? '')),
+          options: { fontSize: 11, color: '334155' },
+        });
         slide.addText(runs, {
           x: bx,
           y: by,
@@ -1567,8 +1682,10 @@ async function buildPptxFromContent(
 
     if (spec.table && Array.isArray(spec.table.headers)) {
       const allRows: string[][] = [
-        spec.table.headers.map(String),
-        ...(Array.isArray(spec.table.rows) ? spec.table.rows.map((r) => r.map(String)) : []),
+        spec.table.headers.map((h) => normalizeEscapedNewlines(String(h))),
+        ...(Array.isArray(spec.table.rows)
+          ? spec.table.rows.map((r) => r.map((c) => normalizeEscapedNewlines(String(c))))
+          : []),
       ];
       if (allRows.length > 0 && allRows[0]!.length > 0) {
         const tableRows = allRows.map((row, rowIdx) =>
@@ -1591,7 +1708,7 @@ async function buildPptxFromContent(
     }
 
     if (spec.notes) {
-      slide.addNotes(spec.notes);
+      slide.addNotes(normalizeEscapedNewlines(spec.notes));
     }
   }
 
@@ -2019,16 +2136,23 @@ async function buildDocxFromContent(
 ): Promise<Uint8Array> {
   const children: Array<Paragraph | Table> = [];
 
-  const headline = typeof content?.headline === 'string' ? content.headline : undefined;
-  const subtitle = typeof content?.subtitle === 'string' ? content.subtitle : undefined;
-  const summary = Array.isArray(content?.summary) ? content.summary.map(String) : [];
-  const conclusion = typeof content?.conclusion === 'string' ? content.conclusion : undefined;
+  const headline =
+    typeof content?.headline === 'string' ? normalizeEscapedNewlines(content.headline) : undefined;
+  const subtitle =
+    typeof content?.subtitle === 'string' ? normalizeEscapedNewlines(content.subtitle) : undefined;
+  const summary = Array.isArray(content?.summary)
+    ? content.summary.map((s) => normalizeEscapedNewlines(String(s)))
+    : [];
+  const conclusion =
+    typeof content?.conclusion === 'string' ? normalizeEscapedNewlines(content.conclusion) : undefined;
   const chartSpec = content?.chart as ArtifactChartSpec | undefined;
   const hasChart = isValidChartSpec(chartSpec);
   const isExecutiveLayout = Boolean(headline || subtitle || summary.length > 0 || conclusion || hasChart);
 
   if (isExecutiveLayout) {
-    const bannerTitle = headline ?? (typeof content?.title === 'string' ? content.title : undefined) ?? title ?? 'Executive Summary';
+    const rawDocTitle = typeof content?.title === 'string' ? normalizeEscapedNewlines(content.title) : undefined;
+    const bannerTitle =
+      headline ?? rawDocTitle ?? (title ? normalizeEscapedNewlines(title) : undefined) ?? 'Executive Summary';
     const bannerParagraphs: Paragraph[] = [
       new Paragraph({
         children: [new TextRun({ text: bannerTitle, bold: true, size: 32, color: 'FFFFFF' })],
@@ -2087,7 +2211,7 @@ async function buildDocxFromContent(
     children.push(
       new Paragraph({
         heading: HeadingLevel.TITLE,
-        children: [new TextRun({ text: title, bold: true })],
+        children: [new TextRun({ text: normalizeEscapedNewlines(title), bold: true })],
       }),
     );
   }
@@ -2098,12 +2222,12 @@ async function buildDocxFromContent(
       children.push(
         new Paragraph({
           heading: HeadingLevel.HEADING_1,
-          children: [new TextRun({ text: String(sec.heading), bold: true })],
+          children: [new TextRun({ text: normalizeEscapedNewlines(String(sec.heading)), bold: true })],
         }),
       );
     }
     if (sec.body) {
-      for (const line of String(sec.body).split('\n')) {
+      for (const line of normalizeEscapedNewlines(String(sec.body)).split('\n')) {
         if (line.trim().length > 0) {
           children.push(new Paragraph({ children: [new TextRun({ text: line })] }));
         }
@@ -2114,13 +2238,18 @@ async function buildDocxFromContent(
   const paragraphs = Array.isArray(content?.paragraphs) ? content.paragraphs : [];
   for (const item of paragraphs) {
     if (typeof item === 'string') {
-      children.push(new Paragraph({ children: [new TextRun({ text: item })] }));
+      children.push(new Paragraph({ children: [new TextRun({ text: normalizeEscapedNewlines(item) })] }));
     } else if (item && typeof item === 'object') {
       const obj = item as { text?: string; heading?: boolean; bold?: boolean };
       children.push(
         new Paragraph({
           ...(obj.heading ? { heading: HeadingLevel.HEADING_1 } : {}),
-          children: [new TextRun({ text: String(obj.text ?? ''), ...(obj.bold ? { bold: true } : {}) })],
+          children: [
+            new TextRun({
+              text: normalizeEscapedNewlines(String(obj.text ?? '')),
+              ...(obj.bold ? { bold: true } : {}),
+            }),
+          ],
         }),
       );
     }
@@ -2130,19 +2259,21 @@ async function buildDocxFromContent(
   for (const tbl of tables) {
     const allRows: string[][] = [];
     if (Array.isArray(tbl.headers) && tbl.headers.length > 0) {
-      allRows.push(tbl.headers.map(String));
+      allRows.push(tbl.headers.map((h) => normalizeEscapedNewlines(String(h))));
     }
     if (Array.isArray(tbl.rows)) {
       for (const r of tbl.rows) {
-        allRows.push(r.map(String));
+        allRows.push(r.map((c) => normalizeEscapedNewlines(String(c))));
       }
     }
     if (allRows.length > 0) {
       if (isExecutiveLayout && Array.isArray(tbl.headers) && tbl.headers.length > 0) {
         children.push(
           buildStyledDocxTable(
-            tbl.headers.map(String),
-            Array.isArray(tbl.rows) ? tbl.rows.map((r) => r.map(String)) : [],
+            tbl.headers.map((h) => normalizeEscapedNewlines(String(h))),
+            Array.isArray(tbl.rows)
+              ? tbl.rows.map((r) => r.map((c) => normalizeEscapedNewlines(String(c))))
+              : [],
           ),
         );
       } else {
@@ -2171,7 +2302,9 @@ async function buildDocxFromContent(
   }
 
   if (hasChart && chartSpec) {
-    const chartHeading = chartSpec.title ? `핵심 차트 — ${chartSpec.title}` : '핵심 차트';
+    const trimmedUnit = chartSpec.unit ? normalizeEscapedNewlines(chartSpec.unit).trim() : '';
+    const displayedChartTitle = formatChartTitleWithUnit(chartSpec.title, chartSpec.unit);
+    const chartHeading = displayedChartTitle ? `핵심 차트 — ${displayedChartTitle}` : '핵심 차트';
     children.push(
       new Paragraph({
         spacing: { before: 200, after: 80 },
@@ -2193,9 +2326,15 @@ async function buildDocxFromContent(
       }),
     );
 
-    const dataHeaders = ['항목', ...chartSpec.series.map((s) => s.name)];
+    const dataHeaders = [
+      '항목',
+      ...chartSpec.series.map((s) => {
+        const name = normalizeEscapedNewlines(String(s.name));
+        return trimmedUnit && !name.includes(trimmedUnit) ? `${name} (${trimmedUnit})` : name;
+      }),
+    ];
     const dataRows = chartSpec.labels.map((lbl, idx) => [
-      String(lbl),
+      normalizeEscapedNewlines(String(lbl)),
       ...chartSpec.series.map((s) => String(s.values[idx] ?? 0)),
     ]);
     children.push(buildStyledDocxTable(dataHeaders, dataRows));

@@ -302,6 +302,11 @@ function buildArtifactMcpTools(artifactStore: ArtifactStore): OfficeToolDefiniti
                 properties: {
                   type: { type: 'string', enum: ['bar', 'col', 'line', 'pie'] },
                   title: { type: 'string' },
+                  unit: {
+                    type: 'string',
+                    description:
+                      'Measurement unit for chart values (e.g., "원", "천원", "억원", "%", "건"). Always set when source values have a unit.',
+                  },
                   labels: { type: 'array', items: { type: 'string' } },
                   series: {
                     type: 'array',
@@ -341,6 +346,11 @@ function buildArtifactMcpTools(artifactStore: ArtifactStore): OfficeToolDefiniti
                       properties: {
                         type: { type: 'string', enum: ['bar', 'col', 'line', 'pie'] },
                         title: { type: 'string' },
+                        unit: {
+                          type: 'string',
+                          description:
+                            'Measurement unit for chart values (e.g., "원", "천원", "억원", "%", "건"). Always set when source values have a unit.',
+                        },
                         labels: { type: 'array', items: { type: 'string' } },
                         series: {
                           type: 'array',
