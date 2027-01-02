@@ -355,10 +355,16 @@ describe('ArtifactStore & Office Artifact MCP Tools', () => {
     srcSlide.addImage({ data: `image/png;base64,${pngBase64}`, x: 1, y: 1.5, w: 2, h: 2 });
     const srcBytes = (await srcDeck.write({ outputType: 'uint8array' })) as Uint8Array;
 
-    // Upload via REST (no Bearer token required for loopback /artifacts/*)
+    const restAuthHeaders = { Authorization: 'Bearer mcp-secret-123' };
+
+    // Unauthenticated /artifacts/* must be rejected with 401 when authToken is configured
+    const unauthUp = await fetch(`${baseUrl}/artifacts/sessions/${session}`);
+    expect(unauthUp.status).toBe(401);
+
+    // Upload via REST with Bearer token
     const upRes = await fetch(`${baseUrl}/artifacts/sessions/${session}/upload`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...restAuthHeaders, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: 'source-deck.pptx',
         role: 'source',
@@ -370,7 +376,7 @@ describe('ArtifactStore & Office Artifact MCP Tools', () => {
     const srcId = upJson.artifact.artifactId;
 
     // List via REST
-    const listRes = await fetch(`${baseUrl}/artifacts/sessions/${session}`);
+    const listRes = await fetch(`${baseUrl}/artifacts/sessions/${session}`, { headers: restAuthHeaders });
     expect(listRes.status).toBe(200);
     const listJson = (await listRes.json()) as { artifacts: Array<{ artifactId: string }> };
     expect(listJson.artifacts).toHaveLength(1);
@@ -378,7 +384,7 @@ describe('ArtifactStore & Office Artifact MCP Tools', () => {
     // Patch role via REST
     const patchRes = await fetch(`${baseUrl}/artifacts/sessions/${session}/${srcId}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...restAuthHeaders, 'Content-Type': 'application/json' },
       body: JSON.stringify({ role: 'target' }),
     });
     expect(patchRes.status).toBe(200);
@@ -440,7 +446,9 @@ describe('ArtifactStore & Office Artifact MCP Tools', () => {
     expect(staleRes.isError).toBe(true);
 
     // Download via REST & check headers
-    const dlRes = await fetch(`${baseUrl}/artifacts/sessions/${session}/${targetId}/download`);
+    const dlRes = await fetch(`${baseUrl}/artifacts/sessions/${session}/${targetId}/download`, {
+      headers: restAuthHeaders,
+    });
     expect(dlRes.status).toBe(200);
     expect(dlRes.headers.get('x-artifact-revision')).toBe('3');
     expect(dlRes.headers.get('content-disposition')).toContain('target-doc.docx');
@@ -448,8 +456,82 @@ describe('ArtifactStore & Office Artifact MCP Tools', () => {
     expect(dlBuf.length).toBeGreaterThan(1000);
 
     // Delete via REST
-    const delRes = await fetch(`${baseUrl}/artifacts/sessions/${session}/${srcId}`, { method: 'DELETE' });
+    const delRes = await fetch(`${baseUrl}/artifacts/sessions/${session}/${srcId}`, {
+      method: 'DELETE',
+      headers: restAuthHeaders,
+    });
     expect(delRes.status).toBe(200);
+  });
+
+  it('supports common /files binary upload/download, enforces Bearer + X-MCP-Session, and emits resource_link', async () => {
+    const { baseUrl, mcpUrl } = await startTestServer({ authToken: 'file-secret-456' });
+    const auth = { Authorization: 'Bearer file-secret-456' };
+
+    // Missing token -> 401
+    expect((await fetch(`${baseUrl}/files?name=test.xlsx`, { method: 'POST', body: 'x' })).status).toBe(401);
+    // Missing session -> 400
+    expect((await fetch(`${baseUrl}/files?name=test.xlsx`, { method: 'POST', headers: auth, body: 'x' })).status).toBe(400);
+
+    // Create a valid XLSX via MCP and verify resource_link content block
+    const mcpRes = await fetch(mcpUrl, {
+      method: 'POST',
+      headers: { ...auth, 'Content-Type': 'application/json', 'X-MCP-Session': 'c_sess_a' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'office_artifact_create',
+          arguments: {
+            format: 'xlsx',
+            filename: '예산.xlsx',
+            content: { sheets: [{ name: 'Sheet1', headers: ['A'], rows: [['1']] }] },
+          },
+        },
+      }),
+    });
+    const mcpJson = (await mcpRes.json()) as {
+      result: { content: Array<{ type: string; uri?: string; name?: string; mimeType?: string; size?: number }> };
+    };
+    const link = mcpJson.result.content.find((c) => c.type === 'resource_link');
+    expect(link).toBeTruthy();
+    expect(link?.uri).toMatch(/^mcp-file:\/\/\//);
+    expect(link?.name).toBe('예산.xlsx');
+    const fileId = decodeURIComponent(link!.uri!.slice('mcp-file:///'.length));
+
+    // Download via /files/:fileId in same session
+    const dl = await fetch(`${baseUrl}/files/${encodeURIComponent(fileId)}`, {
+      headers: { ...auth, 'X-MCP-Session': 'c_sess_a' },
+    });
+    expect(dl.status).toBe(200);
+    const bytes = new Uint8Array(await dl.arrayBuffer());
+    expect(bytes.length).toBeGreaterThan(100);
+
+    // Different session -> 404
+    const dlOther = await fetch(`${baseUrl}/files/${encodeURIComponent(fileId)}`, {
+      headers: { ...auth, 'X-MCP-Session': 'c_sess_b' },
+    });
+    expect(dlOther.status).toBe(404);
+
+    // Re-upload binary bytes via POST /files?name=... into session B and read via office_artifact_read
+    const up = await fetch(`${baseUrl}/files?name=${encodeURIComponent('복사본.xlsx')}`, {
+      method: 'POST',
+      headers: { ...auth, 'X-MCP-Session': 'c_sess_b', 'Content-Type': 'application/octet-stream' },
+      body: bytes,
+    });
+    expect(up.status).toBe(201);
+    const upJson = (await up.json()) as { fileId: string; name: string; sizeBytes: number };
+    expect(upJson.name).toBe('복사본.xlsx');
+    expect(upJson.sizeBytes).toBe(bytes.length);
+
+    const readRes = await callMcpTool(
+      mcpUrl,
+      'office_artifact_read',
+      { artifactId: upJson.fileId, mode: 'summary' },
+      { ...auth, 'X-MCP-Session': 'c_sess_b' },
+    );
+    expect(readRes.isError).toBeUndefined();
+    expect((readRes.structured.artifact as { name: string }).name).toBe('복사본.xlsx');
   });
 
   it('creates executive 1-page PPTX with headline, summary, col chart (ppt/charts/chart1.xml), and conclusion', async () => {

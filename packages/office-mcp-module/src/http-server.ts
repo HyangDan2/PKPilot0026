@@ -9,6 +9,7 @@ import {
   ArtifactStore,
   MAX_ARTIFACT_UPLOAD_BYTES,
   type ArtifactKind,
+  type ArtifactMetadata,
   type ArtifactOperation,
   type ArtifactRole,
   type ReadArtifactOptions,
@@ -17,6 +18,7 @@ import { normalizeThrownError, OfficeModuleError, officeErrorResult } from './er
 import { createOfficeMcpModule } from './module.js';
 import { buildOfficeToolManifests, type OfficeToolManifestEntry } from './registry.js';
 import type {
+  OfficeContentBlock,
   OfficeExecutionContext,
   OfficeLogger,
   OfficeMcpModule,
@@ -31,6 +33,7 @@ const DEFAULT_MAX_BODY_BYTES = 45 * 1024 * 1024;
 const SERVICE_NAME = 'hd2-office-mcp';
 const SERVICE_VERSION = '0.1.0';
 const OFFICE_SESSION_CTX_KEY = '__office_artifact_session__';
+const requestArtifactSessions = new WeakMap<OfficeExecutionContext, string>();
 
 const MIME_BY_KIND: Record<ArtifactKind, string> = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -145,6 +148,32 @@ async function readJsonBody(req: IncomingMessage, maxBytes: number): Promise<unk
   return JSON.parse(text);
 }
 
+async function readRawBody(req: IncomingMessage, maxBytes: number): Promise<Uint8Array> {
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  for await (const chunk of req) {
+    const buf = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : (chunk as Buffer);
+    totalBytes += buf.length;
+    if (totalBytes > maxBytes) {
+      throw Object.assign(new Error(`Request body exceeds ${maxBytes} bytes`), { statusCode: 413 });
+    }
+    chunks.push(buf);
+  }
+  return new Uint8Array(Buffer.concat(chunks, totalBytes));
+}
+
+function extractSessionHeader(req: IncomingMessage): string | undefined {
+  const primary = req.headers['x-mcp-session'];
+  if (typeof primary === 'string' && primary.trim().length > 0) {
+    return primary.trim();
+  }
+  const legacy = req.headers['x-office-session'];
+  if (typeof legacy === 'string' && legacy.trim().length > 0) {
+    return legacy.trim();
+  }
+  return undefined;
+}
+
 function serializeTool(tool: OfficeToolDefinition): Record<string, unknown> {
   return {
     name: tool.name,
@@ -160,6 +189,10 @@ function resolveArtifactSessionId(
   args: Record<string, unknown>,
   ctx: OfficeExecutionContext,
 ): string {
+  const reqSession = requestArtifactSessions.get(ctx);
+  if (reqSession && reqSession.length > 0) {
+    return reqSession;
+  }
   const headerSession = ctx.session.get(OFFICE_SESSION_CTX_KEY);
   if (typeof headerSession === 'string' && headerSession.trim().length > 0) {
     return headerSession.trim();
@@ -167,12 +200,30 @@ function resolveArtifactSessionId(
   if (typeof args.sessionId === 'string' && args.sessionId.trim().length > 0) {
     return args.sessionId.trim();
   }
-  return 'default';
+  throw new OfficeModuleError('INVALID_REQUEST', 'Session header X-MCP-Session is required');
 }
 
 function okToolResult(data: Record<string, unknown>): OfficeToolResult {
   return {
     content: [{ type: 'text', text: JSON.stringify(data) }],
+    structuredContent: data,
+  };
+}
+
+function okArtifactMutationResult(data: Record<string, unknown>): OfficeToolResult {
+  const content: OfficeContentBlock[] = [{ type: 'text', text: JSON.stringify(data) }];
+  const artifact = data.artifact as ArtifactMetadata | undefined;
+  if (artifact && typeof artifact.artifactId === 'string' && typeof artifact.name === 'string') {
+    content.push({
+      type: 'resource_link',
+      uri: `mcp-file:///${encodeURIComponent(artifact.artifactId)}`,
+      name: artifact.name,
+      mimeType: MIME_BY_KIND[artifact.kind] ?? 'application/octet-stream',
+      size: artifact.sizeBytes,
+    });
+  }
+  return {
+    content,
     structuredContent: data,
   };
 }
@@ -476,7 +527,7 @@ function buildArtifactMcpTools(artifactStore: ArtifactStore): OfficeToolDefiniti
           ...(isPlainObject(input.content) ? { content: input.content } : {}),
           ...(Array.isArray(input.ops) ? { ops: input.ops as ArtifactOperation[] } : {}),
         });
-        return okToolResult(result);
+        return okArtifactMutationResult(result);
       },
     },
     {
@@ -521,7 +572,7 @@ function buildArtifactMcpTools(artifactStore: ArtifactStore): OfficeToolDefiniti
           ...(typeof input.expectedRevision === 'number' ? { expectedRevision: input.expectedRevision } : {}),
           ops: (Array.isArray(input.ops) ? input.ops : []) as ArtifactOperation[],
         });
-        return okToolResult(result);
+        return okArtifactMutationResult(result);
       },
     },
     {
@@ -557,7 +608,7 @@ function buildArtifactMcpTools(artifactStore: ArtifactStore): OfficeToolDefiniti
           ...(typeof input.sourcePartName === 'string' ? { sourcePartName: input.sourcePartName } : {}),
           ...(isPlainObject(input.targetHint) ? { targetHint: input.targetHint } : {}),
         });
-        return okToolResult(result);
+        return okArtifactMutationResult(result);
       },
     },
     {
@@ -641,16 +692,121 @@ function safeContentDisposition(filename: string): string {
   return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
 }
 
+async function handleFilesRoute(
+  req: IncomingMessage,
+  res: ServerResponse,
+  urlPath: string,
+  rawUrl: string,
+  method: string,
+  artifactStore: ArtifactStore,
+  authToken: string | undefined,
+  maxFileBytes: number,
+): Promise<boolean> {
+  if (urlPath !== '/files' && !urlPath.startsWith('/files/')) return false;
+
+  if (!isAuthorized(req, authToken)) {
+    sendJson(res, 401, { error: 'Unauthorized', code: 'UNAUTHORIZED' }, { 'WWW-Authenticate': 'Bearer' });
+    return true;
+  }
+
+  const sessionId = extractSessionHeader(req);
+  if (!sessionId) {
+    sendJson(res, 400, { error: 'Session header X-MCP-Session is required', code: 'INVALID_REQUEST' });
+    return true;
+  }
+
+  try {
+    if (urlPath === '/files' && method === 'POST') {
+      const parsedUrl = new URL(rawUrl, 'http://127.0.0.1');
+      const name = parsedUrl.searchParams.get('name')?.trim() ?? '';
+      if (!name) {
+        sendJson(res, 400, { error: 'Query parameter "name" is required', code: 'INVALID_REQUEST' });
+        return true;
+      }
+
+      const rawLength = req.headers['content-length'];
+      if (typeof rawLength === 'string') {
+        const declared = Number(rawLength);
+        if (Number.isFinite(declared) && declared > maxFileBytes) {
+          req.resume();
+          sendJson(res, 413, { error: `File exceeds ${maxFileBytes} bytes`, code: 'PAYLOAD_TOO_LARGE' });
+          return true;
+        }
+      }
+
+      let bytes: Uint8Array;
+      try {
+        bytes = await readRawBody(req, maxFileBytes);
+      } catch (err) {
+        const statusCode = (err as { statusCode?: number }).statusCode;
+        sendJson(res, statusCode === 413 ? 413 : 400, {
+          error: err instanceof Error ? err.message : 'Invalid file body',
+          code: statusCode === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_REQUEST',
+        });
+        return true;
+      }
+
+      const artifact = artifactStore.upload(sessionId, name, bytes, 'source');
+      sendJson(res, 201, {
+        fileId: artifact.artifactId,
+        name: artifact.name,
+        mimeType: MIME_BY_KIND[artifact.kind],
+        sizeBytes: artifact.sizeBytes,
+      });
+      return true;
+    }
+
+    if (urlPath.startsWith('/files/') && method === 'GET') {
+      const fileId = decodeURIComponent(urlPath.slice('/files/'.length));
+      if (!fileId || fileId.includes('/')) {
+        sendJson(res, 404, { error: 'File not found', code: 'FILE_NOT_FOUND' });
+        return true;
+      }
+      let record;
+      try {
+        record = artifactStore.get(sessionId, fileId);
+      } catch (err) {
+        if (err instanceof OfficeModuleError && err.code === 'DOCUMENT_NOT_FOUND') {
+          sendJson(res, 404, { error: err.message, code: 'FILE_NOT_FOUND' });
+          return true;
+        }
+        throw err;
+      }
+      const buf = Buffer.from(record.bytes);
+      res.writeHead(200, {
+        'Content-Type': MIME_BY_KIND[record.kind],
+        'Content-Length': String(buf.length),
+        'Content-Disposition': safeContentDisposition(record.name),
+        'X-Artifact-Revision': String(record.revision),
+      });
+      res.end(buf);
+      return true;
+    }
+
+    sendJson(res, 405, { error: 'Method Not Allowed' });
+    return true;
+  } catch (err) {
+    sendRestError(res, err);
+    return true;
+  }
+}
+
 async function handleArtifactRestRoute(
   req: IncomingMessage,
   res: ServerResponse,
   urlPath: string,
   method: string,
   artifactStore: ArtifactStore,
+  authToken: string | undefined,
   maxBodyBytes: number,
 ): Promise<boolean> {
   const prefix = '/artifacts/sessions/';
   if (!urlPath.startsWith(prefix)) return false;
+
+  if (!isAuthorized(req, authToken)) {
+    sendJson(res, 401, { error: 'Unauthorized', code: 'UNAUTHORIZED' }, { 'WWW-Authenticate': 'Bearer' });
+    return true;
+  }
 
   const rest = urlPath.slice(prefix.length);
   const segments = rest.split('/').filter((s) => s.length > 0);
@@ -753,7 +909,8 @@ async function handleArtifactRestRoute(
 
 export function createOfficeMcpHttpServer(options: OfficeMcpHttpServerOptions = {}): OfficeMcpHttpServer {
   const host = options.host ?? process.env.OFFICE_MCP_HOST ?? DEFAULT_HOST;
-  const port = options.port ?? (process.env.OFFICE_MCP_PORT ? Number(process.env.OFFICE_MCP_PORT) : DEFAULT_PORT);
+  const rawPort = process.env.OFFICE_MCP_PORT ?? process.env.MCP_HTTP_PORT;
+  const port = options.port ?? (rawPort ? Number(rawPort) : DEFAULT_PORT);
   const workspaceRoot = path.resolve(
     options.workspaceRoot ??
       process.env.OFFICE_MCP_WORKSPACE_ROOT ??
@@ -810,7 +967,11 @@ export function createOfficeMcpHttpServer(options: OfficeMcpHttpServerOptions = 
       return;
     }
 
-    if (await handleArtifactRestRoute(req, res, urlPath, method, artifactStore, maxBodyBytes)) {
+    if (await handleFilesRoute(req, res, urlPath, req.url ?? '/', method, artifactStore, authToken, Math.min(maxBodyBytes, MAX_ARTIFACT_UPLOAD_BYTES))) {
+      return;
+    }
+
+    if (await handleArtifactRestRoute(req, res, urlPath, method, artifactStore, authToken, maxBodyBytes)) {
       return;
     }
 
@@ -868,7 +1029,10 @@ export function createOfficeMcpHttpServer(options: OfficeMcpHttpServerOptions = 
           rpcId,
           {
             protocolVersion: requestedVersion,
-            capabilities: { tools: { listChanged: false } },
+            capabilities: {
+              tools: { listChanged: false },
+              experimental: { 'hd2lab.mcpilot/files': { enabled: true } },
+            },
             serverInfo: { name: SERVICE_NAME, version: SERVICE_VERSION },
           },
           { 'Mcp-Session-Id': sessionId },
@@ -919,15 +1083,7 @@ export function createOfficeMcpHttpServer(options: OfficeMcpHttpServerOptions = 
 
         const headerSessionId =
           typeof req.headers['mcp-session-id'] === 'string' ? req.headers['mcp-session-id'] : sessionId;
-        const xOfficeSession =
-          typeof req.headers['x-office-session'] === 'string' && req.headers['x-office-session'].trim().length > 0
-            ? req.headers['x-office-session'].trim()
-            : undefined;
-        if (xOfficeSession) {
-          sharedSession.set(OFFICE_SESSION_CTX_KEY, xOfficeSession);
-        } else {
-          sharedSession.delete(OFFICE_SESSION_CTX_KEY);
-        }
+        const artifactSession = extractSessionHeader(req);
 
         const ctx: OfficeExecutionContext = {
           requestId: randomUUID(),
@@ -943,6 +1099,9 @@ export function createOfficeMcpHttpServer(options: OfficeMcpHttpServerOptions = 
           state: moduleState,
           session: sharedSession,
         };
+        if (artifactSession) {
+          requestArtifactSessions.set(ctx, artifactSession);
+        }
 
         let result: OfficeToolResult;
         try {
