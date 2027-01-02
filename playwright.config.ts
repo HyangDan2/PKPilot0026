@@ -31,6 +31,14 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
+      // 서버 배포 빌드(에이전트 진입점) — `server-entry.spec.ts`가 쓴다.
+      command: 'npm run build:server && npx vite preview --config vite.server.config.ts --host 127.0.0.1 --port 4174',
+      cwd: './apps/workbench',
+      url: 'http://127.0.0.1:4174/office/',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
       // R1.2 m-8 ① 실패 주입 전용 DEV 서버 — 테스트 훅이 `import.meta.env.DEV` 한정이라
       // 그 테스트만 baseURL 5173(dev)으로 실행한다. DEV 서버도 같은 `npm run build` 산출물과 무관하게
       // 소스를 직접 서빙하며, 프로덕션 preview 테스트(4173)에는 영향을 주지 않는다.

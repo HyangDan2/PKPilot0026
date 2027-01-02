@@ -116,6 +116,19 @@ import {
 } from './browser/structure-shift.js';
 import { planStructureShiftXml, type StructureShiftSpec } from './browser/structure-shift-xml.js';
 import { readSheetDrawings } from './browser/sheet-drawings.js';
+import {
+  insertXlsxImage,
+  replaceXlsxImage,
+  type XlsxImageInsertRequest,
+  type XlsxImageInsertValue,
+  type XlsxImageReplaceRequest,
+  type XlsxImageReplaceValue,
+} from './browser/image-edit.js';
+import {
+  summarizeSheetNative,
+  type NativeSheetSummary,
+  type NativeSheetSummaryOptions,
+} from './browser/summary.js';
 import type { SheetDrawingAnchorView } from '@pkpilot0026/contracts';
 import {
   XLSX_FUNCTIONS,
@@ -145,6 +158,8 @@ import {
   ROWS_DELETE_INPUT_SCHEMA,
   COLS_INSERT_INPUT_SCHEMA,
   COLS_DELETE_INPUT_SCHEMA,
+  IMAGE_REPLACE_INPUT_SCHEMA,
+  IMAGE_INSERT_INPUT_SCHEMA,
 } from './schemas.js';
 import {
   XlsxModelCache,
@@ -582,6 +597,13 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
   /** 현재 모델(불변) — 워크벤치가 화면을 그릴 때 쓴다. */
   model(): Workbook {
     return this.#model.current;
+  }
+
+  /** 단일 패스 네이티브 시트 요약 — 캐시된 모델에서 즉시 계산한다. 시트가 없으면 `null`. */
+  summarizeSheet(sheetName: string, options?: NativeSheetSummaryOptions): NativeSheetSummary | null {
+    const sheet = this.#model.current.sheets.find((entry) => entry.name === sheetName);
+    if (sheet === undefined) return null;
+    return summarizeSheetNative(sheet, options);
   }
 
   /** 현재 리비전의 바이트. */
@@ -1471,6 +1493,22 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
     return [...owned].sort();
   }
 
+  private applyImageReplace(request: XlsxImageReplaceRequest): XlsxImageReplaceValue {
+    return replaceXlsxImage(this.#pkg, request);
+  }
+
+  private applyImageInsert(request: XlsxImageInsertRequest): XlsxImageInsertValue {
+    const { sheet, index } = this.#requireSheet(request.sheet);
+    const sheetPartName = this.#sheetPartsNow()[index]?.partName ?? `xl/worksheets/sheet${index + 1}.xml`;
+    const usedCols = sheet.rows.reduce((max, row) => Math.max(max, row.length), 0);
+    return insertXlsxImage(this.#pkg, {
+      sheetName: sheet.name,
+      sheetPartName,
+      usedCols,
+      request,
+    });
+  }
+
   private applyUndo(): UndoRedoResult {
     return this.#kernel.undo();
   }
@@ -1772,6 +1810,12 @@ export class XlsxDocument implements DocumentSession, XlsxEngineSurface {
       ),
       operation('xlsx.cols.delete', COLS_DELETE_INPUT_SCHEMA.schema, (request) =>
         this.applyStructureShift('cols', 'delete', request as { sheet: string; at: number; count?: number }),
+      ),
+      operation('xlsx.image.replace', IMAGE_REPLACE_INPUT_SCHEMA.schema, (request) =>
+        this.applyImageReplace(request as XlsxImageReplaceRequest),
+      ),
+      operation('xlsx.image.insert', IMAGE_INSERT_INPUT_SCHEMA.schema, (request) =>
+        this.applyImageInsert(request as XlsxImageInsertRequest),
       ),
     ];
     // 카탈로그가 선언한 입력 스키마 id를 등록 연산에 붙인다 — export와 실행이 갈라질 수 없다.

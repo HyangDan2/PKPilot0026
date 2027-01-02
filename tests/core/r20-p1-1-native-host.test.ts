@@ -140,9 +140,9 @@ describe.skipIf(!available)('R2.0 P1-1 — 실제 호스트 + 실제 MCP child p
 
     await setupHostWithDocument(host, seeded);
 
-    // 모듈 등록 → 실제 MCP 서버 프로세스 기동(stdio) + 124 도구.
+    // 모듈 등록 → 실제 MCP 서버 프로세스 기동(stdio) + 128 도구.
     const registered = await host.registerModule();
-    expect(registered.module).toMatchObject({ state: 'ACTIVE', toolCount: 124 });
+    expect(registered.module).toMatchObject({ state: 'ACTIVE', toolCount: 128 });
     expect(registered.server).toMatchObject({ state: 'running', transport: 'stdio' });
     expect(registered.server.pid).toBeTypeOf('number');
     expect(registered.connection.state).toBe('disconnected');
@@ -156,7 +156,7 @@ describe.skipIf(!available)('R2.0 P1-1 — 실제 호스트 + 실제 MCP child p
     expect(stopped.server.state).toBe('stopped');
     expect(stopped.connection.state).toBe('disconnected');
     const restarted = await host.start();
-    expect(restarted.module).toMatchObject({ state: 'ACTIVE', toolCount: 124 });
+    expect(restarted.module).toMatchObject({ state: 'ACTIVE', toolCount: 128 });
     await host.connect();
     await host.disconnect();
     expect(host.status().connection.state).toBe('disconnected');
@@ -351,7 +351,7 @@ describe.skipIf(!available)('R2.0 P1-1 — 실제 호스트 HTTP 모드: 두 MCP
     const seeded = await seedWorkspace();
     await setupHostWithDocument(host, seeded);
     const registered = await host.registerModule();
-    expect(registered.module).toMatchObject({ state: 'ACTIVE', toolCount: 124 });
+    expect(registered.module).toMatchObject({ state: 'ACTIVE', toolCount: 128 });
     expect(registered.server).toMatchObject({ state: 'running', transport: 'http' });
     const connected = await host.connect();
     expect(connected.connection.state).toBe('connected');
@@ -403,7 +403,7 @@ describe.skipIf(!available)('R2.0 P1-1 — 실제 호스트 HTTP 모드: 두 MCP
         }),
       );
       const listed = await clientB.listTools();
-      expect(listed.tools.length).toBe(124);
+      expect(listed.tools.length).toBe(128);
       const raw = await clientB.callTool({
         name: 'office_document_validate',
         arguments: { documentId: 'http-doc' },

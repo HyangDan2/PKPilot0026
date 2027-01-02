@@ -11,6 +11,11 @@ import type { ExecutionResult, ExecutionMeta, HistoryOptions } from '@pkpilot002
 
 import type { OfficeDocument } from './office';
 
+/** 편집을 실행할 문서 세션 — PPTX·DOCX 화면 문서와 XLSX 세션이 함께 쓴다. */
+export interface EditSession extends Pick<OfficeDocument, 'revision' | 'execute'> {
+  readonly kind: OfficeDocument['kind'] | 'xlsx';
+}
+
 /** 워크벤치 편집 op 하나 — App의 `runOfficeOps`가 히스토리 힌트와 함께 실행한다. */
 export interface OfficeOp {
   readonly functionId: string;
@@ -89,7 +94,7 @@ function errorOf(cause: unknown): string {
  * `BATCH_CONFLICT`로 거부한다 — 원자성·단일 Undo는 계약의 트랜잭션이 보장한다.
  */
 export async function runOfficeOpsWithDocument(
-  doc: OfficeDocument,
+  doc: EditSession,
   requestedOps: readonly OfficeOp[],
   request: RunOfficeOpsRequest = {},
 ): Promise<OfficeOpsOutcome> {
@@ -222,7 +227,7 @@ export interface TransactionApplyValue {
 }
 
 export async function applyOfficeEdit(
-  doc: OfficeDocument,
+  doc: EditSession,
   transactionId: string | null,
   functionId: string,
   request: unknown,

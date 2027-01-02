@@ -8,6 +8,9 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
   "dependencies": {
     "@pkpilot0026/contracts": "0.0.0",
     "@pkpilot0026/core": "0.0.0",

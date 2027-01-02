@@ -128,7 +128,7 @@ describe('B103 — 수식 계산(부분집합)', () => {
   });
 
   it('지원하지 않는 함수·0 나눗셈·순환 참조를 구분한다', () => {
-    expect(evaluateFormula('VLOOKUP(1,A1:B2,2)', context).error).toBe('unsupported');
+    expect(evaluateFormula('XIRR(A1:A2,B1:B2)', context).error).toBe('unsupported');
     expect(evaluateFormula('1/0', context).error).toBe('div0');
     const circular: Workbook = {
       meta: {},

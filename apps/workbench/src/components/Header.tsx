@@ -57,6 +57,8 @@ interface HeaderProps {
   readonly metrics?: string;
   /** R2.0 선택 모듈 — MCP 연동 설정 패널 열기(더보기 메뉴). */
   readonly onOpenMcp?: () => void;
+  /** 인쇄 / PDF 내보내기(기본값: window.print). */
+  readonly onPrint?: () => void;
 }
 
 /**
@@ -97,11 +99,15 @@ export function Header({
   xlsxEdit,
   metrics,
   onOpenMcp,
+  onPrint,
 }: HeaderProps): React.JSX.Element {
   const isDark = theme === 'dark';
   const developer = mode === 'developer';
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const handlePrint = onPrint ?? (() => {
+    if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
+  });
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -174,6 +180,17 @@ export function Header({
           },
         ]
       : []),
+    { kind: 'separator', id: 'sep-print' },
+    {
+      kind: 'item',
+      id: 'print',
+      testId: 'menu-print',
+      label: '인쇄 / PDF…',
+      icon: 'page',
+      shortcut: 'Ctrl+P',
+      disabled: !hasDocument,
+      onSelect: handlePrint,
+    },
     ...(onClose === undefined
       ? []
       : [
@@ -233,7 +250,7 @@ export function Header({
 
       <div className="brand">
         <span className="brand__mark" aria-hidden="true">HD²</span>
-        <h1 className="brand__title">Office Standalone</h1>
+        <h1 className="brand__title">HD2Office</h1>
       </div>
 
       <MenuBar ariaLabel="파일과 편집 메뉴" menus={menus} />
@@ -268,6 +285,33 @@ export function Header({
       {developer ? <span className="chip chip--ok dev-mode-chip">개발자 모드</span> : null}
 
       <div className="header__meta">
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={handlePrint}
+          disabled={!hasDocument}
+          aria-label="인쇄 / PDF"
+          title="인쇄 / PDF (Ctrl+P)"
+          data-testid="btn-print"
+        >
+          <svg
+            width={16}
+            height={16}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.7}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path d="M6 9V4h12v5" />
+            <rect x="4" y="9" width="16" height="8" rx="1.5" />
+            <path d="M7 14h10v6H7z" />
+          </svg>
+        </button>
+
         <button
           type="button"
           className="icon-btn"

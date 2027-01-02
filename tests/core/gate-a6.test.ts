@@ -185,18 +185,18 @@ describe('Gate A6 — A604 계약 동결', () => {
 /* ──────────────────────────────────────────────────────────────────── */
 
 describe('Gate A6 — A601/A602 함수 인벤토리·Capability', () => {
-  it('PPTX 51 · DOCX 42 · XLSX 25 = 118함수가 중복·접두 위반 없이 노출된다', () => {
-    expect(PPTX_FUNCTIONS).toHaveLength(51);
-    expect(DOCX_FUNCTIONS).toHaveLength(42);
-    expect(XLSX_FUNCTIONS).toHaveLength(25);
-    expect(Object.keys(XLSX_INPUT_SCHEMAS)).toHaveLength(25);
-    expect(XLSX_MANIFEST.functions).toHaveLength(25);
+  it('PPTX 52 · DOCX 43 · XLSX 27 = 122함수가 중복·접두 위반 없이 노출된다', () => {
+    expect(PPTX_FUNCTIONS).toHaveLength(52);
+    expect(DOCX_FUNCTIONS).toHaveLength(43);
+    expect(XLSX_FUNCTIONS).toHaveLength(27);
+    expect(Object.keys(XLSX_INPUT_SCHEMAS)).toHaveLength(27);
+    expect(XLSX_MANIFEST.functions).toHaveLength(27);
 
     const pptxIds = PPTX_FUNCTIONS.map((entry) => entry.identity.functionId);
     const docxIds = DOCX_FUNCTIONS.map((entry) => entry.identity.functionId);
     const xlsxIds = XLSX_FUNCTIONS.map((entry) => entry.identity.functionId);
     const all = [...pptxIds, ...docxIds, ...xlsxIds];
-    expect(all).toHaveLength(118);
+    expect(all).toHaveLength(122);
     expect(new Set(all).size).toBe(all.length);
     expect(pptxIds.every((id) => id.startsWith('pptx.'))).toBe(true);
     expect(docxIds.every((id) => id.startsWith('docx.'))).toBe(true);

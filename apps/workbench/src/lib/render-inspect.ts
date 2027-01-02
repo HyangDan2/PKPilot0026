@@ -54,6 +54,20 @@ export interface PptxTextParagraph {
   readonly runs: readonly PptxTextRun[];
 }
 
+export interface PptxFillSpec {
+  readonly type: 'none' | 'solid' | 'gradient' | 'pattern' | 'picture' | 'group' | 'unmodeled';
+  readonly color?: PptxColorSpec;
+  readonly stops?: readonly { readonly position: number; readonly color: PptxColorSpec }[];
+}
+
+export interface PptxLineSpec {
+  readonly width?: number;
+  readonly cap?: string;
+  readonly dash?: string;
+  readonly join?: string;
+  readonly fill?: PptxFillSpec | null;
+}
+
 export interface PptxRenderShape {
   readonly slideIndex: number;
   readonly partName: string;
@@ -87,6 +101,8 @@ export interface PptxRenderShape {
     } | null;
     readonly unresolvedReason?: string;
   } | null;
+  readonly fill?: PptxFillSpec | null;
+  readonly line?: PptxLineSpec | null;
   readonly text: { readonly paragraphs: readonly PptxTextParagraph[] } | null;
   readonly table: unknown | null;
   /** R1.3 Final B + A additive — 그림 도형의 배치·크롭·렌더 가능 여부 메타(byte 없음). */
@@ -219,7 +235,7 @@ export async function inspectPptxRender(
   try {
     const result = await doc.execute('pptx.render.inspect', {
       slideIndex: slidePosition,
-      include: ['transform', 'text', 'picture'],
+      include: ['transform', 'text', 'picture', 'fill', 'line', 'table', 'theme'],
     });
     if (!result.ok) return null;
     return result.value as PptxRenderInspectValue;
