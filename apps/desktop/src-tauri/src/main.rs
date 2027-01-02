@@ -17,6 +17,7 @@ use std::sync::Arc;
 use tauri::{Manager, WindowEvent};
 use tauri_plugin_fs::FsExt;
 
+mod external_office;
 mod mcp_host;
 
 /// 앱이 여는 문서 확장자 — 드롭 경로도 이 목록만 스코프에 넣는다.
@@ -35,7 +36,17 @@ fn main() {
         .plugin(tauri_plugin_fs::init())
         // R2.0 P1-1 — 네이티브 MCP 호스트 sidecar 상태(호스트 프로세스·대기 요청).
         .manage(Arc::new(mcp_host::McpHostState::default()))
-        .invoke_handler(tauri::generate_handler![mcp_host::mcp_host_call])
+        // Order 3 — 외부 Office 네이티브 브리지 감시자 상태.
+        .manage(Arc::new(external_office::ExternalOfficeState::default()))
+        .invoke_handler(tauri::generate_handler![
+            mcp_host::mcp_host_call,
+            external_office::external_office_detect,
+            external_office::external_office_open,
+            external_office::external_office_check_lock,
+            external_office::external_office_safe_save,
+            external_office::external_office_export_iwork,
+            external_office::external_office_quicklook,
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
             if let Some(window) = app.get_webview_window("main") {
@@ -62,6 +73,7 @@ fn main() {
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
             mcp_host::shutdown(app_handle);
+            external_office::shutdown(app_handle);
         }
     });
 }

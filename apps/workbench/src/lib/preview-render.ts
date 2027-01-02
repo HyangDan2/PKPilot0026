@@ -12,7 +12,7 @@
 import type { OfficeDocument } from './office';
 import { buildSlidePreview } from './preview';
 import type { SlideItem, SlidePreview } from './preview';
-import { pptxShapesById } from './render-inspect';
+import { findPptxRenderShape, pptxShapesByKey } from './render-inspect';
 import type { PptxRenderInspectValue } from './render-inspect';
 
 const EMU_PER_INCH = 914_400;
@@ -25,14 +25,14 @@ export function buildSlidePreviewWithRender(
 ): SlidePreview {
   const base = buildSlidePreview(doc, slideIndex, size);
   if (render === null || render === undefined) return base;
-  const renderedShapes = pptxShapesById(render);
+  const renderedShapes = pptxShapesByKey(render);
   if (renderedShapes.size === 0) return base;
 
   const items: SlideItem[] = [];
   let unresolvedGroupChildren = 0;
   let resolvedGroups = 0;
   for (const item of base.items) {
-    const rendered = renderedShapes.get(item.shapeId);
+    const rendered = findPptxRenderShape(renderedShapes, item);
     const resolved = rendered?.transform?.resolved ?? null;
     const unresolvedGroupChild =
       rendered !== undefined && rendered.transform !== null && resolved === null && rendered.depth > 0;

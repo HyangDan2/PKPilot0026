@@ -40,6 +40,25 @@ export {
   type OfficeMcpHttpServerOptions,
 } from './http-server.js';
 export {
+  LibreOfficeRenderer,
+  LibreOfficeUnavailableError,
+  RenderPageRangeError,
+  DEFAULT_RENDER_DPI,
+  MIN_RENDER_DPI,
+  MAX_RENDER_DPI,
+  DEFAULT_MAX_CONCURRENT_RENDERS,
+  MIN_CONCURRENT_RENDERS,
+  MAX_CONCURRENT_RENDERS,
+  DEFAULT_COMMAND_TIMEOUT_MS,
+  DEFAULT_CACHE_MAX_ENTRIES,
+  type CommandResult,
+  type CommandRunner,
+  type LibreOfficeRendererOptions,
+  type RenderedDocumentMeta,
+  type RenderedDocument,
+  type RenderedPage,
+} from './libreoffice-renderer.js';
+export {
   buildOfficeToolManifests,
   officeToolListJson,
   officeErrorCodes,

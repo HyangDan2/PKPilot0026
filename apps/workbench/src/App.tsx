@@ -37,6 +37,7 @@ import { ContextPanel } from './components/ContextPanel';
 import type { ContextSection } from './components/ContextPanel';
 import { Explorer } from './components/Explorer';
 import type { SheetActions } from './components/Explorer';
+import { ExternalOfficeBar } from './components/ExternalOfficeBar';
 import { GuardDialog } from './components/GuardDialog';
 import { Inspector } from './components/Inspector';
 import { ObjectTools } from './components/ObjectTools';
@@ -92,6 +93,8 @@ import { cellInputText, formatBytes } from './lib/format';
 import { inspectorModelForSelection, xlsxEngineCapabilities } from './lib/inspect';
 import type { InspectContext, InspectTarget } from './lib/inspect';
 import type { DocumentHostRef } from './lib/document-host';
+import { isTauriDesktop } from './lib/external-office-bridge';
+import { useArtifactSession } from './agent/artifact-session';
 import { applyOfficeEdit as applyOfficeDocumentEdit, runOfficeOpsWithDocument } from './lib/office-edit';
 import type { OfficeOp, RunOfficeOps } from './lib/office-edit';
 import { pageMetricsFromSection } from './lib/docx-pages';
@@ -506,11 +509,17 @@ function exportViewFrom(
   };
 }
 
+const PlanBXlsxViewer = lazy(() => import('./components/PlanBXlsxViewer'));
+
 export function App({ hostRef }: { readonly hostRef?: DocumentHostRef } = {}): React.JSX.Element {
   const { theme, toggleTheme } = useTheme();
   const { mode, toggle: toggleMode } = useUiMode();
   const isMobile = useMediaQuery('(max-width: 860px)');
   const developer = mode === 'developer';
+  const desktop = isTauriDesktop();
+  const artifactSession = useArtifactSession(hostRef, { poll: false });
+  const [xlsxViewMode, setXlsxViewMode] = useState<'grid' | 'univer'>('grid');
+  const lastAutoSyncedDocRef = useRef<string>('');
 
   const [workbook, setWorkbook] = useState<Workbook>(INITIAL_WORKBOOK);
   const [pkg, setPkg] = useState<WorkbookPackage | null>(null);
@@ -2203,6 +2212,70 @@ export function App({ hostRef }: { readonly hostRef?: DocumentHostRef } = {}): R
     busy, closed, ensureXlsxDoc, fileName, hostRef, markXlsxBoundary, officeDoc, openBytes, refreshXlsxHistory, runOfficeOps, saving,
     syncXlsxFromDoc, transaction,
   ]);
+
+  // 서버 모드에서 현재 열린 문서를 활성 멀티 아티팩트 세션에 자동 동기화한다
+  // (MicroAgent office-ops가 수동 재업로드 없이 즉시 활성 문서를 인식하고, Track 1 고화질 뷰도 연동됨).
+  useEffect(() => {
+    if (desktop || hostRef === undefined || closed || !artifactSession.enabled || artifactSession.offline) return;
+    if (artifactSession.error !== '' || artifactSession.busy) return;
+    const docKey = officeDoc !== null
+      ? `${officeDoc.kind}:${fileName}:${officeDoc.identity.documentId}`
+      : `xlsx:${fileName}:${fileInfo?.openedAt ?? 'initial'}`;
+    if (lastAutoSyncedDocRef.current === docKey) return;
+    const alreadySynced = artifactSession.artifacts.some((a) => a.name === fileName);
+    lastAutoSyncedDocRef.current = docKey;
+    if (alreadySynced) return;
+    const timer = window.setTimeout(() => {
+      if (hostRef.current !== null) {
+        void artifactSession.syncActive();
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [
+    artifactSession,
+    closed,
+    desktop,
+    fileInfo?.openedAt,
+    fileName,
+    hostRef,
+    officeDoc,
+  ]);
+
+  const activeServerRender = useMemo(() => {
+    if (desktop || !artifactSession.enabled || artifactSession.offline || closed || officeDoc === null) {
+      return null;
+    }
+    const matched = artifactSession.artifacts.find(
+      (a) => a.name === fileName && a.kind === officeDoc.kind,
+    );
+    if (matched === undefined) return null;
+    return { sessionId: artifactSession.sessionId, artifactId: matched.artifactId };
+  }, [
+    artifactSession.artifacts,
+    artifactSession.enabled,
+    artifactSession.offline,
+    artifactSession.sessionId,
+    closed,
+    desktop,
+    fileName,
+    officeDoc,
+  ]);
+
+  const exportXlsxBytesForExternal = useCallback(async (): Promise<Uint8Array | null> => {
+    if (closed) return null;
+    const current = xlsxStateRef.current;
+    if (!xlsxStateDirtyRef.current && xlsxDocRef.current === null && xlsxSourceBytesRef.current !== null) {
+      return xlsxSourceBytesRef.current;
+    }
+    if (current.pkg !== null) {
+      const report = await exportWorkbookPackage(current.pkg, current.workbook, {
+        fileName: current.fileName,
+        verify: false,
+      });
+      return report.bytes;
+    }
+    return writeXlsxBrowser(current.workbook);
+  }, [closed]);
 
   /** 브라우저 DOM 드롭·`data-testid=file-input`이 준 File — 웹 경로의 기존 진입점. */
   const openFile = useCallback(
@@ -4685,36 +4758,90 @@ export function App({ hostRef }: { readonly hostRef?: DocumentHostRef } = {}): R
             </section>
           </div>
         ) : officeDoc === null ? (
-          <Preview
-            sheet={sheet}
-            sheets={workbook.sheets}
-            sheetIndex={sheetIndex}
-            onSelectSheet={selectSheet}
-            onAddSheet={addSheetQuick}
-            selection={selection}
-            range={range}
-            onSelectCell={selectCell}
-            zoom={zoom}
-            editingValue={editingValue}
-            onEditingChange={setEditText}
-            onCommit={commitCell}
-            onPasteMatrix={pasteXlsxMatrix}
-            onClearRange={clearSelection}
-            editApiRef={xlsxEditApiRef}
-            onRowInsert={() => xlsxStructureShift('rows', 'insert')}
-            onRowDelete={() => xlsxStructureShift('rows', 'delete')}
-            onColInsert={() => xlsxStructureShift('cols', 'insert')}
-            onColDelete={() => xlsxStructureShift('cols', 'delete')}
-            unsupportedImages={xlsxDrawings?.unsupported ?? 0}
-            {...(xlsxDrawings === null ? {} : { imageAnchors: xlsxDrawings.anchors, chartAnchors: xlsxDrawings.charts })}
-            dragging={dragging}
-            onDragOver={(event) => {
-              event.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={onDrop}
-          />
+          <div className="center center--xlsx">
+            <div className="view-mode-bar" data-testid="xlsx-view-mode-bar">
+              <div className="view-mode-bar__tabs" role="tablist" aria-label="스프레드시트 보기 모드">
+                <button
+                  type="button"
+                  role="tab"
+                  className={`view-mode-bar__tab${xlsxViewMode === 'univer' ? ' view-mode-bar__tab--active' : ''}`}
+                  aria-selected={xlsxViewMode === 'univer'}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setXlsxViewMode('univer')}
+                  data-testid="xlsx-view-mode-univer"
+                >
+                  Univer 캔버스
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  className={`view-mode-bar__tab${xlsxViewMode === 'grid' ? ' view-mode-bar__tab--active' : ''}`}
+                  aria-selected={xlsxViewMode === 'grid'}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setXlsxViewMode('grid')}
+                  data-testid="xlsx-view-mode-grid"
+                >
+                  편집 그리드
+                </button>
+              </div>
+              {desktop ? (
+                <ExternalOfficeBar
+                  kind="xlsx"
+                  fileName={fileName}
+                  getDocumentBytes={exportXlsxBytesForExternal}
+                  onReloadBytes={openBytes}
+                  onNotice={setNotice}
+                />
+              ) : null}
+            </div>
+            {xlsxViewMode === 'univer' ? (
+              <Suspense
+                fallback={
+                  <div className="planb-viewer__status" role="status">
+                    Univer 캔버스를 불러오는 중…
+                  </div>
+                }
+              >
+                <PlanBXlsxViewer
+                  workbook={workbook}
+                  fileName={fileName}
+                  sheetIndex={sheetIndex}
+                  onSwitchToGrid={() => setXlsxViewMode('grid')}
+                />
+              </Suspense>
+            ) : (
+              <Preview
+                sheet={sheet}
+                sheets={workbook.sheets}
+                sheetIndex={sheetIndex}
+                onSelectSheet={selectSheet}
+                onAddSheet={addSheetQuick}
+                selection={selection}
+                range={range}
+                onSelectCell={selectCell}
+                zoom={zoom}
+                editingValue={editingValue}
+                onEditingChange={setEditText}
+                onCommit={commitCell}
+                onPasteMatrix={pasteXlsxMatrix}
+                onClearRange={clearSelection}
+                editApiRef={xlsxEditApiRef}
+                onRowInsert={() => xlsxStructureShift('rows', 'insert')}
+                onRowDelete={() => xlsxStructureShift('rows', 'delete')}
+                onColInsert={() => xlsxStructureShift('cols', 'insert')}
+                onColDelete={() => xlsxStructureShift('cols', 'delete')}
+                unsupportedImages={xlsxDrawings?.unsupported ?? 0}
+                {...(xlsxDrawings === null ? {} : { imageAnchors: xlsxDrawings.anchors, chartAnchors: xlsxDrawings.charts })}
+                dragging={dragging}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setDragging(true);
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={onDrop}
+              />
+            )}
+          </div>
         ) : (
           <div className="center">
             <OfficeDocumentView
@@ -4748,6 +4875,9 @@ export function App({ hostRef }: { readonly hostRef?: DocumentHostRef } = {}): R
               selectedBlock={docxBlock}
               onSelectBlock={setDocxBlock}
               pptxEditRequest={pptxEditRequest}
+              serverRender={activeServerRender}
+              onReloadBytes={openBytes}
+              onNotice={setNotice}
               onDragOver={(event) => {
                 event.preventDefault();
                 setDragging(true);

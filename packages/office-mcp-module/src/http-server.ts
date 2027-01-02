@@ -14,6 +14,11 @@ import {
   type ReadArtifactOptions,
 } from './artifact-store.js';
 import { normalizeThrownError, OfficeModuleError, officeErrorResult } from './errors.js';
+import {
+  LibreOfficeRenderer,
+  LibreOfficeUnavailableError,
+  RenderPageRangeError,
+} from './libreoffice-renderer.js';
 import { createOfficeMcpModule } from './module.js';
 import { buildOfficeToolManifests, type OfficeToolManifestEntry } from './registry.js';
 import type {
@@ -46,12 +51,14 @@ export interface OfficeMcpHttpServerOptions {
   readonly authToken?: string;
   readonly maxBodyBytes?: number;
   readonly logger?: OfficeLogger;
+  readonly renderer?: LibreOfficeRenderer;
 }
 
 export interface OfficeMcpHttpServer {
   readonly server: http.Server;
   readonly module: OfficeMcpModule;
   readonly artifactStore: ArtifactStore;
+  readonly renderer: LibreOfficeRenderer;
   readonly workspaceRoot: string;
   readonly workspaceId: string;
   readonly host: string;
@@ -619,6 +626,19 @@ function buildArtifactMcpTools(artifactStore: ArtifactStore): OfficeToolDefiniti
 }
 
 function sendRestError(res: ServerResponse, err: unknown): void {
+  if (err instanceof LibreOfficeUnavailableError) {
+    sendJson(res, 503, { error: err.message, code: err.code });
+    return;
+  }
+  if (err instanceof RenderPageRangeError) {
+    sendJson(res, 400, {
+      error: err.message,
+      code: err.code,
+      pageNumber: err.pageNumber,
+      ...(err.pageCount !== undefined ? { pageCount: err.pageCount } : {}),
+    });
+    return;
+  }
   if (err instanceof OfficeModuleError) {
     const status =
       err.code === 'DOCUMENT_NOT_FOUND'
@@ -635,6 +655,98 @@ function sendRestError(res: ServerResponse, err: unknown): void {
   sendJson(res, 500, { error: normalized.message, code: normalized.code });
 }
 
+function parseDpiQuery(rawUrl: string | undefined): number | undefined {
+  if (!rawUrl) return undefined;
+  const qIdx = rawUrl.indexOf('?');
+  if (qIdx === -1) return undefined;
+  const params = new URLSearchParams(rawUrl.slice(qIdx + 1));
+  const raw = params.get('dpi');
+  if (raw === null || raw.trim() === '') return undefined;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+async function handleArtifactRenderRoute(
+  req: IncomingMessage,
+  res: ServerResponse,
+  sessionId: string,
+  artifactId: string,
+  action: 'meta' | 'page',
+  pageSegment: string | undefined,
+  artifactStore: ArtifactStore,
+  renderer: LibreOfficeRenderer,
+): Promise<boolean> {
+  const record = artifactStore.get(sessionId, artifactId);
+  const dpi = parseDpiQuery(req.url);
+
+  if (action === 'page') {
+    if (!pageSegment || !/^\d+$/.test(pageSegment)) {
+      sendJson(res, 400, {
+        error: `Invalid pageNumber "${pageSegment ?? ''}": must be a positive integer`,
+        code: 'INVALID_PAGE_NUMBER',
+      });
+      return true;
+    }
+    const pageNumber = Number(pageSegment);
+    if (!Number.isSafeInteger(pageNumber) || pageNumber < 1) {
+      sendJson(res, 400, {
+        error: `Invalid pageNumber "${pageSegment}": must be an integer >= 1`,
+        code: 'INVALID_PAGE_NUMBER',
+      });
+      return true;
+    }
+
+    if (!renderer.hasCached(record.bytes, dpi) && !(await renderer.isAvailable())) {
+      sendJson(res, 503, {
+        error: 'LibreOffice high-fidelity renderer is unavailable on this host',
+        code: 'RENDERER_UNAVAILABLE',
+      });
+      return true;
+    }
+
+    const page = await renderer.getPagePng(record.bytes, record.kind, pageNumber, dpi);
+    const etag = `"${page.sha256}-p${page.pageNumber}-${page.dpi}"`;
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, {
+        'Cache-Control': 'private, max-age=3600',
+        ETag: etag,
+        'X-Office-Page-Count': String(page.pageCount),
+      });
+      res.end();
+      return true;
+    }
+
+    res.writeHead(200, {
+      'Content-Type': 'image/png',
+      'Content-Length': String(page.png.length),
+      'Cache-Control': 'private, max-age=3600',
+      ETag: etag,
+      'X-Office-Page-Count': String(page.pageCount),
+    });
+    res.end(page.png);
+    return true;
+  }
+
+  if (!renderer.hasCached(record.bytes, dpi) && !(await renderer.isAvailable())) {
+    sendJson(res, 503, {
+      error: 'LibreOffice high-fidelity renderer is unavailable on this host',
+      code: 'RENDERER_UNAVAILABLE',
+    });
+    return true;
+  }
+
+  const meta = await renderer.getMeta(record.bytes, record.kind, dpi);
+  sendJson(res, 200, {
+    sessionId,
+    artifactId,
+    kind: meta.kind,
+    sha256: meta.sha256,
+    dpi: meta.dpi,
+    pageCount: meta.pageCount,
+  });
+  return true;
+}
+
 function safeContentDisposition(filename: string): string {
   const asciiFallback = filename.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
   const encoded = encodeURIComponent(filename);
@@ -647,12 +759,70 @@ async function handleArtifactRestRoute(
   urlPath: string,
   method: string,
   artifactStore: ArtifactStore,
+  renderer: LibreOfficeRenderer,
   maxBodyBytes: number,
 ): Promise<boolean> {
-  const prefix = '/artifacts/sessions/';
-  if (!urlPath.startsWith(prefix)) return false;
+  const sessionsPrefix = '/artifacts/sessions/';
+  const artifactsPrefix = '/artifacts/';
 
-  const rest = urlPath.slice(prefix.length);
+  if (!urlPath.startsWith(artifactsPrefix)) return false;
+
+  // Alias routes:
+  //   GET /artifacts/:sessionId/:artifactId/render/meta
+  //   GET /artifacts/:sessionId/:artifactId/render/page/:pageNumber
+  if (!urlPath.startsWith(sessionsPrefix)) {
+    const aliasRest = urlPath.slice(artifactsPrefix.length);
+    const aliasSegments = aliasRest.split('/').filter((s) => s.length > 0);
+    if (
+      method === 'GET' &&
+      aliasSegments.length === 4 &&
+      aliasSegments[0] !== 'sessions' &&
+      aliasSegments[2] === 'render' &&
+      aliasSegments[3] === 'meta'
+    ) {
+      try {
+        return await handleArtifactRenderRoute(
+          req,
+          res,
+          decodeURIComponent(aliasSegments[0]!),
+          decodeURIComponent(aliasSegments[1]!),
+          'meta',
+          undefined,
+          artifactStore,
+          renderer,
+        );
+      } catch (err) {
+        sendRestError(res, err);
+        return true;
+      }
+    }
+    if (
+      method === 'GET' &&
+      aliasSegments.length === 5 &&
+      aliasSegments[0] !== 'sessions' &&
+      aliasSegments[2] === 'render' &&
+      aliasSegments[3] === 'page'
+    ) {
+      try {
+        return await handleArtifactRenderRoute(
+          req,
+          res,
+          decodeURIComponent(aliasSegments[0]!),
+          decodeURIComponent(aliasSegments[1]!),
+          'page',
+          decodeURIComponent(aliasSegments[4]!),
+          artifactStore,
+          renderer,
+        );
+      } catch (err) {
+        sendRestError(res, err);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  const rest = urlPath.slice(sessionsPrefix.length);
   const segments = rest.split('/').filter((s) => s.length > 0);
   if (segments.length === 0) {
     sendJson(res, 404, { error: 'Not Found' });
@@ -743,6 +913,49 @@ async function handleArtifactRestRoute(
       return true;
     }
 
+    // GET /artifacts/sessions/:sessionId/artifacts/:artifactId/render/meta
+    if (
+      segments.length === 5 &&
+      segments[1] === 'artifacts' &&
+      segments[3] === 'render' &&
+      segments[4] === 'meta' &&
+      method === 'GET'
+    ) {
+      const artifactId = decodeURIComponent(segments[2]!);
+      return await handleArtifactRenderRoute(
+        req,
+        res,
+        sessionId,
+        artifactId,
+        'meta',
+        undefined,
+        artifactStore,
+        renderer,
+      );
+    }
+
+    // GET /artifacts/sessions/:sessionId/artifacts/:artifactId/render/page/:pageNumber
+    if (
+      segments.length === 6 &&
+      segments[1] === 'artifacts' &&
+      segments[3] === 'render' &&
+      segments[4] === 'page' &&
+      method === 'GET'
+    ) {
+      const artifactId = decodeURIComponent(segments[2]!);
+      const pageSegment = decodeURIComponent(segments[5]!);
+      return await handleArtifactRenderRoute(
+        req,
+        res,
+        sessionId,
+        artifactId,
+        'page',
+        pageSegment,
+        artifactStore,
+        renderer,
+      );
+    }
+
     sendJson(res, 404, { error: 'Not Found' });
     return true;
   } catch (err) {
@@ -774,6 +987,7 @@ export function createOfficeMcpHttpServer(options: OfficeMcpHttpServerOptions = 
   });
 
   const artifactStore = new ArtifactStore();
+  const renderer = options.renderer ?? new LibreOfficeRenderer();
   const artifactTools = buildArtifactMcpTools(artifactStore);
   const allTools: readonly OfficeToolDefinition[] = [...officeModule.tools, ...artifactTools];
   const exposedModule: OfficeMcpModule = {
@@ -810,7 +1024,7 @@ export function createOfficeMcpHttpServer(options: OfficeMcpHttpServerOptions = 
       return;
     }
 
-    if (await handleArtifactRestRoute(req, res, urlPath, method, artifactStore, maxBodyBytes)) {
+    if (await handleArtifactRestRoute(req, res, urlPath, method, artifactStore, renderer, maxBodyBytes)) {
       return;
     }
 
@@ -977,6 +1191,7 @@ export function createOfficeMcpHttpServer(options: OfficeMcpHttpServerOptions = 
     server,
     module: exposedModule,
     artifactStore,
+    renderer,
     workspaceRoot,
     workspaceId,
     host,

@@ -12,9 +12,12 @@ import {
 } from '../lib/pptx-edit';
 import type { PptxGeometry, PptxHandle, PptxMergeResult, PptxPasteResult, PptxSplitResult } from '../lib/pptx-edit';
 import {
+  findPptxRenderShape,
+  inferPptxElementKind,
   pptxAlignmentCss,
+  pptxElementKey,
   pptxRunVisual,
-  pptxShapesById,
+  pptxShapesByKey,
   runVisualCss,
   runVisualDataAttrs,
 } from '../lib/render-inspect';
@@ -619,7 +622,7 @@ export function PptxPreview({
   /** pt → 화면 px — 슬라이드 폭 기준(100%에서 13.33″ 슬라이드는 1pt=1px). */
   const pxPerPt = width / (preview.widthIn * 72);
   /** R1.2 H-1 — 엔진 inspect 응답에서 도형별 서식·해석 좌표를 찾는다. */
-  const renderedShapes = pptxShapesById(render);
+  const renderedShapes = pptxShapesByKey(render);
 
   const [draft, setDraft] = useState<{ shapeId: string; geometry: PptxGeometry } | null>(null);
   const [dragging, setDragging] = useState<{ shapeId: string; kind: 'move' | 'resize' | 'rotate' } | null>(null);
@@ -1016,10 +1019,10 @@ export function PptxPreview({
   // preview.items에 없지만 render.inspect에서 placeholder 상속 등으로 resolved 좌표를 얻은 도형을 보완한다.
   const displayedItems: readonly SlideItem[] = (() => {
     if (renderedShapes.size === 0) return preview.items;
-    const existingIds = new Set(preview.items.map((it) => it.shapeId));
+    const existingKeys = new Set(preview.items.map((it) => pptxElementKey(inferPptxElementKind(it), it.shapeId)));
     const extras: SlideItem[] = [];
     for (const rShape of renderedShapes.values()) {
-      if (existingIds.has(rShape.shapeId)) continue;
+      if (existingKeys.has(pptxElementKey(rShape.elementKind, rShape.shapeId))) continue;
       const resolved = rShape.transform?.resolved;
       if (resolved === null || resolved === undefined) continue;
       const paragraphs = rShape.text?.paragraphs ?? [];
@@ -1040,6 +1043,7 @@ export function PptxPreview({
                   : 'text';
       extras.push({
         shapeId: rShape.shapeId,
+        elementKind: rShape.elementKind,
         kind,
         name: rShape.name,
         x: resolved.x / EMU_PER_INCH,
@@ -1061,7 +1065,7 @@ export function PptxPreview({
   const readyPictureCount = displayedItems.filter((item) => item.kind === 'picture' && pictures?.get(item.shapeId)?.status === 'ready').length;
   const renderedChartCount = displayedItems.filter((item) => {
     if (item.kind !== 'chart') return false;
-    const rChart = (renderedShapes.get(item.shapeId) as { chart?: RenderedChart | null } | undefined)?.chart;
+    const rChart = (findPptxRenderShape(renderedShapes, item) as { chart?: RenderedChart | null } | undefined)?.chart;
     return rChart !== null && rChart !== undefined && rChart.series.some((s) => s.values.length > 0);
   }).length;
   const unsupportedSummary = preview.unsupported
@@ -1085,7 +1089,7 @@ export function PptxPreview({
         {displayedItems.length === 0 ? <p className="slide__empty">이 슬라이드에 배치할 수 있는 도형이 없습니다.</p> : null}
         {displayedItems.map((item, index) => {
           const geometry = geometryOf(item);
-          const renderedShape = renderedShapes.get(item.shapeId);
+          const renderedShape = findPptxRenderShape(renderedShapes, item);
           const centerX = geometry.x + geometry.width / 2;
           const centerY = geometry.y + geometry.height / 2;
           let backdropHex: string | null = null;
@@ -1098,7 +1102,7 @@ export function PptxPreview({
               centerY >= uGeom.y &&
               centerY <= uGeom.y + uGeom.height
             ) {
-              const uHex = resolveShapeFillHex(renderedShapes.get(under.shapeId));
+              const uHex = resolveShapeFillHex(findPptxRenderShape(renderedShapes, under));
               if (uHex !== null) {
                 backdropHex = uHex;
                 break;
@@ -1150,7 +1154,7 @@ export function PptxPreview({
               : paragraphsFor(item).map((text) => ({ text, runs: [], alignment: null }));
           return (
             <div
-              key={item.shapeId}
+              key={`${inferPptxElementKind(item)}:${item.shapeId}:${index}`}
               role="button"
               tabIndex={0}
               className={className}

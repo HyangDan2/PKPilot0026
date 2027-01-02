@@ -242,6 +242,7 @@ export function MenuBar({ ariaLabel, menus }: MenuBarProps): React.JSX.Element {
             data-submenu-id={submenuId}
             data-menu-focusable="true"
             {...(parentSubmenuId === null ? {} : { 'data-parent-submenu': parentSubmenuId })}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => setOpenSubmenu(open ? null : submenuId)}
             onMouseEnter={() => {
               if (level === 0) setOpenSubmenu(submenuId);
@@ -294,6 +295,7 @@ export function MenuBar({ ariaLabel, menus }: MenuBarProps): React.JSX.Element {
         aria-disabled={disabled ? 'true' : undefined}
         disabled={disabled}
         {...(parentSubmenuId === null ? {} : { 'data-parent-submenu': parentSubmenuId })}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
           if (disabled) return;
           setOpenId(null);
@@ -369,6 +371,7 @@ export function MenuBar({ ariaLabel, menus }: MenuBarProps): React.JSX.Element {
               aria-expanded={open}
               aria-controls={`${menuId}-list`}
               data-testid={menu.testId}
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 if (open) {
                   setOpenId(null);

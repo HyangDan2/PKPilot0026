@@ -36,3 +36,6 @@ npm-debug.log*
 
 # local scratch
 tmp/
+
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/

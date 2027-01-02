@@ -23,6 +23,15 @@ export interface OfficeSessionResponse {
   readonly artifacts: readonly OfficeArtifact[];
 }
 
+export interface ArtifactRenderMeta {
+  readonly sessionId: string;
+  readonly artifactId: string;
+  readonly kind: string;
+  readonly sha256: string;
+  readonly dpi: number;
+  readonly pageCount: number;
+}
+
 export class ArtifactApiError extends Error {
   readonly status: number;
 
@@ -105,14 +114,20 @@ async function fetchWithCsrf(
   return first;
 }
 
+const AUTH_ERROR_MESSAGE = '세션 인증이 만료되었거나 권한이 없습니다. 다시 로그인한 뒤 새로고침해 주세요.';
+
 async function readErrorMessage(res: Response): Promise<string> {
+  if (res.status === 401 || res.status === 403) {
+    return AUTH_ERROR_MESSAGE;
+  }
   try {
     const text = await res.text();
     if (text.trim() === '') return `HTTP ${res.status}`;
     try {
       const parsed = JSON.parse(text) as Record<string, unknown>;
-      if (typeof parsed['error'] === 'string') return parsed['error'];
-      if (typeof parsed['message'] === 'string') return parsed['message'];
+      if (typeof parsed['detail'] === 'string' && parsed['detail'].trim() !== '') return parsed['detail'];
+      if (typeof parsed['error'] === 'string' && parsed['error'].trim() !== '') return parsed['error'];
+      if (typeof parsed['message'] === 'string' && parsed['message'].trim() !== '') return parsed['message'];
     } catch {
       // 일반 텍스트 응답
     }
@@ -207,4 +222,32 @@ export async function deleteArtifact(sessionId: string, artifactId: string): Pro
   if (!res.ok) {
     throw new ArtifactApiError(await readErrorMessage(res), res.status);
   }
+}
+
+export async function getArtifactRenderMeta(
+  sessionId: string,
+  artifactId: string,
+  dpi = 150,
+): Promise<ArtifactRenderMeta> {
+  const res = await fetch(
+    `${API_BASE}/sessions/${encodeURIComponent(sessionId)}/artifacts/${encodeURIComponent(artifactId)}/render/meta?dpi=${encodeURIComponent(String(dpi))}`,
+    {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    },
+  );
+  if (!res.ok) {
+    throw new ArtifactApiError(await readErrorMessage(res), res.status);
+  }
+  return (await res.json()) as ArtifactRenderMeta;
+}
+
+export function getArtifactRenderPageUrl(
+  sessionId: string,
+  artifactId: string,
+  pageNumber: number,
+  dpi = 150,
+): string {
+  return `${API_BASE}/sessions/${encodeURIComponent(sessionId)}/artifacts/${encodeURIComponent(artifactId)}/render/page/${encodeURIComponent(String(pageNumber))}?dpi=${encodeURIComponent(String(dpi))}`;
 }
