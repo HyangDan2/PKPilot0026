@@ -126,7 +126,10 @@ describe('office-mcp-module Streamable HTTP server', () => {
     expect(init.status).toBe(200);
     expect(init.json?.result).toEqual({
       protocolVersion: '2025-11-25',
-      capabilities: { tools: { listChanged: false } },
+      capabilities: {
+        tools: { listChanged: false },
+        experimental: { 'hd2lab.mcpilot/files': { enabled: true } },
+      },
       serverInfo: { name: 'hd2-office-mcp', version: '0.1.0' },
     });
     const sessionId = init.headers.get('mcp-session-id');
