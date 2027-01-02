@@ -33,7 +33,7 @@ export class ArtifactApiError extends Error {
   }
 }
 
-const rawApiPath = (import.meta.env['VITE_OFFICE_API_PATH'] as string | undefined) ?? '/hd2-office-api';
+const rawApiPath = (import.meta.env['VITE_OFFICE_API_PATH'] as string | undefined) ?? '/admin/micro-agent/office-artifacts';
 const API_BASE = rawApiPath.endsWith('/') ? rawApiPath.slice(0, -1) : rawApiPath;
 
 let cachedCsrfToken: string | null = null;
