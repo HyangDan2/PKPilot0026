@@ -20,12 +20,20 @@ import {
   MAX_RASTER_MEDIA_PART_BYTES,
   PackageError,
   rasterMimeTypeOf,
+  readChart,
   resolveTarget,
   scanPptxShapes,
   type ElementRange,
   type OoxmlPackage,
+  type ShapeGeometry,
   type ShapeRecord,
 } from '@pkpilot0026/opc';
+
+import {
+  findPlaceholderMatch,
+  resolvePlaceholderGeometryForRecord,
+  type SlideSizeEmu,
+} from './placeholder-geometry.js';
 
 export type PptxRenderInclude =
   | 'theme'
@@ -190,6 +198,23 @@ export interface TransformView {
   unresolvedReason?: 'degenerateGroupExtent';
 }
 
+export interface ChartRenderSeriesView {
+  name: string | null;
+  categories: string[];
+  values: number[];
+  rawValues: string[];
+}
+
+export interface ChartRenderView {
+  partName: string;
+  chartType: 'bar' | 'col' | 'line' | 'pie' | 'area' | 'doughnut' | 'scatter' | 'other';
+  chartTypeName: string | null;
+  grouping: string | null;
+  title: string | null;
+  hasLegend: boolean;
+  series: ChartRenderSeriesView[];
+}
+
 export interface PptxRenderShapeView {
   slideIndex: number;
   partName: string;
@@ -211,6 +236,7 @@ export interface PptxRenderShapeView {
   line: LineSpec | null;
   text: TextBodyView | null;
   table: TableRenderView | null;
+  chart?: ChartRenderView | null;
   picture: {
     relId: string;
     targetPartName: string | null;
@@ -245,6 +271,7 @@ export interface PptxRenderInspectValue {
     layoutPartName: string | null;
     masterPartName: string | null;
     themePartName: string | null;
+    background?: FillSpec | null;
     shapes: PptxRenderShapeView[];
   }>;
   truncated: boolean;
@@ -898,21 +925,29 @@ function parseTable(
     const rowRange = rowRanges[r]!;
     const cellRanges = directChildren(xml, rowRange).filter((child) => child.name === 'a:tc');
     if (cellRanges.length > table.cols) table.cols = cellRanges.length;
-    let col = 0;
-    for (const tc of cellRanges) {
+    const slots = ensureRow(r);
+    for (let col = 0; col < cellRanges.length; col += 1) {
+      const tc = cellRanges[col]!;
       const gridSpan = Math.max(1, Number(tc.attrs['gridSpan'] ?? 1) || 1);
       const rowSpan = Math.max(1, Number(tc.attrs['rowSpan'] ?? 1) || 1);
       const hMerge = tc.attrs['hMerge'] === '1' || tc.attrs['hMerge'] === 'true';
       const vMergeRaw = tc.attrs['vMerge'];
-      const vMerge: 'restart' | 'continue' | null = vMergeRaw === '1' || vMergeRaw === 'true' ? 'continue' : vMergeRaw === 'restart' ? 'restart' : vMergeRaw === 'continue' ? 'continue' : null;
-      const slots = ensureRow(r);
-      while (slots[col] !== undefined) col += 1;
+      const vMerge: 'restart' | 'continue' | null =
+        vMergeRaw === '1' || vMergeRaw === 'true'
+          ? 'continue'
+          : vMergeRaw === 'restart'
+            ? 'restart'
+            : vMergeRaw === 'continue'
+              ? 'continue'
+              : null;
+      const isCovered = hMerge || vMerge === 'continue' || (slots[col] !== undefined && slots[col] !== null);
       let origin: { row: number; col: number } | null = null;
-      if (hMerge || vMerge === 'continue') {
-        // 위/왼쪽에서 커버된 셀 — 원점을 찾는다.
+      if (isCovered) {
         if (slots[col]) origin = slots[col]!;
-        else if (col > 0 && slots[col - 1]) origin = { row: r, col: col - 1 };
-        else if (r > 0 && covered[r - 1]?.[col]) origin = covered[r - 1]![col]!;
+        else if (hMerge && col > 0 && slots[col - 1]) origin = slots[col - 1]!;
+        else if (vMerge === 'continue' && r > 0 && covered[r - 1]?.[col]) origin = covered[r - 1]![col]!;
+        else if (hMerge && col > 0) origin = { row: r, col: col - 1 };
+        else if (vMerge === 'continue' && r > 0) origin = { row: r - 1, col };
       }
       const tcPr = directChildren(xml, tc).find((child) => child.name === 'a:tcPr');
       const fill = tcPr ? parseFillFromChildren(xml, tcPr, theme, pkg, partName) : null;
@@ -937,24 +972,24 @@ function parseTable(
       }
       table.cells.push({
         row: r,
-        col: origin ? col : col,
+        col,
         gridSpan,
         rowSpan,
         hMerge,
         vMerge,
-        coveredBy: hMerge || vMerge === 'continue' ? origin ?? { row: r, col: Math.max(0, col - 1) } : null,
+        coveredBy: isCovered ? origin ?? { row: r, col: Math.max(0, col - 1) } : null,
         fill,
         text,
       });
-      if (!hMerge && vMerge !== 'continue' && origin === null) {
+      if (!isCovered) {
         for (let dr = 0; dr < rowSpan; dr += 1) {
           const target = ensureRow(r + dr);
-          for (let dc = 0; dc < gridSpan; dc += 1) target[col + dc] = { row: r, col };
+          for (let dc = 0; dc < gridSpan; dc += 1) {
+            if (dr === 0 && dc === 0) target[col] = { row: r, col };
+            else target[col + dc] = { row: r, col };
+          }
         }
-      } else if (origin === null) {
-        slots[col] = { row: r, col };
       }
-      col += gridSpan;
     }
   }
   if (table.cols === 0) table.cols = gridColumns.length > 0 ? gridColumns.length : 0;
@@ -1030,6 +1065,7 @@ function computeTransform(
   xml: string,
   record: ShapeRecord,
   chainRecords: ShapeRecord[],
+  inheritedGeometry: ShapeGeometry | null = null,
 ): TransformView {
   const raw = record.geometry
     ? {
@@ -1042,18 +1078,30 @@ function computeTransform(
         flipV: record.geometry.flipV,
       }
     : null;
+  const effective = raw
+    ?? (inheritedGeometry
+      ? {
+          x: inheritedGeometry.x,
+          y: inheritedGeometry.y,
+          cx: inheritedGeometry.cx,
+          cy: inheritedGeometry.cy,
+          rotation: inheritedGeometry.rotation,
+          flipH: inheritedGeometry.flipH,
+          flipV: inheritedGeometry.flipV,
+        }
+      : null);
   const chain: GroupFrame[] = chainRecords.map((groupRecord) => groupFrameOf(xml, groupRecord));
-  if (!raw) {
+  if (!effective) {
     return { raw: null, resolved: null, chain };
   }
   // 해석은 안쪽 그룹부터 바깥 그룹으로 반복한다(계약 §5.1).
-  let centerX = raw.x + raw.cx / 2;
-  let centerY = raw.y + raw.cy / 2;
-  let width = raw.cx;
-  let height = raw.cy;
-  let rotation = raw.rotation;
-  let flipH = raw.flipH;
-  let flipV = raw.flipV;
+  let centerX = effective.x + effective.cx / 2;
+  let centerY = effective.y + effective.cy / 2;
+  let width = effective.cx;
+  let height = effective.cy;
+  let rotation = effective.rotation;
+  let flipH = effective.flipH;
+  let flipV = effective.flipV;
   let scaleX = 1;
   let scaleY = 1;
   for (let i = chain.length - 1; i >= 0; i -= 1) {
@@ -1166,20 +1214,157 @@ function hasOwnRunStyle(xml: string, record: ShapeRecord): boolean {
   return false;
 }
 
-function findPlaceholder(shapes: ShapeRecord[], type: string, idx: number | null): ShapeRecord | null {
-  if (idx !== null) {
-    const byIdx = shapes.find((shape) => shape.placeholderIndex !== null && Number(shape.placeholderIndex) === idx);
-    if (byIdx) return byIdx;
+function parseBackgroundFromXml(
+  xml: string,
+  theme: ThemeContext | null,
+  pkg: OoxmlPackage,
+  partName: string,
+): FillSpec | null {
+  if (xml === '') return null;
+  const cSld = findElement(xml, 'p:cSld');
+  if (!cSld) return null;
+  const bg = directChildren(xml, cSld).find((child) => child.name === 'p:bg');
+  if (!bg) return null;
+  const bgChildren = directChildren(xml, bg);
+  const bgPr = bgChildren.find((child) => child.name === 'p:bgPr');
+  if (bgPr) {
+    return parseFillFromChildren(xml, bgPr, theme, pkg, partName);
   }
-  const byType = shapes.find((shape) => shape.placeholderType === type);
-  if (byType) return byType;
-  // title ↔ ctrTitle 대안 매칭
-  if (type === 'ctrTitle') return shapes.find((shape) => shape.placeholderType === 'title') ?? null;
-  if (type === 'title') return shapes.find((shape) => shape.placeholderType === 'ctrTitle') ?? null;
-  if (type === 'subTitle' || type === 'obj' || type === 'tbl' || type === 'chart' || type === 'pic') {
-    return shapes.find((shape) => shape.placeholderType === 'body') ?? null;
+  const bgRef = bgChildren.find((child) => child.name === 'p:bgRef');
+  if (bgRef) {
+    const colorRange = firstColorChild(xml, bgRef);
+    if (colorRange) {
+      return {
+        type: 'solid',
+        color: parseColorElement(xml, colorRange, theme),
+      };
+    }
   }
   return null;
+}
+
+function parseSlideBackground(
+  slideXml: string,
+  slidePartName: string,
+  layoutXml: string,
+  layoutPartName: string | null,
+  masterXml: string,
+  masterPartName: string | null,
+  theme: ThemeContext | null,
+  pkg: OoxmlPackage,
+): FillSpec | null {
+  const fromSlide = parseBackgroundFromXml(slideXml, theme, pkg, slidePartName);
+  if (fromSlide !== null) return fromSlide;
+  if (layoutPartName !== null) {
+    const fromLayout = parseBackgroundFromXml(layoutXml, theme, pkg, layoutPartName);
+    if (fromLayout !== null) return fromLayout;
+  }
+  if (masterPartName !== null) {
+    const fromMaster = parseBackgroundFromXml(masterXml, theme, pkg, masterPartName);
+    if (fromMaster !== null) return fromMaster;
+  }
+  return null;
+}
+
+function readLiteralCache(xml: string, container: ElementRange, litTag: 'c:strLit' | 'c:numLit'): string[] {
+  const lit = directChildren(xml, container).find((child) => child.name === litTag);
+  if (!lit) return [];
+  const points: Array<{ index: number; value: string }> = [];
+  for (const pt of directChildren(xml, lit)) {
+    if (pt.name !== 'c:pt') continue;
+    const idx = Number(pt.attrs['idx'] ?? points.length);
+    const v = directChildren(xml, pt).find((child) => child.name === 'c:v');
+    const value = v ? decodeEntities(xml.slice(v.innerStart, v.innerEnd)) : '';
+    points.push({ index: Number.isFinite(idx) ? idx : points.length, value });
+  }
+  const size = Math.max(0, ...points.map((pt) => pt.index + 1));
+  const out = new Array<string>(size).fill('');
+  for (const pt of points) out[pt.index] = pt.value;
+  return out;
+}
+
+function classifyChartType(chartTypeName: string | null, chartXml: string): ChartRenderView['chartType'] {
+  const name = chartTypeName ?? '';
+  if (name === 'c:barChart' || name === 'c:bar3DChart') {
+    const barDirMatch = /<c:barDir\b[^>]*\bval="([^"]+)"/.exec(chartXml);
+    return barDirMatch?.[1] === 'bar' ? 'bar' : 'col';
+  }
+  if (name === 'c:lineChart' || name === 'c:line3DChart') return 'line';
+  if (name === 'c:pieChart' || name === 'c:pie3DChart' || name === 'c:ofPieChart') return 'pie';
+  if (name === 'c:doughnutChart') return 'doughnut';
+  if (name === 'c:areaChart' || name === 'c:area3DChart') return 'area';
+  if (name === 'c:scatterChart' || name === 'c:bubbleChart') return 'scatter';
+  return 'other';
+}
+
+function parseEmbeddedChart(
+  pkg: OoxmlPackage,
+  slidePartName: string,
+  slideXml: string,
+  record: ShapeRecord,
+): ChartRenderView | null {
+  const raw = slideXml.slice(record.start, record.end);
+  const relMatch = /<c:chart\b[^>]*\br:id="([^"]+)"/.exec(raw);
+  const relId = relMatch?.[1];
+  if (!relId) return null;
+  const rel = pkg.relationshipsOf(slidePartName).find((candidate) => candidate.id === relId);
+  const target = rel ? resolveTarget(slidePartName, rel) : null;
+  if (!target || !pkg.has(target)) return null;
+  const chartXml = pkg.xml(target);
+  const parsed = readChart(chartXml);
+  const grouping = /<c:grouping\b[^>]*\bval="([^"]+)"/.exec(chartXml)?.[1] ?? null;
+
+  // c:strLit / c:numLit 폴백 (캐시가 아닌 리터럴 데이터 차트 지원)
+  const plotArea = findElement(chartXml, 'c:plotArea');
+  const chartTypeRange = plotArea && parsed.chartTypeName
+    ? directChildren(chartXml, plotArea).find((child) => child.name === parsed.chartTypeName)
+    : undefined;
+  const rawSeriesRanges = chartTypeRange
+    ? directChildren(chartXml, chartTypeRange).filter((child) => child.name === 'c:ser')
+    : [];
+
+  const series: ChartRenderSeriesView[] = parsed.series.map((ser, idx) => {
+    let categories = ser.categories;
+    let rawValues = ser.values;
+    const serRange = rawSeriesRanges[idx];
+    if (serRange) {
+      if (categories.length === 0) {
+        const cat = directChildren(chartXml, serRange).find((child) => child.name === 'c:cat');
+        if (cat) {
+          categories = readLiteralCache(chartXml, cat, 'c:strLit');
+          if (categories.length === 0) categories = readLiteralCache(chartXml, cat, 'c:numLit');
+        }
+      }
+      if (rawValues.length === 0) {
+        const val = directChildren(chartXml, serRange).find((child) => child.name === 'c:val');
+        if (val) rawValues = readLiteralCache(chartXml, val, 'c:numLit');
+      }
+    }
+    const values = rawValues.map((v) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : 0;
+    });
+    return {
+      name: ser.name,
+      categories,
+      values,
+      rawValues,
+    };
+  });
+
+  return {
+    partName: target,
+    chartType: classifyChartType(parsed.chartTypeName, chartXml),
+    chartTypeName: parsed.chartTypeName,
+    grouping,
+    title: parsed.title,
+    hasLegend: parsed.hasLegend,
+    series,
+  };
+}
+
+function findPlaceholder(shapes: ShapeRecord[], type: string, idx: number | null): ShapeRecord | null {
+  return findPlaceholderMatch(shapes, type, idx);
 }
 
 function matchStyleSource(
@@ -1373,6 +1558,15 @@ export function pptxRenderInspect(
       }
       const groupPath = ancestors.map((group) => group.shapeId ?? '');
 
+      const slideSize: SlideSizeEmu = {
+        cx: presentation.slideSize.cx,
+        cy: presentation.slideSize.cy,
+      };
+      const inheritedGeom =
+        record.geometry === null && record.placeholderType !== null
+          ? resolvePlaceholderGeometryForRecord(record, layoutPlaceholders, masterPlaceholders, slideSize)?.geometry ?? null
+          : null;
+
       const base: PptxRenderShapeView = {
         slideIndex: slide.position,
         partName: slide.partName,
@@ -1388,7 +1582,7 @@ export function pptxRenderInspect(
           ? { type: record.placeholderType, idx: record.placeholderIndex === null ? null : Number(record.placeholderIndex) }
           : null,
         placeholderInheritance: null,
-        transform: wants('transform') ? computeTransform(slideXml, record, ancestors) : null,
+        transform: wants('transform') ? computeTransform(slideXml, record, ancestors, inheritedGeom) : null,
         fill: null,
         line: null,
         text: null,
@@ -1536,8 +1730,11 @@ export function pptxRenderInspect(
       if (record.elementKind === 'graphicFrame' && record.table === null) {
         const raw = slideXml.slice(record.start, record.end);
         const uri = record.graphicUri ?? '';
-        if (/<c:chart\b/.test(raw) || uri.endsWith('/chart')) base.unsupported.push({ feature: 'chart.part' });
-        else if (/<dgm:/.test(raw) || uri.includes('diagram')) base.unsupported.push({ feature: 'smartArt' });
+        if (/<c:chart\b/.test(raw) || uri.endsWith('/chart')) {
+          base.unsupported.push({ feature: 'chart.part' });
+          const chartView = parseEmbeddedChart(pkg, slide.partName, slideXml, record);
+          if (chartView !== null) base.chart = chartView;
+        } else if (/<dgm:/.test(raw) || uri.includes('diagram')) base.unsupported.push({ feature: 'smartArt' });
         else if (/oleObj|\.bin/i.test(raw) || uri.includes('ole')) base.unsupported.push({ feature: 'embedded.ole' });
         else base.unsupported.push({ feature: 'graphicFrame.unmodeled', detail: uri || undefined });
       }
@@ -1546,12 +1743,24 @@ export function pptxRenderInspect(
       if (record.elementKind === 'group' && targetShapeId === undefined) groupStack.push(record);
     }
 
+    const background = parseSlideBackground(
+      slideXml,
+      slide.partName,
+      layoutXml,
+      layoutPartName,
+      masterXml,
+      masterPartName,
+      theme,
+      pkg,
+    );
+
     renderedSlides.push({
       slideIndex: slide.position,
       partName: slide.partName,
       layoutPartName,
       masterPartName,
       themePartName,
+      ...(background !== null ? { background } : {}),
       shapes: shapeViews,
     });
     if (truncated) break;

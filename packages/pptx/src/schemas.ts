@@ -29,6 +29,7 @@ export const PPTX_NOTES_SET_TEXT_SCHEMA_ID = 'pptx.notes.setText/input@1';
 export const PPTX_NOTES_INSPECT_SCHEMA_ID = 'pptx.notes.inspect/input@1';
 export const PPTX_IMAGE_SET_ALT_TEXT_SCHEMA_ID = 'pptx.image.setAltText/input@1';
 export const PPTX_IMAGE_REPLACE_SCHEMA_ID = 'pptx.image.replace/input@1';
+export const PPTX_IMAGE_INSERT_SCHEMA_ID = 'pptx.image.insert/input@1';
 export const PPTX_LAYOUT_INSPECT_SCHEMA_ID = 'pptx.layout.inspect/input@1';
 export const PPTX_CHART_INSPECT_SCHEMA_ID = 'pptx.chart.inspect/input@1';
 export const PPTX_CHART_SET_SERIES_SCHEMA_ID = 'pptx.chart.setSeries/input@1';
@@ -429,6 +430,24 @@ export const IMAGE_REPLACE_INPUT_SCHEMA: JsonSchema = {
   properties: {
     ...SHAPE_TARGET_PROPERTIES,
     dataBase64: { type: 'string', minLength: 1, maxLength: 48_000_000 },
+  },
+};
+
+export const IMAGE_INSERT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'PptxImageInsertRequest',
+  additionalProperties: false,
+  required: ['slideIndex', 'dataBase64'],
+  properties: {
+    slideIndex: { type: 'integer', minimum: 1 },
+    dataBase64: { type: 'string', minLength: 1, maxLength: 48_000_000 },
+    mimeType: { type: 'string', enum: ['image/png', 'image/jpeg'] },
+    x: { type: 'integer', minimum: 0 },
+    y: { type: 'integer', minimum: 0 },
+    cx: { type: 'integer', minimum: 9525 },
+    cy: { type: 'integer', minimum: 9525 },
+    name: { type: 'string', minLength: 1, maxLength: 128 },
+    description: { type: 'string', maxLength: 1024 },
   },
 };
 
@@ -1082,6 +1101,14 @@ export const PPTX_FUNCTIONS: FunctionRegistryEntry[] = [
     EDIT_EVIDENCE,
   ),
   entry(
+    'pptx.image.insert',
+    '슬라이드 그림 삽입',
+    'Insert slide image',
+    PPTX_IMAGE_INSERT_SCHEMA_ID,
+    PPTX_IMAGE_INSERT_SCHEMA_ID.replace('/input@1', '/output@1'),
+    EDIT_EVIDENCE,
+  ),
+  entry(
     'pptx.layout.inspect',
     '레이아웃·마스터·테마 조회',
     'Inspect layouts, masters and themes',
@@ -1397,6 +1424,7 @@ export const PPTX_INPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'pptx.notes.inspect/input@1': NOTES_INSPECT_INPUT_SCHEMA,
   'pptx.image.setAltText/input@1': IMAGE_SET_ALT_TEXT_INPUT_SCHEMA,
   'pptx.image.replace/input@1': IMAGE_REPLACE_INPUT_SCHEMA,
+  'pptx.image.insert/input@1': IMAGE_INSERT_INPUT_SCHEMA,
   'pptx.layout.inspect/input@1': LAYOUT_INSPECT_INPUT_SCHEMA,
   'pptx.chart.inspect/input@1': CHART_INSPECT_INPUT_SCHEMA,
   'pptx.chart.setSeries/input@1': CHART_SET_SERIES_INPUT_SCHEMA,

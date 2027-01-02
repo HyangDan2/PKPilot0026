@@ -27,8 +27,8 @@ const buildOutDir = privateSourcemap ? (process.env['VITE_PRIVATE_SOURCEMAP_OUTD
 const sourcemap = desktopBuild || privateSourcemap;
 
 export default defineConfig({
-  // GitHub Pages: https://hyangdan2.github.io/PKPilot0026/
-  base: desktopBuild ? './' : '/PKPilot0026/',
+  // GitHub Pages: https://hyangdan2.github.io/PKPilot0026/ (override via VITE_BASE_PATH, e.g. /hd2-office/)
+  base: desktopBuild ? './' : (process.env['VITE_BASE_PATH'] ?? '/PKPilot0026/'),
   plugins: [react()],
   resolve: {
     alias: [
@@ -43,6 +43,11 @@ export default defineConfig({
       { find: '@pkpilot0026/opc', replacement: pkgSource('opc/src/index.ts') },
       { find: '@pkpilot0026/core', replacement: pkgSource('core/src/index.ts') },
       { find: '@pkpilot0026/contracts', replacement: pkgSource('contracts/src/index.ts') },
+      // R2.0 선택 모듈 — `adapters/mcp` 기술자를 manifest 요약에 재사용한다(패널을 열 때만 지연 로딩).
+      { find: '@pkpilot0026/mcp-adapter', replacement: fileURLToPath(new URL('../../adapters/mcp/src/index.ts', import.meta.url)) },
+      // R2.0 Office MCP 모듈(A) — 브라우저 안전한 도구 정본(registry)과 타입만 읽는다(node 전용 module/documents 은 제외).
+      { find: '@pkpilot0026/office-mcp-module/registry', replacement: fileURLToPath(new URL('../../packages/office-mcp-module/src/registry.ts', import.meta.url)) },
+      { find: '@pkpilot0026/office-mcp-module/types', replacement: fileURLToPath(new URL('../../packages/office-mcp-module/src/types.ts', import.meta.url)) },
     ],
   },
   build: {

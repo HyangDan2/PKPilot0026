@@ -36,6 +36,7 @@ export type SlideItemKind = 'text' | 'table' | 'picture' | 'chart' | 'connector'
 
 export interface SlideItem {
   readonly shapeId: string;
+  readonly elementKind?: string;
   readonly kind: SlideItemKind;
   readonly name: string | null;
   /** 인치 단위. */
@@ -136,7 +137,7 @@ export function buildSlidePreview(
   const runs = doc.runs(slideIndex);
   const runsByShape = new Map<string, Map<number, string[]>>();
   for (const run of runs) {
-    if (run.shapeId === undefined || run.shapeId === '') continue;
+    if (run.shapeId === undefined || run.shapeId === '' || (run.cell !== null && run.cell !== undefined)) continue;
     let byParagraph = runsByShape.get(run.shapeId);
     if (byParagraph === undefined) {
       byParagraph = new Map<number, string[]>();
@@ -162,6 +163,7 @@ export function buildSlidePreview(
     const geometry = shape.geometry;
     const base = {
       shapeId: shape.shapeId,
+      elementKind: shape.elementKind,
       name: shape.name,
       x: geometry.x / EMU_PER_INCH,
       y: geometry.y / EMU_PER_INCH,

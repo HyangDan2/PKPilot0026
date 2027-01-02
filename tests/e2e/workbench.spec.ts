@@ -13,9 +13,9 @@ test.describe('워크벤치 스모크 (WO-0000B / B008)', () => {
   });
 
   test('헤더·툴바·3단 패널·그리드가 렌더된다', async ({ page }) => {
-    await expect(page).toHaveTitle(/Office Standalone/);
+    await expect(page).toHaveTitle(/HD2Office/);
     await expect(page.getByTestId('app-header')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Office Standalone' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'HD2Office' })).toBeVisible();
     await expect(page.getByTestId('toolbar')).toBeVisible();
     await expect(page.getByTestId('pane-explorer')).toBeVisible();
     await expect(page.getByTestId('pane-preview')).toBeVisible();

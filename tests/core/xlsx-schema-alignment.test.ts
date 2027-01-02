@@ -164,7 +164,7 @@ describe('XLSX 계약 스키마 정합 — xlsx.sheet.list/add/rename/remove out
 describe('XLSX 버전 표기 정책 — functionVersion(1.0.0) ↔ CONTRACT_VERSION(1.1.0)', () => {
   it('카탈로그 20함수의 함수 버전은 1.0.0이고 계약 버전은 1.1.0이다', () => {
     expect(CONTRACT_VERSION).toBe('1.3.0');
-    expect(XLSX_FUNCTIONS).toHaveLength(25);
+    expect(XLSX_FUNCTIONS).toHaveLength(27);
     expect(XLSX_FUNCTIONS.every((entry) => entry.identity.version === '1.0.0')).toBe(true);
   });
 

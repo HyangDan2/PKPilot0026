@@ -49,6 +49,21 @@ npm run qa:desktop-parity # 웹 ↔ 데스크톱 파일 접근/exportDigest 패�
 npm run tauri --workspace @pkpilot0026/desktop -- build  # Tauri v2 데스크톱 패키징(.msi/.exe · .dmg/.app)
 ```
 
+## 서버 배포 빌드와 에이전트
+
+| | 공개 빌드 | 서버 빌드 |
+|---|---|---|
+| 명령 | `npm run build` | `npm run build:server` |
+| 결과 | `apps/workbench/dist` | `apps/workbench/dist-server` |
+| 진입점 | `main.tsx` | `main-server.tsx` (같은 App + 에이전트 버튼) |
+| 외부 연결 | 없음 | 에이전트 창을 열 때만, 같은 주소의 MicroAgent로 |
+
+- `VITE_BASE_PATH`(기본 `/office/`)는 이 앱의 경로, `VITE_AGENT_PATH`(기본 `/`)는 같은 주소에서 MicroAgent를 서빙하는 경로다.
+- MicroAgent(CDEPilot0002, 프로필 `office`)가 없거나 꺼져도 열기·편집·저장은 그대로 된다.
+- 페이지가 MCP Server다. 도구는 목록, 읽기, 함수 설명, 변경 적용의 네 개이고 `apps/workbench/src/agent/tools.ts`에 있다.
+- 변경은 목록 전체를 한 번 승인받아 트랜잭션 하나로 적용한다. 삭제 함수는 쓸 수 없고, 참고 파일은 읽기만 한다.
+- 에이전트가 읽은 내용은 MicroAgent를 거쳐 모델로 전송된다.
+
 ## 브라우저 XLSX 엔진 (WO-0001B)
 
 `packages/xlsx/src/browser`는 **브라우저에서 실제 `.xlsx`를 만들고 여는** 순수 TypeScript

@@ -22,6 +22,7 @@ export const DOCX_HEADER_FOOTER_INSPECT_SCHEMA_ID = 'docx.headerFooter.inspect/i
 export const DOCX_HEADER_FOOTER_SET_TEXT_SCHEMA_ID = 'docx.headerFooter.setText/input@1';
 export const DOCX_IMAGE_INSPECT_SCHEMA_ID = 'docx.image.inspect/input@1';
 export const DOCX_IMAGE_REPLACE_SCHEMA_ID = 'docx.image.replace/input@1';
+export const DOCX_IMAGE_INSERT_SCHEMA_ID = 'docx.image.insert/input@1';
 export const DOCX_HEADER_FOOTER_CREATE_SCHEMA_ID = 'docx.headerFooter.create/input@1';
 export const DOCX_HEADER_FOOTER_REMOVE_SCHEMA_ID = 'docx.headerFooter.remove/input@1';
 export const DOCX_SECTION_COLUMNS_SCHEMA_ID = 'docx.section.setColumns/input@1';
@@ -330,6 +331,22 @@ export const DOCX_TABLE_DELETE_ROW_V2_INPUT_SCHEMA: JsonSchema = {
 };
 
 /* ── R1.1 Contract v1.1.0 신규 3함수 ─────────────────────────────────── */
+
+export const DOCX_IMAGE_INSERT_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  title: 'DocxImageInsertRequest',
+  additionalProperties: false,
+  required: ['dataBase64'],
+  properties: {
+    dataBase64: { type: 'string', minLength: 1, maxLength: 48_000_000 },
+    mimeType: { type: 'string', enum: ['image/png', 'image/jpeg'] },
+    widthEmu: { type: 'integer', minimum: 9525, maximum: 20_000_000 },
+    heightEmu: { type: 'integer', minimum: 9525, maximum: 20_000_000 },
+    name: { type: 'string', minLength: 1, maxLength: 128 },
+    description: { type: 'string', maxLength: 1024 },
+    index: { type: 'integer', minimum: 0 },
+  },
+};
 
 export const DOCX_TEXT_EDIT_INPUT_SCHEMA: JsonSchema = {
   type: 'object',
@@ -955,6 +972,14 @@ export const DOCX_FUNCTIONS: FunctionRegistryEntry[] = [
     EVIDENCE,
   ),
   entry(
+    'docx.image.insert',
+    '인라인 그림 삽입',
+    'Insert inline image',
+    DOCX_IMAGE_INSERT_SCHEMA_ID,
+    output(DOCX_IMAGE_INSERT_SCHEMA_ID),
+    EVIDENCE,
+  ),
+  entry(
     'docx.headerFooter.create',
     '머리글·바닥글 생성',
     'Create header or footer',
@@ -1237,6 +1262,7 @@ export const DOCX_INPUT_SCHEMAS: Readonly<Record<string, JsonSchema>> = {
   'docx.headerFooter.setText/input@1': DOCX_HEADER_FOOTER_SET_TEXT_INPUT_SCHEMA,
   'docx.image.inspect/input@1': DOCX_IMAGE_INSPECT_INPUT_SCHEMA,
   'docx.image.replace/input@1': DOCX_IMAGE_REPLACE_INPUT_SCHEMA,
+  'docx.image.insert/input@1': DOCX_IMAGE_INSERT_INPUT_SCHEMA,
   'docx.headerFooter.create/input@1': DOCX_HEADER_FOOTER_CREATE_INPUT_SCHEMA,
   'docx.headerFooter.remove/input@1': DOCX_HEADER_FOOTER_REMOVE_INPUT_SCHEMA,
   'docx.section.setColumns/input@1': DOCX_SECTION_COLUMNS_INPUT_SCHEMA,

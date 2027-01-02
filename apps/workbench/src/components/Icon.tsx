@@ -70,7 +70,8 @@ export type IconName =
   | 'download'
   | 'check'
   | 'chevron-left'
-  | 'chevron-right';
+  | 'chevron-right'
+  | 'plug';
 
 const PATHS: Readonly<Record<IconName, React.ReactNode>> = {
   menu: <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />,
@@ -331,6 +332,12 @@ const PATHS: Readonly<Record<IconName, React.ReactNode>> = {
   check: <path d="M5 12.8l4.3 4.2L19 6.8" strokeLinecap="round" strokeLinejoin="round" />,
   'chevron-left': <path d="M14.5 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />,
   'chevron-right': <path d="M9.5 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />,
+  plug: (
+    <>
+      <path d="M9 4v4M15 4v4M7 8h10v3a5 5 0 0 1-10 0Z" strokeLinejoin="round" />
+      <path d="M12 16v4" strokeLinecap="round" />
+    </>
+  ),
 };
 
 export function Icon({

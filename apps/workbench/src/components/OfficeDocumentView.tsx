@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { docxMergeOp, docxSplitOp, docxTextCommitOp } from '../lib/docx-edit';
+import { isTauriDesktop } from '../lib/external-office-bridge';
 import { fitScale } from '../lib/fit';
 import { friendlyGroupLabel } from '../lib/outline';
 import type { OfficeRunView } from '../lib/office';
@@ -30,7 +31,14 @@ import type { UiMode } from '../lib/ui-mode';
 import { useImeGuard } from '../lib/use-ime-guard';
 import { DocxPreview } from './DocxPreview';
 import type { DocxBlockClick, DocxMergeResult, DocxSplitResult } from './DocxPreview';
+import { ExternalOfficeBar } from './ExternalOfficeBar';
 import { PptxPreview } from './PptxPreview';
+
+const PlanBDocxViewer = lazy(() => import('./PlanBDocxViewer'));
+const PlanBPptxViewer = lazy(() => import('./PlanBPptxViewer'));
+const ServerRenderViewer = lazy(() => import('./ServerRenderViewer'));
+
+export type OfficeViewMode = 'edit' | 'hq';
 
 interface OfficeDocumentViewProps {
   readonly doc: import('../lib/office').OfficeDocument;
@@ -66,6 +74,12 @@ interface OfficeDocumentViewProps {
   readonly onSelectBlock?: (block: DocxBlockClick) => void;
   /** R1.3 — 툴바 '텍스트 편집' 버튼이 선택 도형의 인라인 편집기를 연다(1회 소비). */
   readonly pptxEditRequest?: { readonly shapeId: string; readonly nonce: number } | null;
+  /** Track 1 — 서버 아티팩트 세션에 동기화된 경우 고화질 LibreOffice 렌더 정보. */
+  readonly serverRender?: { readonly sessionId: string; readonly artifactId: string } | null;
+  /** Track 2 — 외부 오피스에서 수정된 파일 바이트를 워크벤치에 다시 반영한다. */
+  readonly onReloadBytes?: (name: string, bytes: Uint8Array) => Promise<void>;
+  /** 외부 오피스 / 뷰어 상태 알림. */
+  readonly onNotice?: (notice: { readonly kind: 'ok' | 'error'; readonly text: string }) => void;
 }
 
 /** 슬라이드·페이지의 기준 폭(px, 100%). */
@@ -104,6 +118,9 @@ export function OfficeDocumentView({
   selectedBlock = null,
   onSelectBlock,
   pptxEditRequest = null,
+  serverRender = null,
+  onReloadBytes,
+  onNotice,
 }: OfficeDocumentViewProps): React.JSX.Element {
   // 편집 후 엔진 상태가 바뀌므로 캐시하지 않는다(슬라이드 추가·삭제가 즉시 보여야 한다).
   const groups = doc.groups();
@@ -113,6 +130,10 @@ export function OfficeDocumentView({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [showRuns, setShowRuns] = useState(mode === 'developer');
+  const [viewMode, setViewMode] = useState<OfficeViewMode>('edit');
+  const [hqBytes, setHqBytes] = useState<Uint8Array | null>(null);
+  const [hqBytesRev, setHqBytesRev] = useState<string>('');
+  const desktop = isTauriDesktop();
   const stageRef = useRef<HTMLDivElement>(null);
   const [stageWidth, setStageWidth] = useState(0);
   const developer = mode === 'developer';
@@ -121,6 +142,38 @@ export function OfficeDocumentView({
 
   // 리비전이 바뀌면 프리뷰 모델을 다시 만든다(편집 반영).
   const revision = doc.revision();
+
+  // 고화질 뷰(Plan B)가 활성화되면 현재 리비전의 OOXML 바이트를 지연 추출한다.
+  useEffect(() => {
+    if (viewMode !== 'hq') return;
+    const revKey = `${doc.identity.documentId}:${revision}`;
+    if (hqBytes !== null && hqBytesRev === revKey) return;
+    let cancelled = false;
+    void doc
+      .export()
+      .then((exported) => {
+        if (!cancelled) {
+          setHqBytes(exported);
+          setHqBytesRev(revKey);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHqBytes(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [doc, revision, viewMode, hqBytes, hqBytesRev]);
+
+  const exportDocBytes = useCallback(async (): Promise<Uint8Array | null> => {
+    try {
+      return await doc.export();
+    } catch {
+      return null;
+    }
+  }, [doc]);
 
   /* ── R1.2 H-1 — `pptx.render.inspect`·`docx.render.inspect`(Contract v1.2.0, 읽기 전용) ──
    * 런 서식(굵게·기울임·밑줄·색·글꼴 크기·하이퍼링크)과 그룹 좌표 변환 결과는 엔진 inspect가
@@ -517,7 +570,37 @@ export function OfficeDocumentView({
     [onOfficeOps, slidePosition],
   );
 
+  const commitPptxTableCell = useCallback(
+    async (shapeId: string, row: number, col: number, value: string): Promise<boolean> => {
+      if (onOfficeOps === undefined) return false;
+      const outcome = await onOfficeOps([
+        {
+          functionId: 'pptx.table.setCellText',
+          request: { slideIndex: slidePosition, shapeId, row, col, text: value },
+          label: '표 셀 편집',
+        },
+      ]);
+      return outcome.ok;
+    },
+    [onOfficeOps, slidePosition],
+  );
+
   /* ── R1.1 M-1 / B2 — DOCX 본문 인라인 편집 핸들러 ──────────────────── */
+
+  const commitDocxTableCell = useCallback(
+    async (table: number, row: number, col: number, value: string): Promise<boolean> => {
+      if (onOfficeOps === undefined) return false;
+      const outcome = await onOfficeOps([
+        {
+          functionId: 'docx.table.setCellText',
+          request: { table, row, col, text: value },
+          label: '표 셀 편집',
+        },
+      ]);
+      return outcome.ok;
+    },
+    [onOfficeOps],
+  );
 
   const commitDocxText = useCallback(
     async (index: number, before: string, after: string): Promise<boolean> => {
@@ -560,19 +643,126 @@ export function OfficeDocumentView({
     [canSplitMerge, onOfficeOps],
   );
 
-  return ( 
+  const editablePptxNode =
+    slidePreview === null ? null : (
+      <PptxPreview
+        preview={slidePreview}
+        zoom={effectiveZoom}
+        mode={mode}
+        slidePosition={slidePosition}
+        render={pptxRender}
+        selectedShapeId={selectedShapeId}
+        onSelectShape={onSelectShape}
+        onGeometryCommit={commitPptxGeometry}
+        onDeleteShape={deletePptxShape}
+        onDuplicateShape={duplicatePptxShape}
+        onZOrder={zOrderPptxShape}
+        onTextCommit={commitPptxText}
+        onTableCellCommit={commitPptxTableCell}
+        onSplit={splitPptxParagraph}
+        onMerge={mergePptxParagraph}
+        onPasteLines={pastePptxLines}
+        onBoundary={onOfficeBoundary}
+        editRequest={pptxEditRequest}
+        pictures={pptxPictures}
+      />
+    );
+
+  const editableDocxNode =
+    docxPreview === null ? null : (
+      <DocxPreview
+        preview={docxPreview}
+        zoom={effectiveZoom}
+        partLabel={group?.label ?? ''}
+        render={docxRender}
+        canSplitMerge={canSplitMerge}
+        onBoundary={onOfficeBoundary}
+        onTextCommit={commitDocxText}
+        onTableCellCommit={commitDocxTableCell}
+        onSplit={splitDocxParagraph}
+        onMerge={mergeDocxParagraph}
+        {...(docxPage === undefined ? {} : { page: docxPage })}
+        {...(selectedBlock === null ? {} : { selectedBlock })}
+        {...(onSelectBlock === undefined ? {} : { onSelectBlock })}
+        imageMedia={docxMedia.media}
+        imageFailures={docxMedia.failures}
+      />
+    );
+
+  const planBFallbackNode =
+    hqBytes === null ? (
+      <div className="planb-viewer__status" role="status">
+        문서 바이트를 준비하는 중…
+      </div>
+    ) : doc.kind === 'pptx' ? (
+      <PlanBPptxViewer
+        bytes={hqBytes}
+        slideIndex={groupIndex}
+        zoom={effectiveZoom}
+        slideSize={slideSize}
+        fallback={editablePptxNode}
+      />
+    ) : (
+      <PlanBDocxViewer
+        bytes={hqBytes}
+        zoom={effectiveZoom}
+        fileName={doc.fileName}
+        onFallback={() => setViewMode('edit')}
+      />
+    );
+
+  const useServerRender = !desktop && serverRender !== null && !dirty;
+
+  return (
     <section
       className={`panel panel--preview office${dragging ? ' sheet--dragging' : ''}`}
       aria-label="문서 미리보기"
       data-testid="pane-preview"
       data-kind={doc.kind}
       data-mode={mode}
+      data-view-mode={viewMode}
       data-fit={fit ? 'true' : 'false'}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      {doc.kind === 'docx' ? (
+      <div className="view-mode-bar" data-testid="office-view-mode-bar">
+        <div className="view-mode-bar__tabs" role="tablist" aria-label="보기 모드">
+          <button
+            type="button"
+            role="tab"
+            className={`view-mode-bar__tab${viewMode === 'hq' ? ' view-mode-bar__tab--active' : ''}`}
+            aria-selected={viewMode === 'hq'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setViewMode('hq')}
+            data-testid="view-mode-hq"
+          >
+            원본 고화질 뷰
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={`view-mode-bar__tab${viewMode === 'edit' ? ' view-mode-bar__tab--active' : ''}`}
+            aria-selected={viewMode === 'edit'}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setViewMode('edit')}
+            data-testid="view-mode-edit"
+          >
+            편집 뷰
+          </button>
+        </div>
+        {desktop && onReloadBytes !== undefined ? (
+          <ExternalOfficeBar
+            kind={doc.kind}
+            fileName={doc.fileName}
+            getDocumentBytes={exportDocBytes}
+            onReloadBytes={onReloadBytes}
+            {...(onNotice === undefined ? {} : { onNotice })}
+          />
+        ) : null}
+      </div>
+
+      {doc.kind === 'docx' && viewMode === 'edit' ? (
         <div className="sheet__bar" role="tablist" aria-label="구역">
           {groups.map((item) => (
             <button
@@ -637,45 +827,36 @@ export function OfficeDocumentView({
               슬라이드 {slidePosition} / {groups.length}
             </span>
           ) : null}
-          {slidePreview === null ? null : (
-            <PptxPreview
-              preview={slidePreview}
-              zoom={effectiveZoom}
-              mode={mode}
-              slidePosition={slidePosition}
-              render={pptxRender}
-              selectedShapeId={selectedShapeId}
-              onSelectShape={onSelectShape}
-              onGeometryCommit={commitPptxGeometry}
-              onDeleteShape={deletePptxShape}
-              onDuplicateShape={duplicatePptxShape}
-              onZOrder={zOrderPptxShape}
-              onTextCommit={commitPptxText}
-              onSplit={splitPptxParagraph}
-              onMerge={mergePptxParagraph}
-              onPasteLines={pastePptxLines}
-              onBoundary={onOfficeBoundary}
-              editRequest={pptxEditRequest}
-              pictures={pptxPictures}
-            />
-          )}
-          {docxPreview === null ? null : (
-            <DocxPreview
-              preview={docxPreview}
-              zoom={effectiveZoom}
-              partLabel={group?.label ?? ''}
-              render={docxRender}
-              canSplitMerge={canSplitMerge}
-              onBoundary={onOfficeBoundary}
-              onTextCommit={commitDocxText}
-              onSplit={splitDocxParagraph}
-              onMerge={mergeDocxParagraph}
-              {...(docxPage === undefined ? {} : { page: docxPage })}
-              {...(selectedBlock === null ? {} : { selectedBlock })}
-              {...(onSelectBlock === undefined ? {} : { onSelectBlock })}
-              imageMedia={docxMedia.media}
-              imageFailures={docxMedia.failures}
-            />
+          {viewMode === 'hq' ? (
+            <Suspense
+              fallback={
+                <div className="planb-viewer__status" role="status">
+                  고화질 뷰어를 불러오는 중…
+                </div>
+              }
+            >
+              {useServerRender ? (
+                <ServerRenderViewer
+                  sessionId={serverRender.sessionId}
+                  artifactId={serverRender.artifactId}
+                  kind={doc.kind}
+                  currentPage={slidePosition}
+                  onPageChange={(page) => {
+                    const target = groups.find((g) => g.position === page);
+                    if (target !== undefined) onSelectGroup(target.index);
+                  }}
+                  zoom={effectiveZoom}
+                  fallback={planBFallbackNode}
+                />
+              ) : (
+                planBFallbackNode
+              )}
+            </Suspense>
+          ) : (
+            <>
+              {editablePptxNode}
+              {editableDocxNode}
+            </>
           )}
         </div>
       </div>

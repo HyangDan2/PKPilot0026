@@ -54,6 +54,20 @@ export interface PptxTextParagraph {
   readonly runs: readonly PptxTextRun[];
 }
 
+export interface PptxFillSpec {
+  readonly type: 'none' | 'solid' | 'gradient' | 'pattern' | 'picture' | 'group' | 'unmodeled';
+  readonly color?: PptxColorSpec;
+  readonly stops?: readonly { readonly position: number; readonly color: PptxColorSpec }[];
+}
+
+export interface PptxLineSpec {
+  readonly width?: number;
+  readonly cap?: string;
+  readonly dash?: string;
+  readonly join?: string;
+  readonly fill?: PptxFillSpec | null;
+}
+
 export interface PptxRenderShape {
   readonly slideIndex: number;
   readonly partName: string;
@@ -87,6 +101,8 @@ export interface PptxRenderShape {
     } | null;
     readonly unresolvedReason?: string;
   } | null;
+  readonly fill?: PptxFillSpec | null;
+  readonly line?: PptxLineSpec | null;
   readonly text: { readonly paragraphs: readonly PptxTextParagraph[] } | null;
   readonly table: unknown | null;
   /** R1.3 Final B + A additive — 그림 도형의 배치·크롭·렌더 가능 여부 메타(byte 없음). */
@@ -219,7 +235,7 @@ export async function inspectPptxRender(
   try {
     const result = await doc.execute('pptx.render.inspect', {
       slideIndex: slidePosition,
-      include: ['transform', 'text', 'picture'],
+      include: ['transform', 'text', 'picture', 'fill', 'line', 'table', 'theme'],
     });
     if (!result.ok) return null;
     return result.value as PptxRenderInspectValue;
@@ -249,6 +265,62 @@ export async function inspectDocxRender(
   }
 }
 
+/** 요소 종류 + shapeId 복합 키 — pptxgenjs 등 생성기가 <p:sp id="2">와 <p:graphicFrame id="2">에 같은 ID를 부여할 때 충돌을 방지한다. */
+export function pptxElementKey(elementKind: string, shapeId: string): string {
+  return `${elementKind}::${shapeId}`;
+}
+
+export function inferPptxElementKind(item: { readonly elementKind?: string; readonly kind?: string }): string {
+  if (item.elementKind !== undefined && item.elementKind !== '') return item.elementKind;
+  if (item.kind === 'table' || item.kind === 'chart') return 'graphicFrame';
+  if (item.kind === 'picture') return 'picture';
+  if (item.kind === 'connector') return 'connector';
+  if (item.kind === 'group') return 'group';
+  return 'shape';
+}
+
+/** 응답에서 슬라이드의 도형을 `(elementKind, shapeId)` 복합 키로 찾는 맵 — 동일 shapeId 충돌을 방지한다. */
+export function pptxShapesByKey(
+  value: PptxRenderInspectValue | null | undefined,
+  slidePosition?: number,
+): ReadonlyMap<string, PptxRenderShape> {
+  const map = new Map<string, PptxRenderShape>();
+  if (value === null || value === undefined) return map;
+  const slide =
+    value.slides.find((candidate) => slidePosition === undefined || candidate.slideIndex === slidePosition) ??
+    value.slides[0];
+  if (slide === undefined) return map;
+  for (const shape of slide.shapes) {
+    if (shape.shapeId === '') continue;
+    const baseKey = pptxElementKey(shape.elementKind, shape.shapeId);
+    if (!map.has(baseKey)) {
+      map.set(baseKey, shape);
+    } else {
+      map.set(`${baseKey}::${shape.index}`, shape);
+    }
+  }
+  return map;
+}
+
+/** 복합 키 맵(또는 구 shapeId 맵)에서 SlideItem에 대응하는 PptxRenderShape를 안전하게 조회한다. */
+export function findPptxRenderShape(
+  map: ReadonlyMap<string, PptxRenderShape>,
+  item: { readonly shapeId: string; readonly elementKind?: string; readonly kind?: string; readonly name?: string | null },
+): PptxRenderShape | undefined {
+  const elementKind = inferPptxElementKind(item);
+  const exact = map.get(pptxElementKey(elementKind, item.shapeId));
+  if (exact !== undefined) {
+    if (item.name == null || exact.name == null || exact.name === item.name) return exact;
+    for (const candidate of map.values()) {
+      if (candidate.elementKind === elementKind && candidate.shapeId === item.shapeId && candidate.name === item.name) {
+        return candidate;
+      }
+    }
+    return exact;
+  }
+  return map.get(item.shapeId);
+}
+
 /** 응답에서 슬라이드의 도형을 shapeId로 찾는 맵 — 그룹 자식도 포함한다. */
 export function pptxShapesById(
   value: PptxRenderInspectValue | null | undefined,
@@ -261,7 +333,7 @@ export function pptxShapesById(
     value.slides[0];
   if (slide === undefined) return map;
   for (const shape of slide.shapes) {
-    if (shape.shapeId !== '') map.set(shape.shapeId, shape);
+    if (shape.shapeId !== '' && !map.has(shape.shapeId)) map.set(shape.shapeId, shape);
   }
   return map;
 }
