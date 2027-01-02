@@ -65,8 +65,10 @@ async function fetchCsrfToken(forceRefresh = false): Promise<string | null> {
     let bodyToken: string | null = null;
     try {
       const data = (await res.json()) as Record<string, unknown>;
-      if (typeof data['csrfToken'] === 'string') bodyToken = data['csrfToken'];
-      else if (typeof data['token'] === 'string') bodyToken = data['token'];
+      if (typeof data['csrf'] === 'string' && data['csrf']) bodyToken = data['csrf'];
+      else if (typeof data['csrf_token'] === 'string' && data['csrf_token']) bodyToken = data['csrf_token'];
+      else if (typeof data['csrfToken'] === 'string' && data['csrfToken']) bodyToken = data['csrfToken'];
+      else if (typeof data['token'] === 'string' && data['token']) bodyToken = data['token'];
     } catch {
       // JSON이 아니어도 헤더 토큰이 있으면 사용한다.
     }

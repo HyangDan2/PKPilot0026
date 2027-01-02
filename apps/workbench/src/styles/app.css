@@ -54,6 +54,8 @@ button {
 /* ── header ────────────────────────────────────────────────────────── */
 
 .header {
+  position: relative;
+  z-index: 90;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -1864,7 +1866,7 @@ button {
   white-space: pre-wrap;
 }
 
-.slide[data-dark-bg='true'] .slide__item {
+.slide[data-dark-bg='true'] {
   color: #f8fafc;
 }
 

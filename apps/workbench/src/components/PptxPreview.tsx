@@ -529,18 +529,33 @@ function cssBorderStyleForDash(dash: string | undefined): 'solid' | 'dashed' | '
   return 'dashed';
 }
 
+function resolveShapeFillHex(renderedShape: PptxRenderShape | undefined): string | null {
+  const fill = renderedShape?.fill;
+  if (!fill) return null;
+  if (fill.type === 'solid' && fill.color?.resolvedHex) {
+    return fill.color.resolvedHex.startsWith('#') ? fill.color.resolvedHex : `#${fill.color.resolvedHex}`;
+  }
+  if (fill.type === 'gradient' && Array.isArray(fill.stops) && fill.stops.length > 0) {
+    const raw = fill.stops[0]?.color?.resolvedHex;
+    if (raw) return raw.startsWith('#') ? raw : `#${raw}`;
+  }
+  return null;
+}
+
 function shapeFillAndLineStyle(
   renderedShape: PptxRenderShape | undefined,
   kind: SlidePreview['items'][number]['kind'],
+  backdropHex: string | null,
+  slideDarkBg: boolean,
 ): React.CSSProperties {
-  if (renderedShape === undefined) return {};
   const out: React.CSSProperties = {};
-  if (kind === 'shape' || kind === 'text') {
+  let effectiveBgHex: string | null = backdropHex;
+  if (renderedShape !== undefined && (kind === 'shape' || kind === 'text')) {
     const fill = renderedShape.fill;
     if (fill?.type === 'solid' && fill.color?.resolvedHex) {
       const hex = fill.color.resolvedHex.startsWith('#') ? fill.color.resolvedHex : `#${fill.color.resolvedHex}`;
       out.backgroundColor = hex;
-      if (isDarkHex(hex)) out.color = '#ffffff';
+      effectiveBgHex = hex;
     } else if (fill?.type === 'gradient' && Array.isArray(fill.stops) && fill.stops.length >= 2) {
       const stops = fill.stops
         .filter((s) => Boolean(s.color?.resolvedHex))
@@ -552,11 +567,16 @@ function shapeFillAndLineStyle(
       if (stops.length >= 2) {
         out.backgroundImage = `linear-gradient(180deg, ${stops.join(', ')})`;
         const firstHex = fill.stops[0]?.color?.resolvedHex;
-        if (firstHex && isDarkHex(firstHex)) out.color = '#ffffff';
+        if (firstHex) effectiveBgHex = firstHex.startsWith('#') ? firstHex : `#${firstHex}`;
       }
     }
   }
-  if (kind === 'shape' || kind === 'text' || kind === 'picture') {
+  if (effectiveBgHex !== null) {
+    out.color = isDarkHex(effectiveBgHex) ? '#f8fafc' : '#0f172a';
+  } else {
+    out.color = slideDarkBg ? '#f8fafc' : '#0f172a';
+  }
+  if (renderedShape !== undefined && (kind === 'shape' || kind === 'text' || kind === 'picture')) {
     const line = renderedShape.line;
     if (line?.fill?.type === 'solid' && line.fill.color?.resolvedHex) {
       const hex = line.fill.color.resolvedHex.startsWith('#') ? line.fill.color.resolvedHex : `#${line.fill.color.resolvedHex}`;
@@ -1066,12 +1086,36 @@ export function PptxPreview({
         {displayedItems.map((item, index) => {
           const geometry = geometryOf(item);
           const renderedShape = renderedShapes.get(item.shapeId);
-          const shapeVisual = shapeFillAndLineStyle(renderedShape, item.kind);
+          const centerX = geometry.x + geometry.width / 2;
+          const centerY = geometry.y + geometry.height / 2;
+          let backdropHex: string | null = null;
+          for (let prevIdx = index - 1; prevIdx >= 0; prevIdx--) {
+            const under = displayedItems[prevIdx]!;
+            const uGeom = geometryOf(under);
+            if (
+              centerX >= uGeom.x &&
+              centerX <= uGeom.x + uGeom.width &&
+              centerY >= uGeom.y &&
+              centerY <= uGeom.y + uGeom.height
+            ) {
+              const uHex = resolveShapeFillHex(renderedShapes.get(under.shapeId));
+              if (uHex !== null) {
+                backdropHex = uHex;
+                break;
+              }
+            }
+          }
+          const shapeVisual = shapeFillAndLineStyle(renderedShape, item.kind, backdropHex, slideBg.dark);
+          const scaledDefaultFontPx = Math.max(6, Math.round(14 * pxPerPt * 10) / 10);
+          const scaledPadY = Math.max(1, Math.round(4 * pxPerPt));
+          const scaledPadX = Math.max(2, Math.round(7 * pxPerPt));
           const style: React.CSSProperties = {
             left: `${(geometry.x / preview.widthIn) * 100}%`,
             top: `${(geometry.y / preview.heightIn) * 100}%`,
             width: `${Math.max((geometry.width / preview.widthIn) * 100, 0.6)}%`,
             height: `${Math.max((geometry.height / preview.heightIn) * 100, 0.6)}%`,
+            fontSize: `${scaledDefaultFontPx}px`,
+            padding: `${scaledPadY}px ${scaledPadX}px`,
             ...shapeVisual,
             ...(geometry.rotation === 0 ? {} : { transform: `rotate(${geometry.rotation}deg)` }),
           };
